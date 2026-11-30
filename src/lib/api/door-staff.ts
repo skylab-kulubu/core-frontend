@@ -4,7 +4,7 @@ import { coreFetch } from './core';
 export type DoorEntryCounts = { scan: number; desk: number; walkIn: number; total: number };
 /** A door staff's session check-ins that stand, by how. */
 export type DoorCheckInCounts = { scan: number; desk: number; total: number };
-/** The marks a door staff wrote in one Istanbul hour; `hour` is its start. */
+/** The people a door staff let in (their venue entries) in one Istanbul hour; `hour` is its start. */
 export type DoorHour = { hour: string; count: number };
 
 /** One person's work at the event's door. `name` is the account's, never an e-mail. */

@@ -17,7 +17,9 @@ jest.mock('@/lib/ui/use-notify', () => ({ useNotify: () => ({ success: jest.fn()
 // The chart library draws nothing in jsdom; a stand-in names each chart and its rows
 jest.mock('@skylab-kulubu/skylcn-ui/charts', () => ({
   BarChart: ({ title, data }: { title: string; data: unknown[] }) => (
-    <figure aria-label={title}>{data.length}</figure>
+    <figure aria-label={title} data-rows={JSON.stringify(data)}>
+      {data.length}
+    </figure>
   ),
 }));
 
@@ -107,9 +109,48 @@ describe('DoorStaffStatsCard', () => {
     expect(await screen.findByText('Kapıda henüz kayıt yok.')).toBeInTheDocument();
     unmount();
     mockStats.mockRejectedValueOnce(new ProblemError(403, 'Forbidden'));
-    const { container } = render(<DoorStaffStatsCard eventId="e1" eventName="ARTLAB" canExport />);
+    const refused = render(<DoorStaffStatsCard eventId="e1" eventName="ARTLAB" canExport />);
     await waitFor(() => expect(mockStats).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    await waitFor(() => expect(refused.container).toBeEmptyDOMElement());
+    refused.unmount();
+    // A core without the counts yet: no card, not an error
+    mockStats.mockRejectedValueOnce(new ProblemError(404, 'Not Found'));
+    const older = render(<DoorStaffStatsCard eventId="e1" eventName="ARTLAB" canExport />);
+    await waitFor(() => expect(mockStats).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(older.container).toBeEmptyDOMElement());
+    expect(screen.queryByText('Kapı sayıları okunamadı.')).toBeNull();
+  });
+
+  it('charts people, not marks: a check-in is not stacked, a walk-in without an entry is one', async () => {
+    mockStats.mockResolvedValue({
+      ...all,
+      staff: [
+        row({}),
+        // per-session mode: 5 scans (each with its check-in), 2 walk-ins that wrote no entry
+        row({
+          userId: 'u3',
+          name: 'Zeynep Arslan',
+          entries: { scan: 5, desk: 0, walkIn: 0, total: 5 },
+          checkIns: { scan: 5, desk: 0, total: 5 },
+          walkIns: 2,
+        }),
+        // only took check-ins at a session: no one let in, no bar
+        row({
+          userId: 'u4',
+          name: 'Can Öztürk',
+          entries: { scan: 0, desk: 0, walkIn: 0, total: 0 },
+          checkIns: { scan: 0, desk: 4, total: 4 },
+          walkIns: 0,
+        }),
+      ],
+    });
+    render(<DoorStaffStatsCard eventId="e1" eventName="ARTLAB" canExport />);
+    const chart = await screen.findByRole('figure', { name: 'Görevli başına' });
+    const rows = JSON.parse(chart.getAttribute('data-rows') ?? '[]') as Record<string, unknown>[];
+    expect(rows).toEqual([
+      { name: 'Elif Kaya', scan: 60, desk: 4, walkIn: 12 },
+      { name: 'Zeynep Arslan', scan: 5, desk: 0, walkIn: 2 },
+    ]);
   });
 
   it('offers a retry when the counts cannot be read', async () => {

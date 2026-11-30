@@ -13,6 +13,7 @@ import { doorStaffApi, type DoorStaffRow, type DoorStaffStats } from '@/lib/api/
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   doorHourRows,
+  doorPeople,
   doorPeakHour,
   doorSpan,
   doorStaffName,
@@ -26,7 +27,6 @@ const SERIES = {
   scan: { label: 'Tarama' },
   desk: { label: 'Masa' },
   walkIn: { label: 'Kapıda kayıt' },
-  checkIns: { label: 'Oturum yoklaması' },
 };
 
 /**
@@ -52,8 +52,10 @@ export function DoorStaffStatsCard({
     try {
       setStats(await doorStaffApi.stats(eventId));
     } catch (cause) {
-      if (cause instanceof ProblemError && cause.status === 403) setForbidden(true);
-      else setFailed(coreProblemMessage(cause, 'Kapı sayıları okunamadı.'));
+      // 403: not the caller's to read; 404: a core without the counts yet. The card stays away.
+      if (cause instanceof ProblemError && (cause.status === 403 || cause.status === 404)) {
+        setForbidden(true);
+      } else setFailed(coreProblemMessage(cause, 'Kapı sayıları okunamadı.'));
     }
   }, [eventId]);
 
@@ -96,6 +98,7 @@ export function DoorStaffStatsCard({
 function DoorStaffBody({ stats }: { stats: DoorStaffStats }) {
   const totals = useMemo(() => doorTotals(stats), [stats]);
   const self = stats.scope === 'self';
+  // Short headers, so that the table fits the card on a phone and beside the menu on a desktop.
   const columns: DataTableColumn<DoorStaffRow>[] = [
     {
       id: 'name',
@@ -106,7 +109,7 @@ function DoorStaffBody({ stats }: { stats: DoorStaffStats }) {
     },
     {
       id: 'entries',
-      header: 'Alana giriş',
+      header: 'Giriş',
       value: (row) => row.entries.total,
       sortable: true,
       align: 'end',
@@ -145,14 +148,15 @@ function DoorStaffBody({ stats }: { stats: DoorStaffStats }) {
       ),
     },
   ];
+  // People, not marks (core docs/door-staff-stats.md): each bar is the people the door staff let
+  // in, by how; a Walk-in is one person with or without its entry. Check-ins are a column apart.
   const chart = stats.staff
-    .filter((row) => row.entries.total + row.checkIns.total > 0)
+    .filter((row) => doorPeople(row) > 0)
     .map((row) => ({
       name: doorStaffName(row),
       scan: row.entries.scan,
       desk: row.entries.desk,
-      walkIn: row.entries.walkIn,
-      checkIns: row.checkIns.total,
+      walkIn: row.walkIns,
     }));
 
   return (
@@ -234,7 +238,7 @@ function DoorStaffDetail({ row }: { row: DoorStaffRow }) {
           data={doorHourRows(row)}
           x="hour"
           xLabel="Saat"
-          series={{ count: { label: 'Kayıt' } }}
+          series={{ count: { label: 'Kişi' } }}
         />
       ) : null}
     </div>
@@ -256,7 +260,7 @@ function OthersNote({ totals }: { totals: ReturnType<typeof doorTotals> }) {
       {unknown > 0 ? (
         <li>
           Yazanı bilinmeyen: {totals.unattributedEntries} alana giriş, {totals.unattributedCheckIns}{' '}
-          oturum yoklaması. 28 Kasım 2026 öncesi oturum yoklamalarında yazan tutulmuyordu.
+          oturum yoklaması. Bu özellikten önceki oturum yoklamalarında yazan tutulmuyordu.
         </li>
       ) : null}
     </ul>
