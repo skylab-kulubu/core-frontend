@@ -1,7 +1,13 @@
 import { coreFetchResponse } from './core';
 
 /** The reports core's attendee export makes (core docs/attendee-export.md). */
-export type ExportReport = 'attendees' | 'session' | 'matrix' | 'entries' | 'certificates';
+export type ExportReport =
+  | 'attendees'
+  | 'session'
+  | 'matrix'
+  | 'entries'
+  | 'certificates'
+  | 'door_staff';
 export type ExportFormat = 'xlsx' | 'csv';
 
 export type ExportRequest = {
@@ -19,6 +25,7 @@ const FILE_SLUGS: Record<ExportReport, string> = {
   matrix: 'katilim-matrisi',
   entries: 'alana-giris',
   certificates: 'sertifikalar',
+  door_staff: 'kapi-gorevlileri',
 };
 
 const FOLD: Record<string, string> = {

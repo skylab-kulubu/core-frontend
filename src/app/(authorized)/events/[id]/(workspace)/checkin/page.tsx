@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Forbidden } from '@/components/chrome/PageState';
 import { StateCard } from '@/components/chrome/StateCard';
+import { DoorStaffStatsCard } from '@/components/scheduling/DoorStaffStatsCard';
 import { DoorStaffField, EntryModeField } from '@/components/scheduling/EventEditor';
 import { useEditsDoorStaff, useEventWorkspace } from '@/components/scheduling/EventWorkspace';
 import {
@@ -19,10 +20,11 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /**
  * Kapı: the way into the scanning page (which stays at /door, full screen, for the door staff's
- * saved links), the session QR, and for who edits the event the door's layout and its staff.
+ * saved links), the session QR, for who edits the event the door's layout and its staff, and who
+ * wrote what at the door (every door staff for who reads the tickets, one's own for the door staff).
  */
 export default function EventCheckinPage() {
-  const { event, sessions, canDesk, canMutate, editor } = useEventWorkspace();
+  const { event, sessions, canDesk, canMutate, canTickets, editor } = useEventWorkspace();
   const editsDoorStaff = useEditsDoorStaff();
   const [qrSession, setQrSession] = useState<EventSession | null>(null);
   const qrTarget = sessionForQr(sessions);
@@ -73,6 +75,9 @@ export default function EventCheckinPage() {
         >
           {(fields) => <DoorStaffField {...fields} label={false} />}
         </EventSettingsCard>
+      ) : null}
+      {canTickets || canDesk ? (
+        <DoorStaffStatsCard eventId={event.id} eventName={event.name} canExport={canTickets} />
       ) : null}
       <SessionQrDrawer
         session={qrSession}
