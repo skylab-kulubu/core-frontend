@@ -13,7 +13,6 @@ import { doorStaffApi, type DoorStaffRow, type DoorStaffStats } from '@/lib/api/
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   doorHourRows,
-  doorPeople,
   doorPeakHour,
   doorSpan,
   doorStaffName,
@@ -108,11 +107,12 @@ function DoorStaffBody({ stats }: { stats: DoorStaffStats }) {
       hideable: false,
     },
     {
-      id: 'entries',
-      header: 'Giriş',
-      value: (row) => row.entries.total,
+      id: 'people',
+      header: 'Kişi',
+      value: (row) => row.people.total,
       sortable: true,
       align: 'end',
+      hideable: false,
     },
     {
       id: 'walkIns',
@@ -148,15 +148,16 @@ function DoorStaffBody({ stats }: { stats: DoorStaffStats }) {
       ),
     },
   ];
-  // People, not marks (core docs/door-staff-stats.md): each bar is the people the door staff let
-  // in, by how; a Walk-in is one person with or without its entry. Check-ins are a column apart.
-  const chart = stats.staff
-    .filter((row) => doorPeople(row) > 0)
+  // Core counts the people (docs/door-staff-stats.md "People, not marks"); the panel only shows
+  // them. Most first, the table's default order too; each bar adds up to the row's Kişi.
+  const staff = [...stats.staff].sort((a, b) => b.people.total - a.people.total);
+  const chart = staff
+    .filter((row) => row.people.total > 0)
     .map((row) => ({
       name: doorStaffName(row),
-      scan: row.entries.scan,
-      desk: row.entries.desk,
-      walkIn: row.walkIns,
+      scan: row.people.scan,
+      desk: row.people.desk,
+      walkIn: row.people.walkIn,
     }));
 
   return (
@@ -164,8 +165,8 @@ function DoorStaffBody({ stats }: { stats: DoorStaffStats }) {
       {!self ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard
-            label="Alana giriş"
-            value={totals.entries}
+            label="Kişi"
+            value={totals.people}
             icon={DoorOpen}
             hint={`${totals.staff} görevli`}
           />
@@ -192,7 +193,7 @@ function DoorStaffBody({ stats }: { stats: DoorStaffStats }) {
       ) : null}
       <DataTable
         aria-label="Kapı görevlileri"
-        data={stats.staff}
+        data={staff}
         columns={columns}
         getRowId={(row) => row.userId}
         searchPlaceholder="Görevli"
@@ -207,6 +208,7 @@ function DoorStaffBody({ stats }: { stats: DoorStaffStats }) {
 function DoorStaffDetail({ row }: { row: DoorStaffRow }) {
   const peak = doorPeakHour(row);
   const lines: [string, string | number][] = [
+    ['Kişi', row.people.total],
     ['Alana giriş', row.entries.total],
     ['· tarama', row.entries.scan],
     ['· masa', row.entries.desk],

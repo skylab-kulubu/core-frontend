@@ -1,16 +1,23 @@
 import { coreFetch } from './core';
 
+/**
+ * The people a door staff let in, each once, by how (core docs/door-staff-stats.md "People, not
+ * marks"): a ticket with their entry by its first source, a walk-in with no entry as walkIn.
+ */
+export type DoorPeopleCounts = { scan: number; desk: number; walkIn: number; total: number };
 /** A door staff's Venue entries that stand, by how (core docs/door-staff-stats.md). */
 export type DoorEntryCounts = { scan: number; desk: number; walkIn: number; total: number };
 /** A door staff's session check-ins that stand, by how. */
 export type DoorCheckInCounts = { scan: number; desk: number; total: number };
-/** The people a door staff let in (their venue entries) in one Istanbul hour; `hour` is its start. */
+/** The people a door staff let in in one Istanbul hour (they add up to `people.total`). */
 export type DoorHour = { hour: string; count: number };
 
 /** One person's work at the event's door. `name` is the account's, never an e-mail. */
 export type DoorStaffRow = {
   userId: string;
   name: string;
+  /** The people they let in, each once: the table's Kişi and the chart's bar. */
+  people: DoorPeopleCounts;
   entries: DoorEntryCounts;
   checkIns: DoorCheckInCounts;
   /** Tickets they wrote at the door (Kapıda kayıt). */

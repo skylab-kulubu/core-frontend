@@ -40,6 +40,7 @@ jest.mock('@/lib/api/door-staff', () => ({
           {
             userId: 'u1',
             name: 'Elif Kaya',
+            people: { scan: 3, desk: 1, walkIn: 0, total: 4 },
             entries: { scan: 3, desk: 1, walkIn: 0, total: 4 },
             checkIns: { scan: 0, desk: 0, total: 0 },
             walkIns: 0,

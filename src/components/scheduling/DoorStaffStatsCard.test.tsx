@@ -27,6 +27,7 @@ function row(over: Partial<DoorStaffRow>): DoorStaffRow {
   return {
     userId: 'u1',
     name: 'Elif Kaya',
+    people: { scan: 58, desk: 4, walkIn: 12, total: 74 },
     entries: { scan: 60, desk: 4, walkIn: 12, total: 76 },
     checkIns: { scan: 0, desk: 3, total: 3 },
     walkIns: 12,
@@ -49,6 +50,7 @@ const all: DoorStaffStats = {
     row({
       userId: 'u2',
       name: 'Mert Demir',
+      people: { scan: 60, desk: 2, walkIn: 18, total: 80 },
       entries: { scan: 36, desk: 0, walkIn: 16, total: 52 },
       walkIns: 16,
       undone: 0,
@@ -73,9 +75,14 @@ describe('DoorStaffStatsCard', () => {
     ).toBeInTheDocument();
     expect(await screen.findByText('Elif Kaya')).toBeInTheDocument();
     expect(screen.getByText('Mert Demir')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /Kişi/ })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: /Yoklama/ })).toBeInTheDocument();
-    // Totals over the rows
-    expect(screen.getAllByText('128').length).toBeGreaterThan(0);
+    // Core's people, most first (Mert before Elif); the totals over the rows
+    const names = screen.getAllByRole('row').map((r) => r.textContent ?? '');
+    expect(names.findIndex((t) => t.includes('Elif Kaya'))).toBeGreaterThan(
+      names.findIndex((t) => t.includes('Mert Demir')),
+    );
+    expect(screen.getAllByText('154').length).toBeGreaterThan(0);
     expect(screen.getAllByText('28').length).toBeGreaterThan(0);
     expect(screen.getByRole('figure', { name: 'Görevli başına' })).toHaveTextContent('2');
     expect(
@@ -121,15 +128,16 @@ describe('DoorStaffStatsCard', () => {
     expect(screen.queryByText('Kapı sayıları okunamadı.')).toBeNull();
   });
 
-  it('charts people, not marks: a check-in is not stacked, a walk-in without an entry is one', async () => {
+  it('charts core’s people, not marks: each bar adds up to the row’s Kişi', async () => {
     mockStats.mockResolvedValue({
       ...all,
       staff: [
         row({}),
-        // per-session mode: 5 scans (each with its check-in), 2 walk-ins that wrote no entry
+        // per-session mode: 5 people scanned (each with its check-in), 2 walk-ins with no entry
         row({
           userId: 'u3',
           name: 'Zeynep Arslan',
+          people: { scan: 5, desk: 0, walkIn: 2, total: 7 },
           entries: { scan: 5, desk: 0, walkIn: 0, total: 5 },
           checkIns: { scan: 5, desk: 0, total: 5 },
           walkIns: 2,
@@ -138,6 +146,7 @@ describe('DoorStaffStatsCard', () => {
         row({
           userId: 'u4',
           name: 'Can Öztürk',
+          people: { scan: 0, desk: 0, walkIn: 0, total: 0 },
           entries: { scan: 0, desk: 0, walkIn: 0, total: 0 },
           checkIns: { scan: 0, desk: 4, total: 4 },
           walkIns: 0,
@@ -148,7 +157,7 @@ describe('DoorStaffStatsCard', () => {
     const chart = await screen.findByRole('figure', { name: 'Görevli başına' });
     const rows = JSON.parse(chart.getAttribute('data-rows') ?? '[]') as Record<string, unknown>[];
     expect(rows).toEqual([
-      { name: 'Elif Kaya', scan: 60, desk: 4, walkIn: 12 },
+      { name: 'Elif Kaya', scan: 58, desk: 4, walkIn: 12 },
       { name: 'Zeynep Arslan', scan: 5, desk: 0, walkIn: 2 },
     ]);
   });

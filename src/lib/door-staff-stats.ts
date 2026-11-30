@@ -51,14 +51,6 @@ export function doorPeakHour(row: DoorStaffRow): string {
   return best ? `${clock.format(new Date(best.hour))} (${best.count})` : '';
 }
 
-/**
- * The people a row let in (core's DoorPeople): its entries, and its Walk-ins that wrote no entry
- * (the per-session mode's). A scan that wrote a check-in and the day's entry is one person.
- */
-export function doorPeople(row: DoorStaffRow): number {
-  return row.entries.total + row.walkIns - row.entries.walkIn;
-}
-
 /** A nameless account still needs a label; never its e-mail. */
 export function doorStaffName(row: DoorStaffRow): string {
   return row.name.trim() || 'Adsız hesap';
@@ -70,8 +62,8 @@ export function doorTotals(stats: DoorStaffStats) {
     stats.staff.reduce((total, row) => total + pick(row), 0);
   const others = stats.others;
   return {
-    staff: stats.staff.filter((row) => row.entries.total + row.checkIns.total + row.walkIns > 0)
-      .length,
+    staff: stats.staff.filter((row) => row.people.total + row.checkIns.total > 0).length,
+    people: sum((row) => row.people.total),
     entries: sum((row) => row.entries.total),
     walkIns: sum((row) => row.walkIns),
     checkIns: sum((row) => row.checkIns.total),
