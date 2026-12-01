@@ -197,7 +197,7 @@ describe('Liderler', () => {
     await user.type(within(drawer).getByPlaceholderText('Ad veya tam e-posta'), 'ece');
     await user.click(await within(drawer).findByRole('button', { name: 'Ece K' }));
     expect(await screen.findByRole('alertdialog')).toHaveTextContent(
-      'En üst ekipte lider grubu sitenin içerik yönetimini (cms:access) de verebilir.',
+      'En üst ekipte lider grubu sitenin içerik yönetimi erişimini de verebilir.',
     );
   });
 });

@@ -72,6 +72,20 @@ beforeEach(() => {
   (mediaApi.upload as jest.Mock).mockResolvedValue({ id: 'upload-1' });
 });
 
+it('is the Yazı tipleri tab of Sertifika şablonları', async () => {
+  render(<CertificateFontsPage />);
+  expect(await screen.findByRole('heading', { name: 'Sertifika şablonları' })).toBeInTheDocument();
+  const tabs = screen.getByRole('navigation', { name: 'Sertifika şablonları' });
+  expect(within(tabs).getByRole('link', { name: 'Yazı tipleri' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  expect(within(tabs).getByRole('link', { name: 'Şablonlar' })).toHaveAttribute(
+    'href',
+    '/certificates/templates',
+  );
+});
+
 describe('Certificate fonts: the list', () => {
   it('lists the club fonts with the sample line, face, team and the Turkish letters', async () => {
     render(<CertificateFontsPage />);

@@ -414,12 +414,120 @@ describe('Etkinlikler listesi', () => {
     );
   });
 
+  it('archives nothing for an Owner team Leader: only a draft is theirs to delete', async () => {
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    for (const name of ['Yakın Kodu', 'İptal Kodu']) {
+      const menu = await openMenu(user, name);
+      expect(within(menu).queryByRole('menuitem', { name: 'Arşivle…' })).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+    }
+  });
+
+  it('offers Arşivle on a published, ended or cancelled event to event:manage', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      permissions: ['event:manage'],
+      teams: [{ team: 'GECEKODU', can: { 'event.update': true, 'event.delete': true } }],
+    });
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    let menu: HTMLElement;
+    for (const name of ['Yakın Kodu', 'Eski Kodu', 'İptal Kodu']) {
+      menu = await openMenu(user, name);
+      expect(within(menu).getByRole('menuitem', { name: 'Arşivle…' })).toBeInTheDocument();
+      expect(within(menu).queryByRole('menuitem', { name: 'Sil…' })).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+    }
+    menu = await openMenu(user, 'Taslak Kodu');
+    expect(within(menu).getByRole('menuitem', { name: 'Sil…' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Arşivle…' })).not.toBeInTheDocument();
+  });
+
+  it('follows core’s decision on the Event for Arşivle', async () => {
+    (eventsApi.list as jest.Mock).mockResolvedValue([
+      { ...rows[1], viewer: { via: 'privileged', can: { 'event.delete': true } } },
+      { ...rows[2], viewer: { via: 'owner', can: { 'event.delete': false } } },
+    ]);
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    const menu = await openMenu(user, 'Yakın Kodu');
+    expect(within(menu).getByRole('menuitem', { name: 'Arşivle…' })).toBeInTheDocument();
+    // core says no on the ended one: nothing else to offer, no menu
+    expect(screen.queryByRole('button', { name: 'Eski Kodu: eylemler' })).not.toBeInTheDocument();
+  });
+
+  it('hides Arşivle while core’s capabilities cannot be read', async () => {
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new TypeError('Failed to fetch'));
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    const menu = await openMenu(user, 'Yakın Kodu');
+    expect(within(menu).queryByRole('menuitem', { name: 'Arşivle…' })).not.toBeInTheDocument();
+  });
+
+  it('hides Arşivle from a DK reader: no event:manage', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      permissions: ['global:read'],
+      teams: [{ team: 'GECEKODU', can: { 'event.update': false, 'event.delete': false } }],
+    });
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    const menu = await openMenu(user, 'Yakın Kodu');
+    expect(within(menu).queryByRole('menuitem', { name: 'Arşivle…' })).not.toBeInTheDocument();
+  });
+
+  it('archives a published event after its own question naming the ticket holders', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ permissions: ['event:manage'] });
+    (eventsApi.list as jest.Mock).mockResolvedValue([{ ...rows[1], ticketCount: 3 }, rows[0]]);
+    (eventsApi.delete as jest.Mock).mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    const menu = await openMenu(user, 'Yakın Kodu');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Arşivle…' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '"Yakın Kodu" arşivlensin mi?' });
+    expect(dialog).toHaveTextContent(
+      'Etkinlik listelerden kalkar. Biletli 3 kişi etkinliği artık göremez.',
+    );
+    expect(ticketsApi.listByEvent).not.toHaveBeenCalled();
+    expect(eventsApi.delete).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Arşivle' }));
+    expect(eventsApi.delete).toHaveBeenCalledWith('u');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Yakın Kodu' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('archives without the line when nobody holds a ticket', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ permissions: ['event:manage'] });
+    (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('İptal Kodu');
+    const menu = await openMenu(user, 'İptal Kodu');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Arşivle…' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '"İptal Kodu" arşivlensin mi?' });
+    expect(ticketsApi.listByEvent).toHaveBeenCalledWith('c');
+    expect(within(dialog).queryByText(/Biletli/)).not.toBeInTheDocument();
+  });
+
   it('shows each row with its registrations, entries and what a draft lacks', async () => {
     (eventsApi.list as jest.Mock).mockResolvedValue([
       { ...rows[1], capacity: 120 },
       { ...rows[0], location: '', formUrl: undefined },
     ]);
     (eventsApi.stats as jest.Mock).mockResolvedValue({ eventStats: [stat('u', 42, 21)] });
+    // Giriş is off by default; this reader turned it on in Sütunlar
+    window.localStorage.setItem(
+      'skylab.admin.columns.events',
+      JSON.stringify(['when', 'registrations', 'checkins']),
+    );
     render(<EventsPage />);
     await listed('Yakın Kodu');
     const row = rowOf('Yakın Kodu');
@@ -428,6 +536,18 @@ describe('Etkinlikler listesi', () => {
     expect(within(row).getByText('· %50')).toBeInTheDocument();
     // The draft has no cover, place nor form: the first two are named
     expect(within(rowOf('Taslak Kodu')).getByText('Yer, kapak +1 eksik')).toBeInTheDocument();
+  });
+
+  it('shows four data columns by default; Giriş and Son 14 gün wait in Sütunlar', async () => {
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    expect(screen.getByRole('columnheader', { name: 'Kayıt' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Giriş' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Son 14 gün' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sütunlar' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Giriş' }));
+    expect(await screen.findByRole('columnheader', { name: 'Giriş' })).toBeInTheDocument();
   });
 
   it("falls back on the dashboard's figures when core has no list figures yet", async () => {

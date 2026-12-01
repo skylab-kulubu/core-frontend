@@ -20,7 +20,7 @@ describe('ticketCheckInMix', () => {
         { checkIns: [{ id: '2' }, { id: '3' }] },
       ]),
     ).toEqual([
-      { label: 'Giriş yaptı', count: 2 },
+      { label: 'Girdi', count: 2 },
       { label: 'Kayıtlı', count: 1 },
     ]);
   });

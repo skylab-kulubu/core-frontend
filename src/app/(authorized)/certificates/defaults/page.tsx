@@ -9,6 +9,7 @@ import {
   shownLayout,
   useTemplateBackgrounds,
 } from '@/components/certificates/use-template-backgrounds';
+import { CertificateTabs } from '@/components/certificates/CertificateTabs';
 import { ListPage } from '@/components/chrome/ListPage';
 import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
@@ -240,7 +241,8 @@ export default function CertificateDefaultsPage() {
 
   return (
     <ListPage
-      title="Sertifika varsayılanları"
+      title="Sertifika şablonları"
+      commands={<CertificateTabs active="/certificates/defaults" />}
       toolbar={
         <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>Sıra: etkinlik → ekip → kulüp</p>
       }
