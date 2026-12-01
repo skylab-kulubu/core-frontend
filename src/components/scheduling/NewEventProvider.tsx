@@ -20,7 +20,7 @@ export function useNewEvent() {
 
 /**
  * Every way to create an Event (the list, the dashboard, the menu) opens the
- * same page with the whole form in sections; there is no second, shorter form.
+ * same page and its five fields; the rest is set on the Event's own pages.
  */
 export function NewEventProvider({ children }: { children: ReactNode }) {
   const router = useRouter();

@@ -37,6 +37,8 @@ type EventLocationFieldsProps = {
   ownerTeam?: string;
   required?: boolean;
   placeholder?: string;
+  /** The name alone (a new Event): the address and the map wait for its settings. */
+  nameOnly?: boolean;
 };
 
 /** The regions the picker shows, read once per page; none when they cannot be read. */
@@ -70,6 +72,7 @@ export function EventLocationFields({
   ownerTeam = '',
   required = true,
   placeholder = 'YTÜ Davutpaşa',
+  nameOnly = false,
 }: EventLocationFieldsProps) {
   const id = useId();
   const listId = `${id}-places`;
@@ -100,6 +103,7 @@ export function EventLocationFields({
   }, [team]);
 
   useEffect(() => {
+    if (nameOnly) return;
     let cancelled = false;
     void readRegions().then((rows) => {
       if (cancelled) return;
@@ -110,7 +114,7 @@ export function EventLocationFields({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [nameOnly]);
 
   const lat = value.locationLat;
   const lng = value.locationLng;
@@ -225,16 +229,18 @@ export function EventLocationFields({
           </ul>
         ) : null}
       </div>
-      <label className="block space-y-1">
-        <FieldLabel>Açık adres</FieldLabel>
-        <Field
-          value={value.locationAddress ?? ''}
-          maxLength={LOCATION_ADDRESS_MAX}
-          placeholder="Davutpaşa Cd. No:127, Esenler/İstanbul"
-          onChange={(e) => onChange({ locationAddress: e.target.value })}
-        />
-      </label>
-      {showMap && region ? (
+      {nameOnly ? null : (
+        <label className="block space-y-1">
+          <FieldLabel>Açık adres</FieldLabel>
+          <Field
+            value={value.locationAddress ?? ''}
+            maxLength={LOCATION_ADDRESS_MAX}
+            placeholder="Davutpaşa Cd. No:127, Esenler/İstanbul"
+            onChange={(e) => onChange({ locationAddress: e.target.value })}
+          />
+        </label>
+      )}
+      {nameOnly ? null : showMap && region ? (
         <div className="space-y-1">
           {regions.length > 1 ? (
             <Select

@@ -1,23 +1,23 @@
 'use client';
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import { Button } from '@skylab-kulubu/skylcn-ui';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/layout/PageHeader';
 import {
   emptyEventForm,
-  EventEditor,
-  showIssueSection,
+  EventIdentityFields,
   type EventFormState,
 } from '@/components/scheduling/EventEditor';
-import { EventFormLayout } from '@/components/scheduling/EventFormLayout';
-import { seasonsApi, type Season } from '@/lib/api/seasons';
+import { CopyFromEarlierEvent } from '@/components/scheduling/CopyFromEarlierEvent';
+import { EventLocationFields } from '@/components/scheduling/EventLocationFields';
+import { DatePicker } from '@/components/forms/DatePicker';
 import { teamsApi } from '@/lib/api/teams';
 import { useEventCreate } from '@/lib/use-event-create';
 import { LoadError } from '@/components/chrome/LoadError';
-import { EventSaveIncomplete, saveEventWithSeason } from '@/lib/scheduling/save-event';
+import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 import { useNotify } from '@/lib/ui/use-notify';
-import { coreProblemMessage, formInUseOf, type FormInUse } from '@/lib/core-problems';
+import { coreProblemMessage } from '@/lib/core-problems';
 import { eventFormIssue } from '@/lib/events-view';
 import { formHandoffFromSearch } from '@/lib/event-forms';
 import {
@@ -28,10 +28,15 @@ import {
 } from '@/lib/event-draft';
 import { useAuth } from '@/context/AuthContext';
 import { eventFormChanged } from '@/lib/event-draft';
+import { newEventForm } from '@/lib/new-event';
 import { useUnsavedChanges } from '@/lib/ui/use-unsaved-changes';
-import { useTeamDecide } from '@/lib/use-app-can';
+import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 
+/**
+ * Yeni etkinlik: five fields, like a new form in Forms; the Event opens as a
+ * draft and the rest is set on its own pages (lib/new-event.ts).
+ */
 function NewEventPageContent() {
   const router = useRouter();
   const notify = useNotify();
@@ -46,19 +51,13 @@ function NewEventPageContent() {
     leaderTeams,
     ready: capabilitiesReady,
   } = useEventCreate(groups);
-  const teamDecide = useTeamDecide();
-  const [seasons, setSeasons] = useState<Season[]>([]);
   const [ownerOptions, setOwnerOptions] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [formInUse, setFormInUse] = useState<FormInUse | null>(null);
   const [form, setForm] = useState<EventFormState>(() =>
     emptyEventForm(privileged ? '' : (leaderTeams[0] ?? '')),
   );
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
-  // Set once an earlier save created the Event but could not finish: the
-  // next save updates it instead of creating another.
-  const [createdId, setCreatedId] = useState<string | null>(null);
   // What an untouched form holds, to tell typed work from none
   const blank = useRef<EventFormState | null>(null);
   const dirty = useMemo(
@@ -82,7 +81,7 @@ function NewEventPageContent() {
     persist(next);
   }
 
-  const [optionsFailed, setOptionsFailed] = useState({ teams: false, seasons: false });
+  const [optionsFailed, setOptionsFailed] = useState(false);
   const [optionsTry, setOptionsTry] = useState(0);
 
   useEffect(() => {
@@ -99,18 +98,10 @@ function NewEventPageContent() {
         : leaderTeams.length
           ? leaderTeams
           : fromTeams;
-      let seasonsRead = true;
-      const seasonRows = privileged
-        ? await seasonsApi.list().catch(() => {
-            seasonsRead = false;
-            return [];
-          })
-        : [];
       if (cancelled) return;
       setOwnerOptions(options);
-      setSeasons(seasonRows);
       // A leader's own teams are known without the list; only the wider choice needs it
-      setOptionsFailed({ teams: !teamsRead && !leaderTeams.length, seasons: !seasonsRead });
+      setOptionsFailed(!teamsRead && !leaderTeams.length);
     })();
     return () => {
       cancelled = true;
@@ -125,7 +116,7 @@ function NewEventPageContent() {
     const empty = emptyEventForm(privileged ? '' : (leaderTeams[0] ?? ''));
     blank.current = empty;
     const restored = ensureReservedEventId(
-      restoreEventEditor(sessionStorage, window.location.href, empty, handoff),
+      newEventForm(restoreEventEditor(sessionStorage, window.location.href, empty, handoff), empty),
     );
     setForm(restored);
     persist(restored);
@@ -141,92 +132,88 @@ function NewEventPageContent() {
     );
   }
 
+  const patch = (partial: Partial<EventFormState>) => updateForm({ ...form, ...partial });
+
   return (
-    <div className="space-y-6">
-      <PageHeader title="Yeni etkinlik" />
+    <div className="flex max-w-xl flex-col gap-5">
+      <PageHeader
+        title="Yeni etkinlik"
+        description="Taslak olarak açılır. Kayıt, bilet ve öteki ayarlar etkinliğin sayfasında."
+      />
       {!ready ? (
         <p className="text-subtle-foreground text-sm">Yükleniyor…</p>
       ) : (
-        <EventFormLayout
-          dirty={dirty}
-          saving={saving}
-          submitLabel="Oluştur"
-          onCancel={() => guard.leave('/events')}
-          error={error}
-          extra={
-            createdId ? (
-              <p className="mb-2 text-sm">
-                <Link href={`/events/${createdId}`} className="text-skylab-300 hover:underline">
-                  Oluşturulan etkinliği aç
-                </Link>
-              </p>
-            ) : null
-          }
+        <form
+          noValidate
+          className="space-y-4"
           onSubmit={async (e) => {
             e.preventDefault();
             const issue = eventFormIssue(form);
             if (issue) {
               setError(issue);
-              showIssueSection(issue);
               return;
             }
             setSaving(true);
             setError(null);
-            setFormInUse(null);
             try {
-              const id = await saveEventWithSeason(form, createdId ?? undefined);
+              const id = await saveEventWithSeason(form);
               if (typeof window !== 'undefined')
                 clearEventDraft(sessionStorage, window.location.href);
               notify.success('Etkinlik oluşturuldu');
               guard.allowLeave();
               router.push(`/events/${id}`);
             } catch (err) {
-              if (err instanceof EventSaveIncomplete) {
-                setCreatedId(err.eventId);
-                setError(
-                  `Etkinlik oluşturuldu, ama kaydı tamamlanamadı: ${coreProblemMessage(err.cause, 'Kaydedilemedi')} Kaydet bu etkinliği günceller; yeni etkinlik açılmaz.`,
-                );
-              } else {
-                setError(coreProblemMessage(err, 'Oluşturulamadı'));
-                setFormInUse(formInUseOf(err));
-              }
+              setError(coreProblemMessage(err, 'Oluşturulamadı'));
             } finally {
               setSaving(false);
             }
           }}
         >
-          <EventEditor
+          {optionsFailed ? (
+            <LoadError title="Ekipler yüklenemedi" onRetry={() => setOptionsTry((n) => n + 1)} />
+          ) : null}
+          <EventIdentityFields
             value={form}
-            onChange={updateForm}
+            patch={patch}
             ownerOptions={ownerOptions}
             lockOwner={!privileged && leaderTeams.length === 1}
-            seasons={seasons}
-            showSeason={privileged}
             ownerOptional={privileged}
-            assignDoorStaff={teamDecide(form.ownerTeam ?? '', 'event.assignDoorStaff', privileged)}
-            returnTo={typeof window !== 'undefined' ? window.location.href : ''}
-            onLeaveToSkyforms={() => {
-              // The draft comes back with the form: no question on the way out
-              persist(form);
-              guard.allowLeave();
-            }}
-            formInUse={formInUse}
-            notices={{
-              temel: optionsFailed.teams ? (
-                <LoadError
-                  title="Ekipler yüklenemedi"
-                  onRetry={() => setOptionsTry((n) => n + 1)}
-                />
-              ) : null,
-              yayin: optionsFailed.seasons ? (
-                <LoadError
-                  title="Sezonlar yüklenemedi"
-                  onRetry={() => setOptionsTry((n) => n + 1)}
-                />
-              ) : null,
-            }}
+            withDescription={false}
           />
-        </EventFormLayout>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <DatePicker
+              label="Başlangıç"
+              value={form.startDate ?? ''}
+              onChange={(startDate) => patch({ startDate })}
+            />
+            <DatePicker
+              label="Bitiş"
+              value={form.endDate ?? ''}
+              onChange={(endDate) => patch({ endDate })}
+            />
+          </div>
+          <EventLocationFields value={form} ownerTeam={form.ownerTeam} onChange={patch} nameOnly />
+          {error ? (
+            <div role="alert" className="text-destructive text-sm">
+              {error}
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button className={BUTTON_TEXT} type="submit" variant="primary" pending={saving}>
+              Oluştur
+            </Button>
+            <Button
+              className={BUTTON_TEXT}
+              type="button"
+              variant="ghost"
+              onClick={() => guard.leave('/events')}
+              disabled={saving}
+            >
+              Vazgeç
+            </Button>
+            <CopyFromEarlierEvent className="sm:ml-auto" />
+          </div>
+        </form>
       )}
       {guard.dialog}
     </div>
