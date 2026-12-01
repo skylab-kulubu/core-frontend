@@ -31,8 +31,8 @@ describe('UserCardView', () => {
     // Without the account there is no account tab
     expect(screen.queryByRole('link', { name: 'Hesap ve güvenlik' })).toBeNull();
     expect(screen.getByText('555')).toBeInTheDocument();
-    expect(screen.getByText('Kişiye doğrudan verilmiş rol')).toBeInTheDocument();
-    expect(screen.getByText('core: events:write')).toBeInTheDocument();
+    expect(screen.getByText('Kişiye verilmiş rol')).toBeInTheDocument();
+    expect(screen.getByText('Yönetim: events:write')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /WEBLAB/ })).toHaveAttribute('href', '/groups/g-web');
     // Roles and their Kaldır are on Gruplar ve yetkiler
     expect(screen.queryByRole('button', { name: 'Kaldır' })).toBeNull();
@@ -55,10 +55,7 @@ describe('UserCardView', () => {
       'aria-current',
       'page',
     );
-    expect(screen.getByRole('link', { name: /UYELER.*WEBLAB/ })).toHaveAttribute(
-      'href',
-      '/groups/g-web',
-    );
+    expect(screen.getByRole('link', { name: 'WEBLAB' })).toHaveAttribute('href', '/groups/g-web');
     await userEvent.click(screen.getByRole('button', { name: 'Grup ekle' }));
     expect(onAddGroup).toHaveBeenCalled();
     expect(screen.getByText('send')).toBeInTheDocument();

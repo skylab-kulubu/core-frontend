@@ -37,6 +37,7 @@ import { useCapabilities } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { matchesQuery } from '@/lib/list-query';
 import { rolePlacementMessage } from '@/lib/role-placement';
+import { roleName } from '@/lib/role-labels';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useListParams } from '@/lib/ui/use-list-params';
@@ -137,7 +138,7 @@ export default function AppPage() {
   const groups = rows.filter((row) => row.type === 'group').length;
   const people = rows.length - groups;
   const searched = rows.filter((row) =>
-    matchesQuery(list.q, row.name, row.path, row.email, row.role),
+    matchesQuery(list.q, row.name, row.path, row.email, row.role, roleName(row.role, clientId)),
   );
   const shown = searched.filter((row) => view === 'all' || row.type === view);
   const showSection = (next: AppSection, change: { view?: string } = {}) => {
@@ -148,7 +149,7 @@ export default function AppPage() {
 
   function remove(row: AppAssignment) {
     confirm({
-      title: `${row.role}, ${row.name || row.path || row.id} için kaldırılsın mı?`,
+      title: `${roleName(row.role, clientId)}, ${row.name || row.path || row.id} için kaldırılsın mı?`,
       description: removalText(row),
       actionLabel: 'Atamayı kaldır',
       onConfirm: async () => {
@@ -195,7 +196,9 @@ export default function AppPage() {
       from: 'sm',
       header: 'Rol',
       cell: (row) => (
-        <code className="text-secondary-foreground truncate font-mono text-xs">{row.role}</code>
+        <span className="text-secondary-foreground truncate text-[13px]/5" title={row.role}>
+          {roleName(row.role, clientId)}
+        </span>
       ),
     },
     {

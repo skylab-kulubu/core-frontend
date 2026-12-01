@@ -10,7 +10,8 @@ import type { ClientRole, UserCard, UserProfilePatch } from '@/lib/api/identity'
 import { PERSON_TABS, personTabHref, type PersonTab } from '@/lib/person-tabs';
 import { roleKey } from '@/lib/picker';
 import { profilePictureSrc } from '@/lib/profile-picture';
-import { groupTrail, rolesByApp } from '@/lib/user-directory';
+import { appName, appRoleName, groupPlainName, roleName } from '@/lib/role-labels';
+import { rolesByApp } from '@/lib/user-directory';
 import { UserProfileForm } from './UserProfileForm';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -101,24 +102,17 @@ function Facts({ rows }: { rows: { label: string; value: string }[] }) {
   );
 }
 
-function Trail({ path }: { path: string }) {
-  const parts = groupTrail(path);
+/** A Group as its name ("GECEKODU · Lider"), its path only in the tooltip. */
+function GroupName({
+  group,
+}: {
+  group: { name: string; path: string; attributes?: Record<string, string> };
+}) {
+  const { title, detail } = groupPlainName(group);
   return (
-    <span className="flex min-w-0 items-center gap-1 text-sm">
-      {parts.map((part, index) => (
-        <span key={`${part}-${index}`} className="flex min-w-0 items-center gap-1">
-          {index ? <ChevronRight className="text-subtle-foreground size-3 shrink-0" /> : null}
-          <span
-            className={
-              index === parts.length - 1
-                ? 'text-foreground-strong truncate font-medium'
-                : 'text-muted-foreground truncate'
-            }
-          >
-            {part}
-          </span>
-        </span>
-      ))}
+    <span className="flex min-w-0 items-center gap-1.5 text-sm" title={group.path}>
+      <span className="text-foreground-strong truncate font-medium">{title}</span>
+      {detail ? <span className="text-muted-foreground shrink-0">· {detail}</span> : null}
     </span>
   );
 }
@@ -134,7 +128,7 @@ function GroupList({ card }: { card: UserCard }) {
             href={`/groups/${encodeURIComponent(group.id)}`}
             className="hover:bg-accent group/row -mx-2 flex items-center gap-2 rounded-md px-2 py-2"
           >
-            <Trail path={group.path} />
+            <GroupName group={group} />
             <ChevronRight className="text-muted-foreground group-hover/row:text-skylab-300 ml-auto size-4 shrink-0" />
           </Link>
         </li>
@@ -158,10 +152,12 @@ function RoleList({
         <ul aria-label="Gruptan gelen roller" className="space-y-2">
           {inherited.map((entry) => (
             <li key={entry.app} className="flex flex-wrap items-center gap-1.5">
-              <span className="text-muted-foreground w-24 shrink-0 text-[13px]/5">{entry.app}</span>
+              <span className="text-muted-foreground w-24 shrink-0 text-[13px]/5">
+                {appName(entry.app)}
+              </span>
               {entry.roles.map((role) => (
-                <Badge key={role} tone="neutral" className="text-xs">
-                  {role}
+                <Badge key={role} tone="neutral" className="text-xs" title={role}>
+                  {roleName(role, entry.app)}
                 </Badge>
               ))}
             </li>
@@ -171,15 +167,15 @@ function RoleList({
         <p className="text-subtle-foreground text-sm">Gruptan gelen rol yok</p>
       )}
       {extra.length ? (
-        <Notice tone="warning" title={`Doğrudan rol: ${extra.length}`}>
-          <ul aria-label="Doğrudan roller" className="mt-2 space-y-1.5">
+        <Notice tone="warning" title={`Kişiye verilmiş rol: ${extra.length}`}>
+          <ul aria-label="Kişiye verilmiş roller" className="mt-2 space-y-1.5">
             {extra.map((role) => (
               <li key={roleKey(role)} className="flex items-center gap-2">
                 <span className="text-muted-foreground w-24 shrink-0 text-[13px]/5">
-                  {role.clientId}
+                  {appName(role.clientId)}
                 </span>
-                <Badge tone="warning" className="text-xs">
-                  {role.role}
+                <Badge tone="warning" className="text-xs" title={role.role}>
+                  {roleName(role.role, role.clientId)}
                 </Badge>
                 {onRemoveRole ? (
                   <Button
@@ -207,9 +203,7 @@ function GroupNames({ card }: { card: UserCard }) {
   return (
     <ul className="flex flex-col gap-1">
       {groups.map((group) => {
-        const parts = groupTrail(group.path);
-        const name = parts[parts.length - 1] ?? group.name;
-        const parent = parts.length > 1 ? parts[parts.length - 2] : null;
+        const { title, detail } = groupPlainName(group);
         return (
           <li key={group.id}>
             <Link
@@ -217,9 +211,9 @@ function GroupNames({ card }: { card: UserCard }) {
               title={group.path}
               className="hover:bg-accent -mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm"
             >
-              <span className="text-foreground truncate">{name}</span>
-              {parent ? (
-                <span className={`text-muted-foreground shrink-0 ${TEXT_SECONDARY}`}>{parent}</span>
+              <span className="text-foreground truncate">{title}</span>
+              {detail ? (
+                <span className={`text-muted-foreground shrink-0 ${TEXT_SECONDARY}`}>{detail}</span>
               ) : null}
             </Link>
           </li>
@@ -342,7 +336,7 @@ export function UserCardView(props: UserCardViewProps) {
               {extra.length ? (
                 <Notice
                   tone="warning"
-                  title="Kişiye doğrudan verilmiş rol"
+                  title="Kişiye verilmiş rol"
                   action={
                     <Button
                       size="sm"
@@ -354,7 +348,7 @@ export function UserCardView(props: UserCardViewProps) {
                     </Button>
                   }
                 >
-                  {extra.map((role) => `${role.clientId}: ${role.role}`).join(', ')}
+                  {extra.map((role) => appRoleName(role.clientId, role.role)).join(', ')}
                 </Notice>
               ) : null}
             </div>

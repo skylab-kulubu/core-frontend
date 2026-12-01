@@ -26,6 +26,7 @@ import { personTabFrom, personTabHref } from '@/lib/person-tabs';
 import { pickerMatch } from '@/lib/picker';
 import { useAppCan } from '@/lib/use-app-can';
 import { useAuth } from '@/context/AuthContext';
+import { appName, appRoleName } from '@/lib/role-labels';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
@@ -177,8 +178,8 @@ export default function UserDetailPage() {
   const removeRole = canWrite
     ? (role: ClientRole) =>
         confirm({
-          title: `${role.role} rolü ${name} kişisinden kaldırılsın mı?`,
-          description: `${role.clientId} uygulamasında bu rolün verdiği yetkiler gider. Kişi bu yetkiyi sürdürecekse önce rolü taşıyan gruba ekle.`,
+          title: `${appRoleName(role.clientId, role.role)} rolü ${name} kişisinden kaldırılsın mı?`,
+          description: `${appName(role.clientId)} uygulamasında bu rolün verdiği yetkiler gider. Kişi bu yetkiyi sürdürecekse önce rolü taşıyan gruba ekle.`,
           actionLabel: 'Rolü kaldır',
           onConfirm: async () => {
             await identityApi.removeExtraRole(cardId, role);

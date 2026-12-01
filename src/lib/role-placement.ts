@@ -38,31 +38,30 @@ export type RolePlacementReason =
 /** A Turkish sentence for each reason core gives on a refused mapping. */
 export const ROLE_PLACEMENT_MESSAGES: Record<RolePlacementReason, string> = {
   privileged_subgroup:
-    'Yönetim kökünün altındaki gruplara rol verilmez; rolü kökün kendisine (ör. /UYELER/YK) ver.',
+    'Yönetim kökünün altındaki gruplara rol verilmez; rolü kökün kendisine (ör. YK grubu) ver.',
   members_root:
-    '/UYELER grubuna rol verilmez: bütün üyeler alırdı. /ROLLER altında bir rol grubu kullan.',
-  area: 'Alan grubuna rol verilmez: altındaki bütün ekipler alırdı. /ROLLER altında bir rol grubu kullan.',
-  team: 'Ekip ya da alt ekip grubuna rol verilmez; rolü en üst ekibin LIDERLER ya da KOORDINATORLER grubuna ver ya da /ROLLER altında bir rol grubu kullan.',
+    'Üyeler grubuna rol verilmez: bütün üyeler alırdı. Roller altında bir rol grubu kullan.',
+  area: 'Alan grubuna rol verilmez: altındaki bütün ekipler alırdı. Roller altında bir rol grubu kullan.',
+  team: 'Ekip ya da alt ekip grubuna rol verilmez; rolü en üst ekibin lider ya da koordinatör grubuna ver ya da Roller altında bir rol grubu kullan.',
   sub_team_leader_group:
-    'Alt ekibin lider grubuna rol verilmez; yalnız en üst ekibin LIDERLER/KOORDINATORLER grubu rol alır.',
-  roles_root:
-    '/ROLLER grubunun kendisine rol verilmez; altındaki bir rol grubuna (/ROLLER/<UYGULAMA>-<ROL>) ver.',
+    'Alt ekibin lider grubuna rol verilmez; yalnız en üst ekibin lider ya da koordinatör grubu rol alır.',
+  roles_root: 'Roller grubunun kendisine rol verilmez; altındaki bir rol grubuna ver.',
   roles_group_not_leaf:
     'Altında grup olan rol grubuna rol verilmez: roller alttaki gruplara da geçerdi.',
-  roles_nested: 'Rol grubu doğrudan /ROLLER altında olmalı: /ROLLER/<UYGULAMA>-<ROL>.',
+  roles_nested: 'Rol grubu doğrudan Roller altında olmalı.',
   outside_role_places:
-    'Roller yalnız yönetim köküne, en üst ekibin lider grubuna ya da /ROLLER altındaki bir rol grubuna verilir.',
+    'Roller yalnız yönetim köküne, en üst ekibin lider grubuna ya da Roller altındaki bir rol grubuna verilir.',
   top_team_admin_role:
-    'En üst ekip grubuna yalnız uygulama rolü verilir (ör. form ya da Notify erişimi). Yönetici rolünü lider grubuna ya da /ROLLER altındaki bir rol grubuna ver.',
+    'En üst ekip grubuna yalnız uygulama rolü verilir (ör. form ya da Notify erişimi). Yönetici rolünü lider grubuna ya da Roller altındaki bir rol grubuna ver.',
   admin_role: 'Panelden yalnız uygulama rolü atanır; yönetici rolleri kodda tanımlıdır.',
-  code_area: 'Yönetim kökleri ve /ROLLER kodda tanımlıdır; panelden değiştirilmez.',
+  code_area: 'Yönetim kökleri ve Roller grubu kodda tanımlıdır; panelden değiştirilmez.',
   service_account: 'Servis hesaplarının rolleri kodda tanımlıdır.',
   inactive_user: 'Hesap kapalı ya da silinmiş; atama yapılamaz.',
   use_app_assignments: 'Bu grubun uygulama rolleri Uygulamalar sayfasından atanır ve kaldırılır.',
 };
 
 const GENERAL_PLACEMENT =
-  'Bu gruba rol verilemez. Roller yalnız yönetim köküne, en üst ekibin lider grubuna ya da /ROLLER altındaki bir rol grubuna verilir.';
+  'Bu gruba rol verilemez. Roller yalnız yönetim köküne, en üst ekibin lider grubuna ya da Roller altındaki bir rol grubuna verilir.';
 
 /** The Turkish sentence for a `role_placement` refusal's reason; an unknown reason gets the rule itself. */
 export function rolePlacementMessage(reason: unknown): string {
