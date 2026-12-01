@@ -143,10 +143,11 @@ export function ListPageFrame({
 
 /**
  * Around the open tab of an object page (a workspace with its band and menu): a list page
- * there flows with the page around it instead of fitting the screen.
+ * there flows with the page around it instead of fitting the screen; `flow={false}` (an object
+ * page whose open page is one list) lets it fit. Always drawn, so the tree stays the same.
  */
-export function ListPagesFlow({ children }: { children: ReactNode }) {
-  return <FitsScreen.Provider value={false}>{children}</FitsScreen.Provider>;
+export function ListPagesFlow({ flow = true, children }: { flow?: boolean; children: ReactNode }) {
+  return <FitsScreen.Provider value={!flow}>{children}</FitsScreen.Provider>;
 }
 
 /**
