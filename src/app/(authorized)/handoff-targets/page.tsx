@@ -182,7 +182,7 @@ export default function HandoffTargetsPage() {
           searchLabel="Site ara"
           viewsLabel="Geçiş durumu"
           views={[
-            { value: 'all', label: 'Hepsi', count: searched.length },
+            { value: 'all', label: 'Tümü', count: searched.length },
             { value: 'on', label: 'Açık', count: on.length },
             { value: 'off', label: 'Kapalı', count: searched.length - on.length },
           ]}

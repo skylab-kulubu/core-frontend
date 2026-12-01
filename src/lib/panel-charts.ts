@@ -23,7 +23,7 @@ export function ticketCheckInMix(
     else registered += 1;
   }
   return [
-    { label: 'Giriş yaptı', count: checkedIn },
+    { label: 'Girdi', count: checkedIn },
     { label: 'Kayıtlı', count: registered },
   ];
 }

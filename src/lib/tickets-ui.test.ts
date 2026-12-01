@@ -101,7 +101,7 @@ describe('ticket roster row', () => {
     expect(row.sourceFormLabel).toBe('Üye kaydı');
     expect(row.sourceFormHref).toBeNull();
     expect(row.createdAtLabel).toBe('05 Oca');
-    expect(row.statusLabel).toBe('Giriş yaptı');
+    expect(row.statusLabel).toBe('Girdi');
   });
 });
 
