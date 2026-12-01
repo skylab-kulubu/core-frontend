@@ -380,7 +380,7 @@ describe('Event workspace layout', () => {
     );
   });
 
-  it('shows the list alone, without Kayıt ayarları, to who does not edit the event', async () => {
+  it('shows the list and its charts, without Kayıt ayarları, to who does not edit the event', async () => {
     signInAs(['/UYELER/DK']);
     // core: DK reads every event and writes none
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({
@@ -396,9 +396,12 @@ describe('Event workspace layout', () => {
       '/events/e1/participants',
     );
     await screen.findByRole('heading', { name: 'GeceKodu' });
-    await waitFor(() =>
-      expect(screen.queryByRole('navigation', { name: 'Katılımcılar' })).not.toBeInTheDocument(),
+    const parts = await screen.findByRole('navigation', { name: 'Katılımcılar' });
+    expect(within(parts).getByRole('link', { name: 'Grafikler' })).toHaveAttribute(
+      'href',
+      '/events/e1/participants/charts',
     );
+    expect(within(parts).queryByRole('link', { name: 'Kayıt ayarları' })).not.toBeInTheDocument();
   });
 
   it.each([

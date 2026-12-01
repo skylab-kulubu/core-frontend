@@ -84,6 +84,11 @@ export function eventRegistrationSettingsHref(eventId: string): string {
   return `${eventTabHref(eventId, 'participants')}/settings`;
 }
 
+/** Katılımcılar › Grafikler: registrations over time, the door and the guest/member split. */
+export function eventParticipantChartsHref(eventId: string): string {
+  return `${eventTabHref(eventId, 'participants')}/charts`;
+}
+
 /** A card on a page (#kapi-gorevlileri on Kapı), for a link that lands on it. */
 export function withCard(href: string, card?: string): string {
   return card ? `${href}#${card}` : href;
@@ -119,9 +124,10 @@ export function eventPageFromPath(pathname: string): EventPage | null {
   );
   if (!tab) return null;
   if (!sub) return { kind: 'tab', tab };
-  return tab === 'participants' && sub === 'settings'
-    ? { kind: 'tab', tab, registrationSettings: true }
-    : null;
+  if (tab !== 'participants') return null;
+  if (sub === 'settings') return { kind: 'tab', tab, registrationSettings: true };
+  // Grafikler is a part of Katılımcılar as Kayıt ayarları is: the menu marks Katılımcılar
+  return sub === 'charts' ? { kind: 'tab', tab } : null;
 }
 
 /** The tab a path under /events/[id] shows; null for a setting or a page outside the tabs. */

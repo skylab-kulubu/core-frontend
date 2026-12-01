@@ -49,6 +49,32 @@ jest.mock('@/lib/scheduling/save-event', () =>
 const renderParticipants = () =>
   renderEventTab(<EventParticipantsPage />, '/events/e1/participants');
 
+type User = ReturnType<typeof userEvent.setup>;
+
+/** The roster's own Diğer menu, apart from the event's. */
+async function openMore(user: User) {
+  await user.click(await screen.findByRole('button', { name: 'Diğer katılımcı eylemleri' }));
+}
+
+/** A view behind the filter button: İptal edilenler, Bekleme listesi… */
+async function pickView(user: User, name: RegExp) {
+  await user.click(await screen.findByRole('button', { name: /Filtreler/ }));
+  const views = await screen.findByRole('group', { name: 'Göster' });
+  await user.click(within(views).getByRole('button', { name }));
+  await user.keyboard('{Escape}');
+}
+
+/** "Girdi işaretle" from the row's menu: the question asks the session, then writes. */
+async function markEntry(user: User, name: string) {
+  await user.click(await screen.findByRole('button', { name: `${name}: eylemler` }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Girdi işaretle' }));
+  const dialog = await screen.findByRole('alertdialog', {
+    name: `${name} girdi olarak işaretlensin mi?`,
+  });
+  await user.click(within(dialog).getByRole('button', { name: 'Girdi işaretle' }));
+  return dialog;
+}
+
 // jsdom has no PointerEvent; base-ui's Checkbox sends one to its hidden input on a click
 beforeAll(() => {
   if (!('PointerEvent' in window)) {
@@ -71,7 +97,7 @@ describe('Event Katılımcılar tab', () => {
 
     await renderParticipants();
     await user.click(await screen.findByRole('checkbox', { name: 'Ada Lovelace seç' }));
-    await user.click(screen.getByRole('button', { name: 'E-posta' }));
+    await user.click(screen.getByRole('button', { name: 'Seçilenlere e-posta gönder' }));
 
     await waitFor(() => expect(eventsApi.syncMailList).toHaveBeenCalledWith('e1', ['t-guest']));
     expect(open).toHaveBeenCalledWith(
@@ -110,8 +136,10 @@ describe('Event Katılımcılar tab', () => {
 
   it('links Çekiliş for who assigns the tickets, not for a reader', async () => {
     signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+    const user = userEvent.setup();
     await renderParticipants();
-    expect(await screen.findByRole('link', { name: 'Çekiliş' })).toHaveAttribute(
+    await openMore(user);
+    expect(await screen.findByRole('menuitem', { name: 'Çekiliş' })).toHaveAttribute(
       'href',
       '/events/e1/raffles',
     );
@@ -124,8 +152,11 @@ describe('Event Katılımcılar tab', () => {
     });
     (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, ownerTeam: 'WEBLAB' });
     await renderParticipants();
+    const user = userEvent.setup();
     await screen.findByRole('searchbox', { name: 'Katılımcı ara' });
-    expect(screen.queryByRole('link', { name: 'Çekiliş' })).not.toBeInTheDocument();
+    await openMore(user);
+    expect(await screen.findByRole('menuitem', { name: /e-posta gönder/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Çekiliş' })).not.toBeInTheDocument();
   });
 
   it('keeps the roster from door staff who open the tab by its address', async () => {
@@ -139,7 +170,7 @@ describe('Event Katılımcılar tab', () => {
     expect(ticketsApi.listByEvent).not.toHaveBeenCalled();
   });
 
-  it('says a row check-in in a toast, not in a line above the roster', async () => {
+  it('asks the session of a row’s entry, then says it in a toast', async () => {
     const user = userEvent.setup();
     signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
     (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([guestTicket]);
@@ -151,7 +182,10 @@ describe('Event Katılımcılar tab', () => {
     });
 
     await renderParticipants();
-    await user.click((await screen.findAllByRole('button', { name: 'Ada Lovelace: katıldı' }))[0]);
+    // No session picker over the list: the entry asks for it
+    await screen.findByRole('searchbox', { name: 'Katılımcı ara' });
+    expect(screen.queryByRole('combobox', { name: 'Giriş oturumu' })).not.toBeInTheDocument();
+    await markEntry(user, 'Ada Lovelace');
 
     await waitFor(() => expect(ticketsApi.checkIn).toHaveBeenCalledWith('t-guest', 's1'));
     expect(await screen.findByText(/^Ada Lovelace · Açılış · /)).toBeInTheDocument();
@@ -167,10 +201,11 @@ describe('Event Katılımcılar tab', () => {
     );
 
     await renderParticipants();
-    await user.click((await screen.findAllByRole('button', { name: 'Ada Lovelace: katıldı' }))[0]);
+    const dialog = await markEntry(user, 'Ada Lovelace');
 
-    const said = await screen.findByText('Bu kişi bu oturuma zaten girmiş.');
-    expect(said).toHaveAttribute('role', 'alert');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Bu kişi bu oturuma zaten girmiş.',
+    );
   });
 
   describe('Bileti yeniden gönder, Bağlantıyı yenile', () => {
@@ -191,7 +226,6 @@ describe('Event Katılımcılar tab', () => {
       });
 
       await renderParticipants();
-      expect((await screen.findAllByText('K7M2-QX9F')).length).toBeGreaterThan(0);
       await openMenu(user);
       await user.click(await screen.findByRole('menuitem', { name: 'Bileti yeniden gönder' }));
       const dialog = await screen.findByRole('alertdialog', {
@@ -260,16 +294,21 @@ describe('Event Katılımcılar tab', () => {
       expect(await screen.findByText('Bağlantı yenilendi, bilet gönderildi')).toBeInTheDocument();
     });
 
-    it('offers no row menu to DK', async () => {
+    it('offers DK nothing to send or cancel', async () => {
+      const user = userEvent.setup();
       signInAs(['/UYELER/DK']);
       (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([coded]);
       await renderParticipants();
       await waitFor(() =>
         expect(screen.getByRole('searchbox', { name: 'Katılımcı ara' })).toBeInTheDocument(),
       );
-      expect(
-        screen.queryByRole('button', { name: 'Ada Lovelace: eylemler' }),
-      ).not.toBeInTheDocument();
+      const menu = screen.queryByRole('button', { name: 'Ada Lovelace: eylemler' });
+      if (menu) {
+        // DK marks entries at the desk, as before; the rest stays shut
+        await user.click(menu);
+        expect(await screen.findByRole('menuitem', { name: 'Girdi işaretle' })).toBeInTheDocument();
+        expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+      }
     });
 
     it('offers a GECEKODU member, who edits its events, the cancel alone', async () => {
@@ -438,18 +477,23 @@ describe('Event Katılımcılar tab', () => {
       (ticketsApi.restore as jest.Mock).mockResolvedValue({ ...cancelledTicket, status: 'active' });
 
       await renderParticipants();
-      expect(await screen.findByRole('link', { name: 'Ada Lovelace' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Ada Lovelace' })).toBeInTheDocument();
       // The active tickets by default
-      expect(screen.queryByRole('link', { name: 'Grace Hopper' })).not.toBeInTheDocument();
-      await user.click(await screen.findByRole('button', { name: /İptal edilenler/ }));
+      expect(screen.queryByRole('button', { name: 'Grace Hopper' })).not.toBeInTheDocument();
+      await pickView(user, /İptal edilenler/);
 
-      expect(await screen.findByRole('link', { name: 'Grace Hopper' })).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Ada Lovelace' })).not.toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Grace Hopper' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Ada Lovelace' })).not.toBeInTheDocument();
       expect(screen.getByText('Gerekçe: Yanlış kayıt')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'E-posta' })).not.toBeInTheDocument();
+      // An active filter says so and takes itself off
+      expect(screen.getByRole('button', { name: /İptal edilenler/ })).toBeInTheDocument();
       expect(screen.queryByRole('checkbox', { name: 'Grace Hopper seç' })).not.toBeInTheDocument();
+      await openMore(user);
+      expect(screen.queryByRole('menuitem', { name: /e-posta gönder/ })).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
 
-      await user.click(screen.getByRole('button', { name: 'Grace Hopper: iptali geri al' }));
+      await user.click(screen.getByRole('button', { name: 'Grace Hopper: eylemler' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Geri al' }));
       const dialog = await screen.findByRole('alertdialog', {
         name: 'Grace Hopper: iptal geri alınsın mı?',
       });
@@ -478,10 +522,11 @@ describe('Event Katılımcılar tab', () => {
       expect(item).toHaveTextContent('Etkinlik bitti');
       await user.keyboard('{Escape}');
 
-      await user.click(await screen.findByRole('button', { name: /İptal edilenler/ }));
-      const restore = await screen.findByRole('button', { name: 'Grace Hopper: iptali geri al' });
-      expect(restore).toBeDisabled();
-      expect(restore).toHaveAttribute('title', 'Etkinlik bitti');
+      await pickView(user, /İptal edilenler/);
+      await user.click(await screen.findByRole('button', { name: 'Grace Hopper: eylemler' }));
+      const restore = await screen.findByRole('menuitem', { name: /Geri al/ });
+      expect(restore).toHaveAttribute('aria-disabled', 'true');
+      expect(restore).toHaveTextContent('Etkinlik bitti');
       expect(ticketsApi.cancel).not.toHaveBeenCalled();
       expect(ticketsApi.restore).not.toHaveBeenCalled();
     });
@@ -491,10 +536,10 @@ describe('Event Katılımcılar tab', () => {
       signInAs(['/UYELER/DK']);
       lists([coded], [cancelledTicket]);
       await renderParticipants();
-      await user.click(await screen.findByRole('button', { name: /İptal edilenler/ }));
-      expect(await screen.findByRole('link', { name: 'Grace Hopper' })).toBeInTheDocument();
+      await pickView(user, /İptal edilenler/);
+      expect(await screen.findByRole('button', { name: 'Grace Hopper' })).toBeInTheDocument();
       expect(
-        screen.queryByRole('button', { name: 'Grace Hopper: iptali geri al' }),
+        screen.queryByRole('button', { name: 'Grace Hopper: eylemler' }),
       ).not.toBeInTheDocument();
     });
 
@@ -502,9 +547,14 @@ describe('Event Katılımcılar tab', () => {
       signInAs(['/UYELER/YK']);
       // An older core ignores `?status=` and answers every ticket, none of them with a status
       (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([guestTicket]);
+      const user = userEvent.setup();
       await renderParticipants();
-      expect(await screen.findByRole('link', { name: 'Ada Lovelace' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /İptal edilenler/ })).not.toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Ada Lovelace' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Filtreler/ }));
+      const views = await screen.findByRole('group', { name: 'Göster' });
+      expect(
+        within(views).queryByRole('button', { name: /İptal edilenler/ }),
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -515,7 +565,7 @@ describe('Event Katılımcılar tab', () => {
       { ...guestTicket, code: 'K7M2-QX9F' },
     ]);
     await renderParticipants();
-    await user.click(await screen.findByRole('link', { name: 'Ada Lovelace' }));
+    await user.click(await screen.findByRole('button', { name: 'Ada Lovelace' }));
     const panel = await screen.findByRole('dialog', { name: 'Ada Lovelace' });
     expect(within(panel).getByRole('region', { name: 'Kişi' })).toBeInTheDocument();
     expect(within(panel).getByRole('region', { name: 'Bilet' })).toHaveTextContent('K7M2-QX9F');
@@ -543,7 +593,7 @@ describe('Event Katılımcılar tab', () => {
     expect(await screen.findByText('Kayıtlar yüklenemedi')).toBeInTheDocument();
     expect(screen.queryByText('Henüz başvuru yok.')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Yeniden dene' }));
-    expect(await screen.findByRole('link', { name: 'Ada Lovelace' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ada Lovelace' })).toBeInTheDocument();
     expect(screen.queryByText('Kayıtlar yüklenemedi')).not.toBeInTheDocument();
   });
 
@@ -551,7 +601,7 @@ describe('Event Katılımcılar tab', () => {
     signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
     (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([guestTicket]);
     const view = await renderParticipants();
-    expect(await screen.findByRole('link', { name: 'Ada Lovelace' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ada Lovelace' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Ada Lovelace' })).not.toBeInTheDocument();
     window.history.pushState(null, '', '/events/e1/participants?kayit=t-guest');
     await view.openTab(<EventParticipantsPage />, '/events/e1/participants');

@@ -3,27 +3,33 @@
 import { TabsNav } from '@skylab-kulubu/skylcn-ui';
 import { usePathname } from 'next/navigation';
 import { useEventWorkspace } from '@/components/scheduling/EventWorkspace';
-import { eventRegistrationSettingsHref, eventTabHref } from '@/lib/event-workspace';
+import {
+  eventParticipantChartsHref,
+  eventRegistrationSettingsHref,
+  eventTabHref,
+} from '@/lib/event-workspace';
 
 /**
- * Katılımcılar's two parts: the list, and beside it the settings of registering (form,
- * capacity, ticket) for who edits the event. Others see the list alone.
+ * Katılımcılar's parts: the list, its charts, and the settings of registering (form, capacity,
+ * ticket) for who edits the event. A reader with the list alone sees no tabs.
  */
 export function ParticipantsTabs() {
-  const { event, canMutate } = useEventWorkspace();
-  const pathname = usePathname() ?? '';
-  if (!canMutate) return null;
+  const { event, canMutate, canTickets } = useEventWorkspace();
+  const pathname = (usePathname() ?? '').replace(/\/$/, '');
   const list = eventTabHref(event.id, 'participants');
   const settings = eventRegistrationSettingsHref(event.id);
-  return (
-    <TabsNav
-      aria-label="Katılımcılar"
-      className="mb-4"
-      items={[
-        { href: list, label: 'Liste' },
-        { href: settings, label: 'Kayıt ayarları' },
-      ]}
-      activeHref={pathname.replace(/\/$/, '').endsWith('/settings') ? settings : list}
-    />
-  );
+  const charts = eventParticipantChartsHref(event.id);
+  const items = [
+    { href: list, label: 'Liste' },
+    ...(canMutate ? [{ href: settings, label: 'Kayıt ayarları' }] : []),
+    ...(canTickets ? [{ href: charts, label: 'Grafikler' }] : []),
+  ];
+  // One part alone needs no tabs
+  if (items.length < 2) return null;
+  const active = pathname.endsWith('/settings')
+    ? settings
+    : pathname.endsWith('/charts')
+      ? charts
+      : list;
+  return <TabsNav aria-label="Katılımcılar" className="mb-4" items={items} activeHref={active} />;
 }

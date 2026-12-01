@@ -64,64 +64,117 @@ function setup(overrides: Partial<ParticipantRosterProps> = {}) {
   return props;
 }
 
+/** "Girdi işaretle" from the row's menu; the question is returned to pick its session. */
+async function askEntry(name: string) {
+  await userEvent.click(screen.getByRole('button', { name: `${name}: eylemler` }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Girdi işaretle' }));
+  return screen.findByRole('alertdialog', { name: `${name} girdi olarak işaretlensin mi?` });
+}
+
 describe('ParticipantRoster', () => {
   beforeEach(() => window.sessionStorage.clear());
 
-  it('lists everyone and narrows to a view', async () => {
+  it('lists everyone and narrows to a view, its count on it', async () => {
     setup();
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
     expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
     const views = screen.getByRole('group', { name: 'Görünüm' });
-    await userEvent.click(within(views).getByText('Posta gitmedi'));
+    expect(within(views).getByRole('button', { name: /Tümü/ })).toHaveTextContent('2');
+    await userEvent.click(within(views).getByText('Bilet gitmedi'));
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
     expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument();
   });
 
-  it('puts the search and the list above the charts, which fold away and stay folded', async () => {
+  it('puts the commands first, then the search, and no figures or charts over the list', () => {
+    setup({ onAddParticipant: jest.fn() });
+    const commands = screen.getByRole('group', { name: 'Katılımcı komutları' });
+    const search = screen.getByRole('searchbox', { name: 'Katılımcı ara' });
+    expect(
+      commands.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(commands).getByRole('button', { name: 'Katılımcı ekle' })).toBeInTheDocument();
+    // Grafikler is a tab of its own; the session picker went into Girdi işaretle
+    expect(screen.queryByRole('region', { name: 'Grafikler' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Giriş oturumu' })).not.toBeInTheDocument();
+  });
+
+  it('shows four columns, the ticket code and source only once chosen', async () => {
     window.localStorage.clear();
     setup();
-    const search = screen.getByRole('searchbox', { name: 'Katılımcı ara' });
-    const fold = screen.getByRole('button', { name: 'Grafikler' });
-    // The search comes first in the page, the charts after the list
-    expect(search.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const charts = () => document.getElementById(fold.getAttribute('aria-controls') ?? '');
-    expect(fold).toHaveAttribute('aria-expanded', 'true');
-    expect(charts()).toBeInTheDocument();
-
-    await userEvent.click(fold);
-    expect(fold).toHaveAttribute('aria-expanded', 'false');
-    expect(charts()).toBeNull();
-
-    cleanup();
-    setup();
-    expect(screen.getByRole('button', { name: 'Grafikler' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    const list = screen.getByRole('table', { name: 'Katılımcılar' });
+    const headers = within(list)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent)
+      .filter((text) => text && text !== 'Eylemler');
+    expect(headers).toEqual(['Kişi', 'Tür', 'Durum', 'Kayıt']);
+    expect(screen.queryByText('AB12-CD34')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }));
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Bilet kodu' }));
+    expect(await screen.findByText('AB12-CD34')).toBeInTheDocument();
     window.localStorage.clear();
   });
 
-  it('opens a registration beside the list on a plain click', async () => {
+  it('says where each one stands in one word', () => {
+    setup();
+    expect(
+      screen.getByText('Bilet gitmedi', { selector: '[data-slot=badge], span' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Girdi /)).toBeInTheDocument();
+  });
+
+  it('opens a registration beside the list on a click', async () => {
     const props = setup();
-    await userEvent.click(screen.getByRole('link', { name: /Ada Lovelace/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ada Lovelace' }));
     expect(props.onOpenTicket).toHaveBeenCalledWith(guest);
   });
 
   it('mails the chosen ones only', async () => {
     const props = setup();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Ada Lovelace seç' }));
-    await userEvent.click(screen.getByRole('button', { name: 'E-posta' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Seçilenlere e-posta gönder' }));
     expect(props.onMail).toHaveBeenCalledWith([
       { ticketId: 't-guest', name: 'Ada Lovelace', email: 'ada@example.com' },
     ]);
   });
 
-  it('says a refused entry in its row', async () => {
+  it('mails everyone the list shows from Diğer', async () => {
+    const props = setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Diğer katılımcı eylemleri' }));
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Listedekilere e-posta gönder' }),
+    );
+    expect(props.onMail).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ ticketId: 't-guest' })]),
+    );
+    expect((props.onMail as jest.Mock).mock.calls[0][0]).toHaveLength(2);
+  });
+
+  it('marks an entry for the session asked, the running one chosen first', async () => {
+    const onMarkAttended = jest.fn().mockResolvedValue(null);
+    setup({ onMarkAttended });
+    const dialog = await askEntry('Ada Lovelace');
+    expect(within(dialog).getByRole('combobox', { name: 'Oturum' })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Girdi işaretle' }));
+    expect(onMarkAttended).toHaveBeenCalledWith(guest, expect.any(String));
+  });
+
+  it('says a refused entry in the question', async () => {
     const onMarkAttended = jest.fn().mockResolvedValue('Zaten girişi var');
     setup({ onMarkAttended });
-    await userEvent.click(screen.getByRole('button', { name: 'Ada Lovelace: katıldı' }));
+    const dialog = await askEntry('Ada Lovelace');
+    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Oturum' }), 's1');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Girdi işaretle' }));
     expect(onMarkAttended).toHaveBeenCalledWith(guest, 's1');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Zaten girişi var');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Zaten girişi var');
+  });
+
+  it('offers no entry to one already in every session', async () => {
+    setup({ onMarkAttended: jest.fn() });
+    await userEvent.click(screen.getByRole('button', { name: 'Grace Hopper: eylemler' }));
+    expect(await screen.findByRole('menuitem', { name: 'Girişi var' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('offers to clear a filter that leaves nothing', async () => {
@@ -142,18 +195,25 @@ describe('ParticipantRoster list', () => {
     expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument();
   });
 
-  it('sorts by name', async () => {
+  it('sorts by name from the filter panel, and says the sort until taken off', async () => {
     setup();
-    const first = () => screen.getAllByRole('link', { name: /Lovelace|Hopper/ })[0];
+    const list = () => screen.getByRole('table', { name: 'Katılımcılar' });
+    const first = () =>
+      within(list()).getAllByRole('button', { name: /^(Ada Lovelace|Grace Hopper)$/ })[0];
     expect(first()).toHaveAccessibleName('Grace Hopper');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sıralama' }), 'name');
+    await userEvent.click(screen.getByRole('button', { name: /Filtreler/ }));
+    const sort = await screen.findByRole('group', { name: 'Sıralama' });
+    await userEvent.click(within(sort).getByRole('button', { name: 'Ada göre' }));
     expect(first()).toHaveAccessibleName('Ada Lovelace');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Ada göre filtresini kaldır' }));
+    expect(first()).toHaveAccessibleName('Grace Hopper');
   });
 
   it('keeps the view when the tab is opened again', async () => {
     setup();
     await userEvent.click(
-      within(screen.getByRole('group', { name: 'Görünüm' })).getByText('Posta gitmedi'),
+      within(screen.getByRole('group', { name: 'Görünüm' })).getByText('Bilet gitmedi'),
     );
     cleanup();
     setup();
@@ -170,19 +230,23 @@ it('shows the registration history in the panel', () => {
 describe('ParticipantRoster panel and gaps', () => {
   beforeEach(() => window.sessionStorage.clear());
 
-  it('says a refused Katıldı in the open panel, where it was pressed', async () => {
+  it('asks the session from the open panel too, and says a refusal there', async () => {
     const onMarkAttended = jest.fn().mockResolvedValue('Bu oturum iptal edildi.');
     setup({ openTicket: guest, onMarkAttended });
     const panel = screen.getByRole('dialog');
-    await userEvent.click(within(panel).getByRole('button', { name: 'Katıldı' }));
+    await userEvent.click(within(panel).getByRole('button', { name: 'Girdi işaretle' }));
+    const question = await screen.findByRole('alertdialog');
+    await userEvent.selectOptions(within(question).getByRole('combobox', { name: 'Oturum' }), 's1');
+    await userEvent.click(within(question).getByRole('button', { name: 'Girdi işaretle' }));
     expect(onMarkAttended).toHaveBeenCalledWith(guest, 's1');
-    expect(await within(panel).findByRole('alert')).toHaveTextContent('Bu oturum iptal edildi.');
+    expect(await within(question).findByRole('alert')).toHaveTextContent('Bu oturum iptal edildi.');
   });
 
   it('shows a registration that carries no entries and no date', () => {
     const bare = {
       ...guest,
       id: 't-bare',
+      sent: true,
       checkIns: undefined,
       createdAt: '',
     } as unknown as Ticket;
@@ -191,7 +255,7 @@ describe('ParticipantRoster panel and gaps', () => {
     expect(screen.getAllByText('Gelmedi').length).toBeGreaterThan(0);
   });
 
-  it('asks for a session when none is chosen, and stops asking once one is', async () => {
+  it('asks for a session when none runs, and writes once one is picked', async () => {
     const past = [
       {
         ...sessions[0],
@@ -205,10 +269,16 @@ describe('ParticipantRoster panel and gaps', () => {
         endTime: '2020-01-02T10:00:00+03:00',
       },
     ] as DoorSession[];
-    setup({ sessions: past, onMarkAttended: jest.fn().mockResolvedValue(null) });
-    expect(screen.getByText('Katıldı için oturum seç')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ada Lovelace: katıldı' })).toBeDisabled();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Giriş oturumu' }), 's2');
-    expect(screen.queryByText('Katıldı için oturum seç')).not.toBeInTheDocument();
+    const onMarkAttended = jest.fn().mockResolvedValue(null);
+    setup({ sessions: past, onMarkAttended });
+    const dialog = await askEntry('Ada Lovelace');
+    const field = within(dialog).getByRole('combobox', { name: 'Oturum' });
+    expect(field).toHaveValue('');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Girdi işaretle' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Önce oturumu seç.');
+    expect(onMarkAttended).not.toHaveBeenCalled();
+    await userEvent.selectOptions(field, 's2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Girdi işaretle' }));
+    expect(onMarkAttended).toHaveBeenCalledWith(guest, 's2');
   });
 });

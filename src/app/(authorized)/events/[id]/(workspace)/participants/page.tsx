@@ -34,7 +34,7 @@ function setOpenParam(ticketId: string | null) {
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
-/** Katılımcılar tab: who registered, with check-in, mail and adding a participant. */
+/** Katılımcılar › Liste: who registered, with entries, mail and adding a participant. */
 export default function EventParticipantsPage() {
   const {
     event,
@@ -254,6 +254,7 @@ export default function EventParticipantsPage() {
                     label: doorSessionLabel(session),
                   }))}
                   certificates={canReadIssuedCertificates}
+                  look="command"
                 />
               )
             : undefined

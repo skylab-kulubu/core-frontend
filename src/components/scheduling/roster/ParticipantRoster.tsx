@@ -1,52 +1,59 @@
 'use client';
 
 import {
-  BulkBar,
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  FilterPills,
-  IconButton,
+  ActiveFilters,
+  DataListTitle,
+  FilterButton,
   MenuItem,
-  SearchInput,
+  MenuLinkItem,
+  MenuSeparator,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  cn,
+  type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import {
+  Ban,
   CheckCircle2,
-  ChevronRight,
+  ChevronsUp,
   Gift,
   Mail,
-  Ban,
-  ChevronsUp,
-  MoreHorizontal,
   Plus,
   RefreshCw,
   RotateCcw,
   Send,
   Upload,
-  X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
-import { ActionButton } from '@/components/chrome/ActionButton';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/chrome/Avatar';
+import { ColumnPicker, useColumnChoice, type ColumnChoice } from '@/components/chrome/ColumnPicker';
+import { DataList } from '@/components/chrome/DataList';
 import { Drawer } from '@/components/chrome/Drawer';
-import { ListPanel } from '@/components/chrome/ListPanel';
+import {
+  ClearFiltersButton,
+  ListFooter,
+  RowMenu,
+  SelectionBar,
+  selectionColumn,
+  useRowSelection,
+} from '@/components/chrome/ListPage';
+import { ListToolbar } from '@/components/chrome/ListToolbar';
 import { LoadError } from '@/components/chrome/LoadError';
-import { Pagination } from '@/components/chrome/Pagination';
+import { Command, CommandBar, CommandMenu } from '@/components/chrome/object-page/CommandBar';
 import { Select } from '@/components/chrome/Select';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import type { Person } from '@/lib/api/identity';
 import type { Ticket } from '@/lib/api/tickets';
 import { waitedFor, waitlistOrder, waitlistPlaces } from '@/lib/capacity';
+import { coreProblemMessage } from '@/lib/core-problems';
 import { defaultDoorSessionId, doorSessionLabel, type DoorSession } from '@/lib/door-check-in';
 import { emptyListCopy } from '@/lib/list-query';
-import { listStatus } from '@/lib/list-status';
 import {
   formatEntry,
   inRosterView,
   lastCheckInAt,
-  ROSTER_VIEWS,
   rosterViewCounts,
   type RosterView,
 } from '@/lib/roster-insights';
@@ -59,11 +66,11 @@ import {
   type TicketMailRecipient,
   type TicketSourceEvent,
 } from '@/lib/tickets-ui';
+import { useConfirm } from '@/lib/ui/use-confirm';
+import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import type { RespondentView } from './RespondentList';
-import { CapacityStrip, RosterChartsSection, RosterTiles } from './RosterOverview';
 import { cancelShut, EVENT_OVER } from './ticket-cancel';
-import { TicketPanel } from './TicketPanel';
-import { BUTTON_TEXT } from '@/lib/ui/type-scale';
+import { enteredEverySession, TicketPanel } from './TicketPanel';
 
 const PAGE_SIZE = 20;
 const SORTS = {
@@ -73,17 +80,48 @@ const SORTS = {
   checkIn: 'Son giriş önce',
 } as const;
 type Sort = keyof typeof SORTS;
+
 /**
  * The views of the active tickets, and the waiting list and the cancelled ones core lists
- * apart (`?status=waitlisted`, `?status=cancelled`).
+ * apart (`?status=waitlisted`, `?status=cancelled`), and the form answers with no Ticket yet
+ * (core docs/form-respondents.md).
  */
 type ListView = RosterView | 'waitlisted' | 'cancelled' | RespondentView;
-const WAITLIST_VIEW = { value: 'waitlisted', label: 'Bekleme listesi' } as const;
-const CANCELLED_VIEW = { value: 'cancelled', label: 'İptal edilenler' } as const;
-/** Form answers with no Ticket yet (core docs/form-respondents.md): not Tickets, listed apart. */
-const UNTICKETED_VIEW = { value: 'unticketed', label: 'Bileti yok' } as const;
-const FORMS_PENDING_VIEW = { value: 'formsPending', label: 'Forms’ta onay bekliyor' } as const;
-type Saved = { query?: string; view?: RosterView; sort?: Sort; page?: number };
+
+/** The views over the list, with their counts (as Forms' answers): the ones used every day. */
+const PILL_VIEWS: readonly { value: RosterView; label: string }[] = [
+  { value: 'all', label: 'Tümü' },
+  { value: 'checked-in', label: 'Girdi' },
+  { value: 'waiting', label: 'Gelmedi' },
+  { value: 'guest', label: 'Misafir' },
+  { value: 'unsent', label: 'Bilet gitmedi' },
+];
+/** The others, behind the filter button with the sort. */
+const MORE_VIEWS: readonly { value: ListView; label: string; dot?: string }[] = [
+  { value: 'member', label: 'Üye' },
+  { value: 'waitlisted', label: 'Bekleme listesi', dot: 'bg-warning' },
+  { value: 'cancelled', label: 'İptal edilenler', dot: 'bg-destructive' },
+  { value: 'unticketed', label: 'Bileti yok', dot: 'bg-warning' },
+  { value: 'formsPending', label: 'Forms’ta onay bekliyor', dot: 'bg-warning' },
+];
+const VIEW_LABELS = Object.fromEntries(
+  [...PILL_VIEWS, ...MORE_VIEWS].map((view) => [view.value, view.label]),
+) as Record<ListView, string>;
+const RESTORED_VIEWS = new Set<string>([
+  ...PILL_VIEWS.map((view) => view.value),
+  'member',
+] satisfies string[]);
+type Saved = { query?: string; view?: ListView; sort?: Sort; page?: number };
+
+/** The list's columns: who and where they stand always; the rest by the reader's choice. */
+const COLUMNS: readonly ColumnChoice[] = [
+  { id: 'person', label: 'Kişi', fixed: true },
+  { id: 'type', label: 'Tür' },
+  { id: 'state', label: 'Durum', fixed: true },
+  { id: 'created', label: 'Kayıt' },
+  { id: 'code', label: 'Bilet kodu', hidden: true },
+  { id: 'source', label: 'Kaynak', hidden: true },
+];
 
 export type ParticipantRosterProps = {
   eventId: string;
@@ -108,7 +146,7 @@ export type ParticipantRosterProps = {
   /** "Çekiliş": the Event's raffles, for who edits the Event or assigns its Tickets. */
   raffleHref?: string;
   onMail: (recipients: TicketMailRecipient[]) => void;
-  /** Writes the entry; a refusal comes back as its text and shows in the row. */
+  /** Writes the entry; a refusal comes back as its text and is said in the question. */
   onMarkAttended?: (ticket: Ticket, sessionId: string) => Promise<string | null>;
   onResend?: (ticket: Ticket) => void;
   onRenew?: (ticket: Ticket) => void;
@@ -129,13 +167,17 @@ export type ParticipantRosterProps = {
   respondentCounts?: { unticketed: number; formsPending: number; failed?: boolean };
   /** Their list, in place of the Tickets', for the two respondent views. */
   renderRespondents?: (view: RespondentView, query: string) => ReactNode;
-  /** "İndir" in the toolbar (ExportMenu): the rows the list shows, in its order, and whether narrowed. */
+  /** "İndir" in the command bar (ExportMenu): the rows the list shows, in its order, and whether narrowed. */
   renderExport?: (shown: { ticketIds: string[]; filtered: boolean }) => ReactNode;
 };
 
+/** Thrown out of the entry question so it says core's refusal in place. */
+class EntryRefused extends Error {}
+
 /**
- * The Katılımcılar tab: figures that open their view, the list with views and its search, the
- * charts under it (they fold away), and the registration beside the list.
+ * The Katılımcılar list, in Forms' answers' design: one command bar (Katılımcı ekle, İndir,
+ * Diğer) with the capacity in one line, the search, the views with their counts and the
+ * filter button, the list with its columns, and the registration in a drawer beside it.
  */
 export function ParticipantRoster({
   eventId,
@@ -171,31 +213,24 @@ export function ParticipantRoster({
   const [sort, setSort] = useState<Sort>('newest');
   const [page, setPage] = useState(1);
   const [restored, setRestored] = useState('');
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
-  const [sessionId, setSessionId] = useState(() => defaultDoorSessionId(sessions));
-  const attendSession = sessions.find((session) => session.id === sessionId);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [ask, entryDialog] = useConfirm();
   const storageKey = `skylab.admin.roster.${eventId}`;
-
-  useEffect(() => {
-    setSessionId((current) =>
-      sessions.some((session) => session.id === current) ? current : defaultDoorSessionId(sessions),
-    );
-  }, [sessions]);
+  const selection = useRowSelection(`${storageKey}|${view}`);
+  const columnChoice = useColumnChoice('skylab.admin.roster.columns', COLUMNS);
 
   // The list is where it was left when the reader comes back to the tab
   useEffect(() => {
     try {
       const saved = JSON.parse(window.sessionStorage.getItem(storageKey) || '{}') as Saved;
       setQuery(typeof saved.query === 'string' ? saved.query : '');
-      // The cancelled list is never where a return lands: the active tickets are the default
-      setView(ROSTER_VIEWS.some((option) => option.value === saved.view) ? saved.view! : 'all');
+      // The lists apart are never where a return lands: the active tickets are the default
+      setView(saved.view && RESTORED_VIEWS.has(saved.view) ? saved.view : 'all');
       setSort(saved.sort && saved.sort in SORTS ? saved.sort : 'newest');
       setPage(typeof saved.page === 'number' && saved.page > 0 ? saved.page : 1);
     } catch {
       window.sessionStorage.removeItem(storageKey);
     }
-    setSelected(new Set());
     setRestored(storageKey);
   }, [storageKey]);
 
@@ -235,25 +270,37 @@ export function ParticipantRoster({
   );
   // The place in the list is the whole list's, not the search's
   const places = useMemo(() => waitlistPlaces(waitlistedTickets ?? []), [waitlistedTickets]);
-  const cancelledView = view === CANCELLED_VIEW.value;
-  const waitlistView = view === WAITLIST_VIEW.value;
-  const respondentView = view === UNTICKETED_VIEW.value || view === FORMS_PENDING_VIEW.value;
+  const cancelledView = view === 'cancelled';
+  const waitlistView = view === 'waitlisted';
+  const respondentView = view === 'unticketed' || view === 'formsPending';
   const apartView = cancelledView || waitlistView || respondentView;
   const counts = rosterViewCounts(searched);
   const unticketed = respondentCounts?.unticketed ?? 0;
   const formsPending = respondentCounts?.formsPending ?? 0;
-  const anyTicket =
-    tickets.length > 0 ||
-    (cancelledTickets?.length ?? 0) > 0 ||
-    (waitlistedTickets?.length ?? 0) > 0 ||
-    unticketed > 0 ||
-    formsPending > 0;
+  const moreCounts: Record<string, number | undefined> = {
+    member: counts.member,
+    waitlisted: searchedWaitlisted.length,
+    cancelled: searchedCancelled.length,
+    unticketed: respondentCounts?.failed ? undefined : unticketed,
+    formsPending: respondentCounts?.failed ? undefined : formsPending,
+  };
+  // A view behind the button is offered while it holds someone, or is open
+  const moreViews = MORE_VIEWS.filter((option) => {
+    if (option.value === view) return true;
+    if (option.value === 'unticketed' || option.value === 'formsPending') {
+      return Boolean(
+        respondentCounts && (respondentCounts.failed || (moreCounts[option.value] ?? 0) > 0),
+      );
+    }
+    return (moreCounts[option.value] ?? 0) > 0;
+  });
+
   const rows = useMemo(() => {
-    if (view === UNTICKETED_VIEW.value || view === FORMS_PENDING_VIEW.value) return [];
+    if (view === 'unticketed' || view === 'formsPending') return [];
     // The waiting list is served in its own order
-    if (view === WAITLIST_VIEW.value) return waitlistOrder(searchedWaitlisted);
+    if (view === 'waitlisted') return waitlistOrder(searchedWaitlisted);
     const kept =
-      view === CANCELLED_VIEW.value
+      view === 'cancelled'
         ? searchedCancelled
         : searched.filter((ticket) => inRosterView(ticket, view));
     const name = (ticket: Ticket) => ticketRosterRow(ticket, people, event).name;
@@ -269,267 +316,319 @@ export function ParticipantRoster({
   const safePage = Math.min(page, totalPages);
   const slice = rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const filtered = Boolean(query.trim()) || view !== 'all';
+  const sortable = !waitlistView && !respondentView;
 
   function pickView(next: ListView) {
     setView(next);
     setPage(1);
-    setSelected(new Set());
   }
 
   function clearFilters() {
     setQuery('');
+    setSort('newest');
     pickView('all');
-  }
-
-  function toggle(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   }
 
   /** The chosen ones, or with none chosen everyone the list shows now. */
   function mailChosen() {
-    const chosen = selected.size ? tickets.filter((row) => selected.has(row.id)) : rows;
+    const chosen = selection.count ? tickets.filter((row) => selection.selected.has(row.id)) : rows;
     onMail(ticketMailRecipients(chosen, people));
   }
 
-  async function attend(ticket: Ticket) {
-    if (!onMarkAttended || !attendSession) return;
-    setRowErrors(({ [ticket.id]: _gone, ...rest }) => rest);
-    const refused = await onMarkAttended(ticket, attendSession.id);
-    if (refused) setRowErrors((current) => ({ ...current, [ticket.id]: refused }));
+  /** "Girdi işaretle": the session is asked here, the running one chosen for the reader. */
+  function askEntry(ticket: Ticket) {
+    if (!onMarkAttended) return;
+    const entered = new Set((ticket.checkIns ?? []).map((entry) => entry.sessionId));
+    const preferred = defaultDoorSessionId(sessions);
+    const choice = { current: preferred && !entered.has(preferred) ? preferred : '' };
+    ask({
+      title: `${ticketRosterRow(ticket, people, event).name} girdi olarak işaretlensin mi?`,
+      content: (
+        <EntrySessionField
+          sessions={sessions}
+          entered={entered}
+          initial={choice.current}
+          onChange={(id) => (choice.current = id)}
+        />
+      ),
+      actionLabel: 'Girdi işaretle',
+      destructive: false,
+      failure: (err) =>
+        err instanceof EntryRefused ? err.message : coreProblemMessage(err, 'Giriş yazılamadı'),
+      onConfirm: async () => {
+        if (!choice.current) throw new EntryRefused('Önce oturumu seç.');
+        const refused = await onMarkAttended(ticket, choice.current);
+        if (refused) throw new EntryRefused(refused);
+      },
+    });
   }
 
-  /** A plain click opens the registration beside the list; a new tab still gets its page. */
-  function open(ticket: Ticket) {
-    return (click: MouseEvent<HTMLAnchorElement>) => {
-      if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey || click.button !== 0)
-        return;
-      click.preventDefault();
-      onOpenTicket(ticket);
-    };
-  }
-
-  const status = listStatus({
-    loading: false,
-    failed,
-    rowCount: rows.length,
-    emptyMessage: emptyListCopy({
-      none: cancelledView
-        ? 'İptal edilen bilet yok'
-        : waitlistView
-          ? 'Bekleyen yok'
-          : 'Henüz kayıt yok',
-      noneMatch: 'Eşleşen kayıt yok',
-      query,
-      filtered,
-    }),
+  const emptyMessage = emptyListCopy({
+    none: cancelledView
+      ? 'İptal edilen bilet yok'
+      : waitlistView
+        ? 'Bekleyen yok'
+        : 'Henüz kayıt yok',
+    noneMatch: 'Eşleşen kayıt yok',
+    query,
+    filtered,
   });
 
-  // The toolbar already offers Katılımcı ekle; an empty search offers its way back
-  const emptyAction = filtered ? (
-    <Button className={BUTTON_TEXT} size="sm" variant="outline" onClick={clearFilters}>
-      <X className="size-4" />
-      Süzgeci temizle
-    </Button>
-  ) : null;
+  const moreItems = [
+    ...(onImport
+      ? [
+          <MenuItem key="import" icon={Upload} onClick={onImport}>
+            İçe aktar
+          </MenuItem>,
+        ]
+      : []),
+    ...(apartView
+      ? []
+      : [
+          <MenuItem key="mail" icon={Mail} onClick={mailChosen}>
+            Listedekilere e-posta gönder
+          </MenuItem>,
+        ]),
+    ...(raffleHref
+      ? [
+          <MenuLinkItem key="raffle" icon={Gift} render={<Link href={raffleHref} />}>
+            Çekiliş
+          </MenuLinkItem>,
+        ]
+      : []),
+  ];
 
-  const toolbar = selected.size ? (
-    <BulkBar count={selected.size} onClear={() => setSelected(new Set())}>
-      <Button className={BUTTON_TEXT} size="sm" variant="outline" onClick={mailChosen}>
-        <Mail className="size-4" />
-        E-posta
-      </Button>
-    </BulkBar>
+  const commands = selection.count ? (
+    <SelectionBar count={selection.count} onClear={selection.clear}>
+      <Command icon={Mail} label="Seçilenlere e-posta gönder" onClick={mailChosen} />
+    </SelectionBar>
   ) : (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="max-w-sm min-w-[180px] flex-1">
-        <SearchInput
-          compact
-          value={query}
-          onValueChange={(value) => {
-            setQuery(value);
-            setPage(1);
-          }}
-          placeholder="Ad, e-posta, bilet kodu"
-          aria-label="Katılımcı ara"
-        />
-      </div>
-      {onMarkAttended && sessions.length > 0 && !apartView ? (
-        <Select
-          aria-label="Giriş oturumu"
-          className="w-full sm:w-64"
-          value={sessionId}
-          onChange={(change) => setSessionId(change.target.value)}
-        >
-          <option value="">Giriş oturumu seç</option>
-          {sessions.map((session) => (
-            <option key={session.id} value={session.id}>
-              Giriş: {doorSessionLabel(session)}
-            </option>
-          ))}
-        </Select>
+    <CommandBar label="Katılımcı komutları">
+      {onAddParticipant ? (
+        <Command icon={Plus} label="Katılımcı ekle" primary onClick={onAddParticipant} />
       ) : null}
-      {onMarkAttended && sessions.length > 0 && !attendSession && !apartView ? (
-        <p className="text-warning text-[13px]/5">Katıldı için oturum seç</p>
-      ) : null}
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-        {raffleHref ? (
-          <ActionButton href={raffleHref} icon={Gift} label="Çekiliş" showLabel iconOnlyOnPhone />
-        ) : null}
-        {onImport ? (
-          <ActionButton
-            icon={Upload}
-            label="İçe aktar"
-            showLabel
-            iconOnlyOnPhone
-            onClick={onImport}
-          />
-        ) : null}
-        {onAddParticipant ? (
-          <ActionButton
-            icon={Plus}
-            variant="primary"
-            label="Katılımcı ekle"
-            onClick={onAddParticipant}
-          />
-        ) : null}
-        {renderExport?.({ ticketIds: rows.map((row) => row.id), filtered })}
-        {apartView ? null : (
-          <ActionButton
-            icon={Mail}
-            label="E-posta"
-            showLabel
-            iconOnlyOnPhone
-            onClick={mailChosen}
-          />
-        )}
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="flex flex-col gap-4">
-      <CapacityStrip
+      {renderExport?.({ ticketIds: rows.map((row) => row.id), filtered })}
+      <CommandMenu items={moreItems} name="Diğer katılımcı eylemleri" />
+      <CapacityLine
         active={tickets.length}
         capacity={capacity}
         waitlisted={waitlistedTickets?.length ?? 0}
-        waitlistOpen={waitlistView}
         onWaitlist={() => pickView('waitlisted')}
       />
-      {tickets.length > 0 ? (
-        <RosterTiles tickets={tickets} view={apartView ? null : view} onView={pickView} />
-      ) : null}
-      <div className="space-y-3">
-        {toolbar}
-        {anyTicket ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1 [&_button]:whitespace-nowrap">
-              <FilterPills<ListView>
-                aria-label="Görünüm"
-                value={view}
-                onValueChange={pickView}
-                options={[
-                  ...ROSTER_VIEWS.filter(
-                    (option) =>
-                      option.value === 'all' || counts[option.value] > 0 || option.value === view,
-                  ).map((option) => ({ ...option, count: counts[option.value] })),
-                  ...(searchedWaitlisted.length > 0 || waitlistView
-                    ? [{ ...WAITLIST_VIEW, count: searchedWaitlisted.length }]
-                    : []),
-                  ...(searchedCancelled.length > 0 || cancelledView
-                    ? [{ ...CANCELLED_VIEW, count: searchedCancelled.length }]
-                    : []),
-                  ...(respondentCounts &&
-                  (unticketed > 0 || respondentCounts.failed || view === UNTICKETED_VIEW.value)
-                    ? [
-                        {
-                          ...UNTICKETED_VIEW,
-                          count: respondentCounts.failed ? undefined : unticketed,
-                        },
-                      ]
-                    : []),
-                  ...(respondentCounts &&
-                  (formsPending > 0 || respondentCounts.failed || view === FORMS_PENDING_VIEW.value)
-                    ? [
-                        {
-                          ...FORMS_PENDING_VIEW,
-                          count: respondentCounts.failed ? undefined : formsPending,
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            </div>
-            {waitlistView || respondentView ? null : (
-              <Select
-                aria-label="Sıralama"
-                className="ml-auto w-40"
-                value={sort}
-                onChange={(change) => {
-                  setSort(change.target.value as Sort);
-                  setPage(1);
-                }}
-              >
-                {Object.entries(SORTS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </div>
+    </CommandBar>
+  );
+
+  const moreActive =
+    (view !== 'all' && !PILL_VIEWS.some((option) => option.value === view) ? 1 : 0) +
+    (sort !== 'newest' ? 1 : 0);
+  const active = [
+    ...(PILL_VIEWS.some((option) => option.value === view) || view === 'all'
+      ? []
+      : [{ key: 'view', label: VIEW_LABELS[view], onRemove: () => pickView('all') }]),
+    ...(sort !== 'newest' && sortable
+      ? [{ key: 'sort', label: SORTS[sort], onRemove: () => setSort('newest') }]
+      : []),
+  ];
+
+  const filterPanel = (
+    <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+      <PopoverTrigger render={<FilterButton count={moreActive} size="sm" />} />
+      <PopoverContent
+        stagger
+        align="start"
+        aria-label="Süzgeç"
+        className="flex w-72 flex-col gap-4 p-4"
+      >
+        {sortable ? (
+          <ChoiceGroup
+            label="Sıralama"
+            value={sort}
+            options={Object.entries(SORTS).map(([value, label]) => ({ value, label }))}
+            onChange={(next) => {
+              setSort(next as Sort);
+              setPage(1);
+            }}
+          />
         ) : null}
-        {respondentView && renderRespondents ? (
-          renderRespondents(view as RespondentView, query)
-        ) : (
-          <>
-            {failed ? <LoadError title="Kayıtlar yüklenemedi" onRetry={onRetry} /> : null}
-            <ListPanel status={status}>
-              <ul className="divide-border-subtle divide-y">
-                {slice.map((ticket) => (
-                  <RosterRow
-                    key={ticket.id}
-                    ticket={ticket}
-                    eventId={eventId}
-                    row={ticketRosterRow(ticket, people, event)}
-                    current={openTicket?.id === ticket.id}
-                    selected={selected.has(ticket.id)}
-                    error={rowErrors[ticket.id]}
-                    attendSession={attendSession}
-                    canAttend={Boolean(onMarkAttended)}
-                    onToggle={() => toggle(ticket.id)}
-                    onOpen={open(ticket)}
-                    onAttend={() => void attend(ticket)}
-                    onResend={onResend}
-                    onRenew={onRenew}
-                    onCancel={onCancel}
-                    onRestore={onRestore}
-                    onPromote={onPromote}
-                    place={places.get(ticket.id)}
-                    eventEnded={eventEnded}
-                  />
-                ))}
-              </ul>
-            </ListPanel>
-            {!failed && rows.length === 0 && emptyAction ? (
-              <div className="flex justify-center">{emptyAction}</div>
-            ) : null}
-            {rows.length ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-subtle-foreground text-xs tabular-nums">
-                  {`${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(safePage * PAGE_SIZE, rows.length)} / ${rows.length}`}
-                </p>
-                <Pagination current={safePage} totalPages={totalPages} onPageChange={setPage} />
-              </div>
-            ) : null}
-          </>
-        )}
-      </div>
-      {tickets.length > 0 ? <RosterChartsSection tickets={tickets} /> : null}
+        <ChoiceGroup
+          label="Göster"
+          value={view}
+          options={[
+            ...PILL_VIEWS.map((option) => ({ ...option, count: counts[option.value] })),
+            ...moreViews.map((option) => ({ ...option, count: moreCounts[option.value] })),
+          ]}
+          onChange={(next) => pickView(next as ListView)}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+
+  const pageIds = slice.map((ticket) => ticket.id);
+  const columns: DataListColumn<Ticket>[] = [
+    ...(apartView
+      ? []
+      : [
+          {
+            ...selectionColumn<Ticket>({
+              selection,
+              pageIds,
+              idOf: (ticket) => ticket.id,
+              nameOf: (ticket) => ticketRosterRow(ticket, people, event).name,
+            }),
+            // A phone mails from Diğer; the boxes would leave the name no room
+            from: 'sm' as const,
+          },
+        ]),
+    {
+      id: 'person',
+      width: 'minmax(0,1fr)',
+      header: 'Kişi',
+      cell: (ticket) => <PersonCell ticket={ticket} people={people} event={event} />,
+    },
+    ...(columnChoice.isShown('type')
+      ? [
+          {
+            id: 'type',
+            width: '6rem',
+            from: 'md' as const,
+            header: 'Tür',
+            cell: (ticket: Ticket) => <StatusChip kind={ticketTypeStatus(ticket.ticketType)} />,
+          },
+        ]
+      : []),
+    {
+      id: 'state',
+      width: { base: '8.5rem', sm: '10.5rem' },
+      header: 'Durum',
+      cell: (ticket) => <StateCell ticket={ticket} place={places.get(ticket.id)} />,
+    },
+    ...(columnChoice.isShown('code')
+      ? [
+          {
+            id: 'code',
+            width: '7.5rem',
+            from: 'lg' as const,
+            header: 'Bilet kodu',
+            cell: (ticket: Ticket) => (
+              <span className="text-secondary-foreground font-mono text-xs tabular-nums">
+                {ticket.code || '—'}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(columnChoice.isShown('source')
+      ? [
+          {
+            id: 'source',
+            width: '9rem',
+            from: 'lg' as const,
+            header: 'Kaynak',
+            cell: (ticket: Ticket) => (
+              <span className={cn('text-secondary-foreground block truncate', TEXT_SECONDARY)}>
+                {ticketRosterRow(ticket, people, event).sourceFormLabel}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(columnChoice.isShown('created')
+      ? [
+          {
+            id: 'created',
+            width: '6.5rem',
+            from: 'lg' as const,
+            header: 'Kayıt',
+            cell: (ticket: Ticket) => (
+              <span className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+                {ticketRosterRow(ticket, people, event).createdAtLabel}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    {
+      id: 'menu',
+      width: '2.5rem',
+      label: 'Eylemler',
+      interactive: true,
+      cell: (ticket) => (
+        <RowActions
+          ticket={ticket}
+          name={ticketRosterRow(ticket, people, event).name}
+          canAttend={Boolean(onMarkAttended) && sessions.length > 0}
+          entered={enteredEverySession(ticket, sessions)}
+          eventEnded={eventEnded}
+          onAttend={() => askEntry(ticket)}
+          onResend={onResend}
+          onRenew={onRenew}
+          onCancel={onCancel}
+          onRestore={onRestore}
+          onPromote={onPromote}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-3">
+      {commands}
+      <ListToolbar
+        query={query}
+        onQuery={(value) => {
+          setQuery(value);
+          setPage(1);
+        }}
+        placeholder="Ad, e-posta, bilet kodu"
+        searchLabel="Katılımcı ara"
+        views={PILL_VIEWS.filter(
+          (option) => option.value === 'all' || counts[option.value] > 0 || option.value === view,
+        ).map((option) => ({ ...option, count: counts[option.value] }))}
+        view={
+          PILL_VIEWS.some((option) => option.value === view)
+            ? (view as RosterView)
+            : ('' as RosterView)
+        }
+        onView={pickView}
+        columns={
+          <ColumnPicker
+            columns={COLUMNS}
+            isShown={columnChoice.isShown}
+            onToggle={columnChoice.toggle}
+          />
+        }
+      >
+        {filterPanel}
+      </ListToolbar>
+      <ActiveFilters filters={active} onClear={clearFilters} />
+      {respondentView && renderRespondents ? (
+        renderRespondents(view as RespondentView, query)
+      ) : failed ? (
+        <LoadError title="Kayıtlar yüklenemedi" onRetry={onRetry} />
+      ) : (
+        <>
+          <DataList
+            aria-label="Katılımcılar"
+            columns={columns}
+            rows={slice}
+            getRowId={(ticket) => ticket.id}
+            rowLabel={(ticket) => ticketRosterRow(ticket, people, event).name}
+            onRowSelect={(ticket) => onOpenTicket(ticket)}
+            rowClassName={(ticket) => (openTicket?.id === ticket.id ? 'bg-card' : undefined)}
+            empty={{
+              title: emptyMessage,
+              children: filtered ? <ClearFiltersButton onClear={clearFilters} /> : undefined,
+            }}
+          />
+          <ListFooter
+            total={rows.length}
+            page={safePage}
+            totalPages={totalPages}
+            pageSize={PAGE_SIZE}
+            onPage={setPage}
+          />
+        </>
+      )}
       <Drawer
         open={openTicket !== null}
         onClose={() => onOpenTicket(null)}
@@ -541,9 +640,7 @@ export function ParticipantRoster({
             people={people}
             event={event}
             sessions={sessions}
-            attendSession={attendSession}
-            error={rowErrors[openTicket.id]}
-            onMarkAttended={onMarkAttended ? (ticket) => void attend(ticket) : undefined}
+            onMarkAttended={onMarkAttended ? askEntry : undefined}
             onResend={onResend}
             onRenew={onRenew}
             onCancel={onCancel}
@@ -552,292 +649,324 @@ export function ParticipantRoster({
             eventEnded={eventEnded}
           />
         ) : null}
-        {openTicket ? dialogs : null}
+        {openTicket ? (
+          <>
+            {dialogs}
+            {entryDialog}
+          </>
+        ) : null}
       </Drawer>
-      {openTicket ? null : dialogs}
+      {openTicket ? null : (
+        <>
+          {dialogs}
+          {entryDialog}
+        </>
+      )}
     </div>
   );
 }
 
-function RosterRow({
+/** "Oturum": which session the entry is for; the ones already entered cannot be chosen. */
+function EntrySessionField({
+  sessions,
+  entered,
+  initial,
+  onChange,
+}: {
+  sessions: readonly DoorSession[];
+  entered: ReadonlySet<string>;
+  initial: string;
+  onChange: (id: string) => void;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className={cn('text-secondary-foreground font-medium', TEXT_SECONDARY)}>Oturum</span>
+      <Select
+        aria-label="Oturum"
+        value={value}
+        onChange={(change) => {
+          setValue(change.target.value);
+          onChange(change.target.value);
+        }}
+      >
+        <option value="">Oturum seç</option>
+        {sessions.map((session) => (
+          <option key={session.id} value={session.id} disabled={entered.has(session.id)}>
+            {doorSessionLabel(session)}
+            {entered.has(session.id) ? ' · girişi var' : ''}
+          </option>
+        ))}
+      </Select>
+    </label>
+  );
+}
+
+/** A group of choices in the filter panel, laid out as Forms' answer filters. */
+function ChoiceGroup({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly { value: string; label: string; count?: number; dot?: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="space-y-2">
+      <p className="text-subtle-foreground text-xs font-medium">{label}</p>
+      <div className="grid grid-cols-2 gap-1.5">
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              'flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors',
+              value === option.value
+                ? 'border-border-strong bg-accent-strong text-foreground'
+                : 'border-border bg-muted text-secondary-foreground hover:text-foreground',
+            )}
+          >
+            {option.dot ? (
+              <span className={cn('size-1.5 shrink-0 rounded-full', option.dot)} />
+            ) : null}
+            <span className="min-w-0 flex-1 truncate text-left">{option.label}</span>
+            {option.count !== undefined ? (
+              <span className="text-subtle-foreground tabular-nums">{option.count}</span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The capacity in one line at the end of the command bar (core docs/event-capacity.md):
+ * "78 yer kaldı · Bekleme listesi 0", the waiting list opening its view. Nothing while there
+ * is neither a bound nor a list; on phones the header's figure says it.
+ */
+function CapacityLine({
+  active,
+  capacity,
+  waitlisted,
+  onWaitlist,
+}: {
+  active: number;
+  capacity: number;
+  waitlisted: number;
+  onWaitlist: () => void;
+}) {
+  if (!(capacity > 0) && waitlisted === 0) return null;
+  const room =
+    capacity > 0
+      ? active > capacity
+        ? `${active - capacity} kişi fazla`
+        : active >= capacity
+          ? 'Kontenjan doldu'
+          : `${capacity - active} yer kaldı`
+      : null;
+  return (
+    <span
+      className={cn(
+        'text-muted-foreground ms-auto hidden shrink-0 items-center gap-1.5 ps-3 whitespace-nowrap sm:flex',
+        TEXT_SECONDARY,
+      )}
+    >
+      {room ? (
+        <span className={capacity > 0 && active >= capacity ? 'text-warning' : undefined}>
+          {room}
+        </span>
+      ) : null}
+      {room ? <span aria-hidden>·</span> : null}
+      <button
+        type="button"
+        onClick={onWaitlist}
+        aria-label={`Bekleme listesi, ${waitlisted} kişi`}
+        className="hover:text-foreground underline-offset-2 hover:underline"
+      >
+        Bekleme listesi{' '}
+        <span className={cn('tabular-nums', waitlisted ? 'text-warning' : undefined)}>
+          {waitlisted}
+        </span>
+      </button>
+    </span>
+  );
+}
+
+/** Who: the name, the e-mail, and what needs a look (Forms' decision, the cancel reason). */
+function PersonCell({
   ticket,
-  eventId,
-  row,
-  current,
-  selected,
-  error,
-  attendSession,
+  people,
+  event,
+}: {
+  ticket: Ticket;
+  people: Map<string, Person>;
+  event?: TicketSourceEvent | null;
+}) {
+  const row = ticketRosterRow(ticket, people, event);
+  const cancelled = isTicketCancelled(ticket);
+  // Forms declined the answer after the Ticket: kept until the organizer cancels it (K6)
+  const rejected =
+    !cancelled && Boolean(ticket.formsRejectedAt || ticket.formsStatus === 'declined');
+  const formsPending = !cancelled && !rejected && ticket.formsStatus === 'pending';
+  return (
+    <DataListTitle
+      leading={<Avatar name={row.name} email={row.email} size="sm" />}
+      title={row.name}
+      subtitle={
+        <>
+          <span className="block truncate">{row.email || '—'}</span>
+          {cancelled && ticket.cancelReason ? (
+            <span className="block truncate">Gerekçe: {ticket.cancelReason}</span>
+          ) : null}
+          {rejected ? (
+            <span className="text-destructive block truncate">Forms’ta reddedildi</span>
+          ) : formsPending ? (
+            <span className="text-warning block truncate">Forms’ta yeniden onay bekliyor</span>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
+/** Where the registration stands: cancelled, waiting, in, ticket not sent, or not come yet. */
+function StateCell({ ticket, place }: { ticket: Ticket; place?: number }) {
+  if (isTicketCancelled(ticket)) {
+    return <StatusChip kind="cancelled" label={cancelledLabel(ticket)} />;
+  }
+  if (ticket.status === 'waitlisted') {
+    const waited = waitedFor(ticket.waitlistedAt ?? ticket.createdAt);
+    return <StatusChip kind="pending" label={waitlistLabel(place, waited)} />;
+  }
+  const entry = lastCheckInAt(ticket);
+  if (entry) return <StatusChip kind="checked-in" label={`Girdi ${formatEntry(entry)}`} />;
+  if (ticket.sent === false) return <StatusChip kind="pending" label="Bilet gitmedi" />;
+  return <span className={cn('text-muted-foreground', TEXT_SECONDARY)}>Gelmedi</span>;
+}
+
+/** A row's actions, all in its one menu; none drawn when the reader may do none. */
+function RowActions({
+  ticket,
+  name,
   canAttend,
-  onToggle,
-  onOpen,
+  entered,
+  eventEnded,
   onAttend,
   onResend,
   onRenew,
   onCancel,
   onRestore,
   onPromote,
-  place,
-  eventEnded,
 }: {
   ticket: Ticket;
-  eventId: string;
-  row: ReturnType<typeof ticketRosterRow>;
-  current: boolean;
-  selected: boolean;
-  error?: string;
-  attendSession?: DoorSession;
+  name: string;
   canAttend: boolean;
-  onToggle: () => void;
-  onOpen: (click: MouseEvent<HTMLAnchorElement>) => void;
+  /** Every session already has the person's entry. */
+  entered: boolean;
+  eventEnded: boolean;
   onAttend: () => void;
   onResend?: (ticket: Ticket) => void;
   onRenew?: (ticket: Ticket) => void;
   onCancel?: (ticket: Ticket) => void;
   onRestore?: (ticket: Ticket) => void;
   onPromote?: (ticket: Ticket) => void;
-  /** The place in the waiting list, for a waitlisted ticket. */
-  place?: number;
-  eventEnded: boolean;
 }) {
   const cancelled = isTicketCancelled(ticket);
   const waiting = ticket.status === 'waitlisted';
-  const apart = cancelled || waiting;
-  const waited = waiting ? waitedFor(ticket.waitlistedAt ?? ticket.createdAt) : null;
-  const waitLabel = waiting ? waitlistLabel(place, waited) : '';
   const shut = cancelShut(ticket, eventEnded);
-  // Forms declined the answer after the Ticket: kept until the organizer cancels it (K6)
-  // On the waiting list too: its place is the declined answer's
-  const rejected =
-    !cancelled && Boolean(ticket.formsRejectedAt || ticket.formsStatus === 'declined');
-  const formsPending = !cancelled && !rejected && ticket.formsStatus === 'pending';
-  const href = `/events/${encodeURIComponent(eventId)}/tickets/${encodeURIComponent(ticket.id)}`;
-  const entry = lastCheckInAt(ticket);
-  const entryTime = entry ? formatEntry(entry) : null;
-  const inSession =
-    attendSession && (ticket.checkIns ?? []).some((item) => item.sessionId === attendSession.id);
+  const items: ReactNode[] = [];
+  if (waiting) {
+    if (onPromote) {
+      items.push(
+        <MenuItem
+          key="promote"
+          icon={ChevronsUp}
+          disabled={eventEnded}
+          onClick={() => onPromote(ticket)}
+        >
+          {eventEnded ? withReason('Öne al', EVENT_OVER) : 'Öne al'}
+        </MenuItem>,
+      );
+    }
+    if (onCancel) {
+      items.push(
+        <MenuItem
+          key="leave"
+          icon={Ban}
+          destructive
+          disabled={eventEnded}
+          onClick={() => onCancel(ticket)}
+        >
+          Listeden çıkar
+        </MenuItem>,
+      );
+    }
+  } else if (cancelled) {
+    if (onRestore) {
+      items.push(
+        <MenuItem
+          key="restore"
+          icon={RotateCcw}
+          disabled={eventEnded}
+          onClick={() => onRestore(ticket)}
+        >
+          {eventEnded ? withReason('Geri al', EVENT_OVER) : 'Geri al'}
+        </MenuItem>,
+      );
+    }
+  } else {
+    if (canAttend) {
+      items.push(
+        <MenuItem key="attend" icon={CheckCircle2} disabled={entered} onClick={onAttend}>
+          {entered ? 'Girişi var' : 'Girdi işaretle'}
+        </MenuItem>,
+      );
+    }
+    if (onResend) {
+      items.push(
+        <MenuItem key="resend" icon={Send} onClick={() => onResend(ticket)}>
+          Bileti yeniden gönder
+        </MenuItem>,
+      );
+    }
+    if (onRenew) {
+      items.push(
+        <MenuItem key="renew" icon={RefreshCw} onClick={() => onRenew(ticket)}>
+          Bağlantıyı yenile
+        </MenuItem>,
+      );
+    }
+    if (onCancel) {
+      if (items.length) items.push(<MenuSeparator key="sep" />);
+      items.push(
+        <MenuItem
+          key="cancel"
+          icon={Ban}
+          destructive
+          disabled={shut !== null}
+          onClick={() => onCancel(ticket)}
+        >
+          {shut ? withReason('Bileti iptal et', shut) : 'Bileti iptal et'}
+        </MenuItem>,
+      );
+    }
+  }
+  if (!items.length) return null;
+  return <RowMenu rowName={name}>{items}</RowMenu>;
+}
+
+function withReason(label: string, reason: string) {
   return (
-    <li
-      className={`group/row hover:bg-card flex items-center gap-3 px-3 py-3 transition-colors ${
-        current ? 'bg-card' : ''
-      }`}
-    >
-      {apart ? (
-        // Nobody to mail: the cancelled list and the waiting list have no choice
-        <span className="w-3.5 shrink-0" aria-hidden />
-      ) : (
-        <input
-          type="checkbox"
-          className="accent-skylab-400 h-3.5 w-3.5 shrink-0"
-          checked={selected}
-          aria-label={`${row.name} seç`}
-          onChange={onToggle}
-        />
-      )}
-      <Link
-        href={href}
-        onClick={onOpen}
-        aria-label={row.name}
-        className="flex min-w-0 flex-1 items-center gap-3"
-      >
-        <Avatar name={row.name} email={row.email} size="md" />
-        <span className="min-w-0 flex-1">
-          <span className="text-foreground-strong block truncate text-sm font-medium">
-            {row.name}
-          </span>
-          <span className="text-subtle-foreground block truncate text-[13px]/5">
-            {row.email || '—'}
-          </span>
-          {cancelled && ticket.cancelReason ? (
-            <span className="text-muted-foreground block truncate text-[13px]/5">
-              Gerekçe: {ticket.cancelReason}
-            </span>
-          ) : null}
-          {rejected ? (
-            <span className="text-destructive block truncate text-[13px]/5">
-              Forms’ta reddedildi
-            </span>
-          ) : formsPending ? (
-            <span className="text-warning block truncate text-[13px]/5">
-              Forms’ta yeniden onay bekliyor
-            </span>
-          ) : null}
-          {/* The status column gives way on phones: said under the name instead */}
-          <span className="mt-0.5 flex gap-2 text-[13px]/5 sm:hidden">
-            {cancelled ? (
-              <span className="text-destructive">{cancelledLabel(ticket)}</span>
-            ) : waiting ? (
-              <span className="text-warning">{waitLabel}</span>
-            ) : entryTime ? (
-              <span className="text-success">Giriş {entryTime}</span>
-            ) : (
-              <span className="text-muted-foreground">Gelmedi</span>
-            )}
-            {ticket.sent === false && !apart ? (
-              <span className="text-warning">Posta gitmedi</span>
-            ) : null}
-          </span>
-          {error ? (
-            <span role="alert" className="text-destructive mt-0.5 block text-[13px]/5">
-              {error}
-            </span>
-          ) : null}
-        </span>
-        <span className="hidden w-40 shrink-0 md:block">
-          <span className="text-secondary-foreground block font-mono text-xs tabular-nums">
-            {ticket.code || '—'}
-          </span>
-          <span className="text-subtle-foreground block truncate text-[13px]/5">
-            {row.sourceFormLabel} · {row.createdAtLabel}
-          </span>
-        </span>
-        <span className="hidden w-20 shrink-0 sm:block">
-          <StatusChip kind={ticketTypeStatus(row.ticketType)} />
-        </span>
-        <span className="hidden w-36 shrink-0 sm:block">
-          {cancelled ? (
-            <StatusChip kind="cancelled" label={cancelledLabel(ticket)} />
-          ) : waiting ? (
-            <StatusChip kind="pending" label={waitLabel} />
-          ) : entryTime ? (
-            <StatusChip kind="checked-in" label={`Giriş ${entryTime}`} />
-          ) : (
-            <StatusChip kind="neutral" label="Gelmedi" />
-          )}
-          {ticket.sent === false && !apart ? (
-            <span className="text-warning mt-1 block text-[13px]/5">Posta gitmedi</span>
-          ) : null}
-        </span>
-      </Link>
-      <div className="flex shrink-0 items-center gap-1">
-        {rejected && onCancel ? (
-          <Button
-            className={BUTTON_TEXT}
-            size="xs"
-            variant="outline"
-            disabled={shut !== null}
-            title={shut ?? undefined}
-            onClick={() => onCancel(ticket)}
-            aria-label={`${row.name}: bileti iptal et`}
-          >
-            <Ban className="size-3.5" />
-            <span className="hidden sm:inline">İptal et</span>
-          </Button>
-        ) : null}
-        {canAttend && !apart ? (
-          <Button
-            className={BUTTON_TEXT}
-            size="xs"
-            variant="outline"
-            disabled={!attendSession || inSession}
-            onClick={onAttend}
-            aria-label={`${row.name}: katıldı`}
-          >
-            <CheckCircle2 className="size-3.5" />
-            <span className="hidden sm:inline">{inSession ? 'Girişi var' : 'Katıldı'}</span>
-          </Button>
-        ) : null}
-        {waiting ? (
-          <>
-            {onPromote ? (
-              <Button
-                className={BUTTON_TEXT}
-                size="xs"
-                variant="outline"
-                disabled={eventEnded}
-                title={eventEnded ? EVENT_OVER : undefined}
-                onClick={() => onPromote(ticket)}
-                aria-label={`${row.name}: öne al`}
-              >
-                <ChevronsUp className="size-3.5" />
-                <span className="hidden sm:inline">Öne al</span>
-              </Button>
-            ) : null}
-            {onCancel ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <IconButton
-                      icon={MoreHorizontal}
-                      size="icon-sm"
-                      variant="ghost"
-                      label={`${row.name}: eylemler`}
-                    />
-                  }
-                />
-                <DropdownMenuContent align="end">
-                  <MenuItem
-                    icon={Ban}
-                    destructive
-                    disabled={eventEnded}
-                    onClick={() => onCancel(ticket)}
-                  >
-                    Listeden çıkar
-                  </MenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-          </>
-        ) : cancelled ? (
-          onRestore ? (
-            <Button
-              className={BUTTON_TEXT}
-              size="xs"
-              variant="outline"
-              disabled={eventEnded}
-              title={eventEnded ? EVENT_OVER : undefined}
-              onClick={() => onRestore(ticket)}
-              aria-label={`${row.name}: iptali geri al`}
-            >
-              <RotateCcw className="size-3.5" />
-              <span className="hidden sm:inline">Geri al</span>
-            </Button>
-          ) : null
-        ) : onResend || onRenew || onCancel ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <IconButton
-                  icon={MoreHorizontal}
-                  size="icon-sm"
-                  variant="ghost"
-                  label={`${row.name}: eylemler`}
-                />
-              }
-            />
-            <DropdownMenuContent align="end">
-              {onResend ? (
-                <MenuItem icon={Send} onClick={() => onResend(ticket)}>
-                  Bileti yeniden gönder
-                </MenuItem>
-              ) : null}
-              {onRenew ? (
-                <MenuItem icon={RefreshCw} onClick={() => onRenew(ticket)}>
-                  Bağlantıyı yenile
-                </MenuItem>
-              ) : null}
-              {onCancel ? (
-                <MenuItem
-                  icon={Ban}
-                  destructive
-                  disabled={shut !== null}
-                  onClick={() => onCancel(ticket)}
-                >
-                  {shut ? (
-                    <span>
-                      Bileti iptal et
-                      <span className="text-muted-foreground block text-xs">{shut}</span>
-                    </span>
-                  ) : (
-                    'Bileti iptal et'
-                  )}
-                </MenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
-        <ChevronRight className="text-muted-foreground group-hover/row:text-skylab-300 hidden size-4 sm:block" />
-      </div>
-    </li>
+    <span>
+      {label}
+      <span className="text-muted-foreground block text-xs">{reason}</span>
+    </span>
   );
 }
 

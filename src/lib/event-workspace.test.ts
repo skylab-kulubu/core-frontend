@@ -4,6 +4,7 @@ import {
   eventCertificateTemplateHref,
   eventDoorStaffHref,
   eventPageFromPath,
+  eventParticipantChartsHref,
   eventRegistrationSettingsHref,
   eventSettingsHref,
   eventTabFromAnchor,
@@ -41,6 +42,7 @@ describe('event workspace routes', () => {
     expect(eventSettingsHref('e1')).toBe('/events/e1/settings/general');
     expect(eventSettingsHref('e1', 'visibility')).toBe('/events/e1/settings/visibility');
     expect(eventRegistrationSettingsHref('e1')).toBe('/events/e1/participants/settings');
+    expect(eventParticipantChartsHref('e1')).toBe('/events/e1/participants/charts');
     // The door staff are chosen on Kapı; the scanning page keeps its address
     expect(eventDoorStaffHref('e1')).toBe('/events/e1/checkin#kapi-gorevlileri');
     expect(isFocusPath('/events/e1/checkin')).toBe(false);
@@ -53,6 +55,12 @@ describe('event workspace routes', () => {
       tab: 'participants',
       registrationSettings: true,
     });
+    // Grafikler is a part of Katılımcılar: the menu marks Katılımcılar on it
+    expect(eventPageFromPath('/events/e1/participants/charts')).toEqual({
+      kind: 'tab',
+      tab: 'participants',
+    });
+    expect(eventPageFromPath('/events/e1/participants/nope')).toBeNull();
     expect(eventPageFromPath('/events/e1/settings/team')).toEqual({
       kind: 'settings',
       page: 'team',
