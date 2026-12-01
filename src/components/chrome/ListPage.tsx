@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AppShellFill,
   BulkBar,
   Button,
   DropdownMenu,
@@ -11,7 +12,7 @@ import {
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import { MoreHorizontal, X } from 'lucide-react';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { Pagination } from '@/components/chrome/Pagination';
 import { Select } from '@/components/chrome/Select';
 import { PAGE_SIZES } from '@/lib/ui/page-sizes';
@@ -22,6 +23,10 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
  * A list page (Entra "All users", Azure "All resources"), top to bottom: the title,
  * the command bar, optional summary cards that filter, the toolbar, the list and its
  * footer. The row's side panel can sit anywhere inside; it draws over the page.
+ *
+ * From md the page fits the screen, as SkyForms' lists do: it takes the content panel's
+ * height (skylcn-ui's AppShellFill), the list scrolls inside under its header, and the
+ * count and the pages stay at the foot. On phones the page scrolls as usual.
  *
  * ```tsx
  * <ListPage
@@ -80,25 +85,63 @@ export function ListPage({
   children: ReactNode;
   className?: string;
 }) {
+  const fits = useContext(FitsScreen);
+  const Root = fits ? AppShellFill : 'div';
   return (
-    <div className={cn('flex flex-col gap-4', className)}>
-      <div className="flex flex-col gap-3">
+    <Root className={cn(!fits && 'flex flex-col gap-4', className)}>
+      <div className="flex shrink-0 flex-col gap-3">
         <PageHeader title={title} badge={badge} />
         {commands}
       </div>
-      {summary}
-      <section className="flex flex-col gap-3">
+      {summary ? <div className="shrink-0">{summary}</div> : null}
+      <section className={cn('flex flex-col gap-3', fits && 'md:min-h-0 md:flex-1')}>
         {paging ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
             <div className="min-w-0 flex-1">{toolbar}</div>
-            <ListPager {...paging} placement="top" />
+            {/* A page that fits the screen keeps its pages in sight at the foot; the top
+                pager is for phones, where the list runs down the page */}
+            <ListPager {...paging} placement="top" className={fits ? 'md:hidden' : undefined} />
           </div>
         ) : (
           toolbar
         )}
-        {children}
+        <ListBody>{children}</ListBody>
         {paging ? <ListPager {...paging} /> : footer}
       </section>
+    </Root>
+  );
+}
+
+/** Whether a list page here fits the screen: false inside an object page's tab. */
+const FitsScreen = createContext(true);
+
+/**
+ * Around the open tab of an object page (a workspace with its band and menu): a list page
+ * there flows with the page around it instead of fitting the screen.
+ */
+export function ListPagesFlow({ children }: { children: ReactNode }) {
+  return <FitsScreen.Provider value={false}>{children}</FitsScreen.Provider>;
+}
+
+/**
+ * Where a list scrolls inside a page that fits the screen (SkyForms' lists): from md it
+ * takes the height left in its flex column and scrolls its rows, the DataList's header
+ * held at its top; on phones the page scrolls. ListPage puts its list in one; a page laid
+ * out by hand puts its list in one inside skylcn-ui's AppShellFill, with the count or the
+ * pages after it.
+ */
+export function ListBody({ children, className }: { children: ReactNode; className?: string }) {
+  const fits = useContext(FitsScreen);
+  return (
+    <div
+      data-slot="list-body"
+      className={cn(
+        'flex flex-col gap-3',
+        fits && 'scrollbar md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain',
+        className,
+      )}
+    >
+      {children}
     </div>
   );
 }
@@ -198,7 +241,8 @@ export function ListPager({
   onPage,
   onPageSize,
   placement = 'bottom',
-}: ListPaging & { placement?: 'top' | 'bottom' }) {
+  className,
+}: ListPaging & { placement?: 'top' | 'bottom'; className?: string }) {
   if (!total) return null;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const current = Math.min(Math.max(1, page), totalPages);
@@ -212,6 +256,7 @@ export function ListPager({
       className={cn(
         'flex flex-wrap items-center gap-x-3 gap-y-2',
         placement === 'bottom' ? 'justify-between' : 'ms-auto justify-end',
+        className,
       )}
     >
       <p className="text-subtle-foreground text-xs whitespace-nowrap tabular-nums">

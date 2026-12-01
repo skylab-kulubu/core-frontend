@@ -12,6 +12,7 @@ import {
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { ListPagesFlow } from '@/components/chrome/ListPage';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { CoverBackdrop, CoverFrame } from './ObjectCover';
 
@@ -127,10 +128,12 @@ export function ObjectPage({
             />
           }
         >
-          {children}
+          <ListPagesFlow>{children}</ListPagesFlow>
         </SideNavLayout>
       ) : (
-        <div className="min-w-0">{children}</div>
+        <div className="min-w-0">
+          <ListPagesFlow>{children}</ListPagesFlow>
+        </div>
       )}
     </div>
   );
