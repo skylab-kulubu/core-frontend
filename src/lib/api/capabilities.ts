@@ -14,6 +14,11 @@ export type EditableSite = {
 export type Capabilities = {
   editableSites?: EditableSite[];
   /**
+   * The contract's roles the person holds (`event:manage`, `ticket:manage`, …),
+   * each the same check core's own requests make (docs/authz-roles.md).
+   */
+  permissions?: string[];
+  /**
    * core's decisions that name no Owner team (`user.write`, `user.readFull`,
    * `group.write`, …). A Privileged reader (DK) reads everything and gets
    * every write `false`.

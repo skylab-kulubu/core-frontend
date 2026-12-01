@@ -2,6 +2,8 @@ import {
   withTeamCapabilities,
   type EventPermissions,
 } from '@/components/scheduling/EventWorkspace';
+import { eventStatusActions } from '@/components/scheduling/use-event-status-actions';
+import type { CoreEvent } from '@/lib/api/events';
 
 const ALL: EventPermissions = {
   canMutate: true,
@@ -66,5 +68,28 @@ describe('withTeamCapabilities', () => {
     const some = { ...ALL, canDelete: false, canAssign: false, canRevokeCertificate: false };
     const groupRule = (_team: string, _key: string, rule: boolean) => rule;
     expect(withTeamCapabilities(some, 'WEBLAB', groupRule, false)).toEqual(some);
+  });
+});
+
+describe('eventStatusActions: delete and archive', () => {
+  const now = new Date('2026-12-01T12:00:00+03:00');
+  const at = (status: CoreEvent['status'], startDate: string) =>
+    eventStatusActions(
+      { id: 'e1', name: 'GeceKodu', ownerTeam: 'GECEKODU', status, startDate } as CoreEvent,
+      now,
+    );
+
+  it('deletes a draft and archives the rest: published, ended or cancelled (ADR 0066, 3)', () => {
+    expect(at('draft', '2026-12-10T10:00:00+03:00')).toMatchObject({
+      delete: true,
+      archive: false,
+    });
+    for (const offers of [
+      at('published', '2026-12-10T10:00:00+03:00'),
+      at('published', '2026-10-01T10:00:00+03:00'),
+      at('cancelled', '2026-12-10T10:00:00+03:00'),
+    ]) {
+      expect(offers).toMatchObject({ delete: false, archive: true });
+    }
   });
 });
