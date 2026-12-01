@@ -783,9 +783,9 @@ describe('Event workspace layout', () => {
     const confirm = await screen.findByRole('alertdialog', {
       name: '"GeceKodu" arşivlensin mi?',
     });
-    expect(
-      within(confirm).getByText('Biletli 2 kişi etkinliği artık göremez.'),
-    ).toBeInTheDocument();
+    expect(confirm).toHaveTextContent(
+      'Etkinlik listelerden kalkar. Biletli 2 kişi etkinliği artık göremez.',
+    );
     expect(eventsApi.delete).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole('button', { name: 'Arşivle' }));
     await waitFor(() => expect(workspaceRouter.push).toHaveBeenCalledWith('/events'));
