@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import EventOverviewPage from '@/app/(authorized)/events/[id]/(workspace)/page';
+import EventEmailsPage from '@/app/(authorized)/events/[id]/(workspace)/emails/page';
 import EventProgramPage from '@/app/(authorized)/events/[id]/(workspace)/program/page';
 import { ProblemError } from '@/lib/api/core';
 import { eventDaysApi } from '@/lib/api/eventDays';
@@ -277,11 +278,12 @@ describe('Back from Skyforms with a Session feedback form', () => {
   });
 });
 
-describe('Overview: the Sessions for the Event form (event_with_sessions)', () => {
+describe('Postalar: the Sessions for the Event form (event_with_sessions)', () => {
   beforeEach(() => {
     primeEventWorkspace();
-    window.history.replaceState(null, '', '/events/e1');
+    window.history.replaceState(null, '', '/events/e1/emails');
   });
+  const renderEmails = () => renderEventTab(<EventEmailsPage />, '/events/e1/emails');
 
   it('lists the Sessions to copy, with how the form asks about them', async () => {
     const user = userEvent.setup();
@@ -289,9 +291,10 @@ describe('Overview: the Sessions for the Event form (event_with_sessions)', () =
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     signInAs(LEADER);
     inMode('event_with_sessions');
-    await renderEventTab(<EventOverviewPage />);
+    await renderEmails();
 
-    expect(await screen.findByText('Açılış (Ada)')).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Geri bildirim formu' });
+    expect(within(card).getByText('Açılış (Ada)')).toBeInTheDocument();
     expect(screen.getByText(/Tek tablo/)).toBeInTheDocument();
     await user.selectOptions(
       screen.getByLabelText('Formda oturumlar'),
@@ -305,8 +308,27 @@ describe('Overview: the Sessions for the Event form (event_with_sessions)', () =
   it('shows no list in the other modes', async () => {
     signInAs(LEADER);
     inMode('event');
-    await renderEventTab(<EventOverviewPage />);
+    await renderEmails();
     await screen.findByRole('heading', { name: 'GeceKodu' });
     expect(screen.queryByText('Formda oturumlar')).not.toBeInTheDocument();
+  });
+
+  it('keeps the event’s feedback form, its counts and Şimdi gönder on Postalar', async () => {
+    signInAs(LEADER);
+    (eventsApi.get as jest.Mock).mockResolvedValue({
+      ...workspaceEvent,
+      feedbackMode: 'event',
+      feedbackFormUrl: FORM,
+    });
+    (eventsApi.feedbackCounts as jest.Mock).mockResolvedValue({
+      event: { sent: 18, answered: 7 },
+      sessions: [],
+    });
+    await renderEmails();
+    const card = await screen.findByRole('region', { name: 'Geri bildirim formu' });
+    expect(await within(card).findByText('Gönderilen 18 · Cevaplayan 7')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Şimdi gönder' })).toBeInTheDocument();
+    // The card names it; the form's own label is not written twice
+    expect(within(card).getAllByText('Geri bildirim formu')).toHaveLength(1);
   });
 });
