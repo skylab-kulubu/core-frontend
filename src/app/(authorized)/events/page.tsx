@@ -61,8 +61,8 @@ const COLUMNS: readonly ColumnChoice[] = [
   { id: 'event', label: 'Etkinlik', fixed: true },
   { id: 'when', label: 'Tarih' },
   { id: 'registrations', label: 'Kayıt' },
-  { id: 'checkins', label: 'Giriş' },
-  { id: 'trend', label: 'Son 14 gün' },
+  { id: 'checkins', label: 'Giriş', hidden: true },
+  { id: 'trend', label: 'Son 14 gün', hidden: true },
   { id: 'status', label: 'Durum', fixed: true },
 ];
 

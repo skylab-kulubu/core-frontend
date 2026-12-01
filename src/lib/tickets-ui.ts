@@ -155,7 +155,7 @@ export function ticketStatus(row: Ticket): {
   label: string;
 } {
   if (row.status === 'cancelled') return { key: 'cancelled', label: 'İptal edildi' };
-  if ((row.checkIns?.length ?? 0) > 0) return { key: 'checked-in', label: 'Giriş yaptı' };
+  if ((row.checkIns?.length ?? 0) > 0) return { key: 'checked-in', label: 'Girdi' };
   return { key: 'registered', label: 'Kayıtlı' };
 }
 

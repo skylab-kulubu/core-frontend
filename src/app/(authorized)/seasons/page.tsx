@@ -173,7 +173,7 @@ export default function SeasonsPage() {
           searchLabel="Sezon ara"
           viewsLabel="Sezon durumu"
           views={[
-            { value: 'all', label: 'Hepsi', count: counts.all },
+            { value: 'all', label: 'Tümü', count: counts.all },
             { value: 'active', label: 'Aktif', count: counts.active },
             { value: 'passive', label: 'Pasif', count: counts.passive },
           ]}

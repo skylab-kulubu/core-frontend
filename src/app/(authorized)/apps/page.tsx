@@ -154,7 +154,7 @@ export default function AppsPage() {
           searchLabel="Uygulama ara"
           viewsLabel="Erişim"
           views={[
-            { value: 'all', label: 'Hepsi', count: searched.length },
+            { value: 'all', label: 'Tümü', count: searched.length },
             { value: 'assigned', label: 'Yalnız atananlar', count: assigned.length },
             { value: 'open', label: 'Herkese açık', count: searched.length - assigned.length },
           ]}

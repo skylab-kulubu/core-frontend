@@ -237,7 +237,7 @@ export default function AnnouncementsPage() {
           placeholder="Başlık, özet, yazar"
           searchLabel="Duyuru ara"
           views={[
-            { value: 'all', label: 'Hepsi', count: searched.length },
+            { value: 'all', label: 'Tümü', count: searched.length },
             { value: 'featured', label: 'Öne çıkan', count: featuredCount },
           ]}
           view={view}

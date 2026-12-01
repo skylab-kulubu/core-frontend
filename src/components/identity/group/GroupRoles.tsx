@@ -181,7 +181,7 @@ export function GroupRoles() {
         title="Rol ekle"
         query={query}
         onQuery={setQuery}
-        placeholder="Client veya rol"
+        placeholder="Uygulama ya da rol"
         loading={pickerLoading}
         failed={pickerFailed}
         options={options}

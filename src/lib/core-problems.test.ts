@@ -323,10 +323,10 @@ describe('coreProblemMessage for any core refusal', () => {
       'Bu adla birden fazla kayıt var; e-posta ile dene.',
     );
     expect(coreProblemMessage(new ProblemError(422, 'No mail recipients'), 'x')).toBe(
-      'Mail gönderilecek alıcı yok.',
+      'E-posta gönderilecek alıcı yok.',
     );
     expect(coreProblemMessage(new ProblemError(503, 'SkyNotify is not configured'), 'x')).toBe(
-      'Mail gönderimi şu an kullanılamıyor; yöneticiye haber ver.',
+      'E-posta gönderimi şu an kullanılamıyor; yöneticiye haber ver.',
     );
   });
 

@@ -32,6 +32,18 @@ async function openTeam(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('dialog', { name: 'GECEKODU varsayılanı' });
 }
 
+it('is the Varsayılanlar tab of Sertifika şablonları', async () => {
+  (certificatesApi.templates as jest.Mock).mockResolvedValue([]);
+  (certificatesApi.bindings as jest.Mock).mockResolvedValue([]);
+  render(<CertificateDefaultsPage />);
+  expect(await screen.findByRole('heading', { name: 'Sertifika şablonları' })).toBeInTheDocument();
+  const tabs = screen.getByRole('navigation', { name: 'Sertifika şablonları' });
+  expect(within(tabs).getByRole('link', { name: 'Varsayılanlar' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+});
+
 describe('Certificate defaults: the table', () => {
   beforeEach(() => {
     jest.clearAllMocks();

@@ -308,7 +308,7 @@ export default function AppPage() {
             searchLabel="Atama ara"
             viewsLabel="Atama türü"
             views={[
-              { value: 'all', label: 'Hepsi', count: searched.length },
+              { value: 'all', label: 'Tümü', count: searched.length },
               {
                 value: 'group',
                 label: 'Gruplar',

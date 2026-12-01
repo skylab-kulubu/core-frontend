@@ -83,7 +83,7 @@ describe('Duyurular', () => {
     render(<AnnouncementsPage />);
     expect(await screen.findByRole('link', { name: 'Bahar şenliği' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Kayıtlar açıldı' })).not.toBeInTheDocument();
-    await pointer.click(screen.getByRole('button', { name: /^Hepsi/ }));
+    await pointer.click(screen.getByRole('button', { name: /^Tümü/ }));
     expect(window.location.search).toBe('');
     expect(replace).not.toHaveBeenCalled();
   });

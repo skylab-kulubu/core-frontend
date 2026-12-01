@@ -116,7 +116,7 @@ const POSITIONS = [
   [1, 1, 'Sağ alt'],
 ] as const;
 
-const PLACEMENT_DROPPED = 'Yerleşim kaydedilmedi; core güncel değil.';
+const PLACEMENT_DROPPED = 'Yerleşim kaydedilmedi; sunucu güncel değil.';
 
 const PDF_PREVIEW_UNAVAILABLE = 'PDF önizlemesi şu an üretilemiyor.';
 
