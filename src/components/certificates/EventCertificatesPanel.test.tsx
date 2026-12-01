@@ -202,7 +202,9 @@ describe('EventCertificatesPanel failed batches', () => {
     renderPanel();
     expect(await screen.findByText('SKY LAB')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Başarısız üretim işleri okunamadı');
-    expect(screen.getByText('Hazırlanıyor · hata')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('group', { name: 'Özet' })).getByText('Hata'),
+    ).toBeInTheDocument();
   });
 
   it('shows why a retry failed', async () => {
