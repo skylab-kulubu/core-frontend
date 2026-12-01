@@ -89,7 +89,7 @@ export function AddAssignmentDrawer({
         await appsApi.assign(app.clientId, { type: target.type, id: target.id, role });
         done += 1;
       } catch (err) {
-        failures.push(`${roleName(role)}: ${coreProblemMessage(err, 'Atanamadı')}`);
+        failures.push(`${roleName(role, app.clientId)}: ${coreProblemMessage(err, 'Atanamadı')}`);
       }
     }
     setSaving(false);
@@ -157,7 +157,11 @@ export function AddAssignmentDrawer({
                       )
                     }
                   />
-                  <span title={role}>{held ? `${roleName(role)} (atanmış)` : roleName(role)}</span>
+                  <span title={role}>
+                    {held
+                      ? `${roleName(role, app.clientId)} (atanmış)`
+                      : roleName(role, app.clientId)}
+                  </span>
                 </label>
               );
             })}

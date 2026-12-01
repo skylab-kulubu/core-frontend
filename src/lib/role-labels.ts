@@ -17,6 +17,8 @@ const APPS: Record<string, string> = {
   'frontend-skydays': 'SkyDays sitesi',
   'realm-management': 'Hesap sistemi',
   'account-center': 'Hesap merkezi',
+  skycloud: 'SkyCloud',
+  'cloudflare-zero-trust': 'Cloudflare Access',
 };
 
 /** Roles by their key (core-backend internal/authz), the same on every client unless the pair is listed. */
@@ -53,16 +55,20 @@ const ROLES: Record<string, string> = {
   'skyforms:feedback:manage': 'Geri bildirim formları',
   'skyforms:read-all': 'Bütün formları okuma',
   'skyforms:*': 'Tam yetki',
+  'skyforms:feedback:*': 'Bütün geri bildirim formları',
   'skynotify:access': 'Notify erişimi',
   'skynotify:templates:read': 'Şablonları okuma',
   'skynotify:templates:write': 'Şablon düzenleme',
   'skynotify:lists:read': 'Listeleri okuma',
   'skynotify:lists:write': 'Liste düzenleme',
   'skynotify:mails:read': 'E-postaları okuma',
-  'skynotify:mails:write': 'E-posta yazma',
+  'skynotify:mails:write': 'Onaysız gönderme',
   'skynotify:mails:send': 'Gönderme',
   'skynotify:mails:approve': 'Onaylama',
+  'skynotify:system-mails:read': 'Sistem e-postalarını okuma',
   'skynotify:announcements:send': 'Duyuru gönderme',
+  'cloudflare:zero-trust:access': 'Kulüp araçlarına erişim',
+  'skycloud:access': 'SkyCloud erişimi',
   'place:admin': 'Yönetici',
   'place:moderator': 'Moderatör',
   'content:read': 'İçerik okuma',
@@ -71,20 +77,34 @@ const ROLES: Record<string, string> = {
   'client:admin': 'Uygulama yönetimi',
 };
 
+/** Roles whose name says nothing without the client: "<client> <role>". */
+const PAIRS: Record<string, string> = {
+  'skycloud admin': 'Yönetici',
+};
+
 /** An application's name; an unknown client keeps its id. */
 export function appName(clientId: string): string {
   return APPS[clientId] ?? clientId;
 }
 
-/** A role's name; an unknown role keeps its key, so nothing is hidden. */
-export function roleName(role: string): string {
-  return ROLES[role] ?? role;
+/** A role's name, on its client when given; an unknown role keeps its key, so nothing is hidden. */
+export function roleName(role: string, clientId?: string): string {
+  return (clientId ? PAIRS[`${clientId} ${role}`] : undefined) ?? ROLES[role] ?? role;
+}
+
+/** Whether a search finds a role by its key, its name or its application's id or name. */
+export function roleMatches(query: string, clientId: string, role: string): boolean {
+  const q = query.trim().toLocaleLowerCase('tr');
+  if (!q) return true;
+  return [role, roleName(role, clientId), clientId, appName(clientId)].some((field) =>
+    field.toLocaleLowerCase('tr').includes(q),
+  );
 }
 
 /** "Notify: Onaylama": a role with the application it belongs to ("Forms erişimi" names it already). */
 export function appRoleName(clientId: string, role: string): string {
   const app = appName(clientId);
-  const name = roleName(role);
+  const name = roleName(role, clientId);
   return name.startsWith(app) ? name : `${app}: ${name}`;
 }
 

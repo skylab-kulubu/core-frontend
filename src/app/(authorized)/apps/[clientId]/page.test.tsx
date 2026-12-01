@@ -122,6 +122,15 @@ beforeEach(() => {
 });
 
 describe('SkyNotify · Kullanıcılar ve gruplar', () => {
+  it('finds an assignment by the role name it shows, not only by its key', async () => {
+    writer();
+    at('bolum=atamalar&q=şablon');
+    render(<AppAssignmentsPage />);
+    expect(await screen.findByText('Ada L')).toBeInTheDocument();
+    expect(screen.queryByText('Web Lab')).not.toBeInTheDocument();
+    expect(screen.getByText('Şablonları okuma')).toBeInTheDocument();
+  });
+
   it('lists Groups and people, the code’s rows locked with the reason written, and filters to people', async () => {
     writer();
     const user = userEvent.setup();

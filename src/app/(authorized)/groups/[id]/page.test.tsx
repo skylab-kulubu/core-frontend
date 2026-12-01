@@ -760,6 +760,24 @@ describe('Group detail role mapping', () => {
     expect(screen.queryByRole('button', { name: 'Rol ekle' })).not.toBeInTheDocument();
   });
 
+  it('finds a role in the picker by the name it shows', async () => {
+    const user = userEvent.setup();
+    group('/UYELER/ARGE/WEBLAB/LIDERLER');
+    (identityApi.listClientRoles as jest.Mock).mockResolvedValue([
+      { clientId: 'skynotify', role: 'skynotify:mails:approve' },
+      { clientId: 'skynotify', role: 'skynotify:templates:read' },
+    ]);
+    render(<GroupPage />);
+    await user.click(await screen.findByRole('button', { name: 'Rol ekle' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rol ekle' });
+    expect(await within(dialog).findByRole('button', { name: /Onaylama/ })).toBeInTheDocument();
+    await user.type(within(dialog).getByRole('searchbox'), 'onayla');
+    expect(within(dialog).getByRole('button', { name: /Onaylama/ })).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('button', { name: /Şablonları okuma/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it('says a refused placement and a Keycloak admin role in Turkish inside the picker', async () => {
     const user = userEvent.setup();
     group('/UYELER/ARGE/WEBLAB/LIDERLER');

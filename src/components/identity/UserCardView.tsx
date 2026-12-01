@@ -146,7 +146,7 @@ function RoleList({
               </span>
               {entry.roles.map((role) => (
                 <Badge key={role} tone="neutral" className="text-xs" title={role}>
-                  {roleName(role)}
+                  {roleName(role, entry.app)}
                 </Badge>
               ))}
             </li>
@@ -164,7 +164,7 @@ function RoleList({
                   {appName(role.clientId)}
                 </span>
                 <Badge tone="warning" className="text-xs" title={role.role}>
-                  {roleName(role.role)}
+                  {roleName(role.role, role.clientId)}
                 </Badge>
                 {onRemoveRole ? (
                   <Button

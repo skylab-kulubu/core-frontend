@@ -1,4 +1,5 @@
-import { appName, appRoleName, groupPlainName, roleName } from './role-labels';
+import pairs from './__fixtures__/app-role-pairs.json';
+import { appName, appRoleName, groupPlainName, roleMatches, roleName } from './role-labels';
 
 describe('role labels', () => {
   it('names an application and its roles in words', () => {
@@ -8,6 +9,32 @@ describe('role labels', () => {
     expect(roleName('skynotify:mails:approve')).toBe('Onaylama');
     expect(appRoleName('skynotify', 'skynotify:mails:send')).toBe('Notify: Gönderme');
     expect(appRoleName('forms', 'skyforms:access')).toBe('Forms erişimi');
+  });
+
+  it('names every client and role the panel assigns or a role group carries', () => {
+    const all = [...pairs.apps, ...pairs.roleGroups].flatMap(({ client, roles }) =>
+      roles.map((role) => ({ client, role })),
+    );
+    const unnamed = all.filter(
+      ({ client, role }) => appName(client) === client || roleName(role, client) === role,
+    );
+    expect(unnamed).toEqual([]);
+  });
+
+  it('names a role by its client when the key alone says nothing', () => {
+    expect(roleName('admin', 'skycloud')).toBe('Yönetici');
+    expect(roleName('admin')).toBe('admin');
+    expect(appRoleName('cloudflare-zero-trust', 'cloudflare:zero-trust:access')).toBe(
+      'Cloudflare Access: Kulüp araçlarına erişim',
+    );
+  });
+
+  it('finds a role by its name as well as its key', () => {
+    expect(roleMatches('onayla', 'skynotify', 'skynotify:mails:approve')).toBe(true);
+    expect(roleMatches('notify', 'skynotify', 'skynotify:mails:approve')).toBe(true);
+    expect(roleMatches('mails:approve', 'skynotify', 'skynotify:mails:approve')).toBe(true);
+    expect(roleMatches('forms', 'skynotify', 'skynotify:mails:approve')).toBe(false);
+    expect(roleMatches('  ', 'skynotify', 'skynotify:mails:approve')).toBe(true);
   });
 
   it('keeps an unknown key as it is, so nothing is hidden', () => {

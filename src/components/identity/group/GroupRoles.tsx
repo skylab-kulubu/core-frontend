@@ -11,9 +11,9 @@ import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { useGroupWorkspace } from '@/components/identity/group/GroupWorkspace';
 import { identityApi, type ClientRole } from '@/lib/api/identity';
-import { appName, appRoleName, roleName } from '@/lib/role-labels';
+import { appName, appRoleName, roleMatches, roleName } from '@/lib/role-labels';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { pickerMatch, roleKey } from '@/lib/picker';
+import { roleKey } from '@/lib/picker';
 import {
   ROLES_ROOT,
   appAssignmentTarget,
@@ -76,11 +76,11 @@ export function GroupRoles() {
 
   const options = catalog
     .filter(
-      (role) => !mappedKeys.has(roleKey(role)) && pickerMatch(query, role.role, role.clientId),
+      (role) => !mappedKeys.has(roleKey(role)) && roleMatches(query, role.clientId, role.role),
     )
     .map((role) => ({
       id: roleKey(role),
-      title: roleName(role.role),
+      title: roleName(role.role, role.clientId),
       subtitle: appName(role.clientId),
     }));
 
@@ -106,7 +106,7 @@ export function GroupRoles() {
       header: 'Rol',
       cell: (r) => (
         <DataListTitle
-          title={roleName(r.role)}
+          title={roleName(r.role, r.clientId)}
           subtitle={<span className={TEXT_SECONDARY}>{appName(r.clientId)}</span>}
         />
       ),
