@@ -1,14 +1,27 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import DashboardPage from '@/app/(authorized)/dashboard/page';
-import { ChromeNavigationProvider } from '@/components/layout/use-navigation-context';
+import {
+  ChromeCrumbNamesProvider,
+  useChromeCrumbNames,
+} from '@/components/layout/chrome-crumb-names';
+import {
+  ChromeNavigationProvider,
+  useNavigationContext,
+} from '@/components/layout/use-navigation-context';
 import { useAuth } from '@/context/AuthContext';
+import { capabilitiesApi } from '@/lib/api/capabilities';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
 import { ProblemError } from '@/lib/api/core';
+import { ticketsApi } from '@/lib/api/tickets';
+import { chromeDocumentTitle } from '@/lib/chrome-breadcrumbs';
 import type { SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
+import type { UserDto } from '@/types/api';
 
 jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('@/lib/api/dashboard', () => ({ dashboardApi: { summary: jest.fn() } }));
+jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listDoorEvents: jest.fn() } }));
+jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
@@ -45,10 +58,24 @@ const base: DashboardSummary = {
   members: null,
 };
 
-function signIn(groups: string[], roles: string[] = []) {
-  (useAuth as jest.Mock).mockReturnValue({
-    user: { id: 'u1', groups, roles, firstName: 'deniz', lastName: 'aydın' },
-  });
+function signIn(groups: string[], roles: string[] = []): UserDto {
+  const user = { id: 'u1', groups, roles, firstName: 'deniz', lastName: 'aydın' } as UserDto;
+  (useAuth as jest.Mock).mockReturnValue({ user });
+  return user;
+}
+
+/** The chrome's own facts (core's capabilities, the door list), read as the chrome reads them. */
+function ReadFacts({ user, children }: { user: UserDto; children: React.ReactNode }) {
+  return (
+    <ChromeNavigationProvider value={useNavigationContext(user)}>
+      {children}
+    </ChromeNavigationProvider>
+  );
+}
+
+/** The browser tab's title the page leaves, as the chrome writes it. */
+function TabTitle() {
+  return <p data-testid="tab">{chromeDocumentTitle('/dashboard', useChromeCrumbNames())}</p>;
 }
 
 /** The page inside the chrome, which hands it the menu's facts (core's answers, the doors). */
@@ -173,10 +200,16 @@ it('says when nothing waits on the reader', async () => {
   expect(screen.getByRole('region', { name: /^Bu hafta/ })).toBeInTheDocument();
 });
 
-it('sends a member with short links alone to Kısa link at once', () => {
+it('sends a member with short links alone to Kısa link once the doors have answered', () => {
   signIn(['/UYELER/ARGE/WEBLAB'], ['url:access']);
-  // No need to wait for core: the roles say it
-  renderInChrome({ settled: false });
+  // Door staff land on Kapı, which comes first: wait for the door list
+  const view = renderInChrome({ settled: false });
+  expect(mockReplace).not.toHaveBeenCalled();
+  view.rerender(
+    <ChromeNavigationProvider value={{ settled: true }}>
+      <DashboardPage />
+    </ChromeNavigationProvider>,
+  );
   expect(mockReplace).toHaveBeenCalledWith('/urls');
   expect(dashboardApi.summary).not.toHaveBeenCalled();
   expect(screen.queryByRole('heading', { name: 'Özet' })).not.toBeInTheDocument();
@@ -189,19 +222,37 @@ it('sends door staff, whom the menu shows no Özet, to their doors', () => {
   expect(dashboardApi.summary).not.toHaveBeenCalled();
 });
 
-it('tells a member the panel gives no page that they have no access, once the menu is whole', () => {
+it('sends door staff with short links to their doors, first in their menu', () => {
+  signIn(['/UYELER/ARGE/WEBLAB'], ['url:access']);
+  renderInChrome({ settled: true, hasDoorAssignment: true });
+  expect(mockReplace).toHaveBeenCalledWith('/qr');
+  expect(mockReplace).not.toHaveBeenCalledWith('/urls');
+});
+
+it('sends a member who issues certificates to the events at once', () => {
+  signIn(['/UYELER/ARGE/WEBLAB'], ['certificate:issue']);
+  renderInChrome({ settled: false });
+  expect(mockReplace).toHaveBeenCalledWith('/events');
+});
+
+it('tells a member the panel gives no page so, once the menu is whole', () => {
   signIn(['/UYELER/ARGE/WEBLAB']);
   const view = renderInChrome({ settled: false });
   // core and the doors have not answered yet: no verdict
-  expect(screen.queryByRole('heading', { name: 'Bu panelde yetkin yok' })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Panelde senin için bir sayfa yok' }),
+  ).not.toBeInTheDocument();
 
   view.rerender(
     <ChromeNavigationProvider value={{ settled: true }}>
       <DashboardPage />
     </ChromeNavigationProvider>,
   );
-  expect(screen.getByRole('heading', { name: 'Bu panelde yetkin yok' })).toBeInTheDocument();
+  expect(
+    screen.getByRole('heading', { name: 'Panelde senin için bir sayfa yok' }),
+  ).toBeInTheDocument();
   expect(screen.getByText('Deniz Aydın')).toBeInTheDocument();
+  expect(screen.getByText(/Bir etkinliğe eklendiysen bağlantısını kullan/)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Hesap merkezi' })).toHaveAttribute(
     'href',
     'https://my.yildizskylab.com',
@@ -210,6 +261,62 @@ it('tells a member the panel gives no page that they have no access, once the me
   expect(screen.queryByRole('heading', { name: 'Özet' })).not.toBeInTheDocument();
   expect(dashboardApi.summary).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
+});
+
+it('names the no-page page in the trail and the tab, not Özet', () => {
+  signIn(['/UYELER/ARGE/WEBLAB']);
+  render(
+    <ChromeCrumbNamesProvider>
+      <ChromeNavigationProvider value={{ settled: true }}>
+        <DashboardPage />
+      </ChromeNavigationProvider>
+      <TabTitle />
+    </ChromeCrumbNamesProvider>,
+  );
+  expect(screen.getByTestId('tab')).toHaveTextContent('Erişim yok · SKY LAB');
+});
+
+it('offers to try again, not "no page", when the menu could not be read', () => {
+  signIn(['/UYELER/ARGE/WEBLAB']);
+  renderInChrome({ settled: true, failed: true });
+  expect(screen.getByText('Yüklenemedi')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Tekrar dene/ })).toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Panelde senin için bir sayfa yok' }),
+  ).not.toBeInTheDocument();
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+
+it('does not say "no page" when core answers 503 for the doors and the capabilities', async () => {
+  const user = signIn(['/UYELER/ARGE/WEBLAB']);
+  (ticketsApi.listDoorEvents as jest.Mock).mockRejectedValue(
+    new ProblemError(503, 'Service Unavailable'),
+  );
+  (capabilitiesApi.get as jest.Mock).mockRejectedValue(
+    new ProblemError(503, 'Service Unavailable'),
+  );
+  render(
+    <ReadFacts user={user}>
+      <DashboardPage />
+    </ReadFacts>,
+  );
+  expect(await screen.findByText('Yüklenemedi')).toBeInTheDocument();
+  expect(screen.queryByText('Panelde senin için bir sayfa yok')).not.toBeInTheDocument();
+});
+
+it('says "no page" when core reads fine and gives the member nothing', async () => {
+  const user = signIn(['/UYELER/ARGE/WEBLAB']);
+  (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([]);
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: {} });
+  render(
+    <ReadFacts user={user}>
+      <DashboardPage />
+    </ReadFacts>,
+  );
+  expect(
+    await screen.findByRole('heading', { name: 'Panelde senin için bir sayfa yok' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText('Yüklenemedi')).not.toBeInTheDocument();
 });
 
 it('shows core’s problem when the summary cannot be read', async () => {

@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
+import { EmptyState } from '@/components/chrome/PageState';
 import { TodoCard, TodoLine, WeekCard } from '@/components/dashboard/HomeSections';
 import { NoPanelAccess } from '@/components/layout/NoPanelAccess';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -14,7 +15,7 @@ import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
 import { canSeeSchedulingNav, isPrivileged } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { homeView } from '@/lib/dashboard/home';
-import { panelHome } from '@/lib/navigation/sidebar-nav';
+import { panelHome, panelHomeBeforeAnswers } from '@/lib/navigation/sidebar-nav';
 
 // The charts and their library load on their own, after the strip
 const HomeCharts = dynamic(() => import('@/components/dashboard/HomeCharts'), {
@@ -43,19 +44,30 @@ type SummaryState =
   | { kind: 'error'; message: string }
   | { kind: 'ok'; summary: DashboardSummary };
 
+/** Where the panel opens: still deciding, a page, no page at all, or unknown (a failed read). */
+type Home =
+  | { kind: 'wait' }
+  | { kind: 'page'; href: string }
+  | { kind: 'none' }
+  | { kind: 'failed' };
+
 /**
- * Where the panel opens for the signed-in person: Özet when their menu has it; else the
- * menu's first page (a member with short links alone goes to Kısa link, door staff to
- * Kapı); `null` when the menu has nothing; `undefined` while core and the doors answer.
- * The groups and roles answer most people at once.
+ * Where the panel opens for the signed-in person: the first page of their menu (Özet when
+ * it has one; a member with short links alone goes to Kısa link, door staff to Kapı). The
+ * groups and roles settle it at once for most people; anyone else waits for core and the
+ * door list. With nothing to offer the person is told so, unless a read failed: then the
+ * menu may only be missing, and the page offers to try again.
  */
-function useHome(): string | null | undefined {
+function useHome(): Home {
   const { user } = useAuth();
   const navigation = useChromeNavigation();
-  if (!user) return '/dashboard';
-  const quick = panelHome(user);
-  if (quick) return quick;
-  return navigation.settled ? panelHome(user, navigation) : undefined;
+  if (!user) return { kind: 'page', href: '/dashboard' };
+  const known = panelHomeBeforeAnswers(user);
+  if (known) return { kind: 'page', href: known };
+  if (!navigation.settled) return { kind: 'wait' };
+  const href = panelHome(user, navigation);
+  if (href) return { kind: 'page', href };
+  return navigation.failed ? { kind: 'failed' } : { kind: 'none' };
 }
 
 /**
@@ -69,11 +81,12 @@ export default function DashboardPage() {
   const router = useRouter();
   const [state, setState] = useState<SummaryState>({ kind: 'loading' });
   const home = useHome();
-  const ownHome = home === '/dashboard';
+  const ownHome = home.kind === 'page' && home.href === '/dashboard';
+  const elsewhere = home.kind === 'page' && !ownHome ? home.href : null;
 
   useEffect(() => {
-    if (home && home !== '/dashboard') router.replace(home);
-  }, [home, router]);
+    if (elsewhere) router.replace(elsewhere);
+  }, [elsewhere, router]);
   // The server's clock is not the reader's, so dates wait for the browser
   const [now, setNow] = useState<Date | null>(null);
 
@@ -105,7 +118,12 @@ export default function DashboardPage() {
   // Nothing waiting: one line, and the week takes the row
   const todoCard = loading ? Boolean(groups && isPrivileged(groups)) : Boolean(todo?.length);
 
-  if (home === null) return <NoPanelAccess user={user} />;
+  if (home.kind === 'none') return <NoPanelAccess user={user} />;
+  if (home.kind === 'failed') {
+    return (
+      <EmptyState kind="failed" title="Yüklenemedi" onRetry={() => window.location.reload()} />
+    );
+  }
   if (!ownHome) return <PageSkeleton />;
 
   return (

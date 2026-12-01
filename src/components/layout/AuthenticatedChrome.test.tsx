@@ -60,7 +60,8 @@ function NavigationFacts() {
   const navigation = useChromeNavigation();
   return (
     <p>
-      {navigation.settled ? 'whole' : 'waiting'} · {navigation.hasDoorAssignment ? 'door' : 'none'}
+      {navigation.settled ? 'whole' : 'waiting'} · {navigation.hasDoorAssignment ? 'door' : 'none'}{' '}
+      · {navigation.failed ? 'failed' : 'read'}
     </p>
   );
 }
@@ -191,18 +192,28 @@ describe('AuthenticatedChrome', () => {
         <NavigationFacts />
       </AuthenticatedChrome>,
     );
-    expect(screen.getByText('waiting · none')).toBeInTheDocument();
-    expect(await screen.findByText('whole · door')).toBeInTheDocument();
+    expect(screen.getByText('waiting · none · read')).toBeInTheDocument();
+    expect(await screen.findByText('whole · door · read')).toBeInTheDocument();
   });
 
-  it('counts a door list it could not read as answered', async () => {
+  it('keeps a door list it could not read apart from an empty one', async () => {
     (ticketsApi.listDoorEvents as jest.Mock).mockRejectedValue(new Error('HTTP 503'));
     render(
       <AuthenticatedChrome sidebarUser={user}>
         <NavigationFacts />
       </AuthenticatedChrome>,
     );
-    expect(await screen.findByText('whole · none')).toBeInTheDocument();
+    expect(await screen.findByText('whole · none · failed')).toBeInTheDocument();
+  });
+
+  it('says so when core’s capabilities could not be read', async () => {
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new Error('HTTP 503'));
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <NavigationFacts />
+      </AuthenticatedChrome>,
+    );
+    expect(await screen.findByText('whole · none · failed')).toBeInTheDocument();
   });
 
   it('restores and persists the desktop sidebar width preference', async () => {

@@ -14,8 +14,8 @@ import type { UserDto } from '@/types/api';
  * that follow no group rule.
  */
 export function useNavigationContext(user: UserDto): SidebarNavigationContext {
-  // null until core's door list answers
-  const [doorEventIds, setDoorEventIds] = useState<string[] | null>(null);
+  // null until core's door list answers; a failed read is kept apart from an empty list
+  const [doors, setDoors] = useState<{ ids: string[]; failed: boolean } | null>(null);
   // core's editableSites, from the chrome's one capabilities read; a failed read
   // shows no site (the CMS decides edits anyway)
   const capabilities = useCapabilities();
@@ -36,24 +36,27 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // Ekiplerim only once core names a Team the person leads (delegation on)
   const managedTeamsVisible =
     capabilities.status === 'ready' && (capabilities.data.managedTeams?.length ?? 0) > 0;
-  const settled = doorEventIds !== null && capabilities.status !== 'loading';
+  const settled = doors !== null && capabilities.status !== 'loading';
+  const failed = doors?.failed === true || capabilities.status === 'failed';
 
   useEffect(() => {
     let cancelled = false;
     ticketsApi
       .listDoorEvents()
       .then((events) => {
-        if (!cancelled) setDoorEventIds(events.map((event) => event.id));
+        if (!cancelled) setDoors({ ids: events.map((event) => event.id), failed: false });
       })
       .catch(() => {
-        if (!cancelled) setDoorEventIds((shown) => shown ?? []);
+        // A list read before stays; with none, the menu may lack Kapı (not "no doors")
+        if (!cancelled)
+          setDoors((shown) => (shown && !shown.failed ? shown : { ids: [], failed: true }));
       });
     return () => {
       cancelled = true;
     };
   }, [user.groups, user.id]);
 
-  const hasDoorAssignment = (doorEventIds?.length ?? 0) > 0;
+  const hasDoorAssignment = (doors?.ids.length ?? 0) > 0;
   return useMemo(
     () => ({
       hasDoorAssignment,
@@ -64,6 +67,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       mapRegionsVisible,
       editSites,
       settled,
+      failed,
     }),
     [
       hasDoorAssignment,
@@ -74,6 +78,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       mapRegionsVisible,
       editSites,
       settled,
+      failed,
     ],
   );
 }

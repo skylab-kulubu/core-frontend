@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, ForbiddenScenePage } from '@skylab-kulubu/skylcn-ui';
+import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import { performClientLogout } from '@/lib/auth/client-logout';
 import { displayPersonName } from '@/lib/chrome-role';
 import { accountCenterUrl } from '@/lib/club-switcher';
@@ -10,16 +11,20 @@ import type { UserDto } from '@/types/api';
 /**
  * Where the panel opens for someone it gives no page (K9-B): one answer in place of an
  * empty Özet, as Notify's "Erişimin yok" (the 403 scene's B, a locked door and a chat with
- * the team lead). The other consoles are in the sidebar's switcher.
+ * the team lead). Someone added to one event by name still opens it from its link, so the
+ * words send them there before the team lead. The other consoles are in the sidebar's
+ * switcher.
  */
 export function NoPanelAccess({ user }: { user: UserDto | null }) {
+  // The trail and the tab say what the page is, not Özet
+  useChromeCrumbName('/dashboard', 'Erişim yok');
   const name = user ? displayPersonName(user.firstName, user.lastName, user.username) : null;
   return (
     <ForbiddenScenePage
       as="div"
       variant="B"
       code={null}
-      title="Bu panelde yetkin yok"
+      title="Panelde senin için bir sayfa yok"
       description={
         <>
           {name ? (
@@ -28,7 +33,7 @@ export function NoPanelAccess({ user }: { user: UserDto | null }) {
               yaptın.{' '}
             </>
           ) : null}
-          Yetki için ekip liderine ya da yöneticiye yaz.
+          Bir etkinliğe eklendiysen bağlantısını kullan. Yetki için ekip liderine yaz.
         </>
       }
     >

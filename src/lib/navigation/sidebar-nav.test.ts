@@ -2,6 +2,7 @@ import {
   buildSidebarNavigation,
   filterSidebarNavForUser,
   panelHome,
+  panelHomeBeforeAnswers,
   searchPages,
 } from './sidebar-nav';
 import type { SidebarNavigationContext } from './sidebar-nav';
@@ -193,6 +194,20 @@ describe('buildSidebarNavigation', () => {
     expect(hrefs.some((href) => href.startsWith('/certificates'))).toBe(false);
   });
 
+  it('gives a member who issues or revokes certificates Etkinlikler, where that happens', () => {
+    for (const role of ['certificate:issue', 'certificate:revoke']) {
+      expect(filterSidebarNavForUser(person(['/UYELER/ARGE/WEBLAB'], [role]))).toEqual([
+        { href: '/events', label: 'Etkinlikler' },
+      ]);
+    }
+    // Issuing runs no event: their door stays in the menu beside the events
+    expect(
+      filterSidebarNavForUser(person(['/UYELER/ARGE/WEBLAB'], ['certificate:issue']), {
+        hasDoorAssignment: true,
+      }).map((link) => link.href),
+    ).toEqual(['/events', '/qr']);
+  });
+
   it('offers a template manager the fonts and only a binder the defaults, from the templates', () => {
     const pages = (roles: string[]) =>
       searchPages(person(['/UYELER/ARGE/WEBLAB'], roles)).map((page) => page.href);
@@ -228,6 +243,34 @@ describe('panelHome', () => {
 
   it('opens nothing for a member the panel gives no page', () => {
     expect(panelHome(person(['/UYELER/ARGE/WEBLAB']), { settled: true })).toBeNull();
+  });
+
+  it('opens the events for a member who issues certificates', () => {
+    expect(panelHome(person(['/UYELER/ARGE/WEBLAB'], ['certificate:issue']))).toBe('/events');
+  });
+
+  it('opens the door for door staff who also have short links, a template role or users:read', () => {
+    for (const role of ['url:access', 'certificate:template:manage', 'users:read']) {
+      expect(panelHome(person(['/UYELER/ARGE/WEBLAB'], [role]), { hasDoorAssignment: true })).toBe(
+        '/qr',
+      );
+    }
+  });
+});
+
+describe('panelHomeBeforeAnswers', () => {
+  it('settles Özet and a GECEKODU member’s events from the groups alone', () => {
+    expect(panelHomeBeforeAnswers(person(['/UYELER/YK']))).toBe('/dashboard');
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB/LIDERLER']))).toBe('/dashboard');
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ORGANIZASYON/GECEKODU']))).toBe('/events');
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB'], ['certificate:revoke']))).toBe(
+      '/events',
+    );
+  });
+
+  it('waits for the door list when Kapı could come before the person’s page', () => {
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB'], ['url:access']))).toBeUndefined();
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB']))).toBeUndefined();
   });
 });
 

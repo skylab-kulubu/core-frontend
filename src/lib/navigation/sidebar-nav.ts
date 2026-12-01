@@ -38,8 +38,10 @@ export type SidebarNavigationContext = Readonly<{
   mapRegionsVisible?: boolean;
   /** "Siteyi düzenle": the editor sign-in of each site the person may edit (external links). */
   editSites?: readonly SidebarNavLink[];
-  /** core's capabilities and the door list have both answered (or failed): the menu is whole. */
+  /** core's capabilities and the door list have both answered, or failed: nothing more to wait for. */
   settled?: boolean;
+  /** core's capabilities or the door list could not be read: the menu may lack pages. */
+  failed?: boolean;
 }>;
 
 type NavigationFacts = Readonly<{
@@ -67,8 +69,14 @@ type NavigationLink = SidebarNavLink & {
   under?: string;
 };
 
-const seesEvents = ({ privileged, leader, groups }: NavigationFacts) =>
+/** Runs events: Privileged, a Leader, a GECEKODU member (core's event write rule). */
+const runsEvents = ({ privileged, leader, groups }: NavigationFacts) =>
   privileged || leader || canWriteEvent(groups, 'GECEKODU', 'update');
+
+/** Works in events: whoever runs them, and whoever issues or revokes certificates in them. */
+const seesEvents = (facts: NavigationFacts) =>
+  runsEvents(facts) ||
+  facts.roles.some((role) => role === 'certificate:issue' || role === 'certificate:revoke');
 
 /**
  * Every destination, each in one place, as Forms splits its menu (Platform above, Yönetim
@@ -84,11 +92,11 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: ({ privileged, leader }) => privileged || leader,
   },
   { href: '/events', label: 'Etkinlikler', visibleWhen: seesEvents },
-  // Whoever sees the events opens the door from the event; door staff have this one way in
+  // Whoever runs the events opens the door from the event; door staff have this one way in
   {
     href: '/qr',
     label: 'Kapı',
-    visibleWhen: (facts) => facts.context.hasDoorAssignment === true && !seesEvents(facts),
+    visibleWhen: (facts) => facts.context.hasDoorAssignment === true && !runsEvents(facts),
   },
   // One teams item: ADMIN and YK run every team from Gruplar (its Ekipler view) and are not
   // offered the ones they lead apart; a DK member who leads a team keeps Ekibim
@@ -258,6 +266,27 @@ export function buildSidebarNavigation(
  */
 export function panelHome(user: UserDto, context: SidebarNavigationContext = {}): string | null {
   return filterSidebarNavForUser(user, context)[0]?.href ?? null;
+}
+
+/** Every link core's answers and the door list could add: the most the menu can hold. */
+const EVERY_ANSWER: SidebarNavigationContext = {
+  hasDoorAssignment: true,
+  appsVisible: true,
+  managedTeamsVisible: true,
+  managementTermsVisible: true,
+  subjectRequestsVisible: true,
+  mapRegionsVisible: true,
+};
+
+/**
+ * The home the groups and roles decide alone, before core and the door list answer (Özet
+ * for ADMIN, YK, DK and the Leaders; Etkinlikler for a GECEKODU member); `undefined` when an
+ * answer could still put a page first (Kapı before Kısa link for door staff). Each answer
+ * only adds links, so the first page is settled when no answer could change it.
+ */
+export function panelHomeBeforeAnswers(user: UserDto): string | undefined {
+  const home = panelHome(user);
+  return home && home === panelHome(user, EVERY_ANSWER) ? home : undefined;
 }
 
 /**
