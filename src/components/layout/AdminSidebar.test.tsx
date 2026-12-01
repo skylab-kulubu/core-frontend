@@ -1,5 +1,5 @@
 import { AppShell } from '@skylab-kulubu/skylcn-ui';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
@@ -24,8 +24,16 @@ const user: UserDto = {
   groups: ['/UYELER/YK'],
 };
 
+/** What core answers YK: the apps, the map regions, the KVKK register and the terms. */
+const CORE_YK: SidebarNavigationContext = {
+  appsVisible: true,
+  mapRegionsVisible: true,
+  subjectRequestsVisible: true,
+  managementTermsVisible: true,
+};
+
 function renderSidebar(
-  navigationContext: SidebarNavigationContext = {},
+  navigationContext: SidebarNavigationContext = CORE_YK,
   { collapsed = false }: { collapsed?: boolean } = {},
 ) {
   return render(
@@ -59,7 +67,7 @@ describe('AdminSidebar', () => {
     renderSidebar();
     await pointer.click(screen.getByRole('button', { name: 'Kulüp konsolları' }));
     expect(await screen.findByRole('menuitem', { name: /Forms/ })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /SkyNotify/ })).toHaveTextContent(
+    expect(screen.getByRole('menuitem', { name: /Notify/ })).toHaveTextContent(
       'E-posta ve bildirim gönderimi',
     );
   });
@@ -90,13 +98,36 @@ describe('AdminSidebar', () => {
     });
   });
 
-  it('opens the day’s groups and keeps Ayarlar closed at first', () => {
+  it('heads the sidebar as Forms does: SKY LAB small over Yönetim', () => {
     renderSidebar();
-    expect(screen.getByRole('button', { name: 'Kişiler' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-    expect(screen.getByRole('button', { name: 'İçerik' })).toHaveAttribute('aria-expanded', 'true');
+    const brand = screen.getByRole('button', { name: 'Kulüp konsolları' });
+    expect(within(brand).getByText('SKY LAB')).toBeInTheDocument();
+    expect(within(brand).getByText('Yönetim')).toBeInTheDocument();
+  });
+
+  it('puts the club’s records under Kulüp yönetimi, after the day’s work', () => {
+    renderSidebar();
+    const title = screen.getByText('Kulüp yönetimi');
+    // The sidebar's links, after the shell's skip link
+    const links = screen.getAllByRole('link').map((link) => link.textContent);
+    const first = links.indexOf('Özet');
+    expect(links.slice(first, first + 5)).toEqual([
+      'Özet',
+      'Etkinlikler',
+      'Sertifika şablonları',
+      'Kısa link',
+      'Kullanıcılar',
+    ]);
+    for (const name of ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Duyurular', 'Sezonlar']) {
+      const link = screen.getByRole('link', { name });
+      expect(title.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryByRole('button', { name: 'Kişiler' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'İçerik' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Ayarlar closed at first', () => {
+    renderSidebar();
     expect(screen.getByRole('button', { name: 'Ayarlar' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -104,13 +135,31 @@ describe('AdminSidebar', () => {
   });
 
   it('opens Ayarlar on one of its pages', () => {
-    currentPathname = '/seasons';
+    currentPathname = '/map-regions';
     renderSidebar();
     expect(screen.getByRole('button', { name: 'Ayarlar' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
-    expect(screen.getByRole('link', { name: 'Sezonlar' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Harita bölgeleri' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('keeps Sertifika şablonları current on the fonts and the defaults', () => {
+    currentPathname = '/certificates/fonts';
+    renderSidebar();
+    expect(screen.getByRole('link', { name: 'Sertifika şablonları' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.queryByRole('link', { name: 'Sertifika yazı tipleri' })).not.toBeInTheDocument();
+  });
+
+  it('draws no Ayarlar for someone it has nothing for', () => {
+    renderSidebar({});
+    expect(screen.queryByRole('button', { name: 'Ayarlar' })).not.toBeInTheDocument();
   });
 
   it('keeps Etkinlikler current on an event’s pages and lists none of them', () => {

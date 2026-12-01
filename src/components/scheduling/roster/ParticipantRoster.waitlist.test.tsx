@@ -53,39 +53,52 @@ function setup(overrides: Partial<ParticipantRosterProps> = {}) {
 describe('ParticipantRoster waiting list', () => {
   beforeEach(() => window.sessionStorage.clear());
 
-  it('says the capacity and how many wait', () => {
-    setup();
-    expect(screen.getByText('2/2')).toBeInTheDocument();
-    expect(screen.getByText('Dolu')).toBeInTheDocument();
+  it('says the room left and how many wait in one line', () => {
+    setup({ capacity: 5 });
+    expect(screen.getByText('3 yer kaldı')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Bekleme listesi, 2 kişi' })).toBeInTheDocument();
+    // The four figures over the list are gone: the views carry the counts
+    expect(screen.queryByRole('button', { name: /^Kayıt/ })).not.toBeInTheDocument();
+  });
+
+  it('says a full capacity', () => {
+    setup();
+    expect(screen.getByText('Kontenjan doldu')).toBeInTheDocument();
   });
 
   it('lists the waiting ones in their order, apart from the active ones', async () => {
     setup();
     expect(screen.queryByText('Mert Kaya')).not.toBeInTheDocument();
-    await userEvent.click(
-      within(screen.getByRole('group', { name: 'Görünüm' })).getByText('Bekleme listesi'),
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Bekleme listesi, 2 kişi' }));
     expect(screen.queryByText('Ali Kaya')).not.toBeInTheDocument();
-    const names = screen.getAllByRole('link').map((link) => link.getAttribute('aria-label'));
+    const list = screen.getByRole('table', { name: 'Katılımcılar' });
+    const names = within(list)
+      .getAllByRole('button', { name: /Kaya$/ })
+      .map((row) => row.getAttribute('aria-label'));
     expect(names).toEqual(['Mert Kaya', 'Zeynep Kaya']);
     expect(screen.getAllByText(/^Sırada 1/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/^Sırada 2/).length).toBeGreaterThan(0);
+    // The open view says so, and takes itself off
+    await userEvent.click(
+      screen.getByRole('button', { name: /Bekleme listesi.*kaldır|Kaldır.*Bekleme listesi/i }),
+    );
+    expect(screen.getByText('Ali Kaya')).toBeInTheDocument();
   });
 
-  it('offers Öne al and Listeden çıkar on a waiting ticket', async () => {
+  it('offers Öne al and Listeden çıkar in a waiting ticket’s menu', async () => {
     const props = setup();
     await userEvent.click(screen.getByRole('button', { name: 'Bekleme listesi, 2 kişi' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Mert Kaya: öne al' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Mert Kaya: eylemler' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Öne al' }));
     expect(props.onPromote).toHaveBeenCalledWith(waiting[1]);
     await userEvent.click(screen.getByRole('button', { name: 'Mert Kaya: eylemler' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Listeden çıkar' }));
     expect(props.onCancel).toHaveBeenCalledWith(waiting[1]);
   });
 
-  it('shows no capacity strip for an Event without a bound or a list', () => {
+  it('says nothing of capacity for an Event without a bound or a list', () => {
     setup({ capacity: 0, waitlistedTickets: [] });
-    expect(screen.queryByText('Kontenjan')).not.toBeInTheDocument();
+    expect(screen.queryByText(/yer kaldı/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Bekleme listesi,/ })).not.toBeInTheDocument();
   });
 });

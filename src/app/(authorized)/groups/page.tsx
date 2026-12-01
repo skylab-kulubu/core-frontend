@@ -39,7 +39,7 @@ import { useAppCan } from '@/lib/use-app-can';
 type GroupView = 'all' | 'management' | 'teams' | 'leaderless';
 
 const VIEW_LABELS: Record<Exclude<GroupView, 'leaderless'>, string> = {
-  all: 'Hepsi',
+  all: 'Tümü',
   management: 'Yönetim',
   teams: 'Ekipler',
 };

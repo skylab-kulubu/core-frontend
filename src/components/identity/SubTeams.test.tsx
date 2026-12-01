@@ -156,7 +156,9 @@ describe('Alt ekipler', () => {
       name: 'FRONTEND ekibinin kodu WEB-UI olsun mu?',
     });
     expect(dialog).toHaveTextContent('Geri alınamaz; eski kod bir daha kullanılamaz.');
-    expect(dialog).toHaveTextContent("Sitede, CMS'te, Forms'ta ya da kapı taramasında");
+    expect(dialog).toHaveTextContent(
+      "Sitede, sitenin içerik yönetiminde, Forms'ta ya da kapı taramasında",
+    );
     expect(identityApi.changeTeamCode).not.toHaveBeenCalled();
 
     const change = within(dialog).getByRole('button', { name: 'Kodu değiştir' });

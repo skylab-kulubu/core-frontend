@@ -47,11 +47,14 @@ export function EventListPanel({
   event,
   stat,
   canEdit,
+  archived = false,
 }: {
   event: CoreEvent;
   /** Its figures; missing when the reader may not read its applicants. */
   stat?: EventStat;
   canEdit: boolean;
+  /** An archived Event (the list's Arşiv): its pages answer 404, so nothing links to them. */
+  archived?: boolean;
 }) {
   const status = eventDisplayStatus(event);
   const gaps = eventGaps(event);
@@ -84,13 +87,19 @@ export function EventListPanel({
         <StatusChip kind={status} />
         {event.registrationOpen ? <StatusChip kind="active" label="Kayıt açık" /> : null}
       </div>
-      <CommandBar label="Etkinlik">
-        <Command icon={Users} label="Katılımcılar" href={eventTabHref(event.id, 'participants')} />
-        <Command icon={ClipboardList} label="Program" href={eventTabHref(event.id, 'program')} />
-        {canEdit ? (
-          <Command icon={Settings2} label="Ayarlar" href={eventSettingsHref(event.id)} />
-        ) : null}
-      </CommandBar>
+      {archived ? null : (
+        <CommandBar label="Etkinlik">
+          <Command
+            icon={Users}
+            label="Katılımcılar"
+            href={eventTabHref(event.id, 'participants')}
+          />
+          <Command icon={ClipboardList} label="Program" href={eventTabHref(event.id, 'program')} />
+          {canEdit ? (
+            <Command icon={Settings2} label="Ayarlar" href={eventSettingsHref(event.id)} />
+          ) : null}
+        </CommandBar>
+      )}
       <DescriptionList items={items} columns={1} />
       {stat ? (
         <ObjectCard title="Kayıtlar">
@@ -112,7 +121,7 @@ export function EventListPanel({
           </div>
         </ObjectCard>
       ) : null}
-      {gaps.length ? (
+      {gaps.length && !archived ? (
         <ObjectCard title="Eksikler">
           <ReadinessList
             items={gaps.map((gap) => ({

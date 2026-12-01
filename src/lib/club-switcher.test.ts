@@ -16,7 +16,7 @@ describe('clubSwitcherLinks', () => {
       },
       {
         id: 'mail',
-        label: 'SkyNotify',
+        label: 'Notify',
         href: 'https://notify.yildizskylab.com',
       },
     ]);
@@ -31,7 +31,7 @@ describe('clubSwitcherLinks', () => {
       },
       {
         id: 'mail',
-        label: 'SkyNotify',
+        label: 'Notify',
         href: 'https://notify.yildizskylab.com',
       },
     ]);
@@ -72,7 +72,7 @@ describe('clubSwitcherLinks', () => {
       },
       {
         id: 'mail',
-        label: 'SkyNotify',
+        label: 'Notify',
         href: 'https://mail.example.test',
       },
     ]);

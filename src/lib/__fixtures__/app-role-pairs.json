@@ -1,0 +1,115 @@
+{
+  "_comment": "Kopya: panelin rol adı vermesi gereken istemci+rol çiftleri. apps = core-backend config/app-assignments.json (Uygulamalar sayfasının atadığı roller), roleGroups = e-skylab-keycloak config/role-groups.json (/ROLLER rol grupları). role-labels.test.ts her çiftin okunur adı olduğunu denetler; kaynak değişince bu dosya yeniden kopyalanır ve source satırı güncellenir.",
+  "source": "skylab-kulubu/core-backend 5183e302 config/app-assignments.json; skylab-kulubu/e-skylab-keycloak 357e818 config/role-groups.json",
+  "apps": [
+    {
+      "client": "forms",
+      "roles": [
+        "skyforms:access",
+        "skyforms:form:manage",
+        "skyforms:response:manage",
+        "skyforms:feedback:manage"
+      ]
+    },
+    {
+      "client": "skynotify",
+      "roles": ["skynotify:access", "skynotify:templates:read"]
+    },
+    {
+      "client": "core",
+      "roles": [
+        "url:access",
+        "url:create",
+        "url:get",
+        "url:update",
+        "url:delete",
+        "certificate:issue",
+        "certificate:revoke",
+        "certificate:template:manage",
+        "certificate:binding:manage"
+      ]
+    },
+    {
+      "client": "frontend-main",
+      "roles": ["content:read"]
+    },
+    {
+      "client": "frontend-arge",
+      "roles": ["content:read"]
+    },
+    {
+      "client": "frontend-artlab",
+      "roles": ["content:read"]
+    },
+    {
+      "client": "frontend-yildizjam",
+      "roles": ["content:read"]
+    },
+    {
+      "client": "frontend-skydays",
+      "roles": ["content:read"]
+    }
+  ],
+  "roleGroups": [
+    {
+      "client": "forms",
+      "roles": ["skyforms:access"]
+    },
+    {
+      "client": "forms",
+      "roles": ["skyforms:*"]
+    },
+    {
+      "client": "place",
+      "roles": ["place:admin"]
+    },
+    {
+      "client": "place",
+      "roles": ["place:moderator"]
+    },
+    {
+      "client": "skynotify",
+      "roles": ["skynotify:access"]
+    },
+    {
+      "client": "skynotify",
+      "roles": ["skynotify:templates:read"]
+    },
+    {
+      "client": "skynotify",
+      "roles": ["skynotify:templates:write"]
+    },
+    {
+      "client": "skynotify",
+      "roles": ["skynotify:lists:read"]
+    },
+    {
+      "client": "skynotify",
+      "roles": ["skynotify:lists:write"]
+    },
+    {
+      "client": "skynotify",
+      "roles": ["skynotify:mails:read"]
+    },
+    {
+      "client": "skynotify",
+      "roles": ["skynotify:mails:write"]
+    },
+    {
+      "client": "skynotify",
+      "roles": ["skynotify:mails:approve"]
+    },
+    {
+      "client": "cloudflare-zero-trust",
+      "roles": ["cloudflare:zero-trust:access"]
+    },
+    {
+      "client": "skycloud",
+      "roles": ["skycloud:access"]
+    },
+    {
+      "client": "skycloud",
+      "roles": ["admin"]
+    }
+  ]
+}

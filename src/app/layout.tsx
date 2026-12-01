@@ -8,7 +8,7 @@ import { Providers } from './providers';
 
 export const metadata: Metadata = {
   title: 'SKY LAB Yönetim',
-  description: 'SKY LAB identity and club administration.',
+  description: 'SKY LAB kimlik ve kulüp yönetimi.',
 };
 
 export default async function RootLayout({

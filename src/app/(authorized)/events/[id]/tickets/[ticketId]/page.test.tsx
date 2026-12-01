@@ -92,7 +92,7 @@ describe('Ticket detail page', () => {
     expect(identityApi.listUsers).not.toHaveBeenCalled();
   });
 
-  it('offers Katıldı, the ticket mail and a new link as commands, and the person card', async () => {
+  it('offers Girdi işaretle, the ticket mail and a new link as commands, and the person card', async () => {
     (eventDaysApi.listByEvent as jest.Mock).mockResolvedValue([{ id: 'd1', eventId: 'e1' }]);
     (eventDaysApi.listSessions as jest.Mock).mockResolvedValue([
       { id: 's1', eventDayId: 'd1', title: 'Açılış' },
@@ -115,7 +115,7 @@ describe('Ticket detail page', () => {
       within(commands).getByRole('button', { name: 'Bileti yeniden gönder' }),
     ).toBeInTheDocument();
     expect(within(commands).getByRole('button', { name: 'Bağlantıyı yenile' })).toBeInTheDocument();
-    await user.click(within(commands).getByRole('button', { name: 'Katıldı' }));
+    await user.click(within(commands).getByRole('button', { name: 'Girdi işaretle' }));
     expect(ticketsApi.checkIn).toHaveBeenCalledWith('t1', 's1');
   });
 
@@ -215,7 +215,7 @@ describe('Ticket detail page', () => {
       expect(within(commands).getByRole('button', { name: 'Öne al' })).toBeInTheDocument();
       expect(within(commands).getByRole('button', { name: 'Listeden çıkar' })).toBeInTheDocument();
       for (const name of [
-        'Katıldı',
+        'Girdi işaretle',
         'Bileti yeniden gönder',
         'Bağlantıyı yenile',
         'Bileti iptal et',

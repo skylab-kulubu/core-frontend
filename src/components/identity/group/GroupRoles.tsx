@@ -11,8 +11,9 @@ import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { useGroupWorkspace } from '@/components/identity/group/GroupWorkspace';
 import { identityApi, type ClientRole } from '@/lib/api/identity';
+import { appName, appRoleName, roleMatches, roleName } from '@/lib/role-labels';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { pickerMatch, roleKey } from '@/lib/picker';
+import { roleKey } from '@/lib/picker';
 import {
   ROLES_ROOT,
   appAssignmentTarget,
@@ -75,9 +76,13 @@ export function GroupRoles() {
 
   const options = catalog
     .filter(
-      (role) => !mappedKeys.has(roleKey(role)) && pickerMatch(query, role.role, role.clientId),
+      (role) => !mappedKeys.has(roleKey(role)) && roleMatches(query, role.clientId, role.role),
     )
-    .map((role) => ({ id: roleKey(role), title: role.role, subtitle: role.clientId }));
+    .map((role) => ({
+      id: roleKey(role),
+      title: roleName(role.role, role.clientId),
+      subtitle: appName(role.clientId),
+    }));
 
   async function openPicker() {
     setQuery('');
@@ -101,8 +106,8 @@ export function GroupRoles() {
       header: 'Rol',
       cell: (r) => (
         <DataListTitle
-          title={r.role}
-          subtitle={<span className={TEXT_SECONDARY}>{r.clientId}</span>}
+          title={roleName(r.role, r.clientId)}
+          subtitle={<span className={TEXT_SECONDARY}>{appName(r.clientId)}</span>}
         />
       ),
     },
@@ -120,7 +125,7 @@ export function GroupRoles() {
                 label="Kaldır"
                 onClick={() =>
                   confirm({
-                    title: `${r.role} rolü ${group.name} grubundan kaldırılsın mı?`,
+                    title: `${appRoleName(r.clientId, r.role)} rolü ${group.name} grubundan kaldırılsın mı?`,
                     description: 'Grubun bütün üyeleri bu rolü kaybeder.',
                     actionLabel: 'Rolü kaldır',
                     onConfirm: async () => {
@@ -176,7 +181,7 @@ export function GroupRoles() {
         title="Rol ekle"
         query={query}
         onQuery={setQuery}
-        placeholder="Client veya rol"
+        placeholder="Uygulama ya da rol"
         loading={pickerLoading}
         failed={pickerFailed}
         options={options}

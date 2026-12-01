@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Card,
   DataListTitle,
   MenuLinkItem,
   Sparkline,
@@ -25,7 +24,6 @@ import { ListToolbar } from '@/components/chrome/ListToolbar';
 import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard, ObjectEssentials } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
-import { BarChart } from '@/components/chrome/PanelChart';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { Select } from '@/components/chrome/Select';
 import { SidePanel, panelNeighbours } from '@/components/chrome/SidePanel';
@@ -47,7 +45,6 @@ import {
   type UserCard,
 } from '@/lib/api/identity';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { monthLabel } from '@/lib/dashboard/charts';
 import { groupTitle, personName } from '@/lib/group-page';
 import { paginateRows } from '@/lib/list-query';
 import { mapLimit } from '@/lib/map-limit';
@@ -449,14 +446,15 @@ export function UsersDirectory({
           </CommandBar>
         )
       }
+      // The monthly joiners' chart is Özet's; the strip's line draws the same months
       summary={
         members && trend ? (
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="min-w-0">
             <SummaryStrip
               items={[
                 {
                   key: 'active',
-                  label: 'Aktif üye',
+                  label: 'Etkin üye',
                   value: members.active,
                   active: view === 'all' && !teamId,
                   onSelect: () => {
@@ -486,16 +484,6 @@ export function UsersDirectory({
                 },
               ]}
             />
-            <Card className="p-4">
-              <BarChart
-                title="Aylık yeni üye"
-                data={members.newByMonth.map((row) => ({
-                  label: monthLabel(row.month),
-                  count: row.count,
-                }))}
-                empty="Son 12 ayda yeni üye yok"
-              />
-            </Card>
           </div>
         ) : null
       }
@@ -509,7 +497,7 @@ export function UsersDirectory({
           views={
             hasDirectory && canFilter && !teamId
               ? [
-                  { value: 'all', label: 'Hepsi' },
+                  { value: 'all', label: 'Tümü' },
                   { value: 'new', label: 'Bu ay yeni' },
                   { value: 'no_school_email', label: 'Okul e-postası yok' },
                 ]
@@ -527,7 +515,7 @@ export function UsersDirectory({
               setParams({ page: 1, panel: null });
             }}
           >
-            <option value="">Ekip: hepsi</option>
+            <option value="">Ekip: tümü</option>
             {teams.map((team) => (
               <option key={team.id} value={team.id}>
                 {groupTitle(team)}

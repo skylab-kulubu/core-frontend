@@ -12,7 +12,16 @@ import {
 } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Button, MenuItem, Notice } from '@skylab-kulubu/skylcn-ui';
-import { Ban, Copy, DoorClosed, DoorOpen, FileEdit, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  Ban,
+  Copy,
+  DoorClosed,
+  DoorOpen,
+  FileEdit,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { StateCard } from '@/components/chrome/StateCard';
@@ -31,6 +40,7 @@ import { competitorsApi, type Competitor } from '@/lib/api/competitors';
 import { eventDaysApi, type EventDay } from '@/lib/api/eventDays';
 import { eventsApi, type CoreEvent, type EventViewer } from '@/lib/api/events';
 import type { Person } from '@/lib/api/identity';
+import { rafflesApi } from '@/lib/api/raffles';
 import { seasonsApi, type Season } from '@/lib/api/seasons';
 import { sessionsApi, type EventSession } from '@/lib/api/sessions';
 import { teamsApi } from '@/lib/api/teams';
@@ -60,6 +70,7 @@ import { openEventMail } from '@/lib/event-mail';
 import { publicMediaUrl } from '@/lib/event-media';
 import {
   EVENT_CARDS,
+  eventFileCount,
   eventPageFromPath,
   eventRegistrationSettingsHref,
   eventTabFromPath,
@@ -249,6 +260,10 @@ export type EventWorkspaceValue = EventPermissions & {
   competitorsFailed: boolean;
   /** The event's certificate figures for its overview; null until read, or when not readable. */
   certificateSummary: CertificateSummaryRead;
+  /** How many raffles the event has; null until read, or for who may not draw them. */
+  raffleCount: number | null;
+  /** Çekiliş says what it read or drew, so the menu lists it once there is one. */
+  setRaffleCount: (count: number) => void;
   setError: (error: string | null) => void;
   /** Reads the event and everything its tabs show again. */
   reload: () => Promise<void>;
@@ -366,6 +381,7 @@ export function EventWorkspace({
   const [ticketsFailed, setTicketsFailed] = useState(false);
   const [competitorsFailed, setCompetitorsFailed] = useState(false);
   const [certificateSummary, setCertificateSummary] = useState<CertificateSummaryRead>(NO_SUMMARY);
+  const [raffleCount, setRaffleCount] = useState<number | null>(null);
   const [optionsFailed, setOptionsFailed] = useState({ teams: false, seasons: false });
   const [people, setPeople] = useState<Person[]>([]);
   const [seasons, setSeasons] = useState<Season[]>([]);
@@ -486,6 +502,16 @@ export function EventWorkspace({
           canUseCertificateWorkspace(groups, roles, ev.ownerTeam),
         ).then((allowed) => (allowed ? readCertificateSummary(id) : NO_SUMMARY))
       ).then(setCertificateSummary);
+      // Çekiliş takes a place in the menu once the event has a raffle; not awaited by the load
+      void Promise.all([
+        eventAllows(ev, 'event.update', canWriteEvent(groups, ev.ownerTeam, 'update')),
+        eventAllows(ev, 'ticket.assign', canAssignEventTicket(groups, ev.ownerTeam)),
+      ])
+        .then(([edits, assigns]) => (edits || assigns ? rafflesApi.list(id) : null))
+        .then((rows) => {
+          if (rows) setRaffleCount(rows.length);
+        })
+        .catch(() => undefined);
       const doorEvents = await doorRead;
       setDoorAccess(doorEvents.some((doorEvent) => doorEvent.id === ev.id));
       setEditBase(handoff ? loaded : nextForm);
@@ -723,6 +749,22 @@ export function EventWorkspace({
         Sil…
       </MenuItem>
     ) : null,
+    rights.canArchive && offers.archive ? (
+      <MenuItem
+        key="archive"
+        icon={Archive}
+        destructive
+        onClick={() =>
+          void statusActions.askArchive(event, {
+            holders: ticketCount,
+            onDeleted: () => router.push('/events'),
+            onRestored: (restored) => router.push(`/events/${encodeURIComponent(restored.id)}`),
+          })
+        }
+      >
+        Arşivle…
+      </MenuItem>
+    ) : null,
   ].filter(Boolean);
   async function mailApplicants(ticketIds?: string[]) {
     setMailing(true);
@@ -788,6 +830,8 @@ export function EventWorkspace({
     ticketsFailed,
     competitorsFailed,
     certificateSummary,
+    raffleCount,
+    setRaffleCount,
     reload: load,
     mailApplicants,
     editor,
@@ -795,6 +839,9 @@ export function EventWorkspace({
   // Publishing while a card holds unsaved work would publish the saved event, not what is typed
   const unsavedEdit = dirtyCards.size > 0;
 
+  // Dosyalar and Çekiliş take a place in the menu once used; Ayarlar › Özellikler opens them
+  const openTab = eventTabFromPath(pathname ?? '');
+  const files = eventFileCount(event);
   const pages = {
     participants: can.canTickets,
     competition: showsCompetitionTab(can.canCompetitors, competitors.length),
@@ -802,13 +849,17 @@ export function EventWorkspace({
     // Kapı: its layout and staff for who edits the event, its scanning and QR for the door
     checkin: can.canDesk || can.canMutate,
     certificates: can.canCertificates,
-    content: can.canMutate || Boolean(event.videos?.length || event.files?.length),
+    content: files > 0 || (can.canMutate && openTab === 'content'),
+    raffles: (can.canMutate || can.canAssign) && ((raffleCount ?? 0) > 0 || openTab === 'raffles'),
     settings: can.canMutate,
+    // YK, ADMIN and DK read every event: DK sees its feedback form there, without its switches
+    emails: can.canMutate || privileged,
     counts: {
       participants: can.canTickets && ticketsLoaded ? tickets.length : undefined,
       program: sessions.length || undefined,
       competition: competitors.length || undefined,
-      content: (event.files?.length ?? 0) + (event.videos?.length ?? 0) || undefined,
+      content: files || undefined,
+      raffles: raffleCount || undefined,
     },
   };
 
@@ -839,7 +890,12 @@ export function EventWorkspace({
             </SaveButton>
           ) : null
         }
-        onMail={can.canTickets ? () => void mailApplicants() : undefined}
+        // core sends the list's mail for who edits the event or assigns its tickets, not DK
+        onMail={
+          can.canTickets && (can.canMutate || can.canAssign)
+            ? () => void mailApplicants()
+            : undefined
+        }
         mailing={mailing}
         menuItems={menuItems}
         notices={

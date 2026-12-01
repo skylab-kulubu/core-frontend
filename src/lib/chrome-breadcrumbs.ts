@@ -51,6 +51,7 @@ function formatSegment(part: string): string {
     door: 'Kapı',
     checkin: 'Kapı',
     emails: 'Postalar',
+    raffles: 'Çekiliş',
     members: 'Üyeler',
     leaders: 'Liderler ve alt ekipler',
     roles: 'Uygulama rolleri',
@@ -88,14 +89,16 @@ const RECORD_KINDS: Readonly<Record<string, string>> = {
 // A ticket's address sits under /events/[id]/tickets, which is the Katılımcılar tab
 const TICKETS = /^\/events\/([^/]+)\/tickets$/;
 
-// An event's settings: the group's own name (not the panel's Ayarlar), its pages, and a tab's own
+// An event's settings: its Ayarlar under the event's name, its pages, and a tab's own
 const EVENT_SETTINGS = /^\/events\/[^/]+\/settings$/;
 const EVENT_SETTINGS_PAGE = /^\/events\/[^/]+\/settings\/([^/]+)$/;
 const REGISTRATION_SETTINGS = /^\/events\/[^/]+\/participants\/settings$/;
+const PARTICIPANT_CHARTS = /^\/events\/[^/]+\/participants\/charts$/;
 
 function eventCrumbLabel(path: string): string | undefined {
-  if (EVENT_SETTINGS.test(path)) return 'Etkinlik ayarları';
+  if (EVENT_SETTINGS.test(path)) return 'Ayarlar';
   if (REGISTRATION_SETTINGS.test(path)) return 'Kayıt ayarları';
+  if (PARTICIPANT_CHARTS.test(path)) return 'Grafikler';
   const page = path.match(EVENT_SETTINGS_PAGE)?.[1];
   return EVENT_SETTINGS_PAGES.find((row) => row.key === page)?.label;
 }

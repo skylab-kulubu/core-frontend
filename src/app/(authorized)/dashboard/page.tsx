@@ -4,15 +4,18 @@ import { Notice, Skeleton } from '@skylab-kulubu/skylcn-ui';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { PageSkeleton } from '@/components/chrome/PageSkeleton';
+import { EmptyState } from '@/components/chrome/PageState';
 import { TodoCard, TodoLine, WeekCard } from '@/components/dashboard/HomeSections';
+import { NoPanelAccess } from '@/components/layout/NoPanelAccess';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { useChromeNavigation } from '@/components/layout/use-navigation-context';
 import { useAuth } from '@/context/AuthContext';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
-import { ticketsApi } from '@/lib/api/tickets';
 import { canSeeSchedulingNav, isPrivileged } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { homeView } from '@/lib/dashboard/home';
-import { searchPages } from '@/lib/navigation/sidebar-nav';
+import { panelHome, panelHomeBeforeAnswers } from '@/lib/navigation/sidebar-nav';
 
 // The charts and their library load on their own, after the strip
 const HomeCharts = dynamic(() => import('@/components/dashboard/HomeCharts'), {
@@ -41,38 +44,54 @@ type SummaryState =
   | { kind: 'error'; message: string }
   | { kind: 'ok'; summary: DashboardSummary };
 
+/** Where the panel opens: still deciding, a page, no page at all, or unknown (a failed read). */
+type Home =
+  | { kind: 'wait' }
+  | { kind: 'page'; href: string }
+  | { kind: 'none' }
+  | { kind: 'failed' };
+
+/**
+ * Where the panel opens for the signed-in person: the first page of their menu (Özet when
+ * it has one; a member with short links alone goes to Kısa link, door staff to Kapı). The
+ * groups and roles settle it at once for most people; anyone else waits for core and the
+ * door list. With nothing to offer the person is told so, unless a read failed: then the
+ * menu may only be missing, and the page offers to try again.
+ */
+function useHome(): Home {
+  const { user } = useAuth();
+  const navigation = useChromeNavigation();
+  if (!user) return { kind: 'page', href: '/dashboard' };
+  const known = panelHomeBeforeAnswers(user);
+  if (known) return { kind: 'page', href: known };
+  if (!navigation.settled) return { kind: 'wait' };
+  const href = panelHome(user, navigation);
+  if (href) return { kind: 'page', href };
+  return navigation.failed ? { kind: 'failed' } : { kind: 'none' };
+}
+
 /**
  * The home page: a thin strip of what waits on the reader and the week, then
  * the graphic summary. One request to core (GET /v1/dashboard/summary), scoped
- * by core to the reader's role and teams.
+ * by core to the reader's role and teams. Whom the menu offers no Özet lands on
+ * their own first page, and someone the panel gives nothing is told so.
  */
 export default function DashboardPage() {
   const { user } = useAuth();
   const router = useRouter();
   const [state, setState] = useState<SummaryState>({ kind: 'loading' });
-  // Whom the menu shows no Özet (door staff alone) lands on their doors, as the menu leads them
-  const ownHome = user ? searchPages(user).some((page) => page.href === '/dashboard') : true;
-  const [leaving, setLeaving] = useState(false);
+  const home = useHome();
+  const ownHome = home.kind === 'page' && home.href === '/dashboard';
+  const elsewhere = home.kind === 'page' && !ownHome ? home.href : null;
 
   useEffect(() => {
-    if (ownHome) return;
-    let cancelled = false;
-    ticketsApi
-      .listDoorEvents()
-      .then((events) => {
-        if (cancelled || events.length === 0) return;
-        setLeaving(true);
-        router.replace('/qr');
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [ownHome, router]);
+    if (elsewhere) router.replace(elsewhere);
+  }, [elsewhere, router]);
   // The server's clock is not the reader's, so dates wait for the browser
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
+    if (!ownHome) return;
     let cancelled = false;
     setNow(new Date());
     dashboardApi
@@ -87,7 +106,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [ownHome, user?.id]);
 
   const groups = user?.groups;
   const view = useMemo(
@@ -99,7 +118,13 @@ export default function DashboardPage() {
   // Nothing waiting: one line, and the week takes the row
   const todoCard = loading ? Boolean(groups && isPrivileged(groups)) : Boolean(todo?.length);
 
-  if (leaving) return null;
+  if (home.kind === 'none') return <NoPanelAccess user={user} />;
+  if (home.kind === 'failed') {
+    return (
+      <EmptyState kind="failed" title="Yüklenemedi" onRetry={() => window.location.reload()} />
+    );
+  }
+  if (!ownHome) return <PageSkeleton />;
 
   return (
     <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6">

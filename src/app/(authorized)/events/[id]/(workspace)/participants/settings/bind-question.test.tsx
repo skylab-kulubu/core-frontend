@@ -98,7 +98,7 @@ describe('Kayıt ayarları: a newly linked Skyforms form', () => {
     signInAs(['/UYELER/YK']);
     (saveEventWithSeason as jest.Mock).mockResolvedValueOnce('e1');
     await renderEventTab(<EventRegistrationSettingsPage />, '/events/e1/participants/settings');
-    await user.click((await screen.findAllByRole('radio', { name: 'SkyForms' }))[0]!);
+    await user.click((await screen.findAllByRole('radio', { name: 'Forms' }))[0]!);
     await user.click(await screen.findByRole('button', { name: 'Form seç' }));
     await user.click(await screen.findByRole('button', { name: 'Başvuru 2026' }));
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));

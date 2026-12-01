@@ -13,6 +13,7 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
+  cn,
 } from '@skylab-kulubu/skylcn-ui';
 import {
   Award,
@@ -59,6 +60,8 @@ export type ExportMenuProps = {
   sessions?: readonly ExportSession[];
   /** The reader may read the event's certificates: the Sertifikalar report is offered. */
   certificates?: boolean;
+  /** `command`: drawn as a command bar's command (CommandBar), its name shown on phones too. */
+  look?: 'toolbar' | 'command';
 };
 
 const REPORTS: { report: ExportReport; label: string; icon: typeof Users }[] = [
@@ -79,6 +82,7 @@ export function ExportMenu({
   filtered = false,
   sessions = [],
   certificates = false,
+  look = 'toolbar',
 }: ExportMenuProps) {
   const notify = useNotify();
   const [format, setFormat] = useState<ExportFormat>('xlsx');
@@ -126,16 +130,18 @@ export function ExportMenu({
         <DropdownMenuTrigger
           render={
             <Button
-              className={BUTTON_TEXT}
+              className={cn(BUTTON_TEXT, look === 'command' && 'shrink-0')}
               size="sm"
-              variant="outline"
+              variant={look === 'command' ? 'ghost' : 'outline'}
               disabled={busy}
               aria-label={busy ? 'Hazırlanıyor' : 'İndir'}
               title="İndir"
             >
               <Download className="size-4" aria-hidden />
-              {/* Under 640px the icon alone, as the toolbar's other actions */}
-              <span className="hidden sm:inline">{busy ? 'Hazırlanıyor…' : 'İndir'}</span>
+              {/* Under 640px the icon alone, as the toolbar's other actions; a command keeps its name */}
+              <span className={look === 'command' ? undefined : 'hidden sm:inline'}>
+                {busy ? 'Hazırlanıyor…' : 'İndir'}
+              </span>
             </Button>
           }
         />

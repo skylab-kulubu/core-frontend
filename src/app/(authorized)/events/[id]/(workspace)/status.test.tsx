@@ -188,7 +188,7 @@ describe('Etkinlik sayfası: durum ve eylemler', () => {
     const top = await header();
     expect(await within(top).findByRole('button', { name: 'Yayınla' })).toBeInTheDocument();
     // The event's settings open from its menu
-    expect(screen.getAllByRole('link', { name: 'Genel' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Ayarlar' }).length).toBeGreaterThan(0);
     const menu = await openMenu(user);
     // Deleting stays the Owner team's
     expect(within(menu).queryByRole('menuitem', { name: 'Sil…' })).not.toBeInTheDocument();
@@ -202,7 +202,7 @@ describe('Etkinlik sayfası: durum ve eylemler', () => {
     const top = await header();
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
     expect(within(top).queryByRole('button', { name: 'Yayınla' })).not.toBeInTheDocument();
-    expect(screen.queryAllByRole('link', { name: 'Genel' })).toHaveLength(0);
+    expect(screen.queryAllByRole('link', { name: 'Ayarlar' })).toHaveLength(0);
   });
 
   it('shows a DK reader the draft with no action at all', async () => {
@@ -215,7 +215,7 @@ describe('Etkinlik sayfası: durum ve eylemler', () => {
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
     expect(within(top).queryByRole('button', { name: 'Yayınla' })).not.toBeInTheDocument();
     expect(within(top).queryByRole('button', { name: 'Diğer eylemler' })).not.toBeInTheDocument();
-    expect(screen.queryAllByRole('link', { name: 'Genel' })).toHaveLength(0);
+    expect(screen.queryAllByRole('link', { name: 'Ayarlar' })).toHaveLength(0);
   });
 
   it('offers unpublish only without registrations, and says how many there are', async () => {

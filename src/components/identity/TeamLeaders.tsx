@@ -31,7 +31,7 @@ const ADD_TEXT = 'Kişi ekibin lider grubuna eklenir. Bu ona e-postayla bildiril
 const REMOVE_TEXT = 'Kişi ekibin lider grubundan çıkar. Bu ona e-postayla bildirilir.';
 const LAST_TEXT = 'Ekibin başka lideri kalmaz.';
 /** A top Team's Leader group may map a site's cms:access (ADR-0056 site editors; core docs/team-delegation.md). */
-const TOP_TEXT = 'En üst ekipte lider grubu sitenin içerik yönetimini (cms:access) de verebilir.';
+const TOP_TEXT = 'En üst ekipte lider grubu sitenin içerik yönetimi erişimini de verebilir.';
 const NOT_ACTIVE = { 404: 'Kişinin etkin bir hesabı yok.' };
 
 function personName(person: { firstName: string; lastName: string; email: string }): string {

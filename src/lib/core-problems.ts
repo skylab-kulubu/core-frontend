@@ -218,7 +218,7 @@ const CODE_MESSAGES: Record<string, string> = {
   privileged_root: 'Bu grubun adı değiştirilemez: üyelerinin yönetim yetkisi değişirdi.',
   // Role rules (core rol-temizligi 06): access comes through Groups only
   direct_role_not_allowed:
-    'Kişiye doğrudan rol verilmez; kişiyi rolü taşıyan gruba ekle (/ROLLER altındaki rol grubu, ekibin lider grubu ya da yönetim kökü).',
+    'Kişiye doğrudan rol verilmez; kişiyi rolü taşıyan gruba ekle (Roller altındaki rol grubu, ekibin lider grubu ya da yönetim kökü).',
   keycloak_admin_role: 'Bu rol hesap sisteminin yönetim yetkisini taşıyor; panelden verilmez.',
   keycloak_admin_group:
     'Bu grup (ya da üstündeki bir grup) hesap sisteminin yönetim yetkisini taşıyor; üyeliği panelden değişmez.',
@@ -273,7 +273,7 @@ const EVENT_FIELD_NAMES: Record<string, string> = {
 
 /** The sentence for a Group created under a role group (core roleGroupStaysLeaf). */
 export const ROLE_GROUP_STAYS_LEAF =
-  'Rol grubunun altına grup açılmaz; /ROLLER altındaki rol grupları tek katmandır.';
+  'Rol grubunun altına grup açılmaz; Roller altındaki rol grupları tek katmandır.';
 
 /** What a rename that moves the Group's roles to a refused place is told before the reason. */
 export const RENAME_PLACEMENT_PREFIX =
@@ -330,8 +330,8 @@ export const COMPETITOR_CONFLICT = {
 /** core's own English titles that carry meaning but no code. */
 const TITLE_MESSAGES: Record<string, string> = {
   'Ambiguous Match': 'Bu adla birden fazla kayıt var; e-posta ile dene.',
-  'No mail recipients': 'Mail gönderilecek alıcı yok.',
-  'SkyNotify is not configured': 'Mail gönderimi şu an kullanılamıyor; yöneticiye haber ver.',
+  'No mail recipients': 'E-posta gönderilecek alıcı yok.',
+  'SkyNotify is not configured': 'E-posta gönderimi şu an kullanılamıyor; yöneticiye haber ver.',
 };
 
 const SERVER_FAILED = 'Sunucu isteği tamamlayamadı. Biraz sonra tekrar dene.';

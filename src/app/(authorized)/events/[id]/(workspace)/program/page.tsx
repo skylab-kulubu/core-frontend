@@ -399,7 +399,7 @@ export default function EventProgramPage() {
                               {[
                                 session.speakerName,
                                 sessionTypeLabel(session.sessionType),
-                                entered !== undefined ? `${entered} giriş` : '',
+                                entered !== undefined ? `${entered} girdi` : '',
                               ]
                                 .filter(Boolean)
                                 .join(' · ')}

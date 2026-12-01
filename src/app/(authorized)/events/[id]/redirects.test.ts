@@ -20,7 +20,7 @@ describe('old event addresses', () => {
     );
   });
 
-  it('opens Etkinlik ayarları on Genel', async () => {
+  it('opens Ayarlar on Genel', async () => {
     expect(await redirectTarget(() => EventSettingsRedirect({ params }))).toBe(
       '/events/e1/settings/general',
     );
