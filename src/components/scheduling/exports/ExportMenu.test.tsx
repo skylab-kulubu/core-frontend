@@ -35,6 +35,7 @@ describe('ExportMenu', () => {
     expect(screen.getByRole('menuitem', { name: /Katılım matrisi/ })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /Alana giriş/ })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /Sertifikalar/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Kapı görevlileri/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /Ekrandakiler/ })).toBeNull();
     await userEvent.click(screen.getByRole('menuitem', { name: /Katılımcılar/ }));
     await waitFor(() =>
