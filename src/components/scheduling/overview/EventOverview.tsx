@@ -55,7 +55,13 @@ function PublishReadiness({ o }: { o: Overview }) {
       }
     >
       <div className="space-y-3">
-        <Progress value={done} max={o.readiness.length} aria-label="Yayına hazırlık" />
+        {/* The count is in the header: the bar writes no share of its own */}
+        <Progress
+          value={done}
+          max={o.readiness.length}
+          showValue={false}
+          aria-label="Yayına hazırlık"
+        />
         <ReadinessList items={o.readiness} columns={4} />
       </div>
     </Section>
