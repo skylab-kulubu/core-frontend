@@ -111,7 +111,7 @@ export default function CertificateTemplatesPage() {
           placeholder="Ad ya da ekip"
           searchLabel="Şablon ara"
           views={[
-            { value: 'all', label: 'Hepsi', count: searched.length },
+            { value: 'all', label: 'Tümü', count: searched.length },
             { value: 'live', label: 'Yayında', count: live.length },
             { value: 'draft', label: 'Taslak', count: drafts.length },
           ]}

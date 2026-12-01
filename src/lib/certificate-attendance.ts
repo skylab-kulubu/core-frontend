@@ -24,7 +24,7 @@ export const ATTENDANCE_STATUS: Record<
   { label: string; kind: StatusChipKind }
 > = {
   eligible: { label: 'Uygun', kind: 'upcoming' },
-  below: { label: 'Eşik altı', kind: 'pending' },
+  below: { label: 'Katılımı yetmedi', kind: 'pending' },
   issued: { label: 'Verildi', kind: 'active' },
   queued: { label: 'Sırada', kind: 'neutral' },
   failed: { label: 'Başarısız', kind: 'cancelled' },
@@ -66,7 +66,7 @@ export function finalizeCount(list: CertificateAttendance): number {
   return list.rows.filter((row) => eligibleUnissued(list, row)).length;
 }
 
-/** "Hepsi 42 · Uygun 30 · Eşik altı 8 · Verildi 4" over the searched rows. */
+/** "Tümü 42 · Uygun 30 · Katılımı yetmedi 8 · Verildi 4" over the searched rows. */
 export function attendanceViewCounts(
   rows: readonly CertificateAttendanceRow[],
   rule: RuleOf,

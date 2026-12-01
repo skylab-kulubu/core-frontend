@@ -235,11 +235,11 @@ export function AccountSecurity({
                 ) : null
               }
             >
-              {account.enabled ? 'Giriş yapabilir' : 'Giriş yapamaz'}
+              {account.enabled ? 'Oturum açabilir' : 'Oturum açamaz'}
             </Row>
             <Row label="Kullanıcı adı">{account.username || '—'}</Row>
             <Row label="Açıldı">{formatDay(account.createdAt)}</Row>
-            <Row label="Son giriş">
+            <Row label="Son oturum açma">
               {account.logins ? formatWhen(account.logins.last) : 'Okunamıyor'}
             </Row>
           </Block>
@@ -612,7 +612,7 @@ export function AccountSecurity({
             )}
           </Block>
 
-          <Block title="Son girişler">
+          <Block title="Oturum açma geçmişi">
             {account.logins === null ? (
               <Empty>Okunamıyor</Empty>
             ) : account.logins.events.length ? (

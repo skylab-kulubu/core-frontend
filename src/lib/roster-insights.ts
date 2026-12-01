@@ -4,9 +4,9 @@ import type { Ticket } from '@/lib/api/tickets';
 export type RosterView = 'all' | 'waiting' | 'checked-in' | 'guest' | 'member' | 'unsent';
 
 export const ROSTER_VIEWS: readonly { value: RosterView; label: string }[] = [
-  { value: 'all', label: 'Hepsi' },
+  { value: 'all', label: 'Tümü' },
   { value: 'waiting', label: 'Gelmedi' },
-  { value: 'checked-in', label: 'Giriş yaptı' },
+  { value: 'checked-in', label: 'Girdi' },
   { value: 'guest', label: 'Misafir' },
   { value: 'member', label: 'Üye' },
   { value: 'unsent', label: 'Posta gitmedi' },

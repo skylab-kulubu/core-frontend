@@ -25,8 +25,8 @@ export function requiredActionLabel(alias: string): string {
 }
 
 const EVENTS: Record<string, string> = {
-  LOGIN: 'Giriş',
-  LOGIN_ERROR: 'Başarısız giriş',
+  LOGIN: 'Oturum açtı',
+  LOGIN_ERROR: 'Oturum açamadı',
   LOGOUT: 'Çıkış',
   UPDATE_PASSWORD: 'Parola değişti',
   UPDATE_CREDENTIAL: 'Kimlik bilgisi değişti',

@@ -302,7 +302,7 @@ export default function MapRegionsPage() {
           searchLabel="Bölge ara"
           viewsLabel="Bölge durumu"
           views={[
-            { value: 'all', label: 'Hepsi', count: searched.length },
+            { value: 'all', label: 'Tümü', count: searched.length },
             { value: 'ready', label: 'Hazır', count: count('ready') },
             { value: 'preparing', label: 'Hazırlanıyor', count: count('preparing') },
             { value: 'failed', label: 'Hata', count: count('failed') },
