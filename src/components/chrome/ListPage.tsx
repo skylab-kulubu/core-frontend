@@ -10,9 +10,9 @@ import {
   cn,
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
-import { MoreHorizontal, X } from 'lucide-react';
 import Link from 'next/link';
-import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { MoreHorizontal, X } from 'lucide-react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Pagination } from '@/components/chrome/Pagination';
 import { Select } from '@/components/chrome/Select';
 import { PAGE_SIZES } from '@/lib/ui/page-sizes';
@@ -158,7 +158,7 @@ export function SummaryStrip({
         );
         const look = cn(SUMMARY_ITEM, item.active && 'text-foreground decoration-skylab-400');
         return (
-          <Fragment key={item.key}>
+          <span key={item.key} className="inline-flex max-w-full min-w-0 items-baseline gap-x-2">
             {index > 0 ? (
               <span aria-hidden className="text-faint-foreground">
                 ·
@@ -180,7 +180,7 @@ export function SummaryStrip({
             ) : (
               <span className={look}>{body}</span>
             )}
-          </Fragment>
+          </span>
         );
       })}
     </div>
