@@ -486,7 +486,11 @@ function EventsPageContent() {
     <button
       type="button"
       aria-pressed={archived}
-      onClick={() => setAddress('archived', archived ? null : 'true')}
+      onClick={() => {
+        // The archive is read by Owner team at most: a team's slice (?team=) does not apply
+        if (!archived) setAddress('team', null);
+        setAddress('archived', archived ? null : 'true');
+      }}
       className={cn(
         'border-border-subtle text-secondary-foreground hover:bg-accent inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] whitespace-nowrap',
         archived ? 'bg-accent text-foreground' : 'bg-card',
@@ -625,7 +629,7 @@ function EventsPageContent() {
               <X className="size-3.5" aria-hidden />
             </button>
           ) : null}
-          {teamFilter ? (
+          {teamFilter && !archived ? (
             <button
               type="button"
               onClick={() => {
@@ -695,6 +699,7 @@ function EventsPageContent() {
             event={openEvent}
             stat={stats.get(openEvent.id)}
             canEdit={rightsFor(openEvent).canUpdate}
+            archived={archived}
           />
         ) : null}
       </SidePanel>
