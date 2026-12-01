@@ -213,7 +213,6 @@ describe('event overview', () => {
       ...live,
       seasonId: 's1',
       coOrganizerTeams: ['WEBLAB'],
-      doorStaffIds: ['u1', 'u2'],
       registrationClosesAt: '2026-11-30T23:59:00+03:00',
       locationAddress: 'Davutpaşa Kampüsü',
       description: 'Gece boyu kod',
@@ -224,12 +223,40 @@ describe('event overview', () => {
     const facts = (await screen.findByRole('heading', { name: 'Bilgiler' })).closest('section')!;
     expect(within(facts).getByText('GECEKODU · Ortak: WEBLAB')).toBeInTheDocument();
     expect(await within(facts).findByText('2026-2027')).toBeInTheDocument();
-    expect(within(facts).getByText('2 kişi')).toBeInTheDocument();
+    // core sends the door staff only to who may choose them: no row DK would always read as Yok
+    expect(within(facts).queryByText('Kapı görevlisi')).not.toBeInTheDocument();
     expect(within(facts).getByText(/^30 Kasım 2026/)).toBeInTheDocument();
     expect(within(facts).getByText('Davutpaşa Kampüsü')).toBeInTheDocument();
     expect(within(facts).getByText('Gece boyu kod')).toBeInTheDocument();
     // Read only: nothing in it opens a setting
     expect(within(facts).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('offers DK no E-posta gönder, which core refuses them', async () => {
+    signInAs(['/UYELER/DK']);
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: {},
+      teams: [],
+      otherTeams: { can: { 'event.update': false, 'ticket.read': true } },
+      noOwnerTeam: { can: { 'event.update': false } },
+    });
+    opensLive();
+    await renderEventTab(<EventOverviewPage />);
+    await screen.findByRole('heading', { name: 'Bilgiler' });
+    const commands = screen.getByRole('group', { name: 'Etkinlik komutları' });
+    await waitFor(() =>
+      expect(within(commands).queryByRole('button', { name: 'E-posta gönder' })).toBeNull(),
+    );
+  });
+
+  it('keeps E-posta gönder for who edits the event', async () => {
+    signInAs(['/UYELER/YK']);
+    opensLive();
+    await renderEventTab(<EventOverviewPage />);
+    const commands = await screen.findByRole('group', { name: 'Etkinlik komutları' });
+    expect(
+      await within(commands).findByRole('button', { name: 'E-posta gönder' }),
+    ).toBeInTheDocument();
   });
 
   it('keeps the editor’s overview without the facts', async () => {

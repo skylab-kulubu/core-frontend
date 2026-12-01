@@ -890,7 +890,12 @@ export function EventWorkspace({
             </SaveButton>
           ) : null
         }
-        onMail={can.canTickets ? () => void mailApplicants() : undefined}
+        // core sends the list's mail for who edits the event or assigns its tickets, not DK
+        onMail={
+          can.canTickets && (can.canMutate || can.canAssign)
+            ? () => void mailApplicants()
+            : undefined
+        }
         mailing={mailing}
         menuItems={menuItems}
         notices={

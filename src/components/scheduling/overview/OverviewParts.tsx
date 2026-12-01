@@ -211,7 +211,6 @@ export function ShareLinks({ event }: { event: CoreEvent }) {
  * editors set under Ayarlar, read only. Empty facts are left out.
  */
 export function EventFacts({ event, seasonName }: { event: CoreEvent; seasonName?: string }) {
-  const doorStaff = event.doorStaffIds?.length ?? 0;
   const closes = event.registrationClosesAt
     ? eventWhenLong({ startDate: event.registrationClosesAt })
     : '';
@@ -219,7 +218,6 @@ export function EventFacts({ event, seasonName }: { event: CoreEvent; seasonName
     { label: 'Ekip', value: organizersLine(event) },
     ...(seasonName ? [{ label: 'Sezon', value: seasonName }] : []),
     ...(closes ? [{ label: 'Kayıt kapanışı', value: closes }] : []),
-    { label: 'Kapı görevlisi', value: doorStaff ? `${doorStaff} kişi` : 'Yok' },
     ...(event.locationAddress?.trim() ? [{ label: 'Adres', value: event.locationAddress }] : []),
     ...(event.description?.trim()
       ? [

@@ -220,8 +220,11 @@ export default function EventParticipantsPage() {
         onImport={canAssign ? () => setImportOpen(true) : undefined}
         // core decides a raffle for who edits the Event or assigns its Tickets
         raffleHref={canMutate || canAssign ? rafflesHref(event.id) : undefined}
-        onMail={(recipients) =>
-          void mailApplicants(recipients.map((recipient) => recipient.ticketId))
+        // core sends the list's mail for who edits the event or assigns its tickets, not DK
+        onMail={
+          canMutate || canAssign
+            ? (recipients) => void mailApplicants(recipients.map((recipient) => recipient.ticketId))
+            : undefined
         }
         onMarkAttended={markAttended}
         onResend={resend}
