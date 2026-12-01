@@ -3,7 +3,6 @@
 import {
   DataListTitle,
   MenuLinkItem,
-  Sparkline,
   TrendBadge,
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
@@ -446,7 +445,7 @@ export function UsersDirectory({
           </CommandBar>
         )
       }
-      // The monthly joiners' chart is Özet's; the strip's line draws the same months
+      // The monthly joiners' chart is Özet's; here only the figures
       summary={
         members && trend ? (
           <div className="min-w-0">
@@ -461,12 +460,6 @@ export function UsersDirectory({
                     setTeamId('');
                     setParams({ view: 'all' });
                   },
-                  hint: (
-                    <Sparkline
-                      values={members.newByMonth.map((month) => month.count)}
-                      className="h-6 w-full"
-                    />
-                  ),
                 },
                 {
                   key: 'new',

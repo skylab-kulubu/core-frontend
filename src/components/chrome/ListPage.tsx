@@ -10,6 +10,7 @@ import {
   cn,
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
+import Link from 'next/link';
 import { MoreHorizontal, X } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Pagination } from '@/components/chrome/Pagination';
@@ -20,7 +21,7 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /**
  * A list page (Entra "All users", Azure "All resources"), top to bottom: the title,
- * the command bar, optional summary cards that filter, the toolbar, the list and its
+ * the command bar, an optional line of figures that filter, the toolbar, the list and its
  * footer. The row's side panel can sit anywhere inside; it draws over the page.
  *
  * ```tsx
@@ -107,68 +108,79 @@ export type SummaryItem = {
   key: string;
   label: string;
   value: ReactNode;
-  /** A line or a small chart under the figure. */
+  /** A few words after the figure ("1 iptal", "5 görevli") or a TrendBadge; no charts. */
   hint?: ReactNode;
-  /** Pressing the card turns the list to its view; left out, the card only says. */
+  /** Pressing the figure turns the list to its view; left out, the figure only says. */
   onSelect?: () => void;
-  /** The card's view is the list's now. */
+  /** Pressing the figure opens the page it counts (Entra's clickable counts). */
+  href?: string;
+  /** The figure's view is the list's now. */
   active?: boolean;
 };
 
+const SUMMARY_ITEM = 'inline-flex max-w-full min-w-0 items-baseline gap-1 whitespace-nowrap';
+const SUMMARY_PRESSABLE =
+  'decoration-border-strong hover:text-foreground focus-visible:ring-ring rounded-sm underline underline-offset-4 outline-hidden transition-colors focus-visible:ring-2';
+
 /**
- * Two to four figures over a list; each card that filters turns the list to its view
- * when pressed (P6 A). Two columns on phones.
+ * A list's figures on one line, as SkyForms writes them by its lists ("42 form · 3 onay
+ * bekliyor"): the name, the figure, a few words after it, `·` between them. A figure that
+ * filters is a button that turns the list to its view (P6 A), the view shown marked; one
+ * that counts a page is a link to it. Wraps on narrow screens.
  */
 export function SummaryStrip({
   items,
   label = 'Özet',
+  className,
 }: {
   items: readonly SummaryItem[];
   label?: string;
+  className?: string;
 }) {
   if (!items.length) return null;
   return (
     <div
       role="group"
       aria-label={label}
+      data-slot="summary-strip"
       className={cn(
-        'grid grid-cols-2 gap-3',
-        items.length >= 4 ? 'lg:grid-cols-4' : items.length === 3 ? 'lg:grid-cols-3' : '',
+        'text-subtle-foreground flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs',
+        className,
       )}
     >
-      {items.map((item) => {
+      {items.map((item, index) => {
         const body = (
           <>
-            <span className={cn('text-subtle-foreground font-medium', TEXT_SECONDARY)}>
-              {item.label}
-            </span>
-            <span className="text-foreground-strong text-2xl leading-none font-semibold tabular-nums">
-              {item.value}
-            </span>
-            {item.hint ? <span className="mt-auto block">{item.hint}</span> : null}
+            <span>{item.label}</span>
+            <span className="text-foreground font-semibold tabular-nums">{item.value}</span>
+            {item.hint ? <span className="min-w-0 truncate">{item.hint}</span> : null}
           </>
         );
-        const look = cn(
-          'bg-card border-border-subtle flex min-h-20 flex-col gap-1.5 rounded-lg border p-3 text-left sm:p-4',
-          item.active && 'border-skylab-600/60 ring-skylab-600/25 ring-2',
-        );
-        return item.onSelect ? (
-          <button
-            key={item.key}
-            type="button"
-            aria-pressed={Boolean(item.active)}
-            onClick={item.onSelect}
-            className={cn(
-              look,
-              'hover:border-border focus-visible:ring-ring outline-hidden transition-colors focus-visible:ring-2',
+        const look = cn(SUMMARY_ITEM, item.active && 'text-foreground decoration-skylab-400');
+        return (
+          <span key={item.key} className="inline-flex max-w-full min-w-0 items-baseline gap-x-2">
+            {index > 0 ? (
+              <span aria-hidden className="text-faint-foreground">
+                ·
+              </span>
+            ) : null}
+            {item.href ? (
+              <Link href={item.href} className={cn(look, SUMMARY_PRESSABLE)}>
+                {body}
+              </Link>
+            ) : item.onSelect ? (
+              <button
+                type="button"
+                aria-pressed={Boolean(item.active)}
+                onClick={item.onSelect}
+                className={cn(look, SUMMARY_PRESSABLE)}
+              >
+                {body}
+              </button>
+            ) : (
+              <span className={look}>{body}</span>
             )}
-          >
-            {body}
-          </button>
-        ) : (
-          <div key={item.key} className={look}>
-            {body}
-          </div>
+          </span>
         );
       })}
     </div>

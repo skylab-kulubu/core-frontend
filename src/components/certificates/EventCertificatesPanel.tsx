@@ -793,11 +793,7 @@ export function EventCertificatesPanel({
                 key: 'issued',
                 label: 'Verilen',
                 value: summary.issuedCount,
-                hint: summary.revokedCount ? (
-                  <span className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
-                    {summary.revokedCount} iptal
-                  </span>
-                ) : undefined,
+                hint: summary.revokedCount ? `${summary.revokedCount} iptal` : undefined,
                 active: view === 'valid',
                 onSelect: canReadIssued
                   ? () => setView(view === 'valid' ? 'all' : 'valid')
@@ -805,15 +801,18 @@ export function EventCertificatesPanel({
               },
               {
                 key: 'pending',
-                label: 'Hazırlanıyor · hata',
-                value: `${summary.queuedCount} · ${summary.failedCount}`,
-                hint: summary.failedCount ? (
-                  <span className={`text-destructive ${TEXT_SECONDARY}`}>
-                    {summary.failedCount} başarısız
-                  </span>
-                ) : pendingCount ? (
-                  <span className={`text-subtle-foreground ${TEXT_SECONDARY}`}>Üretiliyor</span>
-                ) : undefined,
+                label: 'Hazırlanıyor',
+                value: summary.queuedCount,
+                hint: pendingCount ? 'üretiliyor' : undefined,
+              },
+              {
+                key: 'failed',
+                label: 'Hata',
+                value: summary.failedCount ? (
+                  <span className="text-destructive">{summary.failedCount}</span>
+                ) : (
+                  0
+                ),
               },
             ]}
           />

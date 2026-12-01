@@ -1,8 +1,8 @@
 'use client';
 
 import { CopyButton } from '@skylab-kulubu/skylcn-ui';
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { SummaryStrip } from '@/components/chrome/ListPage';
 import { ObjectCard, ObjectEssentials } from '@/components/chrome/object-page/ObjectPage';
 import { useGroupWorkspace } from '@/components/identity/group/GroupWorkspace';
 import { identityApi, type TeamAuditRecord } from '@/lib/api/identity';
@@ -17,34 +17,8 @@ import {
 import { formatApplicantWhen } from '@/lib/tickets-ui';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
-/** One figure of the Group that opens the page it counts (Entra's clickable counts). */
-function CountCard({
-  label,
-  value,
-  href,
-  hint,
-}: {
-  label: string;
-  value: number;
-  href: string;
-  hint?: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="bg-card border-border-subtle hover:border-border flex min-w-0 flex-col gap-1 rounded-lg border p-3 transition-colors sm:p-4"
-    >
-      <span className={`text-subtle-foreground font-medium ${TEXT_SECONDARY}`}>{label}</span>
-      <span className="text-foreground-strong text-2xl leading-none font-semibold tabular-nums">
-        {value}
-      </span>
-      {hint ? <span className={`text-subtle-foreground ${TEXT_SECONDARY}`}>{hint}</span> : null}
-    </Link>
-  );
-}
-
 /**
- * Genel bakış: the Group's key facts, its figures (each opening its page) and,
+ * Genel bakış: the Group's figures on one line (each opening its page), its key facts and,
  * for whoever reads the audit record, the latest changes.
  */
 export function GroupOverview() {
@@ -72,20 +46,30 @@ export function GroupOverview() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <CountCard label="Üye" value={members.length} href={href('members')} />
-        {isTeam && managed ? (
-          <>
-            <CountCard label="Lider" value={leaderCount} href={href('leaders')} />
-            <CountCard label="Alt ekip" value={subTeams} href={href('leaders')} />
-          </>
-        ) : leaderRows > 0 ? (
-          <CountCard label="Lider" value={leaderRows} href={`${href('members')}?view=leaders`} />
-        ) : null}
-        {rolesReadable ? (
-          <CountCard label="Uygulama rolü" value={roles.length} href={href('roles')} />
-        ) : null}
-      </div>
+      <SummaryStrip
+        label="Grup sayıları"
+        items={[
+          { key: 'members', label: 'Üye', value: members.length, href: href('members') },
+          ...(isTeam && managed
+            ? [
+                { key: 'leaders', label: 'Lider', value: leaderCount, href: href('leaders') },
+                { key: 'subTeams', label: 'Alt ekip', value: subTeams, href: href('leaders') },
+              ]
+            : leaderRows > 0
+              ? [
+                  {
+                    key: 'leaders',
+                    label: 'Lider',
+                    value: leaderRows,
+                    href: `${href('members')}?view=leaders`,
+                  },
+                ]
+              : []),
+          ...(rolesReadable
+            ? [{ key: 'roles', label: 'Uygulama rolü', value: roles.length, href: href('roles') }]
+            : []),
+        ]}
+      />
       <div className="grid gap-4 lg:grid-cols-2">
         <ObjectEssentials
           editHref={href('settings')}
