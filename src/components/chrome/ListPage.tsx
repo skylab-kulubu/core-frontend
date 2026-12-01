@@ -86,14 +86,15 @@ export function ListPage({
   className?: string;
 }) {
   const fits = useContext(FitsScreen);
-  const Root = fits ? AppShellFill : 'div';
   return (
-    <Root className={cn(!fits && 'flex flex-col gap-4', className)}>
+    <ListPageFrame className={className}>
       <div className="flex shrink-0 flex-col gap-3">
         <PageHeader title={title} badge={badge} />
         {commands}
       </div>
       {summary ? <div className="shrink-0">{summary}</div> : null}
+      {/* min-h-0 lets the list's box shrink to the room left (a flex item keeps its content's
+          height otherwise); the box keeps a floor of its own, and below it the page runs on */}
       <section className={cn('flex flex-col gap-3', fits && 'md:min-h-0 md:flex-1')}>
         {paging ? (
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
@@ -105,10 +106,10 @@ export function ListPage({
         ) : (
           toolbar
         )}
-        <ListBody>{children}</ListBody>
+        <ListBody label={typeof title === 'string' ? title : undefined}>{children}</ListBody>
         {paging ? <ListPager {...paging} /> : footer}
       </section>
-    </Root>
+    </ListPageFrame>
   );
 }
 
@@ -118,6 +119,25 @@ const FitsScreen = createContext(true);
 /** Whether a list laid out by hand here fits the screen (its column takes the height left). */
 export function useListFitsScreen(): boolean {
   return useContext(FitsScreen);
+}
+
+/**
+ * A list page's frame, for one laid out by hand (ListPage draws in one): skylcn-ui's
+ * AppShellFill where the page fits the screen, a plain column inside an object page's tab
+ * (ListPagesFlow). Put the title and the commands in it, then a ListBody and the pages.
+ */
+export function ListPageFrame({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return useContext(FitsScreen) ? (
+    <AppShellFill className={className}>{children}</AppShellFill>
+  ) : (
+    <div className={cn('flex flex-col gap-4', className)}>{children}</div>
+  );
 }
 
 /**
@@ -131,18 +151,31 @@ export function ListPagesFlow({ children }: { children: ReactNode }) {
 /**
  * Where a list scrolls inside a page that fits the screen (SkyForms' lists): from md it
  * takes the height left in its flex column and scrolls its rows, the DataList's header
- * held at its top; on phones the page scrolls. ListPage puts its list in one; a page laid
- * out by hand puts its list in one inside skylcn-ui's AppShellFill, with the count or the
- * pages after it.
+ * held at its top; on phones the page scrolls. It keeps 12rem at least: on a short screen
+ * (or zoomed in) the page runs on below and the content area scrolls, as before. ListPage
+ * puts its list in one; a page laid out by hand puts its list in one inside ListPageFrame,
+ * with the count or the pages after it. `label` names the scrolling region, so it is reached
+ * and scrolled from the keyboard.
  */
-export function ListBody({ children, className }: { children: ReactNode; className?: string }) {
+export function ListBody({
+  children,
+  className,
+  label,
+}: {
+  children: ReactNode;
+  className?: string;
+  label?: string;
+}) {
   const fits = useContext(FitsScreen);
+  const region = fits && label ? { role: 'region', 'aria-label': label, tabIndex: 0 } : {};
   return (
     <div
       data-slot="list-body"
+      {...region}
       className={cn(
         'flex flex-col gap-3',
-        fits && 'scrollbar md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain',
+        fits &&
+          'scrollbar focus-visible:ring-ring rounded-sm outline-hidden focus-visible:ring-2 md:min-h-48 md:flex-1 md:overflow-y-auto',
         className,
       )}
     >
