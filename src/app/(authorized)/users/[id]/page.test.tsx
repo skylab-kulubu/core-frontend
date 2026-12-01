@@ -5,10 +5,16 @@ import UserDetailPage from '@/app/(authorized)/users/[id]/page';
 import { ProblemError } from '@/lib/api/core';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { identityApi } from '@/lib/api/identity';
+import { userAccountApi } from '@/lib/api/user-account';
 import { useAuth } from '@/context/AuthContext';
 
+// The open tab comes from ?tab=; a test opens one by setting mockTab
+let mockTab: string | null = null;
+const mockPush = jest.fn();
 jest.mock('next/navigation', () => ({
   useParams: () => ({ id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }),
+  useSearchParams: () => new URLSearchParams(mockTab ? `tab=${mockTab}` : ''),
+  useRouter: () => ({ push: mockPush }),
 }));
 
 jest.mock('@/context/AuthContext', () => ({
@@ -35,6 +41,7 @@ const DK_CAN = {
 const READER_CAN = { 'user.read': true };
 
 beforeEach(() => {
+  mockTab = null;
   (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: ADMIN_CAN });
 });
 
@@ -91,6 +98,7 @@ describe('User detail page', () => {
       firstName: 'Ada',
       lastName: 'Lovelace',
     });
+    mockTab = 'gruplar';
     render(<UserDetailPage />);
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument(),
@@ -142,6 +150,7 @@ describe('User detail roles and readers', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockTab = 'gruplar';
     (identityApi.getUser as jest.Mock).mockResolvedValue(card);
   });
 
@@ -159,9 +168,10 @@ describe('User detail roles and readers', () => {
   it('shows a DK member the full card without a write button', async () => {
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: DK_CAN });
     (useAuth as jest.Mock).mockReturnValue({ user: { id: 'dk', groups: ['/UYELER/DK'] } });
+    mockTab = null;
     render(<UserDetailPage />);
     expect(await screen.findByText('5551112233')).toBeInTheDocument();
-    expect(screen.getByText('forms:admin')).toBeInTheDocument();
+    expect(screen.getByText('forms: forms:admin')).toBeInTheDocument();
     for (const name of [
       'Kaydet',
       'Düzenle',
@@ -186,6 +196,7 @@ describe('User detail roles and readers', () => {
 describe('User detail feedback', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockTab = 'gruplar';
     (useAuth as jest.Mock).mockReturnValue({
       user: {
         id: 'yk',
@@ -498,5 +509,81 @@ describe('User detail profile save', () => {
     render(<UserDetailPage />);
     await user.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
     expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
+  });
+});
+
+describe('User detail tabs', () => {
+  const managed = {
+    id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    status: 'active',
+    username: 'ada',
+    enabled: true,
+    ytuVerified: false,
+    requiredActions: [],
+    credentials: [],
+    identityProviders: [],
+    sessions: [{ start: '2026-11-30T08:00:00Z', lastAccess: '2026-11-30T09:00:00Z', clients: [] }],
+    lockout: { locked: true, failures: 4 },
+    logins: { last: '2026-11-30T08:00:00Z', events: [] },
+    can: { manage: true },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: 'yk', groups: ['/UYELER/YK'] } });
+    (identityApi.getUser as jest.Mock).mockResolvedValue({
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      email: 'ada@example.com',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+    });
+  });
+
+  it('puts the lock on Genel and the account commands in one menu', async () => {
+    (userAccountApi.get as jest.Mock).mockResolvedValueOnce(managed);
+    const user = userEvent.setup();
+    render(<UserDetailPage />);
+    expect(await screen.findByText('Hesap geçici kilitli')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kilidi aç' })).toBeInTheDocument();
+    expect(screen.getByText('Giriş yapabilir')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
+    for (const name of ['Parola sıfırlama e-postası', 'Geçici parola', 'Devre dışı bırak']) {
+      expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('opens Hesap ve güvenlik and Giriş geçmişi from ?tab=', async () => {
+    (userAccountApi.get as jest.Mock).mockResolvedValueOnce(managed);
+    mockTab = 'hesap';
+    const { unmount } = render(<UserDetailPage />);
+    expect(await screen.findByText('Kimlik bilgileri')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Hesap ve güvenlik' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.queryByText('Profil')).not.toBeInTheDocument();
+    unmount();
+    (userAccountApi.get as jest.Mock).mockResolvedValueOnce(managed);
+    mockTab = 'girisler';
+    render(<UserDetailPage />);
+    expect(await screen.findByRole('heading', { name: /Açık oturumlar/ })).toBeInTheDocument();
+    expect(screen.getByText('Son 30 günde yok')).toBeInTheDocument();
+  });
+
+  it('opens Genel for an account tab the reader may not see', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: READER_CAN });
+    mockTab = 'hesap';
+    render(<UserDetailPage />);
+    expect(await screen.findByText('Profil')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Hesap ve güvenlik' })).not.toBeInTheDocument();
+    expect(userAccountApi.get).not.toHaveBeenCalled();
+  });
+
+  it('opens Genel when Düzenle is pressed on another tab', async () => {
+    mockTab = 'gruplar';
+    const user = userEvent.setup();
+    render(<UserDetailPage />);
+    await user.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    expect(mockPush).toHaveBeenCalledWith('/users/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
   });
 });

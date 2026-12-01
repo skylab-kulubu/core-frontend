@@ -2,7 +2,9 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { userAccountApi, type UserAccount } from '@/lib/api/user-account';
-import { AccountSecurity } from './AccountSecurity';
+import { CommandMenu } from '@/components/chrome/object-page/CommandBar';
+import { useAccountCommands } from './AccountCommands';
+import { AccountHistory, AccountSecurity } from './AccountSecurity';
 
 jest.mock('@/lib/api/user-account', () => ({
   ...jest.requireActual('@/lib/api/user-account'),
@@ -67,8 +69,41 @@ function account(over: Partial<UserAccount> = {}): UserAccount {
 
 beforeEach(() => jest.clearAllMocks());
 
-it('shows the account and every action the reader may take', () => {
-  render(<AccountSecurity account={account()} personName="Ada Lovelace" onChanged={jest.fn()} />);
+/** The account as the person card shows it: the command menu, the Hesap ve güvenlik and Giriş geçmişi tabs. */
+function Card({
+  account,
+  personName,
+  onChanged,
+}: {
+  account: UserAccount;
+  personName: string;
+  onChanged: () => void;
+}) {
+  const commands = useAccountCommands({ account, personName, onChanged });
+  return (
+    <>
+      <CommandMenu items={commands.items} />
+      {commands.unlock ? (
+        <button type="button" onClick={commands.unlock}>
+          Kilidi aç
+        </button>
+      ) : null}
+      {commands.error ? <p role="alert">{commands.error}</p> : null}
+      {commands.dialogs}
+      <AccountSecurity account={account} onChanged={onChanged} />
+      <AccountHistory account={account} />
+    </>
+  );
+}
+
+/** Opens Diğer and picks a command. */
+async function choose(name: string) {
+  await userEvent.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name }));
+}
+
+it('shows the account and every action the reader may take', async () => {
+  render(<Card account={account()} personName="Ada Lovelace" onChanged={jest.fn()} />);
   expect(screen.getByRole('heading', { name: 'Hesap ve güvenlik' })).toBeInTheDocument();
   expect(screen.getByText('Etkin')).toBeInTheDocument();
   expect(screen.getByText('Geçici kilitli · 10 hatalı deneme')).toBeInTheDocument();
@@ -76,21 +111,49 @@ it('shows the account and every action the reader may take', () => {
   expect(screen.getByText('YTÜ (Microsoft)')).toBeInTheDocument();
   expect(screen.getByText('Başarısız giriş')).toBeInTheDocument();
   expect(screen.getByText('Koşulları kabul etsin')).toBeInTheDocument();
-  for (const name of [
-    'Devre dışı bırak',
-    'Onaylı işaretle',
-    'Geçici parola',
-    'Kilidi aç',
-    'Ayır',
-    'Değiştir',
-  ]) {
+  for (const name of ['Onaylı işaretle', 'Kilidi aç', 'Ayır', 'Değiştir']) {
     expect(screen.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument();
   }
+  // What acts on the whole account is in the card's one command menu, not on the rows
+  expect(screen.queryByRole('button', { name: /Geçici parola|Devre dışı bırak/ })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
+  for (const name of ['Parola sıfırlama e-postası', 'Geçici parola', 'Devre dışı bırak']) {
+    expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
+  }
+});
+
+it('clears the lock and says why it could not', async () => {
+  api.clearLockout.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(undefined);
+  const onChanged = jest.fn();
+  render(<Card account={account()} personName="Ada" onChanged={onChanged} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Kilidi aç' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Kilit açılamadı');
+  await userEvent.click(screen.getByRole('button', { name: 'Kilidi aç' }));
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(api.clearLockout).toHaveBeenCalledWith('u1');
+});
+
+it('turns a disabled account back on without a question', async () => {
+  api.setEnabled.mockResolvedValue(undefined);
+  render(<Card account={account({ enabled: false })} personName="Ada" onChanged={jest.fn()} />);
+  await choose('Etkinleştir');
+  await waitFor(() => expect(api.setEnabled).toHaveBeenCalledWith('u1', true));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+});
+
+it('asks before sending a password reset e-mail', async () => {
+  api.sendPasswordMail.mockResolvedValue(undefined);
+  render(<Card account={account()} personName="Ada" onChanged={jest.fn()} />);
+  await choose('Parola sıfırlama e-postası');
+  const question = await screen.findByRole('alertdialog');
+  expect(within(question).getByText('Alıcı: ada@example.com')).toBeInTheDocument();
+  await userEvent.click(within(question).getByRole('button', { name: 'Gönder' }));
+  await waitFor(() => expect(api.sendPasswordMail).toHaveBeenCalledWith('u1'));
 });
 
 it('offers nothing to change on the own account, and says where it changes', () => {
   render(
-    <AccountSecurity
+    <Card
       account={account({ can: { manage: false, reason: 'own_account' }, logins: null })}
       personName="Ada Lovelace"
       onChanged={jest.fn()}
@@ -101,7 +164,7 @@ it('offers nothing to change on the own account, and says where it changes', () 
     'href',
     'https://my.yildizskylab.com',
   );
-  expect(screen.queryByRole('button', { name: /Geçici parola|Devre dışı|Kaldır|Ayır/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Diğer eylemler|Kilidi aç|Kaldır|Ayır/ })).toBeNull();
   expect(screen.getAllByText('Okunamıyor').length).toBeGreaterThan(0);
 });
 
@@ -113,8 +176,8 @@ it('sets a temporary password and shows the one core made up once', async () => 
     sessionsClosed: true,
   });
   const onChanged = jest.fn();
-  render(<AccountSecurity account={account()} personName="Ada Lovelace" onChanged={onChanged} />);
-  await userEvent.click(screen.getByRole('button', { name: /Geçici parola/ }));
+  render(<Card account={account()} personName="Ada Lovelace" onChanged={onChanged} />);
+  await choose('Geçici parola');
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText('Ada Lovelace için geçici parola')).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Parolayı belirle' }));
@@ -135,8 +198,8 @@ it('sends a typed password and says why core refused it', async () => {
       fields: { policy: 'invalidPasswordMinLengthMessage' },
     }),
   );
-  render(<AccountSecurity account={account()} personName="Ada" onChanged={jest.fn()} />);
-  await userEvent.click(screen.getByRole('button', { name: /Geçici parola/ }));
+  render(<Card account={account()} personName="Ada" onChanged={jest.fn()} />);
+  await choose('Geçici parola');
   await userEvent.click(await screen.findByLabelText('Ben yazayım'));
   await userEvent.type(screen.getByLabelText('Parola'), 'kisa');
   await userEvent.click(screen.getByRole('button', { name: 'Parolayı belirle' }));
@@ -148,7 +211,7 @@ it('changes the e-mail as the personal and primary address', async () => {
   api.changeEmail.mockResolvedValue(undefined);
   const onChanged = jest.fn();
   const user = userEvent.setup();
-  render(<AccountSecurity account={account()} personName="Ada" onChanged={onChanged} />);
+  render(<Card account={account()} personName="Ada" onChanged={onChanged} />);
   await user.click(screen.getByRole('button', { name: /Değiştir/ }));
   await user.type(await screen.findByLabelText('Yeni adres'), 'yeni@example.com');
   await user.click(screen.getByRole('checkbox', { name: 'Onaylı say' }));
@@ -165,7 +228,7 @@ it('changes the e-mail as the personal and primary address', async () => {
 
 it('sets the panel required actions and keeps the others to core', async () => {
   api.setRequiredActions.mockResolvedValue(undefined);
-  render(<AccountSecurity account={account()} personName="Ada" onChanged={jest.fn()} />);
+  render(<Card account={account()} personName="Ada" onChanged={jest.fn()} />);
   await userEvent.click(screen.getByRole('button', { name: /Düzenle/ }));
   await userEvent.click(screen.getByLabelText('Parolasını değiştirsin'));
   await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
@@ -175,8 +238,8 @@ it('sets the panel required actions and keeps the others to core', async () => {
 it('asks before disabling and removing', async () => {
   api.setEnabled.mockResolvedValue(undefined);
   api.deleteCredential.mockResolvedValue(undefined);
-  render(<AccountSecurity account={account()} personName="Ada" onChanged={jest.fn()} />);
-  await userEvent.click(screen.getByRole('button', { name: 'Devre dışı bırak' }));
+  render(<Card account={account()} personName="Ada" onChanged={jest.fn()} />);
+  await choose('Devre dışı bırak');
   const question = await screen.findByRole('alertdialog');
   expect(within(question).getByText('Ada devre dışı bırakılsın mı?')).toBeInTheDocument();
   await userEvent.click(within(question).getByRole('button', { name: 'Devre dışı bırak' }));
@@ -190,7 +253,6 @@ it('says only that an erased account is gone', () => {
         status: 'deletion_pending',
         can: { manage: false, reason: 'account_not_active' },
       })}
-      personName="Ada"
       onChanged={jest.fn()}
     />,
   );
@@ -211,7 +273,7 @@ it('keeps a school primary unless the new address is made primary', async () => 
       personalVerified: false,
     },
   });
-  render(<AccountSecurity account={schoolPrimary} personName="Ada" onChanged={jest.fn()} />);
+  render(<Card account={schoolPrimary} personName="Ada" onChanged={jest.fn()} />);
   await user.click(screen.getByRole('button', { name: /Değiştir/ }));
   expect(await screen.findByRole('checkbox', { name: 'Birincil yap' })).not.toBeChecked();
   await user.type(screen.getByLabelText('Yeni adres'), 'yeni@example.com');
@@ -236,7 +298,7 @@ it('stamps a personal address a verification link proved', async () => {
       personalVerified: false,
     },
   });
-  render(<AccountSecurity account={linked} personName="Ada" onChanged={jest.fn()} />);
+  render(<Card account={linked} personName="Ada" onChanged={jest.fn()} />);
   const buttons = screen.getAllByRole('button', { name: 'Onaylı işaretle' });
   expect(buttons).toHaveLength(1);
   await userEvent.click(buttons[0]);
@@ -252,8 +314,8 @@ it('asks before closing a password nobody copied', async () => {
     temporary: true,
     sessionsClosed: true,
   });
-  render(<AccountSecurity account={account()} personName="Ada" onChanged={jest.fn()} />);
-  await userEvent.click(screen.getByRole('button', { name: /Geçici parola/ }));
+  render(<Card account={account()} personName="Ada" onChanged={jest.fn()} />);
+  await choose('Geçici parola');
   await userEvent.click(await screen.findByRole('button', { name: 'Parolayı belirle' }));
   await screen.findByTestId('temporary-password');
   const closes = screen.getAllByRole('button', { name: 'Kapat' });
@@ -265,8 +327,8 @@ it('asks before closing a password nobody copied', async () => {
 });
 
 it('keeps password managers out of the typed password', async () => {
-  render(<AccountSecurity account={account()} personName="Ada" onChanged={jest.fn()} />);
-  await userEvent.click(screen.getByRole('button', { name: /Geçici parola/ }));
+  render(<Card account={account()} personName="Ada" onChanged={jest.fn()} />);
+  await choose('Geçici parola');
   await userEvent.click(await screen.findByLabelText('Ben yazayım'));
   const field = screen.getByLabelText('Parola');
   expect(field).toHaveAttribute('autocomplete', 'off');
@@ -284,7 +346,7 @@ it('leaves Birincil yap free for a primary from before the two e-mails', async (
       personalVerified: false,
     },
   });
-  render(<AccountSecurity account={legacy} personName="Ada" onChanged={jest.fn()} />);
+  render(<Card account={legacy} personName="Ada" onChanged={jest.fn()} />);
   await user.click(screen.getByRole('button', { name: /Değiştir/ }));
   const box = await screen.findByRole('checkbox', { name: 'Birincil yap' });
   expect(box).not.toBeChecked();

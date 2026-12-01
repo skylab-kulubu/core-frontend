@@ -175,8 +175,7 @@ describe('UserCardView', () => {
     render(<UserCardView card={card} canReadFull />);
     expect(screen.getByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
     expect(screen.getByText('Grup yok')).toBeInTheDocument();
-    expect(screen.getByText('Gruptan gelen rol yok')).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Doğrudan roller' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Kişiye doğrudan verilmiş rol')).not.toBeInTheDocument();
     expect(screen.getByText('Telefon').closest('div')).toHaveTextContent('—');
     expect(screen.queryByText('Öğrenci kartı UID')).not.toBeInTheDocument();
   });
@@ -199,6 +198,7 @@ describe('UserCardView', () => {
     const onRemoveRole = jest.fn();
     render(
       <UserCardView
+        tab="gruplar"
         card={{
           id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
           email: 'ada@example.com',
@@ -218,6 +218,7 @@ describe('UserCardView', () => {
   it('keeps inherited and extra client roles distinct', () => {
     render(
       <UserCardView
+        tab="gruplar"
         card={{
           id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
           email: 'ada@example.com',
@@ -257,6 +258,7 @@ describe('UserCardView', () => {
   it('names empty groups and roles', () => {
     render(
       <UserCardView
+        tab="gruplar"
         card={{
           id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
           email: 'ada@example.com',

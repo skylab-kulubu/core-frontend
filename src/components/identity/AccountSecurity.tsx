@@ -1,17 +1,12 @@
 'use client';
 
-import { Badge, Button, Notice } from '@skylab-kulubu/skylcn-ui';
-import { KeyRound, Mail, Pencil, X } from 'lucide-react';
+import { Badge, Button } from '@skylab-kulubu/skylcn-ui';
+import { Mail, Pencil, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { CardSection } from '@/components/identity/UserCardView';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { accountCenterUrl } from '@/lib/club-switcher';
-import {
-  REQUIRED_ACTIONS,
-  userAccountApi,
-  type PasswordResult,
-  type UserAccount,
-} from '@/lib/api/user-account';
+import { REQUIRED_ACTIONS, userAccountApi, type UserAccount } from '@/lib/api/user-account';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -25,7 +20,7 @@ import {
   manageReason,
   requiredActionLabel,
 } from '@/lib/user-account';
-import { EmailChangeDialog, TemporaryPasswordDialog } from './AccountDialogs';
+import { EmailChangeDialog } from './AccountDialogs';
 
 /** A titled block inside the card. */
 function Block({ title, children }: { title: string; children: ReactNode }) {
@@ -71,21 +66,21 @@ function Verified({ on }: { on: boolean }) {
 
 /**
  * "Hesap ve güvenlik" on the person card: the person's Keycloak account
- * through core (core docs/user-accounts.md). Every change asks core; the
+ * through core (core docs/user-accounts.md), each address, credential and link
+ * with what can be done to it. What acts on the whole account (sign-in on or off,
+ * password, lock) is in the card's command menu (useAccountCommands); the sessions
+ * and sign-ins are on Giriş geçmişi (AccountHistory). Every change asks core; the
  * buttons show only where core said the reader may (`account.can`).
  */
 export function AccountSecurity({
   account,
-  personName,
   onChanged,
 }: {
   account: UserAccount;
-  personName: string;
   onChanged: () => Promise<void> | void;
 }) {
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
-  const [passwordOpen, setPasswordOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [editingActions, setEditingActions] = useState(false);
   const [actions, setActions] = useState<string[]>([]);
@@ -130,22 +125,6 @@ export function AccountSecurity({
       failure,
     });
   }
-
-  const askEnabled = () =>
-    account.enabled
-      ? ask(
-          `${personName} devre dışı bırakılsın mı?`,
-          'Devre dışı bırak',
-          () => userAccountApi.setEnabled(id, false),
-          'Hesap devre dışı',
-          'Hesap devre dışı bırakılamadı',
-          { description: 'Giriş yapamaz; açık oturumları kapanır.', destructive: true },
-        )
-      : void run(
-          () => userAccountApi.setEnabled(id, true),
-          'Hesap etkin',
-          'Hesap etkinleştirilemedi',
-        );
 
   const passwordLine = hasPassword(account) ? 'Var' : 'Yok';
   const pendingActions = account.requiredActions;
@@ -206,36 +185,16 @@ export function AccountSecurity({
           {rowError}
         </p>
       ) : null}
-      {account.lockout.locked ? (
-        <Notice tone="warning" title={`Geçici kilitli · ${account.lockout.failures} hatalı deneme`}>
-          {manage ? (
-            <Button
-              size="xs"
-              variant="outline"
-              className={`mt-2 ${BUTTON_TEXT}`}
-              onClick={() =>
-                void run(() => userAccountApi.clearLockout(id), 'Kilit açıldı', 'Kilit açılamadı')
-              }
-            >
-              Kilidi aç
-            </Button>
-          ) : null}
-        </Notice>
-      ) : null}
       <div className="grid gap-x-10 gap-y-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Block title="Hesap">
-            <Row
-              label="Durum"
-              actions={
-                manage ? (
-                  <Button className={BUTTON_TEXT} size="xs" variant="outline" onClick={askEnabled}>
-                    {account.enabled ? 'Devre dışı bırak' : 'Etkinleştir'}
-                  </Button>
-                ) : null
-              }
-            >
+            <Row label="Durum">
               {account.enabled ? 'Giriş yapabilir' : 'Giriş yapamaz'}
+              {account.lockout.locked ? (
+                <Badge tone="warning">
+                  Geçici kilitli · {account.lockout.failures} hatalı deneme
+                </Badge>
+              ) : null}
             </Row>
             <Row label="Kullanıcı adı">{account.username || '—'}</Row>
             <Row label="Açıldı">{formatDay(account.createdAt)}</Row>
@@ -399,44 +358,7 @@ export function AccountSecurity({
           </Block>
 
           <Block title="Parola">
-            <Row
-              label="Parola"
-              actions={
-                manage ? (
-                  <>
-                    <Button
-                      className={BUTTON_TEXT}
-                      size="xs"
-                      variant="ghost"
-                      onClick={() =>
-                        ask(
-                          'Parola sıfırlama e-postası gönderilsin mi?',
-                          'Gönder',
-                          () => userAccountApi.sendPasswordMail(id),
-                          'Sıfırlama e-postası gönderildi',
-                          'E-posta gönderilemedi',
-                          { description: email?.primary ? `Alıcı: ${email.primary}` : undefined },
-                        )
-                      }
-                    >
-                      <Mail className="size-3.5" />
-                      Sıfırlama e-postası
-                    </Button>
-                    <Button
-                      className={BUTTON_TEXT}
-                      size="xs"
-                      variant="outline"
-                      onClick={() => setPasswordOpen(true)}
-                    >
-                      <KeyRound className="size-3.5" />
-                      Geçici parola
-                    </Button>
-                  </>
-                ) : null
-              }
-            >
-              {passwordLine}
-            </Row>
+            <Row label="Parola">{passwordLine}</Row>
             {editingActions ? (
               <fieldset className="space-y-2 pt-1">
                 <legend className="text-muted-foreground mb-1 text-sm">Gerekli eylemler</legend>
@@ -595,61 +517,11 @@ export function AccountSecurity({
               <Empty>Yok</Empty>
             )}
           </Block>
-
-          <Block title={`Oturumlar · ${account.sessions.length}`}>
-            {account.sessions.length ? (
-              <ul className="space-y-1.5">
-                {account.sessions.map((session, index) => (
-                  <li key={`${session.start}-${index}`}>
-                    <Row label={formatWhen(session.lastAccess)}>
-                      {session.clients.map(clientLabel).join(', ') || '—'}
-                    </Row>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <Empty>Açık oturum yok</Empty>
-            )}
-          </Block>
-
-          <Block title="Son girişler">
-            {account.logins === null ? (
-              <Empty>Okunamıyor</Empty>
-            ) : account.logins.events.length ? (
-              <ul className="space-y-1.5">
-                {account.logins.events.map((event, index) => (
-                  <li key={`${event.time}-${index}`}>
-                    <Row label={formatWhen(event.time)}>
-                      <span className={event.type === 'LOGIN_ERROR' ? 'text-warning' : undefined}>
-                        {eventLabel(event)}
-                      </span>
-                      {event.client ? (
-                        <span className="text-subtle-foreground text-xs">
-                          {clientLabel(event.client)}
-                        </span>
-                      ) : null}
-                    </Row>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <Empty>Son 30 günde yok</Empty>
-            )}
-          </Block>
         </div>
       </div>
       {confirmDialog}
       {manage ? (
         <>
-          <TemporaryPasswordDialog
-            open={passwordOpen}
-            onOpenChange={(open) => {
-              setPasswordOpen(open);
-              if (!open) void onChanged();
-            }}
-            personName={personName}
-            onSet={(password): Promise<PasswordResult> => userAccountApi.setPassword(id, password)}
-          />
           <EmailChangeDialog
             open={emailOpen}
             onOpenChange={setEmailOpen}
@@ -665,5 +537,67 @@ export function AccountSecurity({
         </>
       ) : null}
     </CardSection>
+  );
+}
+
+/**
+ * "Giriş geçmişi" on the person card: the open sessions and the last 30 days' sign-ins,
+ * read from the same account (core docs/user-accounts.md). Nothing to change here.
+ */
+export function AccountHistory({ account }: { account: UserAccount }) {
+  if (account.status !== 'active') {
+    return (
+      <CardSection id="oturumlar" title="Giriş geçmişi">
+        <Empty>Hesap silinmiş ya da siliniyor.</Empty>
+      </CardSection>
+    );
+  }
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <CardSection
+        id="oturumlar"
+        title="Açık oturumlar"
+        count={account.sessions.length}
+        className="min-w-0 self-start"
+      >
+        {account.sessions.length ? (
+          <ul className="space-y-1.5">
+            {account.sessions.map((session, index) => (
+              <li key={`${session.start}-${index}`}>
+                <Row label={formatWhen(session.lastAccess)}>
+                  {session.clients.map(clientLabel).join(', ') || '—'}
+                </Row>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>Açık oturum yok</Empty>
+        )}
+      </CardSection>
+      <CardSection id="girisler" title="Son girişler" className="min-w-0 self-start">
+        {account.logins === null ? (
+          <Empty>Okunamıyor</Empty>
+        ) : account.logins.events.length ? (
+          <ul className="space-y-1.5">
+            {account.logins.events.map((event, index) => (
+              <li key={`${event.time}-${index}`}>
+                <Row label={formatWhen(event.time)}>
+                  <span className={event.type === 'LOGIN_ERROR' ? 'text-warning' : undefined}>
+                    {eventLabel(event)}
+                  </span>
+                  {event.client ? (
+                    <span className="text-subtle-foreground text-xs">
+                      {clientLabel(event.client)}
+                    </span>
+                  ) : null}
+                </Row>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>Son 30 günde yok</Empty>
+        )}
+      </CardSection>
+    </div>
   );
 }

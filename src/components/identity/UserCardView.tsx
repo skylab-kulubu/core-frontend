@@ -1,17 +1,18 @@
 'use client';
 
-import { Badge, Button, Card, Notice } from '@skylab-kulubu/skylcn-ui';
+import { Badge, Button, Card, Notice, TabsNav } from '@skylab-kulubu/skylcn-ui';
 import { ChevronRight, LogOut, Pencil, Plus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/chrome/Avatar';
-import { StatusChip } from '@/components/chrome/StatusChip';
+import { Command, CommandBar, CommandMenu } from '@/components/chrome/object-page/CommandBar';
 import type { ClientRole, UserCard, UserProfilePatch } from '@/lib/api/identity';
+import { PERSON_TABS, personTabHref, type PersonTab } from '@/lib/person-tabs';
 import { roleKey } from '@/lib/picker';
 import { profilePictureSrc } from '@/lib/profile-picture';
 import { groupTrail, rolesByApp } from '@/lib/user-directory';
 import { UserProfileForm } from './UserProfileForm';
-import { BUTTON_TEXT } from '@/lib/ui/type-scale';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 type UserCardViewProps = {
   card: UserCard;
@@ -24,12 +25,20 @@ type UserCardViewProps = {
   onAddGroup?: () => void;
   onRemoveRole?: (role: ClientRole) => void;
   onLogout?: () => void;
-  /** More buttons beside Düzenle and Oturumları kapat. */
-  actions?: ReactNode;
-  /** More subjects, each a CardSection, after Yetkiler. */
-  sections?: ReactNode;
-  /** Subjects as wide as the page, each a CardSection, after the cards. */
-  wideSections?: ReactNode;
+  /** The open tab; Genel when left out. */
+  tab?: PersonTab;
+  /** Opens a tab from inside the card: Düzenle on another tab opens Genel, where the profile is. */
+  onOpenTab?: (tab: PersonTab) => void;
+  /** Beside the name, such as whether the person can sign in. */
+  status?: ReactNode;
+  /** The commands used less often, behind Diğer in the command bar. */
+  menuItems?: ReactNode[];
+  /** More notes that ask for attention on Genel, such as a locked account. */
+  notices?: ReactNode;
+  /** The Hesap ve güvenlik tab; no tab without it. */
+  account?: ReactNode;
+  /** The Giriş geçmişi tab; no tab without it. */
+  history?: ReactNode;
 };
 
 /** One subject of the person card: a titled card with its own actions. */
@@ -190,81 +199,65 @@ function RoleList({
   );
 }
 
-function Count({
-  label,
-  value,
-  href,
-  tone,
-  onClick,
-}: {
-  label: string;
-  value: number;
-  href?: string;
-  tone?: 'warning';
-  onClick?: () => void;
-}) {
-  const body = (
-    <>
-      <span className="text-subtle-foreground text-[13px]/5 font-medium">{label}</span>
-      <span
-        className={`text-xl leading-none font-semibold tabular-nums ${
-          tone === 'warning' && value ? 'text-warning' : 'text-foreground-strong'
-        }`}
-      >
-        {value}
-      </span>
-    </>
-  );
-  const className =
-    'bg-card border-border-subtle hover:border-border-strong flex flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors';
-  if (href)
-    return (
-      <a href={href} className={className}>
-        {body}
-      </a>
-    );
+function GroupNames({ card }: { card: UserCard }) {
+  const groups = card.groups ?? [];
+  if (!groups.length) return <p className="text-subtle-foreground text-sm">Grup yok</p>;
   return (
-    <button type="button" onClick={onClick} className={className}>
-      {body}
-    </button>
+    <ul className="flex flex-col gap-1">
+      {groups.map((group) => {
+        const parts = groupTrail(group.path);
+        const name = parts[parts.length - 1] ?? group.name;
+        const parent = parts.length > 1 ? parts[parts.length - 2] : null;
+        return (
+          <li key={group.id}>
+            <Link
+              href={`/groups/${encodeURIComponent(group.id)}`}
+              title={group.path}
+              className="hover:bg-accent -mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm"
+            >
+              <span className="text-foreground truncate">{name}</span>
+              {parent ? (
+                <span className={`text-muted-foreground shrink-0 ${TEXT_SECONDARY}`}>{parent}</span>
+              ) : null}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
-function Header({
-  card,
-  actions,
-  size = 'lg',
-}: {
-  card: UserCard;
-  actions?: ReactNode;
-  size?: 'lg' | 'md';
-}) {
+function Header({ card, status }: { card: UserCard; status?: ReactNode }) {
   const name = `${card.firstName ?? ''} ${card.lastName ?? ''}`.trim() || card.email;
+  const facts = [card.email, card.skyNumber, card.schoolEmail].filter(Boolean) as string[];
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Avatar
-        name={name}
-        email={card.email}
-        src={profilePictureSrc(card)}
-        size={size}
-        className={size === 'lg' ? 'size-16 text-lg' : undefined}
-      />
-      <div className="min-w-0 flex-1 space-y-1">
-        <h1 className="text-foreground-strong truncate text-xl font-semibold">{name}</h1>
-        <p className="text-muted-foreground truncate text-sm">{card.email}</p>
-        <div className="flex flex-wrap gap-1.5">
-          {card.skyNumber ? <StatusChip kind="member" label={card.skyNumber} /> : null}
-          {card.schoolEmail ? <StatusChip kind="neutral" label={card.schoolEmail} /> : null}
-        </div>
+    <div className="flex items-center gap-4">
+      <Avatar name={name} email={card.email} src={profilePictureSrc(card)} size="lg" />
+      <div className="min-w-0 flex-1">
+        <h1 className="text-foreground-strong truncate text-2xl font-semibold">{name}</h1>
+        <p className={`text-secondary-foreground flex flex-wrap gap-x-1.5 ${TEXT_SECONDARY}`}>
+          {facts.map((fact, index) => (
+            <span key={fact} className="min-w-0 truncate">
+              {index ? (
+                <span aria-hidden="true" className="mr-1.5">
+                  ·
+                </span>
+              ) : null}
+              {fact}
+            </span>
+          ))}
+        </p>
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {status ? <div className="ml-auto shrink-0">{status}</div> : null}
     </div>
   );
 }
 
 /**
- * The person card: who, then a card per subject (Profil, Gruplar, Yetkiler).
- * More subjects come as their own cards through `sections`, more actions through `actions`.
+ * The person card: who, the commands, then tabs. Genel holds what asks for attention
+ * (a direct role, a lock), the profile and the groups by name; Gruplar ve yetkiler the
+ * full group paths and the roles; Hesap ve güvenlik and Giriş geçmişi come from the
+ * account (`account`, `history`) for whoever may read it.
  */
 export function UserCardView(props: UserCardViewProps) {
   const {
@@ -275,79 +268,126 @@ export function UserCardView(props: UserCardViewProps) {
     onAddGroup,
     onRemoveRole,
     onLogout,
-    actions,
-    sections,
-    wideSections,
+    tab = 'genel',
+    onOpenTab,
+    status,
+    menuItems = [],
+    notices,
+    account,
+    history,
     profileError,
   } = props;
   const [editing, setEditing] = useState(false);
   const groups = card.groups ?? [];
-  const inherited = card.inheritedRoles ?? [];
   const extra = card.extraRoles ?? [];
+  const tabs = PERSON_TABS.filter(
+    (entry) =>
+      (entry.id !== 'hesap' || account !== undefined) &&
+      (entry.id !== 'girisler' || history !== undefined),
+  );
+  const open = tabs.some((entry) => entry.id === tab) ? tab : 'genel';
   const save = onSaveProfile
     ? async (patch: UserProfilePatch) => {
         // A refused save keeps the form and what was typed; the reason shows at Kaydet
         if ((await onSaveProfile(patch)) !== false) setEditing(false);
       }
     : undefined;
+  const hasCommands = (canEditProfile && !editing) || onLogout || menuItems.length > 0;
 
   return (
-    <div className="space-y-6">
-      <Header
-        card={card}
-        actions={
-          <>
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-col gap-3">
+        <Header card={card} status={status} />
+        {hasCommands ? (
+          <CommandBar label="Kişi komutları">
             {canEditProfile && !editing ? (
-              <Button
-                className={BUTTON_TEXT}
-                size="sm"
-                variant="outline"
-                onClick={() => setEditing(true)}
-              >
-                <Pencil className="size-4" />
-                Düzenle
-              </Button>
+              <Command
+                icon={Pencil}
+                label="Düzenle"
+                onClick={() => {
+                  setEditing(true);
+                  if (open !== 'genel') onOpenTab?.('genel');
+                }}
+              />
             ) : null}
             {onLogout ? (
-              <Button className={BUTTON_TEXT} size="sm" variant="outline" onClick={onLogout}>
-                <LogOut className="size-4" />
-                Oturumları kapat
-              </Button>
+              <Command icon={LogOut} label="Oturumları kapat" onClick={onLogout} />
             ) : null}
-            {actions}
-          </>
-        }
+            <CommandMenu items={menuItems} />
+          </CommandBar>
+        ) : null}
+      </header>
+      <TabsNav
+        aria-label="Kişi"
+        items={tabs.map((entry) => ({
+          href: personTabHref(card.id, entry.id),
+          label: entry.label,
+        }))}
+        activeHref={personTabHref(card.id, open)}
       />
-      <div className="grid grid-cols-3 gap-3">
-        <Count label="Grup" value={groups.length} href="#gruplar" />
-        <Count label="Rol" value={inherited.length} href="#yetkiler" />
-        <Count label="Doğrudan rol" value={extra.length} href="#yetkiler" tone="warning" />
-      </div>
-      {/* One column of minmax(0, 1fr) on a phone: an auto column grows to its widest
-          line (a group path, the profile) and pushed the page sideways at 375px */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <CardSection title="Profil" className="min-w-0 self-start">
-          {editing && canEditProfile ? (
-            <UserProfileForm card={card} onSave={save} error={profileError} className="grid gap-3">
-              <Button
-                className={BUTTON_TEXT}
-                size="sm"
-                variant="ghost"
-                type="button"
-                onClick={() => setEditing(false)}
-              >
-                Vazgeç
-              </Button>
-            </UserProfileForm>
-          ) : (
-            <Facts rows={facts(card, canReadFull)} />
-          )}
-        </CardSection>
-        <div className="min-w-0 space-y-4">
+      {open === 'genel' ? (
+        <>
+          {extra.length || notices ? (
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {notices}
+              {extra.length ? (
+                <Notice
+                  tone="warning"
+                  title="Kişiye doğrudan verilmiş rol"
+                  action={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className={BUTTON_TEXT}
+                      render={<Link href={personTabHref(card.id, 'gruplar')} />}
+                    >
+                      Yetkilere bak
+                    </Button>
+                  }
+                >
+                  {extra.map((role) => `${role.clientId}: ${role.role}`).join(', ')}
+                </Notice>
+              ) : null}
+            </div>
+          ) : null}
+          {/* One column of minmax(0, 1fr) on a phone: an auto column grows to its widest
+              line and pushed the page sideways at 375px */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <CardSection title="Profil" className="min-w-0 self-start">
+              {editing && canEditProfile ? (
+                <UserProfileForm
+                  card={card}
+                  onSave={save}
+                  error={profileError}
+                  className="grid gap-3"
+                >
+                  <Button
+                    className={BUTTON_TEXT}
+                    size="sm"
+                    variant="ghost"
+                    type="button"
+                    onClick={() => setEditing(false)}
+                  >
+                    Vazgeç
+                  </Button>
+                </UserProfileForm>
+              ) : (
+                <Facts rows={facts(card, canReadFull)} />
+              )}
+            </CardSection>
+            <CardSection title="Gruplar" count={groups.length} className="min-w-0 self-start">
+              <GroupNames card={card} />
+            </CardSection>
+          </div>
+        </>
+      ) : null}
+      {open === 'gruplar' ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <CardSection
             id="gruplar"
             title="Gruplar"
             count={groups.length}
+            className="min-w-0 self-start"
             actions={
               onAddGroup ? (
                 <Button className={BUTTON_TEXT} size="xs" variant="outline" onClick={onAddGroup}>
@@ -359,13 +399,13 @@ export function UserCardView(props: UserCardViewProps) {
           >
             <GroupList card={card} />
           </CardSection>
-          <CardSection id="yetkiler" title="Yetkiler">
+          <CardSection id="yetkiler" title="Yetkiler" className="min-w-0 self-start">
             <RoleList card={card} onRemoveRole={onRemoveRole} />
           </CardSection>
-          {sections}
         </div>
-      </div>
-      {wideSections}
+      ) : null}
+      {open === 'hesap' ? account : null}
+      {open === 'girisler' ? history : null}
     </div>
   );
 }
