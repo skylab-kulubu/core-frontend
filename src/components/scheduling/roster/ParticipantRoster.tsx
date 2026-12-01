@@ -155,7 +155,8 @@ export type ParticipantRosterProps = {
   onImport?: () => void;
   /** "Çekiliş": the Event's raffles, for who edits the Event or assigns its Tickets. */
   raffleHref?: string;
-  onMail: (recipients: TicketMailRecipient[]) => void;
+  /** Mails the chosen (or shown) registrations; none for who may not mail them (DK): no boxes either. */
+  onMail?: (recipients: TicketMailRecipient[]) => void;
   /** Writes the entry; a refusal comes back as its text and is said in the question. */
   onMarkAttended?: (ticket: Ticket, sessionId: string) => Promise<string | null>;
   onResend?: (ticket: Ticket) => void;
@@ -373,6 +374,7 @@ export function ParticipantRoster({
 
   /** The chosen ones, or with none chosen everyone the list shows now. */
   function mailChosen() {
+    if (!onMail) return;
     const chosen = selection.count ? tickets.filter((row) => selection.selected.has(row.id)) : rows;
     onMail(ticketMailRecipients(chosen, people));
   }
@@ -432,7 +434,7 @@ export function ParticipantRoster({
           </MenuItem>,
         ]
       : []),
-    ...(apartView
+    ...(apartView || !onMail
       ? []
       : [
           <MenuItem key="mail" icon={Mail} onClick={mailChosen}>
@@ -448,27 +450,29 @@ export function ParticipantRoster({
       : []),
   ];
 
-  const commands = selection.count ? (
-    <SelectionBar count={selection.count} onClear={selection.clear}>
-      <Command icon={Mail} label="Seçilenlere e-posta gönder" onClick={mailChosen} />
-    </SelectionBar>
-  ) : (
-    <CommandBar label="Katılımcı komutları">
-      {onAddParticipant ? (
-        <Command icon={Plus} label="Katılımcı ekle" primary onClick={onAddParticipant} />
-      ) : null}
-      {renderExport?.({ ticketIds: rows.map((row) => row.id), filtered })}
-      <CommandMenu items={moreItems} name="Diğer katılımcı eylemleri" />
-    </CommandBar>
-  );
-  const capacityLine = selection.count ? null : (
-    <CapacityLine
-      active={tickets.length}
-      capacity={capacity}
-      waitlisted={waitlistedTickets?.length ?? 0}
-      onWaitlist={() => pickView('waitlisted')}
-    />
-  );
+  const commands =
+    selection.count && onMail ? (
+      <SelectionBar count={selection.count} onClear={selection.clear}>
+        <Command icon={Mail} label="Seçilenlere e-posta gönder" onClick={mailChosen} />
+      </SelectionBar>
+    ) : (
+      <CommandBar label="Katılımcı komutları">
+        {onAddParticipant ? (
+          <Command icon={Plus} label="Katılımcı ekle" primary onClick={onAddParticipant} />
+        ) : null}
+        {renderExport?.({ ticketIds: rows.map((row) => row.id), filtered })}
+        <CommandMenu items={moreItems} name="Diğer katılımcı eylemleri" />
+      </CommandBar>
+    );
+  const capacityLine =
+    selection.count && onMail ? null : (
+      <CapacityLine
+        active={tickets.length}
+        capacity={capacity}
+        waitlisted={waitlistedTickets?.length ?? 0}
+        onWaitlist={() => pickView('waitlisted')}
+      />
+    );
 
   const moreActive = (inPills ? 0 : 1) + (sort !== 'newest' && sortable ? 1 : 0);
   const active = [
@@ -515,7 +519,8 @@ export function ParticipantRoster({
 
   const pageIds = slice.map((ticket) => ticket.id);
   const columns: DataListColumn<Ticket>[] = [
-    ...(apartView
+    // The boxes choose whom to mail: none for who may not
+    ...(apartView || !onMail
       ? []
       : [
           {

@@ -15,11 +15,20 @@ import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 
 /**
- * The Event's feedback form on its overview: the link and its QR (shown at
- * the end of a talk), how many it was mailed to and answered, and "Şimdi
- * gönder" for whoever may edit the Event. Nothing without a form.
+ * The Event's feedback form on Postalar: the link and its QR (shown at the end
+ * of a talk), how many it was mailed to and answered, and "Şimdi gönder" for
+ * whoever may edit the Event. Nothing without a form. `titled`: its card
+ * already says what it is, so the form's own label stays out.
  */
-export function EventFeedbackPanel({ event, canSend }: { event: CoreEvent; canSend: boolean }) {
+export function EventFeedbackPanel({
+  event,
+  canSend,
+  titled = false,
+}: {
+  event: CoreEvent;
+  canSend: boolean;
+  titled?: boolean;
+}) {
   const [count, setCount] = useState<FeedbackCount | null>(null);
   const url = event.feedbackFormUrl?.trim() ?? '';
 
@@ -48,6 +57,7 @@ export function EventFeedbackPanel({ event, canSend }: { event: CoreEvent; canSe
       canSend={canSend}
       description="Katılanlara kişiye özel bağlantıyla bir kez gider."
       send={() => eventsApi.sendFeedback(event.id)}
+      label={titled ? null : undefined}
     />
   );
 }
@@ -63,6 +73,7 @@ export function FeedbackFormPanel({
   canSend,
   description,
   send,
+  label = 'Geri bildirim formu',
 }: {
   url?: string;
   alias?: string;
@@ -71,6 +82,8 @@ export function FeedbackFormPanel({
   /** The question's line under "şimdi gönderilsin mi?". */
   description: string;
   send: () => Promise<FeedbackSendResult>;
+  /** The form's label over its link; null leaves it to the card around it. */
+  label?: string | null;
 }) {
   const [confirm, confirmDialog] = useConfirm();
   const notify = useNotify();
@@ -82,7 +95,7 @@ export function FeedbackFormPanel({
 
   return (
     <section className="space-y-3">
-      <FieldLabel>Geri bildirim formu</FieldLabel>
+      {label ? <FieldLabel>{label}</FieldLabel> : null}
       <p className="text-subtle-foreground text-[13px]/5">
         <a
           className="text-skylab-300 hover:text-foreground"

@@ -460,7 +460,7 @@ describe('Event workspace layout', () => {
       </EventSettingsLayout>,
       '/events/e1/settings/features',
     );
-    expect(await screen.findByRole('heading', { name: 'Ek bölümler' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Özellikler' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Dosyalar' })).toHaveAttribute(
       'href',
       '/events/e1/content',

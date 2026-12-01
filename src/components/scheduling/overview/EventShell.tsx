@@ -45,8 +45,10 @@ export type EventShellPages = {
   door: boolean;
   /** Kapı in the menu: the door's layout, staff and QR. */
   checkin: boolean;
-  /** Postalar and Ayarlar: who edits the event. */
+  /** Ayarlar: who edits the event. */
   settings: boolean;
+  /** Postalar: who edits the event, and who reads every event (its feedback form, read only). */
+  emails: boolean;
   counts: Partial<Record<EventTab, number>>;
 };
 
@@ -117,7 +119,7 @@ export function EventShell({
         ...(pages.participants ? [item('participants')] : []),
         item('program'),
         ...(pages.checkin ? [item('checkin')] : []),
-        ...(pages.settings ? [item('emails')] : []),
+        ...(pages.emails ? [item('emails')] : []),
         ...(pages.certificates ? [item('certificates')] : []),
         ...(pages.competition ? [item('competition')] : []),
         ...(pages.raffles ? [item('raffles')] : []),

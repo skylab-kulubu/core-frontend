@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import EventParticipantsPage from '@/app/(authorized)/events/[id]/(workspace)/participants/page';
+import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { eventsApi } from '@/lib/api/events';
 import { ticketsApi } from '@/lib/api/tickets';
@@ -45,6 +46,15 @@ jest.mock('@/lib/api/seasons', () => jest.requireActual('@/test/event-workspace'
 jest.mock('@/lib/scheduling/save-event', () =>
   jest.requireActual('@/test/event-workspace').saveEventModule(),
 );
+// Unreadable by default (the group rule stands); a test sets core's answer
+jest.mock('@/lib/api/capabilities', () => ({
+  capabilitiesApi: { get: jest.fn(() => Promise.reject(new TypeError('Failed to fetch'))) },
+}));
+afterEach(() => {
+  (capabilitiesApi.get as jest.Mock).mockImplementation(() =>
+    Promise.reject(new TypeError('Failed to fetch')),
+  );
+});
 
 const renderParticipants = () =>
   renderEventTab(<EventParticipantsPage />, '/events/e1/participants');
@@ -150,18 +160,22 @@ describe('Event Katılımcılar tab', () => {
     );
   });
 
-  it('shows no Çekiliş link to a member who only reads the roster', async () => {
+  it('shows a member who only reads the roster neither Çekiliş nor the list’s mail', async () => {
     // A WEBLAB member who issues certificates reads the roster; edits and assigns nothing
     authModule.useAuth.mockReturnValue({
       user: { ...authUser(['/UYELER/ARGE/WEBLAB']), roles: ['certificate:issue'] },
     });
     (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, ownerTeam: 'WEBLAB' });
     await renderParticipants();
-    const user = userEvent.setup();
     await screen.findByRole('searchbox', { name: 'Katılımcı ara' });
-    await openMore(user);
-    expect(await screen.findByRole('menuitem', { name: /e-posta gönder/ })).toBeInTheDocument();
+    // core mails the list for who edits the event or assigns its tickets: Diğer has nothing left
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Diğer katılımcı eylemleri' }),
+      ).not.toBeInTheDocument(),
+    );
     expect(screen.queryByRole('menuitem', { name: 'Çekiliş' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /e-posta gönder/ })).not.toBeInTheDocument();
   });
 
   it('keeps the roster from door staff who open the tab by its address', async () => {
@@ -297,6 +311,30 @@ describe('Event Katılımcılar tab', () => {
       // The same question renews once: a retry sends its key again
       expect(second).toEqual(first);
       expect(await screen.findByText('Bağlantı yenilendi, bilet gönderildi')).toBeInTheDocument();
+    });
+
+    it('offers DK no mail to the list: no Bu listeye e-posta gönder, no boxes to choose', async () => {
+      const user = userEvent.setup();
+      signInAs(['/UYELER/DK']);
+      // core: DK reads every event and its tickets, writes none (ADR-0077)
+      (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+        can: {},
+        teams: [],
+        otherTeams: { can: { 'event.update': false, 'ticket.read': true } },
+        noOwnerTeam: { can: { 'event.update': false } },
+      });
+      (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([coded]);
+      await renderParticipants();
+      expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryAllByRole('checkbox')).toHaveLength(0));
+      // Diğer would hold Bu listeye e-posta gönder alone: DK gets none
+      const more = screen.queryByRole('button', { name: 'Diğer katılımcı eylemleri' });
+      if (more) {
+        await user.click(more);
+        expect(
+          screen.queryByRole('menuitem', { name: 'Bu listeye e-posta gönder' }),
+        ).not.toBeInTheDocument();
+      }
     });
 
     it('offers DK nothing to send or cancel', async () => {

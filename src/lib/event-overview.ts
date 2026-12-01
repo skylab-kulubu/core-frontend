@@ -17,6 +17,10 @@ export type ReadinessItem = {
   /** 'date', 'place', 'cover', 'description', 'form', 'program', or a to-do's own key. */
   key: string;
   label: string;
+  /** What to do while it is missing, as the overview's Yapılacaklar says it: "Kapak ekle". */
+  todo?: string;
+  /** Where it is done, in the menu's words: "Ayarlar › Genel". */
+  where?: string;
   done: boolean;
   href: string;
 };
@@ -35,25 +39,54 @@ export function eventReadiness(
 ): ReadinessItem[] {
   const schedule = eventSettingsHref(event.id, 'schedule');
   const general = eventSettingsHref(event.id, 'general');
+  const inSchedule = 'Ayarlar › Zaman ve yer';
+  const inGeneral = 'Ayarlar › Genel';
   return [
-    { key: 'date', label: 'Tarih', done: Boolean(event.startDate), href: schedule },
-    { key: 'place', label: 'Yer', done: Boolean(event.location?.trim()), href: schedule },
-    { key: 'cover', label: 'Kapak', done: Boolean(event.coverImageUrl), href: `${general}#kapak` },
+    {
+      key: 'date',
+      label: 'Tarih',
+      todo: 'Tarih ekle',
+      where: inSchedule,
+      done: Boolean(event.startDate),
+      href: schedule,
+    },
+    {
+      key: 'place',
+      label: 'Yer',
+      todo: 'Yer ekle',
+      where: inSchedule,
+      done: Boolean(event.location?.trim()),
+      href: schedule,
+    },
+    {
+      key: 'cover',
+      label: 'Kapak',
+      todo: 'Kapak ekle',
+      where: inGeneral,
+      done: Boolean(event.coverImageUrl),
+      href: `${general}#kapak`,
+    },
     {
       key: 'description',
       label: 'Açıklama',
+      todo: 'Açıklama yaz',
+      where: inGeneral,
       done: Boolean(event.description?.trim()),
       href: general,
     },
     {
       key: 'form',
       label: 'Başvuru formu',
+      todo: 'Başvuru formu bağla',
+      where: 'Katılımcılar › Kayıt ayarları',
       done: Boolean(event.formUrl),
       href: withCard(eventRegistrationSettingsHref(event.id), EVENT_CARDS.registrationForm),
     },
     {
       key: 'program',
       label: 'Program',
+      todo: 'Program ekle',
+      where: 'Program',
       done: sessionCount > 0,
       href: eventTabHref(event.id, 'program'),
     },
@@ -97,6 +130,35 @@ export function sessionClock(session: Pick<EventSession, 'startTime' | 'endTime'
   return Number.isFinite(end)
     ? `${clock.format(new Date(start))}–${clock.format(new Date(end))}`
     : clock.format(new Date(start));
+}
+
+const istanbulDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Istanbul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+const dayAndMonth = new Intl.DateTimeFormat('tr-TR', {
+  timeZone: 'Europe/Istanbul',
+  day: 'numeric',
+  month: 'short',
+});
+
+/**
+ * When a session runs, as the overview writes it: its clock on the day of `now` ("14:00–15:00"),
+ * with its day before on another day ("3 Ara 14:00–15:00").
+ */
+export function sessionWhen(
+  session: Pick<EventSession, 'startTime' | 'endTime'>,
+  now = new Date(),
+): string {
+  const clock = sessionClock(session);
+  const start = session.startTime ? Date.parse(session.startTime) : Number.NaN;
+  if (!clock || !Number.isFinite(start)) return clock;
+  const day = new Date(start);
+  return istanbulDay.format(day) === istanbulDay.format(now)
+    ? clock
+    : `${dayAndMonth.format(day)} ${clock}`;
 }
 
 /** How many entered each session, from the registrations' check-ins. */
