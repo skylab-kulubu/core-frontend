@@ -33,7 +33,7 @@ const MOVE_TEXT =
 /** core refuses only for its own records; what else holds the code is not checked (docs/team-codes.md). */
 const CODE_HINT = 'Etkinlik ve sertifika kayıtlarındaki kod değişmez.';
 const CODE_TEXT =
-  "Geri alınamaz; eski kod bir daha kullanılamaz. Sitede, CMS'te, Forms'ta ya da kapı taramasında kodla eşleşen yerler kırılabilir.";
+  "Geri alınamaz; eski kod bir daha kullanılamaz. Sitede, sitenin içerik yönetiminde, Forms'ta ya da kapı taramasında kodla eşleşen yerler kırılabilir.";
 /** core's code.write: a Leader's is false unless core opens it (TEAM_DELEGATION_LEADER_CODES). */
 const CODE_BY_YK = 'Alt ekip kodunu YK değiştirir.';
 const PROTECTED_BY_YK = 'Korunan alt ekipleri yalnız YK değiştirir.';

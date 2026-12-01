@@ -271,8 +271,8 @@ function ExternalRegistrationField({
         {issue ??
           (skyforms
             ? target === 'listed'
-              ? 'Bu SkyForms formu zaten Kayıt ve form’da; bu bağlantı gerekmez.'
-              : 'SkyForms formu: buradaki bağlantının yanıtları bilete dönmez. Formu yukarıdaki form alanına bağla.'
+              ? 'Bu Forms formu zaten Kayıt ve form’da; bu bağlantı gerekmez.'
+              : 'Forms formu: buradaki bağlantının yanıtları bilete dönmez. Formu yukarıdaki form alanına bağla.'
             : 'Kayıt başka bir formdaysa (Microsoft Forms vb.). Kayıtları Katılımcılar → İçe aktar ile bilete çevir.')}
       </span>
       {skyforms && target ? (
@@ -303,17 +303,19 @@ export type EventFieldsProps = {
   patch: (partial: Partial<EventFormState>) => void;
 };
 
-/** Ad, Sahip ekip, Açıklama. */
+/** Ad, Sahip ekip, Açıklama (a new Event leaves Açıklama to its settings). */
 export function EventIdentityFields({
   value,
   patch,
   ownerOptions,
   lockOwner,
   ownerOptional,
+  withDescription = true,
 }: EventFieldsProps & {
   ownerOptions: string[];
   lockOwner?: boolean;
   ownerOptional?: boolean;
+  withDescription?: boolean;
 }) {
   return (
     <>
@@ -352,14 +354,16 @@ export function EventIdentityFields({
           />
         )}
       </label>
-      <label className="block space-y-1">
-        <FieldLabel>Açıklama</FieldLabel>
-        <TextArea
-          rows={4}
-          value={value.description}
-          onChange={(e) => patch({ description: e.target.value })}
-        />
-      </label>
+      {withDescription ? (
+        <label className="block space-y-1">
+          <FieldLabel>Açıklama</FieldLabel>
+          <TextArea
+            rows={4}
+            value={value.description}
+            onChange={(e) => patch({ description: e.target.value })}
+          />
+        </label>
+      ) : null}
     </>
   );
 }

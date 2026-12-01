@@ -2,7 +2,7 @@ import { clientLabel } from './user-account';
 
 describe('clientLabel', () => {
   it('names the club apps in Turkish', () => {
-    expect(clientLabel('skynotify')).toBe('SkyNotify');
+    expect(clientLabel('skynotify')).toBe('Notify');
     expect(clientLabel('skyforms')).toBe('Form');
   });
 

@@ -577,7 +577,7 @@ export function GroupMembers() {
             views={
               leaderRows > 0
                 ? [
-                    { value: 'all', label: 'Hepsi', count: sorted.length },
+                    { value: 'all', label: 'Tümü', count: sorted.length },
                     { value: 'leaders', label: 'Liderler', count: leaderRows },
                     { value: 'members', label: 'Üyeler', count: sorted.length - leaderRows },
                   ]

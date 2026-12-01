@@ -24,7 +24,7 @@ export const ATTENDANCE_STATUS: Record<
   { label: string; kind: StatusChipKind }
 > = {
   eligible: { label: 'Uygun', kind: 'upcoming' },
-  below: { label: 'Eşik altı', kind: 'pending' },
+  below: { label: 'Katılımı yetmedi', kind: 'pending' },
   issued: { label: 'Verildi', kind: 'active' },
   queued: { label: 'Sırada', kind: 'neutral' },
   failed: { label: 'Başarısız', kind: 'cancelled' },
@@ -66,7 +66,7 @@ export function finalizeCount(list: CertificateAttendance): number {
   return list.rows.filter((row) => eligibleUnissued(list, row)).length;
 }
 
-/** "Hepsi 42 · Uygun 30 · Eşik altı 8 · Verildi 4" over the searched rows. */
+/** "Tümü 42 · Uygun 30 · Katılımı yetmedi 8 · Verildi 4" over the searched rows. */
 export function attendanceViewCounts(
   rows: readonly CertificateAttendanceRow[],
   rule: RuleOf,
@@ -115,9 +115,9 @@ export function mailReason(
 ): string | null {
   const code = mail.errorCode ?? '';
   if (!code || mail.status === 'sent') return null;
-  if (code === 'skynotify_unreachable') return "SkyNotify'a ulaşılamadı";
-  if (code === 'skynotify_400' || code === 'skynotify_422') return 'SkyNotify reddetti';
-  if (code.startsWith('skynotify_')) return 'SkyNotify hata verdi';
+  if (code === 'skynotify_unreachable') return "Notify'a ulaşılamadı";
+  if (code === 'skynotify_400' || code === 'skynotify_422') return 'Notify reddetti';
+  if (code.startsWith('skynotify_')) return 'Notify hata verdi';
   if (code === 'mail_unconfigured') return 'Posta ayarı yok';
   if (code === 'no_recipient') return 'Adres yok';
   if (code === 'expired') return 'Süresi doldu';

@@ -271,7 +271,7 @@ export function RaffleForm({
                     )
                   }
                 >
-                  <option value="">Hepsi</option>
+                  <option value="">Tümü</option>
                   <option value="REGISTERED">Üye</option>
                   <option value="GUEST">Misafir</option>
                 </Select>
