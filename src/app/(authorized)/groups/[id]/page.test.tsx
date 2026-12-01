@@ -723,7 +723,7 @@ describe('Group detail role mapping', () => {
       expect(link).toHaveAttribute('href', '/apps');
       expect(screen.queryByRole('button', { name: 'Rol ekle' })).not.toBeInTheDocument();
       const roles = document.body;
-      expect(within(roles).getByText('skyforms:access')).toBeInTheDocument();
+      expect(within(roles).getByText('Forms erişimi')).toBeInTheDocument();
       expect(within(roles).queryByRole('button', { name: 'Kaldır' })).not.toBeInTheDocument();
       expect(within(roles).getByText(/yönetici rolleri buradan değişmez/)).toBeInTheDocument();
       unmount();
@@ -758,6 +758,24 @@ describe('Group detail role mapping', () => {
     render(<GroupPage />);
     expect(await screen.findByText(/Altında grup olan rol grubuna/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rol ekle' })).not.toBeInTheDocument();
+  });
+
+  it('finds a role in the picker by the name it shows', async () => {
+    const user = userEvent.setup();
+    group('/UYELER/ARGE/WEBLAB/LIDERLER');
+    (identityApi.listClientRoles as jest.Mock).mockResolvedValue([
+      { clientId: 'skynotify', role: 'skynotify:mails:approve' },
+      { clientId: 'skynotify', role: 'skynotify:templates:read' },
+    ]);
+    render(<GroupPage />);
+    await user.click(await screen.findByRole('button', { name: 'Rol ekle' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rol ekle' });
+    expect(await within(dialog).findByRole('button', { name: /Onaylama/ })).toBeInTheDocument();
+    await user.type(within(dialog).getByRole('searchbox'), 'onayla');
+    expect(within(dialog).getByRole('button', { name: /Onaylama/ })).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('button', { name: /Şablonları okuma/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('says a refused placement and a Keycloak admin role in Turkish inside the picker', async () => {
@@ -806,7 +824,7 @@ describe('Group detail role mapping', () => {
       }),
     );
     render(<GroupPage />);
-    expect(await screen.findByText('skyforms:access')).toBeInTheDocument();
+    expect(await screen.findByText('Forms erişimi')).toBeInTheDocument();
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: 'Rol ekle' })).not.toBeInTheDocument();
     await act(async () => {
@@ -846,7 +864,7 @@ describe('Group detail role mapping', () => {
     expect(alert).toHaveTextContent(
       'Yeni adla bu gruptaki roller kurala aykırı bir yere düşerdi: Ekip ya da alt ekip grubuna rol verilmez',
     );
-    expect(alert).toHaveTextContent('LIDERLER ya da KOORDINATORLER');
+    expect(alert).toHaveTextContent('lider ya da koordinatör grubuna');
   });
 
   it('falls back to the group rule when the capabilities cannot be read', async () => {
@@ -854,7 +872,7 @@ describe('Group detail role mapping', () => {
     (useAuth as jest.Mock).mockReturnValue({ user: { id: 'u', groups: ['/UYELER/ARGE/WEBLAB'] } });
     group('/UYELER/YK');
     render(<GroupPage />);
-    expect(await screen.findByText('skyforms:access')).toBeInTheDocument();
+    expect(await screen.findByText('Forms erişimi')).toBeInTheDocument();
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: 'Rol ekle' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Üye ekle' })).not.toBeInTheDocument();
@@ -867,7 +885,7 @@ describe('Group detail role mapping', () => {
       { id: 'u-bora', email: 'bora@example.com', firstName: 'Bora', lastName: 'D' },
     ]);
     const roles = render(<GroupPage which="roles" />);
-    expect(await screen.findByText('skyforms:access')).toBeInTheDocument();
+    expect(await screen.findByText('Forms erişimi')).toBeInTheDocument();
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
     for (const name of ['Üye ekle', 'Rol ekle', 'Kaldır']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
