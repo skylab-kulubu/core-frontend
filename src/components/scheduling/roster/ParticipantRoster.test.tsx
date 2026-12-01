@@ -240,6 +240,22 @@ describe('ParticipantRoster list', () => {
     expect(first()).toHaveAccessibleName('Grace Hopper');
   });
 
+  it('opens on the view a link names, and writes the reader’s pick to the address', async () => {
+    window.history.replaceState(null, '', '/events/e1/participants?kayit=x');
+    setup({ linkedView: 'unsent' });
+    expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
+    expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument();
+    await userEvent.click(
+      within(screen.getByRole('group', { name: 'Görünüm' })).getByText('Girdi'),
+    );
+    expect(new URLSearchParams(window.location.search).get('gorunum')).toBe('girdi');
+    // Other parts of the address stay
+    expect(new URLSearchParams(window.location.search).get('kayit')).toBe('x');
+    await userEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByText('Tümü'));
+    expect(new URLSearchParams(window.location.search).has('gorunum')).toBe(false);
+    window.history.replaceState(null, '', '/');
+  });
+
   it('keeps the view when the tab is opened again', async () => {
     setup();
     await userEvent.click(

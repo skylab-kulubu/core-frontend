@@ -20,7 +20,7 @@ import { ChromeCrumbNamesProvider, useChromeCrumbNames } from './chrome-crumb-na
 import { EnvironmentBadge, EnvironmentStrip } from './EnvironmentStrip';
 import { UserMenu } from './UserMenu';
 import { ExpiredTermsBanner } from './ExpiredTermsBanner';
-import { useNavigationContext } from './use-navigation-context';
+import { ChromeNavigationProvider, useNavigationContext } from './use-navigation-context';
 
 type AuthenticatedChromeProps = Readonly<{
   children: React.ReactNode;
@@ -95,12 +95,15 @@ export function AuthenticatedChrome({ children, sidebarUser }: AuthenticatedChro
 function SignedInChrome({ children, current }: { children: React.ReactNode; current: UserDto }) {
   const pathname = usePathname() || '/dashboard';
   const navigationContext = useNavigationContext(current);
-  // Inputs and selects at skylcn-ui's lg size: 14px text, the panel's body size
+  // Inputs and selects at skylcn-ui's lg size: 14px text, the panel's body size. The pages
+  // read the menu's facts the sidebar is drawn from (Özet: where the panel opens)
   const page = (
-    <ControlSizeProvider size="lg">
-      <ExpiredTermsBanner />
-      {children}
-    </ControlSizeProvider>
+    <ChromeNavigationProvider value={navigationContext}>
+      <ControlSizeProvider size="lg">
+        <ExpiredTermsBanner />
+        {children}
+      </ControlSizeProvider>
+    </ChromeNavigationProvider>
   );
 
   return (

@@ -517,6 +517,108 @@ describe('Etkinlikler listesi', () => {
     expect(within(dialog).queryByText(/Biletli/)).not.toBeInTheDocument();
   });
 
+  it('shows no Arşiv to who lacks event:manage', async () => {
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    expect(screen.queryByRole('button', { name: 'Arşiv' })).not.toBeInTheDocument();
+  });
+
+  it('lists the archived events for event:manage and brings one back', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ permissions: ['event:manage'] });
+    (eventsApi.list as jest.Mock).mockImplementation((_owner, lifecycle) =>
+      Promise.resolve(lifecycle === 'inactive' ? [rows[2], rows[3]] : rows),
+    );
+    (eventsApi.restore as jest.Mock).mockResolvedValue(rows[2]);
+    const user = userEvent.setup();
+    const { unmount } = render(<EventsPage />);
+    await listed('Taslak Kodu');
+    const archive = await screen.findByRole('button', { name: 'Arşiv' });
+    expect(archive).toHaveAttribute('aria-pressed', 'false');
+    await user.click(archive);
+    expect(window.location.search).toBe('?archived=true');
+    // The page reads the address again (Next re-renders on the history change)
+    unmount();
+    render(<EventsPage />);
+    expect(await listed('Eski Kodu')).toBeInTheDocument();
+    expect(eventsApi.list).toHaveBeenLastCalledWith(undefined, 'inactive');
+    expect(screen.queryByRole('button', { name: 'Taslak Kodu' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Arşiv' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Yönettiklerim' })).not.toBeInTheDocument();
+
+    const menu = await openMenu(user, 'Eski Kodu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Geri getir']);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Geri getir' }));
+    expect(eventsApi.restore).toHaveBeenCalledWith('p');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Eski Kodu' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: 'İptal Kodu' })).toBeInTheDocument();
+  });
+
+  it('says plainly when the form went to another event meanwhile', async () => {
+    at('archived=true');
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ permissions: ['event:manage'] });
+    (eventsApi.list as jest.Mock).mockResolvedValue([rows[2]]);
+    (eventsApi.restore as jest.Mock).mockRejectedValue(
+      new ProblemError(409, 'Conflict', {
+        code: 'form_in_use',
+        fields: { formId: 'f1', event: { id: 'x', name: 'Yeni Kod' } },
+      }),
+    );
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Eski Kodu');
+    const menu = await openMenu(user, 'Eski Kodu');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Geri getir' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Geri getirilemedi: kayıt formu artık "Yeni Kod" etkinliğinde. Önce oradan kaldır.',
+    );
+    expect(screen.getByRole('button', { name: 'Eski Kodu' })).toBeInTheDocument();
+  });
+
+  it('leaves a team’s slice when opening the archive', async () => {
+    at('team=GECEKODU');
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ permissions: ['event:manage'] });
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Taslak Kodu');
+    expect(screen.getByText('Ekip: GECEKODU (ortak dahil)')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Arşiv' }));
+    expect(window.location.search).toBe('?archived=true');
+  });
+
+  it('shows no team label in the archive even when the address has one', async () => {
+    at('team=GECEKODU&archived=true');
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ permissions: ['event:manage'] });
+    (eventsApi.list as jest.Mock).mockResolvedValue([rows[2]]);
+    render(<EventsPage />);
+    await listed('Eski Kodu');
+    expect(eventsApi.list).toHaveBeenLastCalledWith(undefined, 'inactive');
+    expect(screen.queryByText(/Ekip: GECEKODU/)).not.toBeInTheDocument();
+  });
+
+  it('opens an archived event beside the list with no link to its pages', async () => {
+    at('archived=true&panel=p');
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ permissions: ['event:manage'] });
+    (eventsApi.list as jest.Mock).mockResolvedValue([rows[2]]);
+    render(<EventsPage />);
+    const panel = await screen.findByRole('dialog', { name: 'Eski Kodu' });
+    expect(eventsApi.list).toHaveBeenLastCalledWith(undefined, 'inactive');
+    // No Tam sayfa, Katılımcılar, Program or Ayarlar
+    expect(within(panel).queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('ignores ?archived=true for who lacks event:manage', async () => {
+    at('archived=true');
+    render(<EventsPage />);
+    await listed('Taslak Kodu');
+    expect(eventsApi.list).not.toHaveBeenCalledWith(undefined, 'inactive');
+  });
+
   it('shows each row with its registrations, entries and what a draft lacks', async () => {
     (eventsApi.list as jest.Mock).mockResolvedValue([
       { ...rows[1], capacity: 120 },

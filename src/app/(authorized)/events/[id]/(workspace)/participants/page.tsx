@@ -13,6 +13,7 @@ import { RespondentList, useRespondents } from '@/components/scheduling/roster/R
 import { eventHasEnded, ticketCancelQuestions } from '@/components/scheduling/roster/ticket-cancel';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { ticketsApi } from '@/lib/api/tickets';
+import { PARTICIPANT_VIEW_PARAM, participantViewFromSlug } from '@/lib/participant-views';
 import {
   ALREADY_CHECKED_IN,
   checkInSuccessLine,
@@ -94,7 +95,9 @@ export default function EventParticipantsPage() {
   const respondents = useRespondents(event.id, canTickets);
 
   // The address decides, also when a link changes it while the page is open
-  const linked = useSearchParams()?.get(OPEN_PARAM) ?? null;
+  const params = useSearchParams();
+  const linked = params?.get(OPEN_PARAM) ?? null;
+  const linkedView = participantViewFromSlug(params?.get(PARTICIPANT_VIEW_PARAM));
   useEffect(() => {
     setOpenId(linked);
   }, [linked]);
@@ -259,6 +262,7 @@ export default function EventParticipantsPage() {
               )
             : undefined
         }
+        linkedView={linkedView}
         renderRespondents={(view, query) => (
           <RespondentList
             eventId={event.id}

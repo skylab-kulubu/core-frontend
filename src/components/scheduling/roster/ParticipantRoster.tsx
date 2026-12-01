@@ -73,6 +73,11 @@ import {
 } from '@/lib/tickets-ui';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import {
+  PARTICIPANT_VIEW_PARAM,
+  PARTICIPANT_VIEW_SLUGS,
+  type ParticipantView,
+} from '@/lib/participant-views';
 import type { RespondentView } from './RespondentList';
 import { cancelShut, EVENT_OVER } from './ticket-cancel';
 import { enteredEverySession, TicketPanel } from './TicketPanel';
@@ -91,7 +96,7 @@ type Sort = keyof typeof SORTS;
  * apart (`?status=waitlisted`, `?status=cancelled`), and the form answers with no Ticket yet
  * (core docs/form-respondents.md).
  */
-type ListView = RosterView | 'waitlisted' | 'cancelled' | RespondentView;
+type ListView = ParticipantView;
 
 /** The views over the list, with their counts (as Forms' answers): the ones used every day. */
 const PILL_VIEWS: readonly { value: RosterView; label: string }[] = [
@@ -174,6 +179,8 @@ export type ParticipantRosterProps = {
   renderRespondents?: (view: RespondentView, query: string) => ReactNode;
   /** "İndir" in the command bar (ExportMenu): the rows the list shows, in its order, and whether narrowed. */
   renderExport?: (shown: { ticketIds: string[]; filtered: boolean }) => ReactNode;
+  /** The view the address names (`?gorunum=girdi`): a link opens the list on it. */
+  linkedView?: ParticipantView | null;
 };
 
 /** Thrown out of the entry question so it says core's refusal in place. */
@@ -212,6 +219,7 @@ export function ParticipantRoster({
   respondentCounts,
   renderRespondents,
   renderExport,
+  linkedView = null,
 }: ParticipantRosterProps) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<ListView>('all');
@@ -238,6 +246,15 @@ export function ParticipantRoster({
     }
     setRestored(storageKey);
   }, [storageKey]);
+
+  // A link that names a view opens the list on it, the whole of it; the reader's own pick is
+  // written back to the address, so it already matches and changes nothing here
+  useEffect(() => {
+    if (restored !== storageKey || !linkedView || linkedView === view) return;
+    setView(linkedView);
+    setQuery('');
+    setPage(1);
+  }, [linkedView, restored, storageKey]);
 
   useEffect(() => {
     if (restored !== storageKey) return;
@@ -345,6 +362,7 @@ export function ParticipantRoster({
   function pickView(next: ListView) {
     setView(next);
     setPage(1);
+    setViewParam(next);
   }
 
   function clearFilters() {
@@ -737,6 +755,14 @@ function EntrySessionField({
       {note ? <span className={cn('text-muted-foreground', TEXT_SECONDARY)}>{note}</span> : null}
     </label>
   );
+}
+
+/** The open view in the address, so a reload or a shared link keeps it; Tümü leaves it out. */
+function setViewParam(view: ListView) {
+  const url = new URL(window.location.href);
+  if (view === 'all') url.searchParams.delete(PARTICIPANT_VIEW_PARAM);
+  else url.searchParams.set(PARTICIPANT_VIEW_PARAM, PARTICIPANT_VIEW_SLUGS[view]);
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
 /** A group of choices in the filter panel, laid out as Forms' answer filters. */

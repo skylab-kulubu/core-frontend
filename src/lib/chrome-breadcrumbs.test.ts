@@ -31,14 +31,16 @@ describe('chromeCrumbs', () => {
     expect(chromeCrumbs(`${event}/emails`).at(-1)?.label).toBe('Postalar');
   });
 
-  it('names an event’s settings apart from the panel’s Ayarlar', () => {
+  it('names an event’s settings under its name, its pages after', () => {
     const event = '/events/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
     expect(chromeCrumbs(`${event}/settings/schedule`).slice(-2)).toEqual([
-      { href: `${event}/settings`, label: 'Etkinlik ayarları' },
+      { href: `${event}/settings`, label: 'Ayarlar' },
       { href: `${event}/settings/schedule`, label: 'Zaman ve yer' },
     ]);
     expect(chromeCrumbs(`${event}/participants/settings`).at(-1)?.label).toBe('Kayıt ayarları');
     expect(chromeCrumbs(`${event}/participants/charts`).at(-1)?.label).toBe('Grafikler');
+    expect(chromeCrumbs(`${event}/settings/visibility`).at(-1)?.label).toBe('Yayın');
+    expect(chromeCrumbs(`${event}/settings/features`).at(-1)?.label).toBe('Özellikler');
   });
 
   it('leads a ticket back to the Katılımcılar tab, never to a missing tickets page', () => {

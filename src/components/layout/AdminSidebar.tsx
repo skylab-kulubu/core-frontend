@@ -1,6 +1,12 @@
 'use client';
 
-import { SidebarBrand, SidebarContent, SidebarGroup, SidebarItem } from '@skylab-kulubu/skylcn-ui';
+import {
+  SidebarBrand,
+  SidebarContent,
+  SidebarGroup,
+  SidebarItem,
+  SidebarSection,
+} from '@skylab-kulubu/skylcn-ui';
 import { FlaskConical } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { clubConsoleLinks } from '@/lib/club-switcher';
@@ -9,7 +15,7 @@ import { CONSOLE_DESCRIPTION, CONSOLE_ICON, groupIcon, navIcon } from '@/lib/nav
 import {
   buildSidebarNavigation,
   type SidebarNavigationContext,
-  type SidebarNavNode,
+  type SidebarNavItem,
 } from '@/lib/navigation/sidebar-nav';
 import type { UserDto } from '@/types/api';
 
@@ -36,6 +42,11 @@ function consoles() {
   ];
 }
 
+/**
+ * The sidebar as Forms draws its own (Kaan, 2026-12-01: one design language): the club's
+ * name small over the console's, the day's work on top, Kulüp yönetimi under its title,
+ * and the technical Ayarlar closed at the foot.
+ */
 export function AdminSidebar({
   user,
   navigationContext,
@@ -45,46 +56,44 @@ export function AdminSidebar({
 }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
-  const nodes = buildSidebarNavigation(user, navigationContext);
-  const active = (href: string) => isNavActive(pathname, search, href);
+  const sections = buildSidebarNavigation(user, navigationContext);
+  const active = (link: SidebarNavItem) =>
+    [link.href, ...(link.also ?? [])].some((href) => isNavActive(pathname, search, href));
 
-  const renderNode = (node: SidebarNavNode) =>
-    node.kind === 'link' ? (
-      <SidebarItem
-        key={node.href}
-        href={node.href}
-        label={node.label}
-        icon={navIcon(node.href)}
-        active={active(node.href)}
-      />
-    ) : (
-      <SidebarGroup
-        key={node.id}
-        label={node.label}
-        icon={groupIcon(node.id)}
-        active={node.children.some((item) => active(item.href))}
-        // The day's groups start open; Ayarlar opens on one of its pages or when left open
-        defaultOpen={node.id === 'settings' ? undefined : true}
-        storageKey={`skylab.admin.nav-group.${node.id}`}
-      >
-        {node.children.map((item) => (
-          <SidebarItem
-            key={item.href}
-            href={item.href}
-            label={item.label}
-            icon={navIcon(item.href)}
-            active={active(item.href)}
-          />
-        ))}
-      </SidebarGroup>
-    );
+  const item = (link: SidebarNavItem) => (
+    <SidebarItem
+      key={link.href}
+      href={link.href}
+      label={link.label}
+      icon={navIcon(link.href)}
+      active={active(link)}
+    />
+  );
 
   // The account, the theme and the sites the person edits are in the top bar's account menu
   return (
     <>
-      <SidebarBrand name="SKY LAB" subtitle="Yönetim" consoles={consoles()} current="admin" />
+      <SidebarBrand eyebrow="SKY LAB" name="Yönetim" consoles={consoles()} current="admin" />
       <SidebarContent>
-        <div className="flex flex-col gap-1">{nodes.map(renderNode)}</div>
+        {sections.map((section) =>
+          section.collapsible && section.label ? (
+            <SidebarSection key={section.id}>
+              <SidebarGroup
+                label={section.label}
+                icon={groupIcon(section.id)}
+                active={section.links.some(active)}
+                // Opens on one of its pages, or when the reader left it open
+                storageKey={`skylab.admin.nav-group.${section.id}`}
+              >
+                {section.links.map(item)}
+              </SidebarGroup>
+            </SidebarSection>
+          ) : (
+            <SidebarSection key={section.id} label={section.label}>
+              {section.links.map(item)}
+            </SidebarSection>
+          ),
+        )}
       </SidebarContent>
     </>
   );

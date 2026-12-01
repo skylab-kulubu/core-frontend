@@ -83,7 +83,12 @@ beforeAll(() => {
 });
 
 describe('Event Katılımcılar tab', () => {
-  beforeEach(primeEventWorkspace);
+  beforeEach(() => {
+    primeEventWorkspace();
+    // A picked view is written to the address: each test starts on a clean one
+    window.history.replaceState(null, '', '/');
+    window.sessionStorage.clear();
+  });
 
   it('opens SkyNotify with only the selected applicants', async () => {
     const user = userEvent.setup();
@@ -595,6 +600,19 @@ describe('Event Katılımcılar tab', () => {
     await user.click(screen.getByRole('button', { name: 'Yeniden dene' }));
     expect(await screen.findByRole('button', { name: 'Ada Lovelace' })).toBeInTheDocument();
     expect(screen.queryByText('Kayıtlar yüklenemedi')).not.toBeInTheDocument();
+  });
+
+  it('opens on the view the address names', async () => {
+    signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+    (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([
+      { ...guestTicket, sent: false },
+      { ...guestTicket, id: 't-in', guestFirstName: 'Grace', guestLastName: 'Hopper', sent: true },
+    ]);
+    window.history.pushState(null, '', '/events/e1/participants?gorunum=bilet-gitmedi');
+    await renderParticipants();
+    expect(await screen.findByRole('button', { name: 'Ada Lovelace' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Grace Hopper' })).not.toBeInTheDocument();
+    window.history.replaceState(null, '', '/');
   });
 
   it('opens the registration a link names while the page is already open', async () => {
