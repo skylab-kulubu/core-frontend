@@ -76,6 +76,8 @@ export const identityModule = { identityApi: { listUsers: jest.fn(), getUser: je
 export const competitorsModule = { competitorsApi: { listByEvent: jest.fn() } };
 export const teamsModule = { teamsApi: { list: jest.fn() } };
 export const seasonsModule = { seasonsApi: { list: jest.fn() } };
+/** The event's raffles, read by the workspace for its menu's Çekiliş. */
+export const rafflesModule = { rafflesApi: { list: jest.fn() } };
 export function urlsModule() {
   return {
     ...jest.requireActual('@/lib/api/urls'),
@@ -156,6 +158,7 @@ export function primeEventWorkspace() {
   competitorsModule.competitorsApi.listByEvent.mockResolvedValue([]);
   teamsModule.teamsApi.list.mockResolvedValue([]);
   seasonsModule.seasonsApi.list.mockResolvedValue([]);
+  rafflesModule.rafflesApi.list.mockResolvedValue([]);
 }
 
 /**

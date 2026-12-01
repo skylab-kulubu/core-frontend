@@ -44,19 +44,20 @@ const LEADER = ['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER'];
 describe('event object page', () => {
   beforeEach(primeEventWorkspace);
 
-  it('has a command bar, the event menu and the essentials, no tab line', async () => {
+  it('has a command bar, the event menu and the overview, no tab line', async () => {
     signInAs(LEADER);
     await renderEventTab(<EventOverviewPage />);
 
-    expect(await screen.findByRole('heading', { name: 'Temel bilgiler' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Yapılacaklar' })).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     const commands = screen.getByRole('group', { name: 'Etkinlik komutları' });
-    // The event's fields open from its menu's Etkinlik ayarları and the essentials' Düzenle
+    // The event's fields open from its menu's Ayarlar
     expect(within(commands).queryByRole('link', { name: 'Düzenle' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Temel bilgileri düzenle' })).toHaveAttribute(
-      'href',
-      '/events/e1/settings/general',
-    );
+    expect(
+      within(screen.getByRole('navigation', { name: 'Etkinlik' })).getByRole('link', {
+        name: 'Ayarlar',
+      }),
+    ).toHaveAttribute('href', '/events/e1/settings/general');
     expect(within(commands).getByRole('link', { name: 'Kapı' })).toHaveAttribute(
       'href',
       '/events/e1/door',
@@ -66,31 +67,6 @@ describe('event object page', () => {
       'href',
       '/events/e1/program',
     );
-  });
-
-  it('links the door staff count to where they are chosen, for who may choose them', async () => {
-    signInAs(['/UYELER/YK']);
-    (eventsApi.get as jest.Mock).mockResolvedValue({
-      ...workspaceEvent,
-      doorStaffIds: ['u1', 'u2'],
-    });
-    await renderEventTab(<EventOverviewPage />);
-    expect(await screen.findByRole('link', { name: '2 kişi' })).toHaveAttribute(
-      'href',
-      '/events/e1/checkin#kapi-gorevlileri',
-    );
-  });
-
-  it('writes the door staff count without a link where Kapı does not list them', async () => {
-    // core's capabilities unread: only the group rule's privileged assign door staff
-    signInAs(LEADER);
-    (eventsApi.get as jest.Mock).mockResolvedValue({
-      ...workspaceEvent,
-      doorStaffIds: ['u1', 'u2'],
-    });
-    await renderEventTab(<EventOverviewPage />);
-    expect(await screen.findByText('2 kişi')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '2 kişi' })).not.toBeInTheDocument();
   });
 
   it('names the open page beside the event', async () => {
@@ -176,7 +152,7 @@ describe('event object page', () => {
       await screen.findByRole('heading', { name: 'Yapılacaklar' });
       await waitFor(() => expect(certificatesApi.summary).toHaveBeenCalled());
       expect(screen.queryByRole('link', { name: /Katılımı kapat/ })).not.toBeInTheDocument();
-      expect(screen.queryByText(/sertifika verilmedi/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/sertifika ver/)).not.toBeInTheDocument();
     });
 
     it('asks nothing of an event without a certificate rule', async () => {

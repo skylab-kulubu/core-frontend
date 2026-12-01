@@ -2,8 +2,8 @@
  * The Event workspace's pages. Each is a route under /events/[id]; the overview
  * is the event's own path, so every link to /events/[id] still lands on it.
  * A tab keeps its own settings beside its work (Katılımcılar › Kayıt ayarları,
- * Kapı, Postalar); only the event's own name, time, team and look sit in the
- * "Etkinlik ayarları" group at the bottom of the menu.
+ * Kapı, Postalar); only the event's own name, time, team and look sit under
+ * "Ayarlar", one item at the bottom of the menu with its pages as tabs.
  */
 export type EventTab =
   | 'overview'
@@ -13,7 +13,8 @@ export type EventTab =
   | 'competition'
   | 'emails'
   | 'certificates'
-  | 'content';
+  | 'content'
+  | 'raffles';
 
 const TAB_SEGMENTS: Readonly<Record<Exclude<EventTab, 'overview'>, string>> = {
   participants: 'participants',
@@ -23,15 +24,20 @@ const TAB_SEGMENTS: Readonly<Record<Exclude<EventTab, 'overview'>, string>> = {
   emails: 'emails',
   certificates: 'certificates',
   content: 'content',
+  raffles: 'raffles',
 };
 
-/** The pages of the "Etkinlik ayarları" group, in menu order, with their names. */
+/**
+ * The pages of the event's Ayarlar, in tab order, with their names. Özellikler opens the parts an
+ * event may not use (Dosyalar, Çekiliş): the menu lists those only once the event has some.
+ */
 export const EVENT_SETTINGS_PAGES = [
   { key: 'general', label: 'Genel' },
   { key: 'schedule', label: 'Zaman ve yer' },
   { key: 'team', label: 'Ekip' },
   { key: 'appearance', label: 'Görünüm' },
-  { key: 'visibility', label: 'Görünürlük ve yayın' },
+  { key: 'visibility', label: 'Yayın' },
+  { key: 'features', label: 'Özellikler' },
 ] as const;
 
 export type EventSettingsPage = (typeof EVENT_SETTINGS_PAGES)[number]['key'];
@@ -74,7 +80,7 @@ export function eventTabHref(eventId: string, tab: EventTab = 'overview'): strin
   return tab === 'overview' ? base : `${base}/${TAB_SEGMENTS[tab]}`;
 }
 
-/** A page of the "Etkinlik ayarları" group (Genel when none is named). */
+/** A page of the event's Ayarlar (Genel when none is named). */
 export function eventSettingsHref(eventId: string, page: EventSettingsPage = 'general'): string {
   return `/events/${encodeURIComponent(eventId)}/settings/${page}`;
 }
@@ -82,6 +88,11 @@ export function eventSettingsHref(eventId: string, page: EventSettingsPage = 'ge
 /** Katılımcılar › Kayıt ayarları: the form, the capacity and the ticket, beside the list. */
 export function eventRegistrationSettingsHref(eventId: string): string {
   return `${eventTabHref(eventId, 'participants')}/settings`;
+}
+
+/** Katılımcılar › Grafikler: registrations over time, the door and the guest/member split. */
+export function eventParticipantChartsHref(eventId: string): string {
+  return `${eventTabHref(eventId, 'participants')}/charts`;
 }
 
 /** A card on a page (#kapi-gorevlileri on Kapı), for a link that lands on it. */
@@ -119,9 +130,12 @@ export function eventPageFromPath(pathname: string): EventPage | null {
   );
   if (!tab) return null;
   if (!sub) return { kind: 'tab', tab };
-  return tab === 'participants' && sub === 'settings'
-    ? { kind: 'tab', tab, registrationSettings: true }
-    : null;
+  // A raffle's own page stays under Çekiliş
+  if (tab === 'raffles') return { kind: 'tab', tab };
+  if (tab !== 'participants') return null;
+  if (sub === 'settings') return { kind: 'tab', tab, registrationSettings: true };
+  // Grafikler is a part of Katılımcılar as Kayıt ayarları is: the menu marks Katılımcılar
+  return sub === 'charts' ? { kind: 'tab', tab } : null;
 }
 
 /** The tab a path under /events/[id] shows; null for a setting or a page outside the tabs. */
@@ -167,6 +181,18 @@ export function legacyEditHref(eventId: string, hash = ''): string {
     default:
       return eventSettingsHref(eventId, 'general');
   }
+}
+
+/** The event's files and videos together: the list's own rows, or core's counts without them. */
+export function eventFileCount(event: {
+  files?: readonly unknown[];
+  videos?: readonly unknown[];
+  fileCount?: number;
+  videoCount?: number;
+}): number {
+  return (
+    (event.files?.length ?? event.fileCount ?? 0) + (event.videos?.length ?? event.videoCount ?? 0)
+  );
 }
 
 /**

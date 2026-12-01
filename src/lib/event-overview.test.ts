@@ -9,6 +9,7 @@ import {
   latestRegistrations,
   sessionClock,
   sessionNowAndNext,
+  sessionWhen,
 } from './event-overview';
 import type { EventSession } from './api/sessions';
 
@@ -58,6 +59,18 @@ describe('eventReadiness', () => {
     ]);
   });
 
+  it('says what to do for each and where, as the overview’s Yapılacaklar lists them', () => {
+    const items = eventReadiness({ id: 'e1', description: '', location: '' }, 0);
+    expect(items.map((item) => [item.todo, item.where])).toEqual([
+      ['Tarih ekle', 'Ayarlar › Zaman ve yer'],
+      ['Yer ekle', 'Ayarlar › Zaman ve yer'],
+      ['Kapak ekle', 'Ayarlar › Genel'],
+      ['Açıklama yaz', 'Ayarlar › Genel'],
+      ['Başvuru formu bağla', 'Katılımcılar › Kayıt ayarları'],
+      ['Program ekle', 'Program'],
+    ]);
+  });
+
   it('is all done for a filled event', () => {
     const items = eventReadiness(
       {
@@ -99,6 +112,15 @@ describe('sessionNowAndNext', () => {
       next: null,
     });
   });
+});
+
+it('writes a session’s day before its clock unless it is today', () => {
+  const now = new Date('2026-12-01T12:00:00+03:00');
+  const today = session('a', '2026-12-01T14:00:00+03:00', '2026-12-01T15:00:00+03:00');
+  const later = session('b', '2026-12-03T14:00:00+03:00', '2026-12-03T15:00:00+03:00');
+  expect(sessionWhen(today, now)).toBe('14:00–15:00');
+  expect(sessionWhen(later, now)).toBe('3 Ara 14:00–15:00');
+  expect(sessionWhen(session('c'), now)).toBe('');
 });
 
 it('writes a session clock in Istanbul time', () => {

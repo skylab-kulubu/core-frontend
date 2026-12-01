@@ -202,7 +202,7 @@ describe('EventCertificatesPanel failed batches', () => {
     renderPanel();
     expect(await screen.findByText('SKY LAB')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Başarısız üretim işleri okunamadı');
-    expect(screen.getByText('Üretim: sırada · başarısız')).toBeInTheDocument();
+    expect(screen.getByText('Hazırlanıyor · hata')).toBeInTheDocument();
   });
 
   it('shows why a retry failed', async () => {
@@ -342,7 +342,7 @@ describe('EventCertificatesPanel issued certificates', () => {
 
     await choose(user, 'Yeniden ver');
     expect(
-      await screen.findByText('Ada Lovelace sertifikası yeniden üretim kuyruğuna alındı'),
+      await screen.findByText('Ada Lovelace sertifikası yeniden sıraya alındı'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Bu işlem için yetkin yok.')).not.toBeInTheDocument();
   });
@@ -354,7 +354,7 @@ describe('EventCertificatesPanel issued certificates', () => {
     renderIssued();
     await choose(user, 'Yeniden ver');
     expect(
-      await screen.findByText('Ada Lovelace sertifikası yeniden üretim kuyruğuna alındı'),
+      await screen.findByText('Ada Lovelace sertifikası yeniden sıraya alındı'),
     ).toBeInTheDocument();
   });
 
@@ -577,7 +577,7 @@ describe('EventCertificatesPanel attendance list', () => {
     const user = userEvent.setup();
     renderList();
     const section = await list();
-    await user.click(within(section).getByRole('button', { name: /^Eşik altı/ }));
+    await user.click(within(section).getByRole('button', { name: /^Katılımı yetmedi/ }));
     expect(within(section).queryByText('Ayşe Yılmaz')).not.toBeInTheDocument();
     expect(within(section).getByText('Burak Demir')).toBeInTheDocument();
     expect(within(section).getByText('Deniz Kaya')).toBeInTheDocument();
@@ -655,7 +655,7 @@ describe('EventCertificatesPanel attendance list', () => {
     renderList();
     const section = await list();
     // The summary card comes first, the view chip under it
-    const [card] = screen.getAllByRole('button', { name: /Eşik altı/ });
+    const [card] = screen.getAllByRole('button', { name: /Katılımı yetmedi/ });
     expect(card).toHaveTextContent('2');
     await user.click(card);
     expect(within(section).queryByText('Ayşe Yılmaz')).not.toBeInTheDocument();
@@ -729,7 +729,7 @@ describe('EventCertificatesPanel attendance list', () => {
       expect(confirm).toHaveTextContent('1 kişiye sertifika üretilip e-postayla gönderilecek');
       await user.click(within(confirm).getByRole('button', { name: 'Yeniden tara' }));
       await waitFor(() => expect(api.rescan).toHaveBeenCalledWith('e1'));
-      expect(await screen.findByText('1 sertifika üretim kuyruğuna alındı.')).toBeInTheDocument();
+      expect(await screen.findByText('1 sertifika sıraya alındı.')).toBeInTheDocument();
     });
 
     it('is off when no one is left', async () => {
@@ -818,7 +818,7 @@ describe('EventCertificatesPanel certificate mail', () => {
     expect(within(list).getAllByText('Gönderilemedi').length).toBeGreaterThan(0);
     expect(within(list).getAllByText('Gönderildi').length).toBeGreaterThan(0);
     // Why, in words, never the code
-    expect(within(list).getAllByText("SkyNotify'a ulaşılamadı").length).toBeGreaterThan(0);
+    expect(within(list).getAllByText("Notify'a ulaşılamadı").length).toBeGreaterThan(0);
     expect(screen.queryByText(/skynotify_/)).not.toBeInTheDocument();
     expect(screen.getByText('1 gönderilemedi')).toBeInTheDocument();
   });

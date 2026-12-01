@@ -58,14 +58,12 @@ describe('filterSidebarNavForUser', () => {
     expect(filterSidebarNavForUser(user).map((l) => l.href)).toEqual([
       '/dashboard',
       '/events',
+      '/certificates/templates',
+      '/urls',
       '/users',
       '/groups',
       '/announcements',
-      '/urls',
       '/seasons',
-      '/certificates/templates',
-      '/certificates/fonts',
-      '/certificates/defaults',
     ]);
     expect(filterSidebarNavForUser(user).map((l) => l.href)).not.toContain('/sessions');
   });
@@ -83,8 +81,6 @@ describe('filterSidebarNavForUser', () => {
       '/dashboard',
       '/events',
       '/certificates/templates',
-      '/certificates/fonts',
-      '/certificates/defaults',
     ]);
     expect(filterSidebarNavForUser(user).map((l) => l.href)).not.toContain('/sessions');
   });
@@ -126,7 +122,7 @@ describe('filterSidebarNavForUser', () => {
       filterSidebarNavForUser(user, { hasDoorAssignment: true }).map((link) => link.href),
     ).toEqual(['/qr']);
   });
-  it('member with url:create sees Kısa URL', () => {
+  it('member with url:create sees Kısa link alone', () => {
     const user: UserDto = {
       id: '4',
       username: 'url',
@@ -136,7 +132,7 @@ describe('filterSidebarNavForUser', () => {
       roles: ['url:create'],
       groups: ['/UYELER/ARGE/WEBLAB'],
     };
-    expect(filterSidebarNavForUser(user).map((l) => l.href)).toEqual(['/dashboard', '/urls']);
+    expect(filterSidebarNavForUser(user).map((l) => l.href)).toEqual(['/urls']);
   });
   it('users:read sees only the read-safe user area', () => {
     const user: UserDto = {
@@ -175,8 +171,7 @@ describe('UserCardView', () => {
     render(<UserCardView card={card} canReadFull />);
     expect(screen.getByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
     expect(screen.getByText('Grup yok')).toBeInTheDocument();
-    expect(screen.getByText('Gruptan gelen rol yok')).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Doğrudan roller' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Kişiye verilmiş rol')).not.toBeInTheDocument();
     expect(screen.getByText('Telefon').closest('div')).toHaveTextContent('—');
     expect(screen.queryByText('Öğrenci kartı UID')).not.toBeInTheDocument();
   });
@@ -199,6 +194,7 @@ describe('UserCardView', () => {
     const onRemoveRole = jest.fn();
     render(
       <UserCardView
+        tab="gruplar"
         card={{
           id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
           email: 'ada@example.com',
@@ -209,8 +205,10 @@ describe('UserCardView', () => {
         onRemoveRole={onRemoveRole}
       />,
     );
-    expect(screen.getByRole('list', { name: 'Doğrudan roller' })).toHaveTextContent('forms:admin');
-    expect(screen.getByText('Doğrudan rol: 1')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Kişiye verilmiş roller' })).toHaveTextContent(
+      'forms:admin',
+    );
+    expect(screen.getByText('Kişiye verilmiş rol: 1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rol ekle' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kaldır' })).toBeInTheDocument();
   });
@@ -218,6 +216,7 @@ describe('UserCardView', () => {
   it('keeps inherited and extra client roles distinct', () => {
     render(
       <UserCardView
+        tab="gruplar"
         card={{
           id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
           email: 'ada@example.com',
@@ -230,10 +229,10 @@ describe('UserCardView', () => {
       />,
     );
     const inherited = screen.getByRole('list', { name: 'Gruptan gelen roller' });
-    const direct = screen.getByRole('list', { name: 'Doğrudan roller' });
-    expect(inherited).toHaveTextContent('skyforms:access');
-    expect(inherited).not.toHaveTextContent('skyforms:form:manage');
-    expect(direct).toHaveTextContent('skyforms:form:manage');
+    const direct = screen.getByRole('list', { name: 'Kişiye verilmiş roller' });
+    expect(inherited).toHaveTextContent('Forms erişimi');
+    expect(inherited).not.toHaveTextContent('Form yönetimi');
+    expect(direct).toHaveTextContent('Form yönetimi');
   });
 
   it('shows school email when present', () => {
@@ -257,6 +256,7 @@ describe('UserCardView', () => {
   it('names empty groups and roles', () => {
     render(
       <UserCardView
+        tab="gruplar"
         card={{
           id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
           email: 'ada@example.com',
@@ -270,7 +270,7 @@ describe('UserCardView', () => {
     );
     expect(screen.getByText('Grup yok')).toBeInTheDocument();
     expect(screen.getByText('Gruptan gelen rol yok')).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Doğrudan roller' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Kişiye verilmiş roller' })).not.toBeInTheDocument();
   });
 
   it('shows sky number when present', () => {

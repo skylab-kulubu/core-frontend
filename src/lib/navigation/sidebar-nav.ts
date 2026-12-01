@@ -9,10 +9,17 @@ import {
   isPrivileged,
 } from '@/lib/auth/groups';
 import type { UserDto } from '@/types/api';
-import type { SidebarNavLink, SidebarNavNode } from '@/lib/navigation/sidebar-types';
+import type {
+  SidebarNavItem,
+  SidebarNavLink,
+  SidebarNavSection,
+} from '@/lib/navigation/sidebar-types';
 
-export type { SidebarNavLink } from '@/lib/navigation/sidebar-types';
-export type { SidebarNavNode } from '@/lib/navigation/sidebar-types';
+export type {
+  SidebarNavItem,
+  SidebarNavLink,
+  SidebarNavSection,
+} from '@/lib/navigation/sidebar-types';
 
 export type SidebarNavigationContext = Readonly<{
   hasDoorAssignment?: boolean;
@@ -31,6 +38,10 @@ export type SidebarNavigationContext = Readonly<{
   mapRegionsVisible?: boolean;
   /** "Siteyi düzenle": the editor sign-in of each site the person may edit (external links). */
   editSites?: readonly SidebarNavLink[];
+  /** core's capabilities and the door list have both answered, or failed: nothing more to wait for. */
+  settled?: boolean;
+  /** core's capabilities or the door list could not be read: the menu may lack pages. */
+  failed?: boolean;
 }>;
 
 type NavigationFacts = Readonly<{
@@ -41,111 +52,130 @@ type NavigationFacts = Readonly<{
   context: SidebarNavigationContext;
 }>;
 
+type Section = 'club' | 'settings';
+
 type NavigationLink = SidebarNavLink & {
-  /** The sidebar group the link sits in; none for a top-level link. */
-  section?: 'people' | 'content' | 'settings';
+  /** Kulüp yönetimi or the closed Ayarlar; none for the day's work at the top. */
+  section?: Section;
   /** More words Ctrl+K finds the page by, such as its old name. */
   keywords?: string;
   visibleWhen: (facts: NavigationFacts) => boolean;
+  /**
+   * Whether the sidebar draws it; when not, Ctrl+K still finds it and the `under` link stays
+   * current on it (a page opened from another one, such as a tab). Drawn when left out.
+   */
+  inSidebar?: (facts: NavigationFacts) => boolean;
+  /** The sidebar link that stays current on this page when the sidebar does not draw it. */
+  under?: string;
 };
 
-const seesEvents = ({ privileged, leader, groups }: NavigationFacts) =>
+/** Runs events: Privileged, a Leader, a GECEKODU member (core's event write rule). */
+const runsEvents = ({ privileged, leader, groups }: NavigationFacts) =>
   privileged || leader || canWriteEvent(groups, 'GECEKODU', 'update');
 
+/** Works in events: whoever runs them, and whoever issues or revokes certificates in them. */
+const seesEvents = (facts: NavigationFacts) =>
+  runsEvents(facts) ||
+  facts.roles.some((role) => role === 'certificate:issue' || role === 'certificate:revoke');
+
 /**
- * Every destination of the sidebar, each in one place: the day's work on top
- * (events, people, content) and the settings in one group at the foot. An
- * event's own pages are its tabs, never sidebar links.
+ * Every destination, each in one place, as Forms splits its menu (Platform above, Yönetim
+ * for its super admins alone): the day's work of whoever uses the panel on top; Kulüp
+ * yönetimi, the club's directory and records that ADMIN, YK and DK keep; and the technical
+ * settings in one closed Ayarlar at the foot. Each link shows to whom core lets in; hiding
+ * one never closes its page. An event's own pages are its tabs, never sidebar links.
  */
 const NAVIGATION_LINKS: readonly NavigationLink[] = [
   {
     href: '/dashboard',
     label: 'Özet',
-    visibleWhen: ({ privileged, leader, groups, roles }) =>
-      privileged || leader || canUseUrls(groups, roles),
+    visibleWhen: ({ privileged, leader }) => privileged || leader,
   },
   { href: '/events', label: 'Etkinlikler', visibleWhen: seesEvents },
-  // Whoever sees the events opens the door from the event; door staff have this one way in
+  // Whoever runs the events opens the door from the event; door staff have this one way in
   {
     href: '/qr',
     label: 'Kapı',
-    visibleWhen: (facts) => facts.context.hasDoorAssignment === true && !seesEvents(facts),
-  },
-  {
-    href: '/users',
-    label: 'Kullanıcılar',
-    section: 'people',
-    visibleWhen: ({ privileged, roles }) => privileged || roles.includes('users:read'),
-  },
-  {
-    href: '/groups',
-    label: 'Gruplar',
-    section: 'people',
-    keywords: 'ekipler',
-    visibleWhen: ({ privileged }) => privileged,
+    visibleWhen: (facts) => facts.context.hasDoorAssignment === true && !runsEvents(facts),
   },
   // One teams item: ADMIN and YK run every team from Gruplar (its Ekipler view) and are not
   // offered the ones they lead apart; a DK member who leads a team keeps Ekibim
   {
     href: '/my-teams',
     label: 'Ekibim',
-    section: 'people',
     keywords: 'ekiplerim ekipler',
     visibleWhen: ({ groups, context }) =>
       !isAdminOrYk(groups) && context.managedTeamsVisible === true,
   },
   {
-    href: '/management-memberships',
-    label: 'Dönem devri',
-    section: 'people',
-    visibleWhen: ({ context }) => context.managementTermsVisible === true,
+    href: '/certificates/templates',
+    label: 'Sertifika şablonları',
+    visibleWhen: ({ groups, roles }) => canUseCertificates(groups, roles),
+  },
+  // The fonts and the defaults are the templates' other pages, one sidebar link for the three
+  {
+    href: '/certificates/fonts',
+    label: 'Sertifika yazı tipleri',
+    keywords: 'font yazı tipi',
+    // Who makes templates sets text in the fonts; a binder alone does not
+    visibleWhen: ({ groups, roles }) => canManageCertificateTemplates(groups, roles),
+    inSidebar: () => false,
+    under: '/certificates/templates',
   },
   {
-    href: '/subject-requests',
-    label: 'KVKK başvuruları',
-    section: 'people',
-    visibleWhen: ({ context }) => context.subjectRequestsVisible === true,
-  },
-  {
-    href: '/announcements',
-    label: 'Duyurular',
-    section: 'content',
-    visibleWhen: ({ privileged }) => privileged,
+    href: '/certificates/defaults',
+    label: 'Sertifika varsayılanları',
+    visibleWhen: ({ privileged, leader, roles }) =>
+      privileged || leader || roles.includes('certificate:binding:manage'),
+    inSidebar: () => false,
+    under: '/certificates/templates',
   },
   {
     href: '/urls',
     label: 'Kısa link',
-    section: 'content',
     // Its name until November 2026
     keywords: 'url kısa url',
     visibleWhen: ({ groups, roles }) => canUseUrls(groups, roles),
   },
   {
-    href: '/seasons',
-    label: 'Sezonlar',
-    section: 'settings',
+    href: '/users',
+    label: 'Kullanıcılar',
+    section: 'club',
+    visibleWhen: ({ privileged, roles }) => privileged || roles.includes('users:read'),
+  },
+  {
+    href: '/groups',
+    label: 'Gruplar',
+    section: 'club',
+    keywords: 'ekipler',
+    visibleWhen: ({ privileged }) => privileged,
+  },
+  // A Leader hands over their team's terms from the team's page (Ekibim), the club's in here
+  {
+    href: '/management-memberships',
+    label: 'Dönem devri',
+    section: 'club',
+    visibleWhen: ({ context }) => context.managementTermsVisible === true,
+    inSidebar: ({ privileged }) => privileged,
+    under: '/my-teams',
+  },
+  {
+    href: '/announcements',
+    label: 'Duyurular',
+    section: 'club',
     visibleWhen: ({ privileged }) => privileged,
   },
   {
-    href: '/certificates/templates',
-    label: 'Sertifika şablonları',
-    section: 'settings',
-    visibleWhen: ({ groups, roles }) => canUseCertificates(groups, roles),
+    href: '/seasons',
+    label: 'Sezonlar',
+    section: 'club',
+    visibleWhen: ({ privileged }) => privileged,
   },
   {
-    href: '/certificates/fonts',
-    label: 'Sertifika yazı tipleri',
-    section: 'settings',
-    keywords: 'font yazı tipi',
-    // Who makes templates sets text in the fonts; a binder alone does not
-    visibleWhen: ({ groups, roles }) => canManageCertificateTemplates(groups, roles),
-  },
-  {
-    href: '/certificates/defaults',
-    label: 'Sertifika varsayılanları',
-    section: 'settings',
-    visibleWhen: ({ privileged, leader, roles }) =>
-      privileged || leader || roles.includes('certificate:binding:manage'),
+    href: '/subject-requests',
+    label: 'KVKK başvuruları',
+    section: 'club',
+    visibleWhen: ({ context }) => context.subjectRequestsVisible === true,
   },
   {
     href: '/apps',
@@ -167,9 +197,11 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
   },
 ];
 
-const SECTION_LABELS = { people: 'Kişiler', content: 'İçerik', settings: 'Ayarlar' } as const;
+const SECTION_LABELS: Record<Section, string> = { club: 'Kulüp yönetimi', settings: 'Ayarlar' };
 
-function visibleLinks(user: UserDto, context: SidebarNavigationContext): NavigationLink[] {
+type VisibleLink = NavigationLink & { drawn: boolean };
+
+function visibleLinks(user: UserDto, context: SidebarNavigationContext): VisibleLink[] {
   const groups = user.groups ?? [];
   const roles = user.roles ?? [];
   const facts: NavigationFacts = {
@@ -179,41 +211,89 @@ function visibleLinks(user: UserDto, context: SidebarNavigationContext): Navigat
     leader: isLeader(groups),
     context,
   };
-  return NAVIGATION_LINKS.filter((item) => item.visibleWhen(facts));
+  return NAVIGATION_LINKS.filter((item) => item.visibleWhen(facts)).map((item) => ({
+    ...item,
+    drawn: item.inSidebar?.(facts) ?? true,
+  }));
 }
 
-/** Every page the sidebar offers this person, in its order. */
+/** Every page the sidebar draws for this person, in its order. */
 export function filterSidebarNavForUser(
   user: UserDto,
   context: SidebarNavigationContext = {},
 ): SidebarNavLink[] {
-  return visibleLinks(user, context).map(({ href, label }) => ({ href, label }));
-}
-
-/** The sidebar: top-level links first, then Kişiler and İçerik, and Ayarlar at the foot. */
-export function buildSidebarNavigation(
-  user: UserDto,
-  context: SidebarNavigationContext = {},
-): SidebarNavNode[] {
-  const links = visibleLinks(user, context);
-  const nodes: SidebarNavNode[] = links
-    .filter((link) => !link.section)
-    .map(({ href, label }) => ({ kind: 'link', href, label }));
-  for (const section of ['people', 'content', 'settings'] as const) {
-    const children = links
-      .filter((link) => link.section === section)
-      .map(({ href, label }) => ({ href, label }));
-    if (children.length) {
-      nodes.push({ kind: 'group', id: section, label: SECTION_LABELS[section], children });
-    }
-  }
-  return nodes;
+  return visibleLinks(user, context)
+    .filter((link) => link.drawn)
+    .map(({ href, label }) => ({ href, label }));
 }
 
 /**
- * The pages Ctrl+K opens: the sidebar's, each with its section's name to be
- * found by, and Kapı for whoever has a door to staff (core's door list), the
- * people who also open it from an event included.
+ * The sidebar, in Forms' three blocks: the day's work with no title, Kulüp yönetimi, and
+ * Ayarlar as one closed group. A block with nothing for the person is left out.
+ */
+export function buildSidebarNavigation(
+  user: UserDto,
+  context: SidebarNavigationContext = {},
+): SidebarNavSection[] {
+  const links = visibleLinks(user, context);
+  const drawn = links.filter((link) => link.drawn);
+  const item = ({ href, label }: NavigationLink): SidebarNavItem => {
+    const also = links.filter((link) => !link.drawn && link.under === href).map((l) => l.href);
+    return also.length ? { href, label, also } : { href, label };
+  };
+  const sections: SidebarNavSection[] = [
+    { id: 'daily', links: drawn.filter((link) => !link.section).map(item) },
+    {
+      id: 'club',
+      label: SECTION_LABELS.club,
+      links: drawn.filter((link) => link.section === 'club').map(item),
+    },
+    {
+      id: 'settings',
+      label: SECTION_LABELS.settings,
+      collapsible: true,
+      links: drawn.filter((link) => link.section === 'settings').map(item),
+    },
+  ];
+  return sections.filter((section) => section.links.length > 0);
+}
+
+/**
+ * Where the panel opens for this person: the first page of their menu. Özet heads the menu
+ * of ADMIN, YK, DK and the Leaders; anyone else lands on their one job (a member with short
+ * links alone on Kısa link, door staff on Kapı). `null` when the menu offers nothing: the
+ * panel then says the person has no access, instead of an empty Özet.
+ */
+export function panelHome(user: UserDto, context: SidebarNavigationContext = {}): string | null {
+  return filterSidebarNavForUser(user, context)[0]?.href ?? null;
+}
+
+/** Every link core's answers and the door list could add: the most the menu can hold. */
+const EVERY_ANSWER: SidebarNavigationContext = {
+  hasDoorAssignment: true,
+  appsVisible: true,
+  managedTeamsVisible: true,
+  managementTermsVisible: true,
+  subjectRequestsVisible: true,
+  mapRegionsVisible: true,
+};
+
+/**
+ * The home the groups and roles decide alone, before core and the door list answer (Özet
+ * for ADMIN, YK, DK and the Leaders; Etkinlikler for a GECEKODU member); `undefined` when an
+ * answer could still put a page first (Kapı before Kısa link for door staff). Each answer
+ * only adds links, so the first page is settled when no answer could change it.
+ */
+export function panelHomeBeforeAnswers(user: UserDto): string | undefined {
+  const home = panelHome(user);
+  return home && home === panelHome(user, EVERY_ANSWER) ? home : undefined;
+}
+
+/**
+ * The pages Ctrl+K opens: the sidebar's, each with its block's name to be found by, the
+ * pages opened from them (the certificate fonts and defaults; a Leader's Dönem devri), and
+ * Kapı for whoever has a door to staff (core's door list), the people who also open it from
+ * an event included.
  */
 export function searchPages(
   user: UserDto,

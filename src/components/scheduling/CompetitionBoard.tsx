@@ -240,8 +240,8 @@ function AddEntrants({
             value={onlyIn ? 'in' : 'all'}
             onValueChange={(value) => setOnlyIn(value === 'in')}
             options={[
-              { value: 'in', label: 'Giriş yapanlar', count: allIn },
-              { value: 'all', label: 'Hepsi', count: rows.filter((row) => !row.entrant).length },
+              { value: 'in', label: 'Kapıdan girenler', count: allIn },
+              { value: 'all', label: 'Tümü', count: rows.filter((row) => !row.entrant).length },
             ]}
           />
           {shown.length ? (
@@ -288,7 +288,7 @@ function AddEntrants({
           </ul>
         ) : (
           <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-            {onlyIn ? 'Giriş yapan, eklenmemiş kayıt yok' : 'Eklenmemiş kayıt yok'}
+            {onlyIn ? 'Kapıdan giren, eklenmemiş kayıt yok' : 'Eklenmemiş kayıt yok'}
           </p>
         )}
       </div>

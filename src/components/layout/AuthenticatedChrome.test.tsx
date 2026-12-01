@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { AuthenticatedChrome } from '@/components/layout/AuthenticatedChrome';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
+import { useChromeNavigation } from '@/components/layout/use-navigation-context';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { competitorsApi } from '@/lib/api/competitors';
 import { eventsApi } from '@/lib/api/events';
@@ -53,6 +54,17 @@ const user: UserDto = {
   roles: [],
   groups: ['/UYELER/YK'],
 };
+
+/** A page that says what the chrome's navigation facts tell it. */
+function NavigationFacts() {
+  const navigation = useChromeNavigation();
+  return (
+    <p>
+      {navigation.settled ? 'whole' : 'waiting'} · {navigation.hasDoorAssignment ? 'door' : 'none'}{' '}
+      · {navigation.failed ? 'failed' : 'read'}
+    </p>
+  );
+}
 
 function NamedEvent() {
   useChromeCrumbName('/events/event-1', "Yıldız Hackathon '26");
@@ -171,6 +183,37 @@ describe('AuthenticatedChrome', () => {
 
     await waitFor(() => expect(screen.getByRole('link', { name: 'Kapı' })).toBeInTheDocument());
     expect(screen.queryByRole('link', { name: 'Kullanıcılar' })).not.toBeInTheDocument();
+  });
+
+  it('hands its pages the menu’s facts once core and the doors have answered', async () => {
+    (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([{ id: 'event-1', name: 'Hack' }]);
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <NavigationFacts />
+      </AuthenticatedChrome>,
+    );
+    expect(screen.getByText('waiting · none · read')).toBeInTheDocument();
+    expect(await screen.findByText('whole · door · read')).toBeInTheDocument();
+  });
+
+  it('keeps a door list it could not read apart from an empty one', async () => {
+    (ticketsApi.listDoorEvents as jest.Mock).mockRejectedValue(new Error('HTTP 503'));
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <NavigationFacts />
+      </AuthenticatedChrome>,
+    );
+    expect(await screen.findByText('whole · none · failed')).toBeInTheDocument();
+  });
+
+  it('says so when core’s capabilities could not be read', async () => {
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new Error('HTTP 503'));
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <NavigationFacts />
+      </AuthenticatedChrome>,
+    );
+    expect(await screen.findByText('whole · none · failed')).toBeInTheDocument();
   });
 
   it('restores and persists the desktop sidebar width preference', async () => {

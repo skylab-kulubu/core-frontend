@@ -7,11 +7,12 @@ import {
   DataListTitle,
   FilterPills as Pills,
   Sparkline,
+  MenuItem,
   cn,
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { ImageIcon, Plus, RefreshCw, TriangleAlert, X } from 'lucide-react';
+import { Archive, ImageIcon, Plus, RefreshCw, RotateCcw, TriangleAlert, X } from 'lucide-react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { ColumnPicker, useColumnChoice, type ColumnChoice } from '@/components/chrome/ColumnPicker';
 import { ListPage, RowMenu, SummaryStrip } from '@/components/chrome/ListPage';
@@ -29,7 +30,8 @@ import {
   useEventStatusActions,
   useEventStatusRights,
 } from '@/components/scheduling/use-event-status-actions';
-import { coreProblemMessage } from '@/lib/core-problems';
+import { useCapabilities } from '@/lib/capabilities-context';
+import { coreProblemMessage, formInUseOf } from '@/lib/core-problems';
 import { dashboardApi, type EventStat } from '@/lib/api/dashboard';
 import { eventsApi, type CoreEvent } from '@/lib/api/events';
 import { isCoOrganizerView, organizerTeamsChip } from '@/lib/event-organizers';
@@ -55,14 +57,15 @@ import { matchesQuery, paginateRows } from '@/lib/list-query';
 import { useAuth } from '@/context/AuthContext';
 import { formHandoffFromSearch } from '@/lib/event-forms';
 import { useListParams } from '@/lib/ui/use-list-params';
+import { useNotify } from '@/lib/ui/use-notify';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 const COLUMNS: readonly ColumnChoice[] = [
   { id: 'event', label: 'Etkinlik', fixed: true },
   { id: 'when', label: 'Tarih' },
   { id: 'registrations', label: 'Kayıt' },
-  { id: 'checkins', label: 'Giriş' },
-  { id: 'trend', label: 'Son 14 gün' },
+  { id: 'checkins', label: 'Giriş', hidden: true },
+  { id: 'trend', label: 'Son 14 gün', hidden: true },
   { id: 'status', label: 'Durum', fixed: true },
 ];
 
@@ -103,6 +106,20 @@ function Cover({ src }: { src?: string }) {
   );
 }
 
+/**
+ * Why core would not bring an archived Event back: its form went to another
+ * Event meanwhile (one place per form, ADR 0069), or core's own words.
+ */
+function restoreFailure(error: unknown): string {
+  const inUse = formInUseOf(error);
+  if (inUse) {
+    return inUse.event
+      ? `Geri getirilemedi: kayıt formu artık "${inUse.event.name}" etkinliğinde. Önce oradan kaldır.`
+      : 'Geri getirilemedi: kayıt formu artık başka bir etkinlikte. Önce oradan kaldır.';
+  }
+  return coreProblemMessage(error, 'Etkinlik geri getirilemedi');
+}
+
 const percent = (part: number, whole: number) =>
   whole > 0 ? `%${Math.round((part / whole) * 100)}` : '';
 
@@ -120,6 +137,15 @@ function EventsPageContent() {
   // Who manages none (a DK member) gets every Event by default, not an empty list
   const [managesNone, setManagesNone] = useState(false);
   const managed = managedAsked && !(managesNone && !managedParam);
+  // Arşiv: the archived Events, for event:manage alone (YK, ADMIN; ADR 0066 decision 3)
+  const capabilities = useCapabilities();
+  const canSeeArchive =
+    capabilities.status === 'ready' &&
+    Boolean(capabilities.data.permissions?.includes('event:manage'));
+  const archivedAsked = searchParams.get('archived') === 'true';
+  const archived = canSeeArchive && archivedAsked;
+  // An Arşiv address waits for the rights before reading either list
+  const awaitingRights = archivedAsked && capabilities.status === 'loading';
   const [params, setParams] = useListParams({ view: 'list' });
   const calendar = params.view === 'calendar';
   const statusFilter = eventStatusFilterFrom(searchParams.get('status'));
@@ -149,9 +175,24 @@ function EventsPageContent() {
     onError: setActionError,
   });
   const copy = useEventCopy();
+  const notify = useNotify();
+
+  async function restore(ev: CoreEvent) {
+    try {
+      await eventsApi.restore(ev.id);
+      setActionError(null);
+      setEvents((rows) => rows.filter((row) => row.id !== ev.id));
+      notify.success('Etkinlik geri getirildi');
+    } catch (err) {
+      setActionError(restoreFailure(err));
+    }
+  }
 
   /** The status slice and the team stay in their own address keys, as the links to them write. */
-  function setAddress(name: 'status' | 'ownerTeam' | 'team' | 'managed', value: string | null) {
+  function setAddress(
+    name: 'status' | 'ownerTeam' | 'team' | 'managed' | 'archived',
+    value: string | null,
+  ) {
     const next = new URLSearchParams(window.location.search);
     if (value) next.set(name, value);
     else next.delete(name);
@@ -161,8 +202,16 @@ function EventsPageContent() {
   }
 
   const load = useCallback(async () => {
+    if (awaitingRights) return;
     setLoading(true);
     try {
+      if (archived) {
+        // core lists only the archived Events the reader may delete; no draft, team or managed slice
+        setEvents(await eventsApi.list(ownerFilter || undefined, 'inactive'));
+        setManagesNone(false);
+        setError(null);
+        return;
+      }
       // Drafts too: core adds the ones the reader may see (their editors, DK)
       const read = (onlyManaged: boolean) =>
         eventsApi.list(ownerFilter || undefined, undefined, {
@@ -181,7 +230,7 @@ function EventsPageContent() {
     } finally {
       setLoading(false);
     }
-  }, [ownerFilter, teamFilter, managedAsked, managedParam]);
+  }, [ownerFilter, teamFilter, managedAsked, managedParam, archived, awaitingRights]);
 
   useEffect(() => {
     void load();
@@ -372,25 +421,33 @@ function EventsPageContent() {
       label: 'Eylemler',
       interactive: true,
       cell: (ev) => {
-        const menu = eventRowMenuItems(ev, rightsFor(ev), statusActions, {
-          onDeleted: () => setEvents((rows) => rows.filter((row) => row.id !== ev.id)),
-          onRestored: replaceEvent,
-          onCopy: copy.canCopy(ev) ? () => copy.askCopy(ev) : undefined,
-        });
+        const menu = archived
+          ? [
+              <MenuItem key="restore" icon={RotateCcw} onClick={() => void restore(ev)}>
+                Geri getir
+              </MenuItem>,
+            ]
+          : eventRowMenuItems(ev, rightsFor(ev), statusActions, {
+              onDeleted: () => setEvents((rows) => rows.filter((row) => row.id !== ev.id)),
+              onRestored: replaceEvent,
+              onCopy: copy.canCopy(ev) ? () => copy.askCopy(ev) : undefined,
+            });
         return menu.length ? <RowMenu rowName={ev.name}>{menu}</RowMenu> : null;
       },
     },
   ];
 
-  const filteredView = Boolean(params.q.trim()) || statusFilter !== 'all' || managed;
+  const filteredView = Boolean(params.q.trim()) || statusFilter !== 'all' || (managed && !archived);
   const empty = error ? (
     <EmptyState kind="failed" title={error} onRetry={() => void load()} />
+  ) : archived && !filteredView ? (
+    <EmptyState kind="first-use" title="Arşivde etkinlik yok" />
   ) : filteredView ? (
     <EmptyState
       kind="no-results"
       onClear={() => {
         setAddress('status', null);
-        if (managed) setAddress('managed', 'false');
+        if (managed && !archived) setAddress('managed', 'false');
         setParams({ q: '' });
       }}
     />
@@ -425,6 +482,25 @@ function EventsPageContent() {
     </div>
   );
 
+  const archiveSwitch = canSeeArchive ? (
+    <button
+      type="button"
+      aria-pressed={archived}
+      onClick={() => {
+        // The archive is read by Owner team at most: a team's slice (?team=) does not apply
+        if (!archived) setAddress('team', null);
+        setAddress('archived', archived ? null : 'true');
+      }}
+      className={cn(
+        'border-border-subtle text-secondary-foreground hover:bg-accent inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] whitespace-nowrap',
+        archived ? 'bg-accent text-foreground' : 'bg-card',
+      )}
+    >
+      <Archive className="size-3.5" aria-hidden />
+      Arşiv
+    </button>
+  ) : null;
+
   const viewSwitch = (
     <div className="[&_button]:whitespace-nowrap">
       <Pills
@@ -458,7 +534,7 @@ function EventsPageContent() {
         </CommandBar>
       }
       summary={
-        events.length ? (
+        events.length && !archived ? (
           <SummaryStrip
             items={[
               {
@@ -553,7 +629,7 @@ function EventsPageContent() {
               <X className="size-3.5" aria-hidden />
             </button>
           ) : null}
-          {teamFilter ? (
+          {teamFilter && !archived ? (
             <button
               type="button"
               onClick={() => {
@@ -566,7 +642,8 @@ function EventsPageContent() {
               <X className="size-3.5" aria-hidden />
             </button>
           ) : null}
-          {managedSwitch}
+          {archived ? null : managedSwitch}
+          {archiveSwitch}
           {viewSwitch}
         </ListToolbar>
       }
@@ -612,7 +689,7 @@ function EventsPageContent() {
       <SidePanel
         open={Boolean(openEvent)}
         title={openEvent?.name ?? ''}
-        href={openEvent ? `/events/${openEvent.id}` : undefined}
+        href={openEvent && !archived ? `/events/${openEvent.id}` : undefined}
         onPrev={open.prev ? () => setParams({ panel: open.prev }) : undefined}
         onNext={open.next ? () => setParams({ panel: open.next }) : undefined}
         onClose={() => setParams({ panel: null })}
@@ -622,6 +699,7 @@ function EventsPageContent() {
             event={openEvent}
             stat={stats.get(openEvent.id)}
             canEdit={rightsFor(openEvent).canUpdate}
+            archived={archived}
           />
         ) : null}
       </SidePanel>

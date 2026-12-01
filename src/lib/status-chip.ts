@@ -39,7 +39,7 @@ export const STATUS_CHIPS: Record<StatusChipKind, StatusChipSpec> = {
     dotClassName: 'bg-amber-400 shadow-[0_0_6px] shadow-amber-400/40',
   },
   'checked-in': {
-    label: 'Giriş yaptı',
+    label: 'Girdi',
     className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
     dotClassName: 'bg-emerald-400 shadow-[0_0_6px] shadow-emerald-400/40',
   },

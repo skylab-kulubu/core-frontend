@@ -51,7 +51,7 @@ export function ticketTimeline(
   if (ticket.sent === true) {
     items.push({ id: 'mail', title: 'Bilet gönderildi', icon: Mail, tone: 'neutral' });
   } else if (ticket.sent === false) {
-    items.push({ id: 'mail', title: 'Posta gitmedi', icon: MailWarning, tone: 'warning' });
+    items.push({ id: 'mail', title: 'Bilet gitmedi', icon: MailWarning, tone: 'warning' });
   }
   const entries = [...(ticket.checkIns ?? [])].sort(
     (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
@@ -78,15 +78,23 @@ export function ticketTimeline(
   return items;
 }
 
+/** Whether the registration has an entry in every session it could enter: nothing left to mark. */
+export function enteredEverySession(
+  ticket: Pick<Ticket, 'checkIns'>,
+  sessions: readonly Pick<DoorSession, 'id' | 'cancelled'>[],
+): boolean {
+  const open = sessions.filter((session) => !session.cancelled);
+  const entered = new Set((ticket.checkIns ?? []).map((entry) => entry.sessionId));
+  return open.length > 0 && open.every((session) => entered.has(session.id));
+}
+
 /** One registration beside the list: who, what to do, what happened, the form's answers. */
 export function TicketPanel({
   ticket,
   people,
   event,
   sessions,
-  attendSession,
   showName = false,
-  error,
   onMarkAttended,
   onResend,
   onRenew,
@@ -99,12 +107,9 @@ export function TicketPanel({
   people: Map<string, Person>;
   event?: TicketSourceEvent | null;
   sessions: readonly DoorSession[];
-  /** The session "Katıldı" writes to. */
-  attendSession?: DoorSession;
   /** The drawer's title names the person; a docked panel says it here. */
   showName?: boolean;
-  /** Why the last Katıldı was refused; said under the buttons, where it was pressed. */
-  error?: string;
+  /** "Girdi işaretle": asks for the session, then writes the entry. */
   onMarkAttended?: (ticket: Ticket) => void;
   onResend?: (ticket: Ticket) => void;
   onRenew?: (ticket: Ticket) => void;
@@ -130,8 +135,7 @@ export function TicketPanel({
         : null;
   const name = ticketApplicantName(ticket, people);
   const email = ticketApplicantEmail(ticket, people);
-  const inSession =
-    attendSession && (ticket.checkIns ?? []).some((entry) => entry.sessionId === attendSession.id);
+  const entered = enteredEverySession(ticket, sessions);
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-3">
@@ -208,16 +212,16 @@ export function TicketPanel({
             Geri al
           </Button>
         ) : null}
-        {onMarkAttended && !cancelled ? (
+        {onMarkAttended && !cancelled && sessions.length > 0 ? (
           <Button
             className={BUTTON_TEXT}
             size="sm"
-            variant={inSession ? 'outline' : 'primary'}
-            disabled={!attendSession || inSession}
+            variant={entered ? 'outline' : 'primary'}
+            disabled={entered}
             onClick={() => onMarkAttended(ticket)}
           >
             <CheckCircle2 className="size-4" />
-            {inSession ? 'Girişi var' : 'Katıldı'}
+            {entered ? 'Girişi var' : 'Girdi işaretle'}
           </Button>
         ) : null}
         {onResend && !cancelled ? (
@@ -255,11 +259,6 @@ export function TicketPanel({
         ) : null}
       </div>
       {shutLine ? <p className="text-muted-foreground -mt-4 text-[13px]/5">{shutLine}</p> : null}
-      {error ? (
-        <p role="alert" className="text-destructive -mt-4 text-sm">
-          {error}
-        </p>
-      ) : null}
       <section aria-label="Geçmiş" className="space-y-2">
         <h3 className="text-foreground text-sm font-semibold">Geçmiş</h3>
         <Timeline items={ticketTimeline(ticket, sessions, event)} />

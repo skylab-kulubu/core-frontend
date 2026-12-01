@@ -27,6 +27,7 @@ export function ObjectPageHeader({
   badges,
   meta,
   cover,
+  compact = false,
 }: {
   /** The kind of thing and whose it is: "Etkinlik · GECEKODU". */
   eyebrow?: ReactNode;
@@ -37,6 +38,8 @@ export function ObjectPageHeader({
   meta?: ReactNode;
   /** The picture and the initials that stand in for it; none: no picture place. */
   cover?: { src?: string; initials: string };
+  /** On a phone, the picture small beside the name (an object's inner pages), not over it. */
+  compact?: boolean;
 }) {
   return (
     <div
@@ -44,12 +47,18 @@ export function ObjectPageHeader({
       className="border-border-subtle bg-card relative overflow-hidden rounded-xl border"
     >
       {cover ? <CoverBackdrop src={cover.src} /> : null}
-      <div className="relative flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-5 sm:p-4">
+      <div
+        className={cn(
+          'relative flex gap-3 p-3 sm:flex-row sm:items-center sm:gap-5 sm:p-4',
+          compact ? 'flex-row items-center' : 'flex-col',
+        )}
+      >
         {cover ? (
           <CoverFrame
             src={cover.src}
             initials={cover.initials}
-            className="w-full shrink-0 sm:w-52"
+            // The initials shrink with a small frame (the picture's frame takes the class too)
+            className={cn('shrink-0 sm:w-52', compact ? 'w-20 text-base sm:text-2xl' : 'w-full')}
           />
         ) : null}
         <div className="min-w-0 flex-1 space-y-1.5">
