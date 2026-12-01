@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { ticketsApi } from '@/lib/api/tickets';
 import type { SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
@@ -14,7 +14,8 @@ import type { UserDto } from '@/types/api';
  * that follow no group rule.
  */
 export function useNavigationContext(user: UserDto): SidebarNavigationContext {
-  const [doorEventIds, setDoorEventIds] = useState<string[]>([]);
+  // null until core's door list answers
+  const [doorEventIds, setDoorEventIds] = useState<string[] | null>(null);
   // core's editableSites, from the chrome's one capabilities read; a failed read
   // shows no site (the CMS decides edits anyway)
   const capabilities = useCapabilities();
@@ -35,6 +36,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // Ekiplerim only once core names a Team the person leads (delegation on)
   const managedTeamsVisible =
     capabilities.status === 'ready' && (capabilities.data.managedTeams?.length ?? 0) > 0;
+  const settled = doorEventIds !== null && capabilities.status !== 'loading';
 
   useEffect(() => {
     let cancelled = false;
@@ -43,19 +45,48 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       .then((events) => {
         if (!cancelled) setDoorEventIds(events.map((event) => event.id));
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setDoorEventIds((shown) => shown ?? []);
+      });
     return () => {
       cancelled = true;
     };
   }, [user.groups, user.id]);
 
-  return {
-    hasDoorAssignment: doorEventIds.length > 0,
-    appsVisible,
-    managedTeamsVisible,
-    managementTermsVisible,
-    subjectRequestsVisible,
-    mapRegionsVisible,
-    editSites,
-  };
+  const hasDoorAssignment = (doorEventIds?.length ?? 0) > 0;
+  return useMemo(
+    () => ({
+      hasDoorAssignment,
+      appsVisible,
+      managedTeamsVisible,
+      managementTermsVisible,
+      subjectRequestsVisible,
+      mapRegionsVisible,
+      editSites,
+      settled,
+    }),
+    [
+      hasDoorAssignment,
+      appsVisible,
+      managedTeamsVisible,
+      managementTermsVisible,
+      subjectRequestsVisible,
+      mapRegionsVisible,
+      editSites,
+      settled,
+    ],
+  );
+}
+
+const ChromeNavigation = createContext<SidebarNavigationContext | null>(null);
+
+/** Hands the chrome's navigation facts to its pages, so they read the menu the sidebar shows. */
+export const ChromeNavigationProvider = ChromeNavigation.Provider;
+
+/** Outside the chrome (a page drawn alone) there are no facts beyond the groups to wait for. */
+const ALONE: SidebarNavigationContext = { settled: true };
+
+/** The chrome's navigation facts, such as where Özet sends a person whose menu has no Özet. */
+export function useChromeNavigation(): SidebarNavigationContext {
+  return useContext(ChromeNavigation) ?? ALONE;
 }

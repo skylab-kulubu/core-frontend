@@ -4,15 +4,17 @@ import { Notice, Skeleton } from '@skylab-kulubu/skylcn-ui';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { TodoCard, TodoLine, WeekCard } from '@/components/dashboard/HomeSections';
+import { NoPanelAccess } from '@/components/layout/NoPanelAccess';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { useChromeNavigation } from '@/components/layout/use-navigation-context';
 import { useAuth } from '@/context/AuthContext';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
-import { ticketsApi } from '@/lib/api/tickets';
 import { canSeeSchedulingNav, isPrivileged } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { homeView } from '@/lib/dashboard/home';
-import { searchPages } from '@/lib/navigation/sidebar-nav';
+import { panelHome } from '@/lib/navigation/sidebar-nav';
 
 // The charts and their library load on their own, after the strip
 const HomeCharts = dynamic(() => import('@/components/dashboard/HomeCharts'), {
@@ -42,37 +44,41 @@ type SummaryState =
   | { kind: 'ok'; summary: DashboardSummary };
 
 /**
+ * Where the panel opens for the signed-in person: Özet when their menu has it; else the
+ * menu's first page (a member with short links alone goes to Kısa link, door staff to
+ * Kapı); `null` when the menu has nothing; `undefined` while core and the doors answer.
+ * The groups and roles answer most people at once.
+ */
+function useHome(): string | null | undefined {
+  const { user } = useAuth();
+  const navigation = useChromeNavigation();
+  if (!user) return '/dashboard';
+  const quick = panelHome(user);
+  if (quick) return quick;
+  return navigation.settled ? panelHome(user, navigation) : undefined;
+}
+
+/**
  * The home page: a thin strip of what waits on the reader and the week, then
  * the graphic summary. One request to core (GET /v1/dashboard/summary), scoped
- * by core to the reader's role and teams.
+ * by core to the reader's role and teams. Whom the menu offers no Özet lands on
+ * their own first page, and someone the panel gives nothing is told so.
  */
 export default function DashboardPage() {
   const { user } = useAuth();
   const router = useRouter();
   const [state, setState] = useState<SummaryState>({ kind: 'loading' });
-  // Whom the menu shows no Özet (door staff alone) lands on their doors, as the menu leads them
-  const ownHome = user ? searchPages(user).some((page) => page.href === '/dashboard') : true;
-  const [leaving, setLeaving] = useState(false);
+  const home = useHome();
+  const ownHome = home === '/dashboard';
 
   useEffect(() => {
-    if (ownHome) return;
-    let cancelled = false;
-    ticketsApi
-      .listDoorEvents()
-      .then((events) => {
-        if (cancelled || events.length === 0) return;
-        setLeaving(true);
-        router.replace('/qr');
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [ownHome, router]);
+    if (home && home !== '/dashboard') router.replace(home);
+  }, [home, router]);
   // The server's clock is not the reader's, so dates wait for the browser
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
+    if (!ownHome) return;
     let cancelled = false;
     setNow(new Date());
     dashboardApi
@@ -87,7 +93,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [ownHome, user?.id]);
 
   const groups = user?.groups;
   const view = useMemo(
@@ -99,7 +105,8 @@ export default function DashboardPage() {
   // Nothing waiting: one line, and the week takes the row
   const todoCard = loading ? Boolean(groups && isPrivileged(groups)) : Boolean(todo?.length);
 
-  if (leaving) return null;
+  if (home === null) return <NoPanelAccess user={user} />;
+  if (!ownHome) return <PageSkeleton />;
 
   return (
     <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6">

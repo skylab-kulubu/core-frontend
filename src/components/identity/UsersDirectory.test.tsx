@@ -102,7 +102,7 @@ beforeEach(() => {
 });
 
 describe('UsersDirectory with core’s directory', () => {
-  it('lists everyone a page at a time with the member figures over them', async () => {
+  it('lists everyone a page at a time with the member figures, not the chart, over them', async () => {
     render(<UsersDirectory {...props} />);
     expect(await screen.findByText('Grace Hopper')).toBeInTheDocument();
     expect(screen.getByText('Alan Turing')).toBeInTheDocument();
@@ -113,7 +113,8 @@ describe('UsersDirectory with core’s directory', () => {
       filter: '',
     });
     expect(await screen.findByText('187')).toBeInTheDocument();
-    expect(screen.getByText('Aylık yeni üye')).toBeInTheDocument();
+    // The monthly joiners' chart is Özet's alone
+    expect(screen.queryByText('Aylık yeni üye')).not.toBeInTheDocument();
     // No school address yet: said in the row
     expect(screen.getByText('Yok')).toBeInTheDocument();
   });

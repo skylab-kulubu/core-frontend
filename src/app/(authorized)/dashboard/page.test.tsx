@@ -1,14 +1,14 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import DashboardPage from '@/app/(authorized)/dashboard/page';
+import { ChromeNavigationProvider } from '@/components/layout/use-navigation-context';
 import { useAuth } from '@/context/AuthContext';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
 import { ProblemError } from '@/lib/api/core';
-import { ticketsApi } from '@/lib/api/tickets';
+import type { SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
 
 jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('@/lib/api/dashboard', () => ({ dashboardApi: { summary: jest.fn() } }));
-jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listDoorEvents: jest.fn() } }));
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
@@ -45,12 +45,22 @@ const base: DashboardSummary = {
   members: null,
 };
 
-function signIn(groups: string[]) {
-  (useAuth as jest.Mock).mockReturnValue({ user: { id: 'u1', groups, roles: [] } });
+function signIn(groups: string[], roles: string[] = []) {
+  (useAuth as jest.Mock).mockReturnValue({
+    user: { id: 'u1', groups, roles, firstName: 'deniz', lastName: 'aydın' },
+  });
+}
+
+/** The page inside the chrome, which hands it the menu's facts (core's answers, the doors). */
+function renderInChrome(navigation: SidebarNavigationContext) {
+  return render(
+    <ChromeNavigationProvider value={navigation}>
+      <DashboardPage />
+    </ChromeNavigationProvider>,
+  );
 }
 
 beforeEach(() => {
-  (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([]);
   jest.useFakeTimers({
     now: new Date('2026-11-22T12:00:00Z'),
     doNotFake: ['setTimeout', 'queueMicrotask', 'nextTick'],
@@ -126,10 +136,11 @@ it('asks core once and shows the strip of to-dos and the week above the charts',
   expect(dashboardApi.summary).toHaveBeenCalledTimes(1);
 });
 
-it('gives a Member without a team role the week without links, and the club charts', async () => {
-  signIn(['/UYELER/ARGE/WEBLAB']);
+it('gives a Leader the week and the charts of their teams', async () => {
+  signIn(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
   (dashboardApi.summary as jest.Mock).mockResolvedValue({
     ...base,
+    ownerTeams: ['GECEKODU'],
     home: {
       ...charts,
       todo: null,
@@ -140,9 +151,8 @@ it('gives a Member without a team role the week without links, and the club char
   render(<DashboardPage />);
 
   expect(await screen.findByText('Bu hafta etkinlik yok')).toBeInTheDocument();
-  expect(screen.getByTestId('charts')).toHaveTextContent('|false');
-  expect(screen.queryByRole('link', { name: 'Takvim' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('region', { name: /^Yapılacaklar/ })).not.toBeInTheDocument();
+  expect(screen.getByTestId('charts')).toHaveTextContent('GECEKODU|false');
+  expect(mockReplace).not.toHaveBeenCalled();
 });
 
 it('says when nothing waits on the reader', async () => {
@@ -163,52 +173,43 @@ it('says when nothing waits on the reader', async () => {
   expect(screen.getByRole('region', { name: /^Bu hafta/ })).toBeInTheDocument();
 });
 
-it('sends door staff, whom the menu shows no Özet, to their doors', async () => {
-  signIn(['/UYELER/ARGE/WEBLAB']);
-  (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([{ id: 'e1', name: 'Hackathon' }]);
-  (dashboardApi.summary as jest.Mock).mockResolvedValue({
-    ...base,
-    home: {
-      ...charts,
-      todo: null,
-      week: { from: '', to: '', events: [], sessions: [] },
-      compare: null,
-    },
-  } satisfies DashboardSummary);
-  render(<DashboardPage />);
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/qr'));
+it('sends a member with short links alone to Kısa link at once', () => {
+  signIn(['/UYELER/ARGE/WEBLAB'], ['url:access']);
+  // No need to wait for core: the roles say it
+  renderInChrome({ settled: false });
+  expect(mockReplace).toHaveBeenCalledWith('/urls');
+  expect(dashboardApi.summary).not.toHaveBeenCalled();
+  expect(screen.queryByRole('heading', { name: 'Özet' })).not.toBeInTheDocument();
 });
 
-it('keeps a Member with no door on the page, and asks nothing of a reader with Özet', async () => {
+it('sends door staff, whom the menu shows no Özet, to their doors', () => {
   signIn(['/UYELER/ARGE/WEBLAB']);
-  (dashboardApi.summary as jest.Mock).mockResolvedValue({
-    ...base,
-    home: {
-      ...charts,
-      todo: null,
-      week: { from: '', to: '', events: [], sessions: [] },
-      compare: null,
-    },
-  } satisfies DashboardSummary);
-  render(<DashboardPage />);
-  expect(await screen.findByText('Bu hafta etkinlik yok')).toBeInTheDocument();
+  renderInChrome({ settled: true, hasDoorAssignment: true });
+  expect(mockReplace).toHaveBeenCalledWith('/qr');
+  expect(dashboardApi.summary).not.toHaveBeenCalled();
+});
+
+it('tells a member the panel gives no page that they have no access, once the menu is whole', () => {
+  signIn(['/UYELER/ARGE/WEBLAB']);
+  const view = renderInChrome({ settled: false });
+  // core and the doors have not answered yet: no verdict
+  expect(screen.queryByRole('heading', { name: 'Bu panelde yetkin yok' })).not.toBeInTheDocument();
+
+  view.rerender(
+    <ChromeNavigationProvider value={{ settled: true }}>
+      <DashboardPage />
+    </ChromeNavigationProvider>,
+  );
+  expect(screen.getByRole('heading', { name: 'Bu panelde yetkin yok' })).toBeInTheDocument();
+  expect(screen.getByText('Deniz Aydın')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Hesap merkezi' })).toHaveAttribute(
+    'href',
+    'https://my.yildizskylab.com',
+  );
+  expect(screen.getByRole('button', { name: 'Çıkış yap' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Özet' })).not.toBeInTheDocument();
+  expect(dashboardApi.summary).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
-});
-
-it('does not read the doors of a reader whose menu has Özet', async () => {
-  signIn(['/YK']);
-  (dashboardApi.summary as jest.Mock).mockResolvedValue({
-    ...base,
-    home: {
-      ...charts,
-      todo: null,
-      week: { from: '', to: '', events: [], sessions: [] },
-      compare: null,
-    },
-  } satisfies DashboardSummary);
-  render(<DashboardPage />);
-  await screen.findByText('Bu hafta etkinlik yok');
-  expect(ticketsApi.listDoorEvents).not.toHaveBeenCalled();
 });
 
 it('shows core’s problem when the summary cannot be read', async () => {
