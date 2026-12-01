@@ -818,7 +818,7 @@ describe('EventCertificatesPanel certificate mail', () => {
     expect(within(list).getAllByText('Gönderilemedi').length).toBeGreaterThan(0);
     expect(within(list).getAllByText('Gönderildi').length).toBeGreaterThan(0);
     // Why, in words, never the code
-    expect(within(list).getAllByText("SkyNotify'a ulaşılamadı").length).toBeGreaterThan(0);
+    expect(within(list).getAllByText("Notify'a ulaşılamadı").length).toBeGreaterThan(0);
     expect(screen.queryByText(/skynotify_/)).not.toBeInTheDocument();
     expect(screen.getByText('1 gönderilemedi')).toBeInTheDocument();
   });
