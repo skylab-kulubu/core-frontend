@@ -31,6 +31,32 @@ jest.mock(
 );
 jest.mock('@/lib/api/teams', () => jest.requireActual('@/test/event-workspace').teamsModule);
 jest.mock('@/lib/api/seasons', () => jest.requireActual('@/test/event-workspace').seasonsModule);
+jest.mock('@/lib/api/door-staff', () => ({
+  doorStaffApi: {
+    stats: jest.fn(() =>
+      Promise.resolve({
+        scope: 'all',
+        staff: [
+          {
+            userId: 'u1',
+            name: 'Elif Kaya',
+            people: { scan: 3, desk: 1, walkIn: 0, total: 4 },
+            entries: { scan: 3, desk: 1, walkIn: 0, total: 4 },
+            checkIns: { scan: 0, desk: 0, total: 0 },
+            walkIns: 0,
+            undone: 0,
+            undid: 0,
+            firstAt: null,
+            lastAt: null,
+            hours: [],
+          },
+        ],
+        others: null,
+      }),
+    ),
+  },
+}));
+jest.mock('@skylab-kulubu/skylcn-ui/charts', () => ({ BarChart: () => null }));
 jest.mock('@/lib/api/capabilities', () => ({
   capabilitiesApi: { get: jest.fn(() => Promise.reject(new TypeError('Failed to fetch'))) },
 }));
@@ -52,6 +78,9 @@ describe('Kapı', () => {
     expect(screen.getByRole('button', { name: 'Oturum QR' })).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Kapı düzeni' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Kapı görevlileri' })).toBeInTheDocument();
+    // Who wrote what at the door, for who reads the event's tickets
+    const stats = await screen.findByRole('region', { name: 'Kim kaç kişi kaydetti' });
+    expect(await within(stats).findByText('Elif Kaya')).toBeInTheDocument();
   });
 
   it('saves the door staff by their card’s Kaydet, sending only them', async () => {
