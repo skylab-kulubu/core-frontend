@@ -66,4 +66,25 @@ describe('ObjectPage on a page that is one list (SkyForms’ answers page)', () 
       'md:overflow-y-auto',
     );
   });
+
+  it('keeps the band, the commands and the menu when a tab that fits opens (the focus stays)', () => {
+    const page = (fit: boolean) => (
+      <ObjectPage
+        fit={fit}
+        header={band(fit)}
+        commands={<button type="button">Kapı</button>}
+        menu={menu}
+      >
+        <div>sekme</div>
+      </ObjectPage>
+    );
+    const { rerender } = render(page(false));
+    const command = screen.getByRole('button', { name: 'Kapı' });
+    command.focus();
+    rerender(page(true));
+    expect(screen.getByRole('button', { name: 'Kapı' })).toBe(command);
+    expect(document.activeElement).toBe(command);
+    rerender(page(false));
+    expect(document.activeElement).toBe(command);
+  });
 });

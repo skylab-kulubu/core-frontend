@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  AppShellFill,
   Card,
   DescriptionList,
   SideNav,
@@ -67,7 +66,10 @@ export function ObjectPageHeader({
           ) : null}
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
             <div className="flex min-w-0 items-baseline gap-x-1.5">
-              <h1 className="text-foreground-strong truncate text-base leading-tight font-semibold">
+              <h1
+                title={title}
+                className="text-foreground-strong truncate text-base leading-tight font-semibold"
+              >
                 {title}
               </h1>
               {section ? (
@@ -170,44 +172,40 @@ export function ObjectPage({
   fit?: boolean;
   children: ReactNode;
 }) {
-  const page = fit ? children : <ListPagesFlow>{children}</ListPagesFlow>;
-  const body = menu ? (
-    <SideNavLayout
-      nav={
-        <SideNav
-          aria-label={menu.label}
-          sections={menu.sections}
-          activeHref={menu.activeHref}
-          className={menu.className}
-        />
-      }
+  // One tree whether the page fits or not: moving between an object's pages must not build the
+  // band, the commands and the menu again (the focus would fall to the body). Only classes, the
+  // slot and the list pages' choice change. The fitting slot is skylcn-ui's AppShellFill's, so
+  // the shell gives the page its height; its classes are AppShellFill's too.
+  return (
+    <div
+      data-slot={fit ? 'app-shell-fill' : 'object-page'}
+      className={fit ? 'flex flex-col gap-4 md:h-full md:min-h-0' : 'space-y-4'}
     >
-      {page}
-    </SideNavLayout>
-  ) : (
-    <div className={cn('min-w-0', fit && 'flex flex-col md:min-h-0 md:flex-1')}>{page}</div>
-  );
-  const top = (
-    <>
       <header className="shrink-0 space-y-2">
         {header}
         {commands}
       </header>
       {notices}
-    </>
-  );
-  if (fit) {
-    return (
-      <AppShellFill data-fit="list">
-        {top}
-        {menu ? <div className={FIT_ROW}>{body}</div> : body}
-      </AppShellFill>
-    );
-  }
-  return (
-    <div className="space-y-4" data-slot="object-page">
-      {top}
-      {body}
+      <div
+        className={cn('min-w-0', fit && (menu ? FIT_ROW : 'flex flex-col md:min-h-0 md:flex-1'))}
+      >
+        {menu ? (
+          <SideNavLayout
+            nav={
+              <SideNav
+                aria-label={menu.label}
+                sections={menu.sections}
+                activeHref={menu.activeHref}
+                className={menu.className}
+              />
+            }
+          >
+            <ListPagesFlow flow={!fit}>{children}</ListPagesFlow>
+          </SideNavLayout>
+        ) : (
+          <ListPagesFlow flow={!fit}>{children}</ListPagesFlow>
+        )}
+      </div>
     </div>
   );
 }
