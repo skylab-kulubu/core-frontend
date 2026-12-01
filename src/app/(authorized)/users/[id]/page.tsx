@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { Button, Notice } from '@skylab-kulubu/skylcn-ui';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { LoadError } from '@/components/chrome/LoadError';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
-import { StateCard } from '@/components/chrome/StateCard';
-import { AccountSecurity } from '@/components/identity/AccountSecurity';
+import { StatusChip } from '@/components/chrome/StatusChip';
+import { useAccountCommands } from '@/components/identity/AccountCommands';
+import { AccountHistory, AccountSecurity } from '@/components/identity/AccountSecurity';
 import { CardSection, UserCardView } from '@/components/identity/UserCardView';
 import { useMemberAdd } from '@/components/identity/use-member-add';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
@@ -20,15 +22,19 @@ import {
 import { userAccountApi, type UserAccount } from '@/lib/api/user-account';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { isPrivileged } from '@/lib/auth/groups';
+import { personTabFrom, personTabHref } from '@/lib/person-tabs';
 import { pickerMatch } from '@/lib/picker';
 import { useAppCan } from '@/lib/use-app-can';
 import { useAuth } from '@/context/AuthContext';
 import { appName, appRoleName } from '@/lib/role-labels';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
+import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
 export default function UserDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const search = useSearchParams();
   const { user } = useAuth();
   // core's capabilities decide the buttons (a DK member reads, writes nothing);
   // the group rule stands in only when they cannot be read
@@ -52,6 +58,17 @@ export default function UserDetailPage() {
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
   const memberAdd = useMemberAdd();
+  const personName = card
+    ? `${card.firstName ?? ''} ${card.lastName ?? ''}`.trim() || card.email
+    : '';
+  const accountCommands = useAccountCommands({
+    // Only whoever reads the full card acts on the account
+    account: canReadAccount ? account : null,
+    personName,
+    onChanged: async () => {
+      await Promise.all([loadAccount(), load()]);
+    },
+  });
 
   async function load() {
     try {
@@ -125,8 +142,25 @@ export default function UserDetailPage() {
     return <LoadError title={error} onRetry={load} />;
   }
   if (!card) return <PageSkeleton variant="detail" />;
-  const name = `${card.firstName ?? ''} ${card.lastName ?? ''}`.trim() || card.email;
+  const name = personName;
   const cardId = card.id;
+  // The account tabs show for whoever reads the full card, as the account section did
+  const tab = personTabFrom(
+    search?.get('tab'),
+    canReadAccount ? ['genel', 'gruplar', 'hesap', 'girisler'] : ['genel', 'gruplar'],
+  );
+  // The status, the lock and the account commands: only for whoever reads the full card
+  const activeAccount = canReadAccount && account?.status === 'active' ? account : null;
+  const accountPending = (title: string) =>
+    accountError ? (
+      <CardSection title={title}>
+        <LoadError title={accountError} onRetry={loadAccount} />
+      </CardSection>
+    ) : (
+      <CardSection title={title}>
+        <p className="text-subtle-foreground text-sm">Yükleniyor…</p>
+      </CardSection>
+    );
 
   function askLogout() {
     confirm({
@@ -176,26 +210,64 @@ export default function UserDetailPage() {
         onAddGroup={canAddGroup ? () => void openGroups() : undefined}
         onRemoveRole={removeRole}
         onLogout={canWrite ? askLogout : undefined}
-        wideSections={
-          !canReadAccount ? null : account ? (
+        tab={tab}
+        onOpenTab={(next) => router.push(personTabHref(cardId, next))}
+        status={
+          activeAccount ? (
+            !activeAccount.enabled ? (
+              <StatusChip kind="passive" label="Oturum açamaz" />
+            ) : activeAccount.lockout.locked ? (
+              <StatusChip kind="pending" label="Geçici kilitli" />
+            ) : (
+              <StatusChip kind="active" label="Oturum açabilir" />
+            )
+          ) : null
+        }
+        menuItems={accountCommands.items}
+        commandError={accountCommands.error}
+        notices={
+          activeAccount?.lockout.locked ? (
+            <Notice
+              tone="warning"
+              title="Hesap geçici kilitli"
+              action={
+                accountCommands.unlock ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className={BUTTON_TEXT}
+                    onClick={accountCommands.unlock}
+                  >
+                    Kilidi aç
+                  </Button>
+                ) : undefined
+              }
+            >
+              {activeAccount.lockout.failures} hatalı oturum açma denemesi
+            </Notice>
+          ) : undefined
+        }
+        account={
+          !canReadAccount ? undefined : account ? (
             <AccountSecurity
               account={account}
-              personName={name}
               onChanged={async () => {
                 await Promise.all([loadAccount(), load()]);
               }}
             />
-          ) : accountError ? (
-            <CardSection title="Hesap ve güvenlik">
-              <LoadError title={accountError} onRetry={loadAccount} />
-            </CardSection>
           ) : (
-            <CardSection title="Hesap ve güvenlik">
-              <p className="text-subtle-foreground text-sm">Yükleniyor…</p>
-            </CardSection>
+            accountPending('Hesap ve güvenlik')
+          )
+        }
+        history={
+          !canReadAccount ? undefined : account ? (
+            <AccountHistory account={account} />
+          ) : (
+            accountPending('Oturum geçmişi')
           )
         }
       />
+      {accountCommands.dialogs}
       {confirmDialog}
       {canAddGroup ? (
         <PickerDrawer
