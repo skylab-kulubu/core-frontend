@@ -852,6 +852,8 @@ export function EventWorkspace({
     content: files > 0 || (can.canMutate && openTab === 'content'),
     raffles: (can.canMutate || can.canAssign) && ((raffleCount ?? 0) > 0 || openTab === 'raffles'),
     settings: can.canMutate,
+    // YK, ADMIN and DK read every event: DK sees its feedback form there, without its switches
+    emails: can.canMutate || privileged,
     counts: {
       participants: can.canTickets && ticketsLoaded ? tickets.length : undefined,
       program: sessions.length || undefined,

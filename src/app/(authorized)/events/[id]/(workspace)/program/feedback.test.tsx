@@ -4,6 +4,7 @@ import React from 'react';
 import EventOverviewPage from '@/app/(authorized)/events/[id]/(workspace)/page';
 import EventEmailsPage from '@/app/(authorized)/events/[id]/(workspace)/emails/page';
 import EventProgramPage from '@/app/(authorized)/events/[id]/(workspace)/program/page';
+import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { eventDaysApi } from '@/lib/api/eventDays';
 import { eventsApi } from '@/lib/api/events';
@@ -44,6 +45,15 @@ jest.mock('@/lib/api/skyforms', () => ({
 jest.mock('@/lib/scheduling/save-event', () =>
   jest.requireActual('@/test/event-workspace').saveEventModule(),
 );
+// Unreadable by default (the group rule stands); a test sets core's answer
+jest.mock('@/lib/api/capabilities', () => ({
+  capabilitiesApi: { get: jest.fn(() => Promise.reject(new TypeError('Failed to fetch'))) },
+}));
+afterEach(() => {
+  (capabilitiesApi.get as jest.Mock).mockImplementation(() =>
+    Promise.reject(new TypeError('Failed to fetch')),
+  );
+});
 
 // jsdom has no PointerEvent; base-ui's Switch sends one on a click
 beforeAll(() => {
@@ -311,6 +321,56 @@ describe('Postalar: the Sessions for the Event form (event_with_sessions)', () =
     await renderEmails();
     await screen.findByRole('heading', { name: 'GeceKodu' });
     expect(screen.queryByText('Formda oturumlar')).not.toBeInTheDocument();
+  });
+
+  it('opens Postalar to DK with the feedback form read only: its counts, no Şimdi gönder', async () => {
+    signInAs(['/UYELER/DK']);
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: {},
+      teams: [],
+      otherTeams: { can: { 'event.update': false, 'ticket.read': true } },
+      noOwnerTeam: { can: { 'event.update': false } },
+    });
+    (eventsApi.get as jest.Mock).mockResolvedValue({
+      ...workspaceEvent,
+      feedbackMode: 'event',
+      feedbackFormUrl: FORM,
+    });
+    (eventsApi.feedbackCounts as jest.Mock).mockResolvedValue({
+      event: { sent: 18, answered: 7 },
+      sessions: [],
+    });
+    await renderEmails();
+    const menu = screen.getByRole('navigation', { name: 'Etkinlik' });
+    await waitFor(() =>
+      expect(within(menu).getByRole('link', { name: 'Postalar' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      ),
+    );
+    const card = await screen.findByRole('region', { name: 'Geri bildirim formu' });
+    expect(await within(card).findByText('Gönderilen 18 · Cevaplayan 7')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Şimdi gönder' })).not.toBeInTheDocument(),
+    );
+    // The mails' switches stay the editors'
+    expect(screen.queryByRole('heading', { name: 'Otomatik postalar' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Bu etkinliği düzenleme yetkin yok')).not.toBeInTheDocument();
+  });
+
+  it('keeps Postalar shut to a member who neither edits the event nor reads every event', async () => {
+    signInAs(['/UYELER/ARGE/WEBLAB']);
+    (eventsApi.get as jest.Mock).mockResolvedValue({
+      ...workspaceEvent,
+      feedbackFormUrl: FORM,
+    });
+    await renderEmails();
+    expect(await screen.findByText('Bu etkinliği düzenleme yetkin yok')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Etkinlik' })).queryByRole('link', {
+        name: 'Postalar',
+      }),
+    ).not.toBeInTheDocument();
   });
 
   it('keeps the event’s feedback form, its counts and Şimdi gönder on Postalar', async () => {

@@ -49,7 +49,7 @@ export default function EventFeaturesSettingsPage() {
   ];
   return (
     <EventSettingsCards>
-      <EventCardFrame id="ozellikler" title="Ek bölümler">
+      <EventCardFrame id="ozellikler" title="Özellikler">
         <ListPanel status={{ kind: 'ready' }}>
           {parts.map(({ key, icon: Icon, title, state, href }) => (
             <ListItem

@@ -194,6 +194,46 @@ describe('event overview', () => {
     expect(screen.queryByText('Geri bildirim formu')).not.toBeInTheDocument();
   });
 
+  it('gives a reader who does not edit the event its facts, read only, in place of the to-dos', async () => {
+    signInAs(['/UYELER/DK']);
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: {},
+      teams: [],
+      otherTeams: { can: { 'event.update': false, 'ticket.read': true } },
+      noOwnerTeam: { can: { 'event.update': false } },
+    });
+    opensLive();
+    (eventsApi.get as jest.Mock).mockResolvedValue({
+      ...live,
+      seasonId: 's1',
+      coOrganizerTeams: ['WEBLAB'],
+      doorStaffIds: ['u1', 'u2'],
+      registrationClosesAt: '2026-11-30T23:59:00+03:00',
+      locationAddress: 'Davutpaşa Kampüsü',
+      description: 'Gece boyu kod',
+    });
+    const { seasonsApi } = jest.requireMock('@/lib/api/seasons');
+    seasonsApi.list.mockResolvedValue([{ id: 's1', name: '2026-2027' }]);
+    await renderEventTab(<EventOverviewPage />);
+    const facts = (await screen.findByRole('heading', { name: 'Bilgiler' })).closest('section')!;
+    expect(within(facts).getByText('GECEKODU · Ortak: WEBLAB')).toBeInTheDocument();
+    expect(await within(facts).findByText('2026-2027')).toBeInTheDocument();
+    expect(within(facts).getByText('2 kişi')).toBeInTheDocument();
+    expect(within(facts).getByText(/^30 Kasım 2026/)).toBeInTheDocument();
+    expect(within(facts).getByText('Davutpaşa Kampüsü')).toBeInTheDocument();
+    expect(within(facts).getByText('Gece boyu kod')).toBeInTheDocument();
+    // Read only: nothing in it opens a setting
+    expect(within(facts).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('keeps the editor’s overview without the facts', async () => {
+    signInAs(['/UYELER/YK']);
+    opensLive();
+    await renderEventTab(<EventOverviewPage />);
+    await screen.findByRole('heading', { name: 'Yapılacaklar' });
+    expect(screen.queryByRole('heading', { name: 'Bilgiler' })).not.toBeInTheDocument();
+  });
+
   it('shows a reader who does not edit the event no to-do list', async () => {
     signInAs(['/UYELER/DK']);
     // core: DK reads every event and writes none

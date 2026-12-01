@@ -8,14 +8,14 @@ import {
   EventSettingsCards,
 } from '@/components/scheduling/settings/EventSettingsCard';
 
-/** Etkinlik ayarları › Görünürlük ve yayın: its season, Sıralamalı, prize and LinkedIn. */
+/** Ayarlar › Yayın: its season, Sıralamalı, prize and LinkedIn. */
 export default function EventVisibilitySettingsPage() {
   const { editor } = useEventWorkspace();
   return (
     <EventSettingsCards>
       <EventSettingsCard
         id="yayin"
-        title="Görünürlük ve yayın"
+        title="Yayın"
         fields={['seasonId', 'ranked', 'prizeInfo', 'linkedin']}
       >
         {(fields) => (

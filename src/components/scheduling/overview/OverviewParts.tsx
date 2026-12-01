@@ -1,6 +1,14 @@
 'use client';
 
-import { CopyButton, IconButton, ListItem, ListPanel, cn } from '@skylab-kulubu/skylcn-ui';
+import {
+  CopyButton,
+  DescriptionList,
+  IconButton,
+  ListItem,
+  ListPanel,
+  cn,
+  type DescriptionItem,
+} from '@skylab-kulubu/skylcn-ui';
 import { CheckCircle2, Circle, Link2, QrCode } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -15,9 +23,11 @@ import {
   checkedInCount,
   eventShareLinks,
   sessionNowAndNext,
+  eventWhenLong,
   sessionWhen,
   type ReadinessItem,
 } from '@/lib/event-overview';
+import { organizersLine } from '@/lib/event-organizers';
 import { rosterViewCounts } from '@/lib/roster-insights';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -194,6 +204,33 @@ export function ShareLinks({ event }: { event: CoreEvent }) {
       </Drawer>
     </>
   );
+}
+
+/**
+ * The event's facts for who reads it without editing it (DK, a door staff member): what the
+ * editors set under Ayarlar, read only. Empty facts are left out.
+ */
+export function EventFacts({ event, seasonName }: { event: CoreEvent; seasonName?: string }) {
+  const doorStaff = event.doorStaffIds?.length ?? 0;
+  const closes = event.registrationClosesAt
+    ? eventWhenLong({ startDate: event.registrationClosesAt })
+    : '';
+  const items: DescriptionItem[] = [
+    { label: 'Ekip', value: organizersLine(event) },
+    ...(seasonName ? [{ label: 'Sezon', value: seasonName }] : []),
+    ...(closes ? [{ label: 'Kayıt kapanışı', value: closes }] : []),
+    { label: 'Kapı görevlisi', value: doorStaff ? `${doorStaff} kişi` : 'Yok' },
+    ...(event.locationAddress?.trim() ? [{ label: 'Adres', value: event.locationAddress }] : []),
+    ...(event.description?.trim()
+      ? [
+          {
+            label: 'Açıklama',
+            value: <span className="whitespace-pre-wrap">{event.description}</span>,
+          },
+        ]
+      : []),
+  ];
+  return <DescriptionList items={items} columns={1} />;
 }
 
 /** Registrations, entries and what is waiting, as the participant page counts them. */

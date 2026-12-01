@@ -10,6 +10,7 @@ import { eventTabHref, type EventTab } from '@/lib/event-workspace';
 import { attendanceFinalizeOpen, eventDisplayStatus } from '@/lib/events-view';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import {
+  EventFacts,
   ReadinessList,
   SessionNowNext,
   ShareLinks,
@@ -186,26 +187,39 @@ function ToDos({ o }: { o: Overview }) {
  * The event's overview, after Forms' dashboard: what runs now, four figures that open their lists,
  * what is left to do and the links to hand out. Its details sit on their own pages (the
  * registrations and their charts in Katılımcılar, the settings in Ayarlar, the feedback form in
- * Postalar); a draft starts with what it lacks before it is published.
+ * Postalar); a draft starts with what it lacks before it is published. Who reads the event without
+ * editing it gets its facts (Bilgiler) where the editors' to-dos stand: they cannot open Ayarlar.
  */
 export function EventOverview({ previous }: { previous: ReactNode }) {
   const o = useOverview();
   const { ws, event } = o;
   const draft = o.status === 'draft';
+  const seasonName = ws.editor.seasons.find((season) => season.id === event.seasonId)?.name;
+  const left = ws.canMutate ? (
+    draft ? null : (
+      <ToDos o={o} />
+    )
+  ) : (
+    <Section title="Bilgiler">
+      <EventFacts event={event} seasonName={seasonName} />
+    </Section>
+  );
   return (
     <div className="space-y-6">
       {previous}
       {draft ? <PublishReadiness o={o} /> : null}
       <Now o={o} />
       {ws.canTickets && !draft ? <Figures o={o} /> : null}
-      {draft ? null : (
+      {left || !draft ? (
         <div className="grid gap-6 lg:grid-cols-2">
-          {ws.canMutate ? <ToDos o={o} /> : null}
-          <Section title="Paylaş">
-            <ShareLinks event={event} />
-          </Section>
+          {left}
+          {draft ? null : (
+            <Section title="Paylaş">
+              <ShareLinks event={event} />
+            </Section>
+          )}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
