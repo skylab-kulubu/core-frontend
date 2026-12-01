@@ -14,7 +14,16 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from '@skylab-kulubu/skylcn-ui';
-import { Award, CalendarCheck, DoorOpen, Download, Grid3x3, ListFilter, Users } from 'lucide-react';
+import {
+  Award,
+  CalendarCheck,
+  DoorOpen,
+  Download,
+  Grid3x3,
+  ListFilter,
+  UserCheck,
+  Users,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   exportsApi,
@@ -56,6 +65,7 @@ const REPORTS: { report: ExportReport; label: string; icon: typeof Users }[] = [
   { report: 'attendees', label: 'Katılımcılar (tüm biletler)', icon: Users },
   { report: 'matrix', label: 'Katılım matrisi (kişi × oturum)', icon: Grid3x3 },
   { report: 'entries', label: 'Alana giriş (gün gün)', icon: DoorOpen },
+  { report: 'door_staff', label: 'Kapı görevlileri', icon: UserCheck },
 ];
 
 /**
@@ -203,6 +213,24 @@ export function CertificateListDownload({
   eventId: string;
   eventName: string;
 }) {
+  return <ReportDownload eventId={eventId} eventName={eventName} report="certificates" />;
+}
+
+/**
+ * One report as a button, in the format picked last (the Sertifikalar tab's list, the Kapı page's
+ * door staff). Errors beside it; success as ExportMenu's.
+ */
+export function ReportDownload({
+  eventId,
+  eventName,
+  report,
+  label = 'Listeyi indir',
+}: {
+  eventId: string;
+  eventName: string;
+  report: Exclude<ExportReport, 'session'>;
+  label?: string;
+}) {
   const notify = useNotify();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -213,7 +241,7 @@ export function CertificateListDownload({
     setError(null);
     try {
       const name = await exportsApi.download(eventId, eventName, {
-        report: 'certificates',
+        report,
         format: savedFormat(),
       });
       notify.success('İndirildi', name);
@@ -239,7 +267,7 @@ export function CertificateListDownload({
         onClick={() => void download()}
       >
         <Download className="size-4" aria-hidden />
-        {busy ? 'Hazırlanıyor…' : 'Listeyi indir'}
+        {busy ? 'Hazırlanıyor…' : label}
       </Button>
     </div>
   );
