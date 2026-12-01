@@ -19,6 +19,7 @@ import { eventOrganizersApi } from '@/lib/api/event-organizers';
 import { ticketsApi } from '@/lib/api/tickets';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 import {
+  guestTicket,
   primeEventWorkspace,
   renderEventTab,
   signInAs,
@@ -753,6 +754,72 @@ describe('Event workspace layout', () => {
     await waitFor(() => expect(eventsApi.restore).toHaveBeenCalledWith('e1'));
     expect(await screen.findByText('Etkinlik geri alındı')).toBeInTheDocument();
     expect(workspaceRouter.push).toHaveBeenLastCalledWith('/events/e1');
+  });
+
+  it('archives a published event for event:manage after its own question, with Geri al', async () => {
+    const user = userEvent.setup();
+    signInAs(['/UYELER/YK']);
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      permissions: ['event:manage'],
+      teams: [
+        {
+          team: 'GECEKODU',
+          can: { 'event.update': true, 'event.delete': true, 'ticket.read': true },
+        },
+      ],
+    });
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, status: 'published' });
+    (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([
+      guestTicket,
+      { ...guestTicket, id: 't2' },
+    ]);
+    (eventsApi.delete as jest.Mock).mockResolvedValueOnce(undefined);
+    (eventsApi.restore as jest.Mock).mockResolvedValueOnce({ id: 'e1' });
+    await renderEventTab(<EventOverviewPage />);
+    await screen.findByText('2 kayıt');
+    await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
+    expect(screen.queryByRole('menuitem', { name: 'Sil…' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('menuitem', { name: 'Arşivle…' }));
+    const confirm = await screen.findByRole('alertdialog', {
+      name: '"GeceKodu" arşivlensin mi?',
+    });
+    expect(
+      within(confirm).getByText('Biletli 2 kişi etkinliği artık göremez.'),
+    ).toBeInTheDocument();
+    expect(eventsApi.delete).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole('button', { name: 'Arşivle' }));
+    await waitFor(() => expect(workspaceRouter.push).toHaveBeenCalledWith('/events'));
+    expect(eventsApi.delete).toHaveBeenCalledWith('e1');
+    expect(await screen.findByText('Etkinlik arşivlendi')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Geri al' }));
+    await waitFor(() => expect(eventsApi.restore).toHaveBeenCalledWith('e1'));
+    expect(await screen.findByText('Etkinlik geri alındı')).toBeInTheDocument();
+    expect(workspaceRouter.push).toHaveBeenLastCalledWith('/events/e1');
+  });
+
+  it('offers no Arşivle to the Owner team Leader', async () => {
+    const user = userEvent.setup();
+    signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+    allowStatusActions();
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, status: 'cancelled' });
+    await renderEventTab(<EventOverviewPage />);
+    await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
+    expect(await screen.findByRole('menuitem', { name: 'İptali geri al…' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Arşivle…' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Sil… on a draft for event:manage, never Arşivle…', async () => {
+    const user = userEvent.setup();
+    signInAs(['/UYELER/YK']);
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      permissions: ['event:manage'],
+      teams: [{ team: 'GECEKODU', can: { 'event.update': true, 'event.delete': true } }],
+    });
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, status: 'draft' });
+    await renderEventTab(<EventOverviewPage />);
+    await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
+    expect(await screen.findByRole('menuitem', { name: 'Sil…' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Arşivle…' })).not.toBeInTheDocument();
   });
 
   it('shows a refused save in the card’s bar', async () => {

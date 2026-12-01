@@ -12,7 +12,16 @@ import {
 } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Button, MenuItem, Notice } from '@skylab-kulubu/skylcn-ui';
-import { Ban, Copy, DoorClosed, DoorOpen, FileEdit, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  Ban,
+  Copy,
+  DoorClosed,
+  DoorOpen,
+  FileEdit,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { StateCard } from '@/components/chrome/StateCard';
@@ -721,6 +730,22 @@ export function EventWorkspace({
         }
       >
         Sil…
+      </MenuItem>
+    ) : null,
+    rights.canArchive && offers.archive ? (
+      <MenuItem
+        key="archive"
+        icon={Archive}
+        destructive
+        onClick={() =>
+          void statusActions.askArchive(event, {
+            holders: ticketCount,
+            onDeleted: () => router.push('/events'),
+            onRestored: (restored) => router.push(`/events/${encodeURIComponent(restored.id)}`),
+          })
+        }
+      >
+        Arşivle…
       </MenuItem>
     ) : null,
   ].filter(Boolean);
