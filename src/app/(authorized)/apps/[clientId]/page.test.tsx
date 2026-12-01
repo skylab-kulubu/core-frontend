@@ -195,10 +195,8 @@ describe('SkyNotify · Kullanıcılar ve gruplar', () => {
     );
     await waitFor(() => expect(appsApi.targets).toHaveBeenCalledWith('skynotify', 'group', ''));
     await user.click(await within(drawer).findByRole('button', { name: /ALGOLAB/ }));
-    expect(within(drawer).getByRole('checkbox', { name: 'skynotify:access' })).toBeChecked();
-    expect(
-      within(drawer).getByRole('checkbox', { name: 'skynotify:templates:read' }),
-    ).toBeChecked();
+    expect(within(drawer).getByRole('checkbox', { name: 'Notify erişimi' })).toBeChecked();
+    expect(within(drawer).getByRole('checkbox', { name: 'Şablonları okuma' })).toBeChecked();
     // No free-text note: Entra's assignment has none, core keeps none.
     expect(within(drawer).queryByRole('textbox')).not.toBeInTheDocument();
     await user.click(within(drawer).getByRole('button', { name: 'Ata' }));
@@ -254,10 +252,10 @@ describe('SkyNotify · Kullanıcılar ve gruplar', () => {
     expect(appsApi.targets).not.toHaveBeenCalledWith('skynotify', 'user', 'ce');
     await user.type(within(drawer).getByRole('searchbox', { name: 'Kişi ara' }), 'm');
     await user.click(await within(drawer).findByRole('button', { name: /Cem D/ }));
-    await user.click(within(drawer).getByRole('checkbox', { name: 'skynotify:templates:read' }));
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Şablonları okuma' }));
     await user.click(within(drawer).getByRole('button', { name: 'Ata' }));
     expect(await within(drawer).findByRole('alert')).toHaveTextContent(
-      'skynotify:access: Servis hesaplarının rolleri kodda tanımlıdır.',
+      'Notify erişimi: Servis hesaplarının rolleri kodda tanımlıdır.',
     );
     expect(drawer).not.toHaveTextContent('A service account');
   });

@@ -218,7 +218,7 @@ const CODE_MESSAGES: Record<string, string> = {
   privileged_root: 'Bu grubun adı değiştirilemez: üyelerinin yönetim yetkisi değişirdi.',
   // Role rules (core rol-temizligi 06): access comes through Groups only
   direct_role_not_allowed:
-    'Kişiye doğrudan rol verilmez; kişiyi rolü taşıyan gruba ekle (/ROLLER altındaki rol grubu, ekibin lider grubu ya da yönetim kökü).',
+    'Kişiye doğrudan rol verilmez; kişiyi rolü taşıyan gruba ekle (Roller altındaki rol grubu, ekibin lider grubu ya da yönetim kökü).',
   keycloak_admin_role: 'Bu rol hesap sisteminin yönetim yetkisini taşıyor; panelden verilmez.',
   keycloak_admin_group:
     'Bu grup (ya da üstündeki bir grup) hesap sisteminin yönetim yetkisini taşıyor; üyeliği panelden değişmez.',
@@ -273,7 +273,7 @@ const EVENT_FIELD_NAMES: Record<string, string> = {
 
 /** The sentence for a Group created under a role group (core roleGroupStaysLeaf). */
 export const ROLE_GROUP_STAYS_LEAF =
-  'Rol grubunun altına grup açılmaz; /ROLLER altındaki rol grupları tek katmandır.';
+  'Rol grubunun altına grup açılmaz; Roller altındaki rol grupları tek katmandır.';
 
 /** What a rename that moves the Group's roles to a refused place is told before the reason. */
 export const RENAME_PLACEMENT_PREFIX =

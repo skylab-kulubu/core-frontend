@@ -97,7 +97,7 @@ describe('User detail page', () => {
     );
     expect(screen.getByText('Grup yok')).toBeInTheDocument();
     expect(screen.getByText('Gruptan gelen rol yok')).toBeInTheDocument();
-    expect(screen.queryByText(/^Doğrudan rol:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Kişiye verilmiş rol:/)).not.toBeInTheDocument();
     expect(screen.queryByText('Beklenmeyen bir hata oluştu')).not.toBeInTheDocument();
   });
 
@@ -152,7 +152,7 @@ describe('User detail roles and readers', () => {
     expect(await screen.findByRole('button', { name: 'Kaldır' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Grup ekle' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rol ekle' })).not.toBeInTheDocument();
-    expect(screen.getByText(/^Doğrudan rol:/)).toBeInTheDocument();
+    expect(screen.getByText(/^Kişiye verilmiş rol:/)).toBeInTheDocument();
     expect(identityApi.listClientRoles).not.toHaveBeenCalled();
   });
 
@@ -252,7 +252,7 @@ describe('User detail feedback', () => {
     render(<UserDetailPage />);
     await user.click(await screen.findByRole('button', { name: 'Kaldır' }));
     const confirm = await screen.findByRole('alertdialog', {
-      name: 'forms:admin rolü Ada Lovelace kişisinden kaldırılsın mı?',
+      name: 'Forms: forms:admin rolü Ada Lovelace kişisinden kaldırılsın mı?',
     });
     await user.click(within(confirm).getByRole('button', { name: 'Rolü kaldır' }));
     expect(await screen.findByText('Rol kaldırıldı')).toBeInTheDocument();
