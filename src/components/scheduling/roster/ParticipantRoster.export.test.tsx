@@ -48,7 +48,7 @@ it('hands the export the rows the list shows', async () => {
   expect(screen.getByText('İndir menüsü')).toBeInTheDocument();
   expect(renderExport).toHaveBeenLastCalledWith({ ticketIds: ['t3', 't2', 't1'], filtered: false });
   await userEvent.click(
-    within(screen.getByRole('group', { name: 'Görünüm' })).getByText('Posta gitmedi'),
+    within(screen.getByRole('group', { name: 'Görünüm' })).getByText('Bilet gitmedi'),
   );
   expect(renderExport).toHaveBeenLastCalledWith({ ticketIds: ['t3', 't1'], filtered: true });
 });

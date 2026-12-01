@@ -38,6 +38,7 @@ describe('chromeCrumbs', () => {
       { href: `${event}/settings/schedule`, label: 'Zaman ve yer' },
     ]);
     expect(chromeCrumbs(`${event}/participants/settings`).at(-1)?.label).toBe('Kayıt ayarları');
+    expect(chromeCrumbs(`${event}/participants/charts`).at(-1)?.label).toBe('Grafikler');
     expect(chromeCrumbs(`${event}/settings/visibility`).at(-1)?.label).toBe('Yayın');
     expect(chromeCrumbs(`${event}/settings/features`).at(-1)?.label).toBe('Özellikler');
   });
