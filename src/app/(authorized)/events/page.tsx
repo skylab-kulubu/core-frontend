@@ -276,9 +276,6 @@ function EventsPageContent() {
     return { lacking, recent, lastWeek, weekBefore };
   }, [events, stats]);
 
-  const pick = (slice: EventStatusFilter) =>
-    setAddress('status', statusFilter === slice ? null : slice);
-
   const listColumns: DataListColumn<CoreEvent>[] = [
     {
       id: 'event',
@@ -534,15 +531,14 @@ function EventsPageContent() {
           <SummaryStrip
             items={[
               // Sürüyor, Yaklaşan and Taslak are the view pills' counts under it; only what
-              // the pills do not say stays here
+              // the pills do not say stays here. The drafts that lack facts only say: Taslak
+              // turns the list to every draft
               ...(summary.lacking
                 ? [
                     {
                       key: 'lacking',
                       label: 'Eksik bilgili taslak',
                       value: <span className="text-warning">{summary.lacking}</span>,
-                      active: statusFilter === 'draft',
-                      onSelect: () => pick('draft'),
                     },
                   ]
                 : []),

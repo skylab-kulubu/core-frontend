@@ -660,8 +660,7 @@ describe('Etkinlikler listesi', () => {
     expect(await within(rowOf('Yakın Kodu')).findByText('7')).toBeInTheDocument();
   });
 
-  it('says only what the view pills do not, and turns the list to the drafts that lack facts', async () => {
-    const user = userEvent.setup();
+  it('says only what the view pills do not: the drafts that lack facts and the registrations', async () => {
     render(<EventsPage />);
     await listed('Taslak Kodu');
     const figures = screen.getByRole('group', { name: 'Özet' });
@@ -669,8 +668,9 @@ describe('Etkinlikler listesi', () => {
     expect(within(figures).queryByText('Sürüyor')).not.toBeInTheDocument();
     expect(within(figures).queryByText('Yaklaşan')).not.toBeInTheDocument();
     expect(within(figures).getByText('Son 14 gün kayıt')).toBeInTheDocument();
-    await user.click(within(figures).getByRole('button', { name: /Eksik bilgili taslak/ }));
-    expect(window.location.search).toBe('?status=draft');
+    // It only says: the Taslak pill lists every draft
+    expect(within(figures).getByText('Eksik bilgili taslak')).toBeInTheDocument();
+    expect(within(figures).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('opens a row beside the list and leads to its page', async () => {
