@@ -277,7 +277,7 @@ export function EventFormSlots({
               name={`form-mode-${slot.key}`}
               value="skyforms"
               checked={slot.mode === 'skyforms'}
-              label="SkyForms"
+              label="Forms"
               onPick={() => patchSlot(slot.key, { mode: 'skyforms' })}
             />
           </div>

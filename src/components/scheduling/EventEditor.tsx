@@ -271,8 +271,8 @@ function ExternalRegistrationField({
         {issue ??
           (skyforms
             ? target === 'listed'
-              ? 'Bu SkyForms formu zaten Kayıt ve form’da; bu bağlantı gerekmez.'
-              : 'SkyForms formu: buradaki bağlantının yanıtları bilete dönmez. Formu yukarıdaki form alanına bağla.'
+              ? 'Bu Forms formu zaten Kayıt ve form’da; bu bağlantı gerekmez.'
+              : 'Forms formu: buradaki bağlantının yanıtları bilete dönmez. Formu yukarıdaki form alanına bağla.'
             : 'Kayıt başka bir formdaysa (Microsoft Forms vb.). Kayıtları Katılımcılar → İçe aktar ile bilete çevir.')}
       </span>
       {skyforms && target ? (
