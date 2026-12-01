@@ -5,6 +5,9 @@ import EventOverviewPage from '@/app/(authorized)/events/[id]/(workspace)/page';
 import EventEditRedirect from '@/app/(authorized)/events/[id]/(workspace)/edit/page';
 import EventGeneralSettingsPage from '@/app/(authorized)/events/[id]/(workspace)/settings/general/page';
 import EventScheduleSettingsPage from '@/app/(authorized)/events/[id]/(workspace)/settings/schedule/page';
+import EventSettingsLayout from '@/app/(authorized)/events/[id]/(workspace)/settings/layout';
+import EventFeaturesSettingsPage from '@/app/(authorized)/events/[id]/(workspace)/settings/features/page';
+import EventContentPage from '@/app/(authorized)/events/[id]/(workspace)/content/page';
 import EventTeamSettingsPage from '@/app/(authorized)/events/[id]/(workspace)/settings/team/page';
 import EventRegistrationSettingsPage from '@/app/(authorized)/events/[id]/(workspace)/participants/settings/page';
 import EventParticipantsLayout from '@/app/(authorized)/events/[id]/(workspace)/participants/layout';
@@ -16,6 +19,7 @@ import { ProblemError } from '@/lib/api/core';
 import { eventDaysApi } from '@/lib/api/eventDays';
 import { eventsApi } from '@/lib/api/events';
 import { eventOrganizersApi } from '@/lib/api/event-organizers';
+import { rafflesApi } from '@/lib/api/raffles';
 import { ticketsApi } from '@/lib/api/tickets';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 import {
@@ -49,6 +53,7 @@ jest.mock('@/lib/api/competitions', () => ({
 }));
 jest.mock('@/lib/api/teams', () => jest.requireActual('@/test/event-workspace').teamsModule);
 jest.mock('@/lib/api/seasons', () => jest.requireActual('@/test/event-workspace').seasonsModule);
+jest.mock('@/lib/api/raffles', () => jest.requireActual('@/test/event-workspace').rafflesModule);
 // Unreadable by default (the group rule stands); a test sets core's answer
 jest.mock('@/lib/api/capabilities', () => ({
   capabilitiesApi: { get: jest.fn(() => Promise.reject(new TypeError('Failed to fetch'))) },
@@ -105,7 +110,9 @@ const tabNames = () =>
     .map((link) => link.textContent?.replace(/\s*\d+$/, ''));
 /** A menu item by its whole name ("Genel", not "Genel bakış"). */
 const item = (name: string) => within(menu()).getByRole('link', { name });
-const SETTINGS = ['Genel', 'Zaman ve yer', 'Ekip', 'Görünüm', 'Görünürlük ve yayın'];
+/** The tabs of the event's Ayarlar, over its pages. */
+const settingsTabs = () => screen.getByRole('navigation', { name: 'Ayarlar' });
+const SETTINGS = ['Genel', 'Zaman ve yer', 'Ekip', 'Görünüm', 'Yayın', 'Özellikler'];
 
 describe('Event workspace layout', () => {
   beforeEach(primeEventWorkspace);
@@ -116,7 +123,7 @@ describe('Event workspace layout', () => {
     await renderEventTab(<EventProgramPage />, '/events/e1/program');
 
     expect(await screen.findByRole('heading', { name: 'GeceKodu' })).toBeInTheDocument();
-    expect(item('Genel')).toHaveAttribute('href', '/events/e1/settings/general');
+    expect(item('Ayarlar')).toHaveAttribute('href', '/events/e1/settings/general');
     expect(tab('Program')).toHaveAttribute('aria-current', 'page');
     expect(tab('Genel bakış')).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('heading', { name: 'Günler ve oturumlar' })).toBeInTheDocument();
@@ -149,8 +156,18 @@ describe('Event workspace layout', () => {
     signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
     await renderEventTab(<EventOverviewPage />);
     await screen.findByRole('heading', { name: 'GeceKodu' });
-    expect(tabNames()).toEqual(
-      expect.arrayContaining(['Genel bakış', 'Katılımcılar', 'Program', 'Dosyalar', 'Yarışma']),
+    // Eight items: Dosyalar and Çekiliş wait until the event has some
+    await waitFor(() =>
+      expect(tabNames()).toEqual([
+        'Genel bakış',
+        'Katılımcılar',
+        'Program',
+        'Kapı',
+        'Postalar',
+        'Sertifikalar',
+        'Yarışma',
+        'Ayarlar',
+      ]),
     );
     expect(tab('Genel bakış')).toHaveAttribute('aria-current', 'page');
     expect(
@@ -185,10 +202,10 @@ describe('Event workspace layout', () => {
     await screen.findByRole('heading', { name: 'GeceKodu' });
     await waitFor(() =>
       expect(tabNames()).toEqual(
-        expect.arrayContaining(['Katılımcılar', 'Kapı', 'Postalar', 'Sertifikalar', 'Genel']),
+        expect.arrayContaining(['Katılımcılar', 'Kapı', 'Postalar', 'Sertifikalar', 'Ayarlar']),
       ),
     );
-    expect(item('Genel')).toHaveAttribute('href', '/events/e1/settings/general');
+    expect(item('Ayarlar')).toHaveAttribute('href', '/events/e1/settings/general');
   });
 
   it('shows door staff only the overview, the program and the door', async () => {
@@ -333,29 +350,138 @@ describe('Event workspace layout', () => {
       otherTeams: { can: { 'event.update': false } },
       noOwnerTeam: { can: { 'event.update': false } },
     });
-    await waitFor(() => expect(within(menu()).queryByRole('link', { name: 'Genel' })).toBeNull());
+    await waitFor(() => expect(within(menu()).queryByRole('link', { name: 'Ayarlar' })).toBeNull());
     expect(workspaceRouter.replace).not.toHaveBeenCalledWith(expect.stringContaining('/settings'));
     expect(saveEventWithSeason).not.toHaveBeenCalled();
   });
 
-  it('lists the event’s own settings last in the menu, with no Düzenle command', async () => {
+  it('lists the event’s own settings last in the menu as one item, with no Düzenle command', async () => {
     signInAs(['/UYELER/YK']);
     await renderEventTab(<EventOverviewPage />);
     const commands = await screen.findByRole('group', { name: 'Etkinlik komutları' });
-    await waitFor(() => expect(tabNames().slice(-5)).toEqual(SETTINGS));
-    expect(screen.getByText('Etkinlik ayarları')).toBeInTheDocument();
+    await waitFor(() => expect(tabNames().at(-1)).toBe('Ayarlar'));
+    // The settings' pages are tabs on the page, not menu items; no group headings
+    for (const name of ['Zaman ve yer', 'Görünüm', 'Yayın', 'Etkinlik ayarları', 'Katılım']) {
+      expect(within(menu()).queryByText(name)).not.toBeInTheDocument();
+    }
     expect(within(commands).queryByRole('link', { name: 'Düzenle' })).not.toBeInTheDocument();
     expect(item('Kapı')).toHaveAttribute('href', '/events/e1/checkin');
     expect(item('Postalar')).toHaveAttribute('href', '/events/e1/emails');
   });
 
-  it('opens a setting with the event menu beside it, the setting marked current', async () => {
+  it('opens a setting with the event menu beside it, Ayarlar current and the setting’s tab open', async () => {
     signInAs(['/UYELER/YK']);
-    await renderEventTab(<EventScheduleSettingsPage />, '/events/e1/settings/schedule');
+    await renderEventTab(
+      <EventSettingsLayout>
+        <EventScheduleSettingsPage />
+      </EventSettingsLayout>,
+      '/events/e1/settings/schedule',
+    );
     expect(await screen.findByRole('combobox', { name: 'Konum' })).toBeInTheDocument();
-    expect(item('Zaman ve yer')).toHaveAttribute('aria-current', 'page');
+    expect(item('Ayarlar')).toHaveAttribute('aria-current', 'page');
     expect(tab('Program')).toHaveAttribute('href', '/events/e1/program');
     expect(screen.getByRole('heading', { name: 'Zaman ve yer' })).toBeInTheDocument();
+    // One tab per page, each its own address
+    const tabs = within(settingsTabs()).getAllByRole('link');
+    expect(tabs.map((link) => link.textContent)).toEqual(SETTINGS);
+    expect(within(settingsTabs()).getByRole('link', { name: 'Zaman ve yer' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(within(settingsTabs()).getByRole('link', { name: 'Yayın' })).toHaveAttribute(
+      'href',
+      '/events/e1/settings/visibility',
+    );
+    // The open page's name after the event's is the item's
+    expect(screen.getByText('| Ayarlar')).toBeInTheDocument();
+  });
+
+  it('gives the setting tabs only to who edits the event', async () => {
+    signInAs(['/UYELER/DK']);
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: {},
+      teams: [],
+      otherTeams: { can: { 'event.update': false } },
+      noOwnerTeam: { can: { 'event.update': false } },
+    });
+    await renderEventTab(
+      <EventSettingsLayout>
+        <EventScheduleSettingsPage />
+      </EventSettingsLayout>,
+      '/events/e1/settings/schedule',
+    );
+    expect(await screen.findByText('Bu etkinliği düzenleme yetkin yok')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Ayarlar' })).not.toBeInTheDocument();
+  });
+
+  it('lists Dosyalar once the event has files', async () => {
+    signInAs(['/UYELER/YK']);
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, fileCount: 2 });
+    await renderEventTab(<EventOverviewPage />);
+    await waitFor(() => expect(tab('Dosyalar')).toHaveAttribute('href', '/events/e1/content'));
+    expect(tab('Dosyalar')).toHaveTextContent('2');
+  });
+
+  it('keeps an unused Dosyalar out of the menu until it is opened from Özellikler', async () => {
+    signInAs(['/UYELER/YK']);
+    const workspace = await renderEventTab(<EventOverviewPage />);
+    await waitFor(() => expect(tabNames().at(-1)).toBe('Ayarlar'));
+    expect(within(menu()).queryByRole('link', { name: /^Dosyalar/ })).toBeNull();
+    await workspace.openTab(<EventContentPage />, '/events/e1/content');
+    expect(tab('Dosyalar')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('lists Çekiliş with its count once the event has a raffle', async () => {
+    signInAs(['/UYELER/YK']);
+    (rafflesApi.list as jest.Mock).mockResolvedValue([{ id: 'r1' }, { id: 'r2' }]);
+    await renderEventTab(<EventOverviewPage />);
+    await waitFor(() => expect(tab('Çekiliş')).toHaveAttribute('href', '/events/e1/raffles'));
+    expect(tab('Çekiliş')).toHaveTextContent('2');
+    expect(rafflesApi.list).toHaveBeenCalledWith('e1');
+  });
+
+  it('does not read the raffles for who may not draw them', async () => {
+    signInAs(['/UYELER/ARGE/WEBLAB']);
+    (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([
+      { id: 'e1', name: 'GeceKodu', ownerTeam: 'GECEKODU' },
+    ]);
+    await renderEventTab(<EventOverviewPage />);
+    await screen.findByRole('heading', { name: 'GeceKodu' });
+    await waitFor(() => expect(tabNames()).toEqual(['Genel bakış', 'Program', 'Kapı']));
+    expect(rafflesApi.list).not.toHaveBeenCalled();
+  });
+
+  it('opens the unused parts from Ayarlar › Özellikler', async () => {
+    signInAs(['/UYELER/YK']);
+    (rafflesApi.list as jest.Mock).mockResolvedValue([{ id: 'r1' }]);
+    await renderEventTab(
+      <EventSettingsLayout>
+        <EventFeaturesSettingsPage />
+      </EventSettingsLayout>,
+      '/events/e1/settings/features',
+    );
+    expect(await screen.findByRole('heading', { name: 'Ek bölümler' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Dosyalar' })).toHaveAttribute(
+      'href',
+      '/events/e1/content',
+    );
+    expect(screen.getByText('Kullanılmıyor')).toBeInTheDocument();
+    expect(await screen.findByText('1 çekiliş')).toBeInTheDocument();
+    expect(within(settingsTabs()).getByRole('link', { name: 'Özellikler' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('draws the cover small on a phone past the overview', async () => {
+    signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+    const workspace = await renderEventTab(<EventOverviewPage />);
+    await screen.findByRole('heading', { name: 'GeceKodu' });
+    const cover = () => document.querySelector('[data-slot="object-cover-placeholder"]');
+    expect(cover()).toHaveClass('w-full');
+    await workspace.openTab(<EventProgramPage />, '/events/e1/program');
+    expect(cover()).toHaveClass('w-20');
+    expect(cover()).not.toHaveClass('w-full');
   });
 
   it('marks Katılımcılar current on its Kayıt ayarları, beside the list as a tab', async () => {

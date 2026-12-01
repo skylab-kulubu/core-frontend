@@ -8,7 +8,6 @@ import { StatusChip } from '@/components/chrome/StatusChip';
 import type { CoreEvent } from '@/lib/api/events';
 import { eventInitials, eventWhenLong } from '@/lib/event-overview';
 import {
-  EVENT_SETTINGS_PAGES,
   eventDoorHref,
   eventSettingsHref,
   eventTabHref,
@@ -27,22 +26,26 @@ export const EVENT_TAB_LABELS: Record<EventTab, string> = {
   emails: 'Postalar',
   certificates: 'Sertifikalar',
   content: 'Dosyalar',
+  raffles: 'Çekiliş',
 };
 
-/** The menu's group of the event's own settings (not the panel's Ayarlar). */
-export const EVENT_SETTINGS_LABEL = 'Etkinlik ayarları';
+/** The menu's one item for the event's own settings; its pages are tabs on the page. */
+export const EVENT_SETTINGS_LABEL = 'Ayarlar';
 
 /** What the reader may open, and the counts written beside each page. */
 export type EventShellPages = {
   participants: boolean;
   certificates: boolean;
+  /** Dosyalar: once the event has files (or while it is open, reached from Ayarlar › Özellikler). */
   content: boolean;
   competition: boolean;
+  /** Çekiliş: once the event has a raffle (or while it is open). */
+  raffles: boolean;
   /** The scanning page (/door), the bar's Kapı command. */
   door: boolean;
   /** Kapı in the menu: the door's layout, staff and QR. */
   checkin: boolean;
-  /** Postalar and the Etkinlik ayarları group: who edits the event. */
+  /** Postalar and Ayarlar: who edits the event. */
   settings: boolean;
   counts: Partial<Record<EventTab, number>>;
 };
@@ -69,9 +72,9 @@ export type EventShellProps = {
 
 /** The open page's name after the event's, and the menu item marked current. */
 function openPage(eventId: string, page: EventPage): { section?: string; href: string } {
+  // Every settings page is a tab of the one Ayarlar item
   if (page.kind === 'settings') {
-    const setting = EVENT_SETTINGS_PAGES.find((row) => row.key === page.page);
-    return { section: setting?.label, href: eventSettingsHref(eventId, page.page) };
+    return { section: EVENT_SETTINGS_LABEL, href: eventSettingsHref(eventId) };
   }
   return {
     section: page.tab === 'overview' ? undefined : EVENT_TAB_LABELS[page.tab],
@@ -82,9 +85,11 @@ function openPage(eventId: string, page: EventPage): { section?: string; href: s
 
 /**
  * An event as an object page (the admin centre's resource page): its cover band, a bar of
- * written commands, and the event's own menu on the left, its pages grouped by what they are for.
- * Each tab keeps its own settings; the event's name, time, team and look sit in the last group.
- * While the event runs, the door is the command to use and is drawn as the main one.
+ * written commands, and the event's own menu on the left: the overview, the pages of its work in
+ * the order they are used, and Ayarlar last. Each page keeps its own settings; the event's name,
+ * time, team and look sit under Ayarlar. Dosyalar and Çekiliş take no place until the event has
+ * some. While the event runs, the door is the command to use and is drawn as the main one. Past
+ * the overview, the cover shrinks on a phone so the open page starts higher.
  */
 export function EventShell({
   event,
@@ -108,29 +113,20 @@ export function EventShell({
   const sections = [
     { items: [item('overview')] },
     {
-      label: 'Katılım',
       items: [
         ...(pages.participants ? [item('participants')] : []),
         item('program'),
         ...(pages.checkin ? [item('checkin')] : []),
-        ...(pages.competition ? [item('competition')] : []),
         ...(pages.settings ? [item('emails')] : []),
-      ],
-    },
-    {
-      label: 'Sonrası',
-      items: [
         ...(pages.certificates ? [item('certificates')] : []),
+        ...(pages.competition ? [item('competition')] : []),
+        ...(pages.raffles ? [item('raffles')] : []),
         ...(pages.content ? [item('content')] : []),
       ],
     },
     {
-      label: EVENT_SETTINGS_LABEL,
       items: pages.settings
-        ? EVENT_SETTINGS_PAGES.map((row) => ({
-            href: eventSettingsHref(event.id, row.key),
-            label: row.label,
-          }))
+        ? [{ href: eventSettingsHref(event.id), label: EVENT_SETTINGS_LABEL }]
         : [],
     },
   ].filter((section) => section.items.length > 0);
@@ -145,6 +141,7 @@ export function EventShell({
           title={event.name}
           section={open.section}
           cover={{ src: coverSrc, initials: eventInitials(event.name) }}
+          compact={!(page.kind === 'tab' && page.tab === 'overview')}
           badges={
             <>
               <StatusChip kind={status} />
