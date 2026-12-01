@@ -1,7 +1,7 @@
 'use client';
 
 import { Checkbox, MenuItem } from '@skylab-kulubu/skylcn-ui';
-import { Ban, Copy, Link2, RotateCcw, Send, Trash2 } from 'lucide-react';
+import { Archive, Ban, Copy, Link2, RotateCcw, Send, Trash2 } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { TextArea } from '@/components/chrome/TextArea';
@@ -28,6 +28,8 @@ export type EventStatusRights = {
   canUpdate: boolean;
   /** `event.delete`: delete a draft. */
   canDelete: boolean;
+  /** event:manage (YK, ADMIN): archive a published or cancelled Event (ADR 0066, decision 3). */
+  canArchive: boolean;
 };
 
 /**
@@ -51,6 +53,11 @@ export function useEventStatusRights(): (
       canDelete:
         viewerDecision(event, 'event.delete') ??
         (ready && teamCan(event.ownerTeam, 'event.delete')),
+      // core's viewer.can['event.delete'] on an Event that is no draft is event:manage's
+      // alone; the team's answer cannot say so, the person's roles can. Nothing when unread.
+      canArchive:
+        viewerDecision(event, 'event.delete') ??
+        (ready && Boolean(capabilities.data.permissions?.includes('event:manage'))),
     };
   };
 }
@@ -64,8 +71,9 @@ export function eventStatusActions(event: CoreEvent, now = new Date()) {
     unpublish: status === 'published',
     cancel: status === 'published' && display !== 'ended',
     uncancel: status === 'cancelled',
-    // core refuses the rest for all but event:manage (event_not_draft, core #265)
     delete: status === 'draft',
+    // the rest only event:manage archives (ADR 0066 decision 3; else event_not_draft, core #265)
+    archive: status !== 'draft',
     registration: status !== 'cancelled',
   };
 }
@@ -333,6 +341,43 @@ export function useEventStatusActions({
   }
 
   /**
+   * Archives a published, cancelled or ended Event (event:manage alone): its
+   * own question, naming how many Ticket holders lose it. `holders`: the
+   * Event's Ticket count when the page has it; else core's count, else read here.
+   */
+  async function askArchive(
+    event: CoreEvent,
+    {
+      onDeleted,
+      onRestored,
+      holders,
+    }: { onDeleted: () => void; onRestored: (event: CoreEvent) => void; holders?: number },
+  ) {
+    const count =
+      holders ??
+      event.ticketCount ??
+      (await ticketsApi
+        .listByEvent(event.id)
+        .then((rows) => rows.length)
+        .catch(() => null));
+    confirm({
+      title: `"${event.name}" arşivlensin mi?`,
+      description: `Etkinlik listelerden kalkar.${count ? ` Biletli ${count} kişi etkinliği artık göremez.` : ''} ${UNDO_HINT}`,
+      actionLabel: 'Arşivle',
+      failure: 'Etkinlik arşivlenemedi',
+      onConfirm: async () => {
+        await eventsApi.delete(event.id);
+        notify.undoable(
+          'Etkinlik arşivlendi',
+          async () => onRestored(await eventsApi.restore(event.id)),
+          'Etkinlik geri alındı',
+        );
+        onDeleted();
+      },
+    });
+  }
+
+  /**
    * Publishes a draft. When it has Tickets (written while it was a draft),
    * asks first whether core mails their holders "biletin hazır" (ticked by
    * default, as on cancel); without any, or once the Event has ended (core
@@ -408,6 +453,7 @@ export function useEventStatusActions({
     askCancel,
     askUncancel,
     askDelete,
+    askArchive,
     setRegistrationClosed,
     copyApplyLink,
   };
@@ -483,6 +529,18 @@ export function eventRowMenuItems(
         onClick={() => actions.askDelete(event, { onDeleted, onRestored })}
       >
         Sil…
+      </MenuItem>,
+    );
+  }
+  if (rights.canArchive && offers.archive) {
+    items.push(
+      <MenuItem
+        key="archive"
+        icon={Archive}
+        destructive
+        onClick={() => void actions.askArchive(event, { onDeleted, onRestored })}
+      >
+        Arşivle…
       </MenuItem>,
     );
   }
