@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import React from 'react';
-import { ListBody, ListPage, ListPagesFlow } from '@/components/chrome/ListPage';
+import { ListBody, ListPage, ListPageFrame, ListPagesFlow } from '@/components/chrome/ListPage';
 import { ObjectPage } from '@/components/chrome/object-page/ObjectPage';
 
 function Page() {
@@ -17,7 +17,10 @@ describe('ListPage fits the screen (SkyForms lists)', () => {
     const page = container.querySelector('[data-slot=app-shell-fill]');
     expect(page).toBeInTheDocument();
     const body = screen.getByText('liste').closest('[data-slot=list-body]');
-    expect(body).toHaveClass('md:flex-1', 'md:min-h-0', 'md:overflow-y-auto');
+    expect(body).toHaveClass('md:flex-1', 'md:min-h-48', 'md:overflow-y-auto');
+    // The scrolling rows are a named region, reached from the keyboard
+    expect(screen.getByRole('region', { name: 'Duyurular' })).toBe(body);
+    expect(body).toHaveAttribute('tabindex', '0');
     // The count and the pages stay under the scrolling rows, outside them
     expect(body).not.toContainElement(screen.getByText('alt'));
     expect(body).not.toContainElement(screen.getByText('araç'));
@@ -62,5 +65,23 @@ describe('ListPage fits the screen (SkyForms lists)', () => {
       </ListPagesFlow>,
     );
     expect(screen.getByText('satırlar').parentElement).not.toHaveClass('md:overflow-y-auto');
+  });
+
+  it('gives a list page laid out by hand the same frame, a plain column in an object page', () => {
+    const { container, rerender } = render(
+      <ListPageFrame>
+        <div>başlık</div>
+      </ListPageFrame>,
+    );
+    expect(container.firstElementChild).toHaveAttribute('data-slot', 'app-shell-fill');
+    rerender(
+      <ListPagesFlow>
+        <ListPageFrame>
+          <div>başlık</div>
+        </ListPageFrame>
+      </ListPagesFlow>,
+    );
+    expect(container.firstElementChild).not.toHaveAttribute('data-slot', 'app-shell-fill');
+    expect(container.firstElementChild).toHaveClass('flex', 'flex-col', 'gap-4');
   });
 });
