@@ -49,7 +49,6 @@ import {
   eventStatusFilterFrom,
   filterEventsByStatus,
   formatEventWhenShort,
-  sortEventsForList,
   sortEvents,
   type EventStatusFilter,
 } from '@/lib/events-view';
@@ -263,7 +262,6 @@ function EventsPageContent() {
   const openEvent = open.row ?? (params.panel ? events.find((ev) => ev.id === params.panel) : null);
 
   const summary = useMemo(() => {
-    const all = countEventsByStatus(events);
     const drafts = filterEventsByStatus(events, 'draft');
     const lacking = drafts.filter((ev) => eventGaps(ev).length > 0).length;
     const daily = Array<number>(14).fill(0);
@@ -273,10 +271,9 @@ function EventsPageContent() {
       });
     }
     const recent = daily.reduce((sum, n) => sum + n, 0);
-    const next = filterEventsByStatus(sortEventsForList(events), 'upcoming')[0];
     const lastWeek = daily.slice(7).reduce((sum, n) => sum + n, 0);
     const weekBefore = daily.slice(0, 7).reduce((sum, n) => sum + n, 0);
-    return { all, lacking, recent, lastWeek, weekBefore, next };
+    return { lacking, recent, lastWeek, weekBefore };
   }, [events, stats]);
 
   const pick = (slice: EventStatusFilter) =>
@@ -536,33 +533,19 @@ function EventsPageContent() {
         events.length && !archived ? (
           <SummaryStrip
             items={[
-              {
-                key: 'live',
-                label: 'Sürüyor',
-                value: summary.all.live,
-                active: statusFilter === 'live',
-                onSelect: () => pick('live'),
-              },
-              {
-                key: 'upcoming',
-                label: 'Yaklaşan',
-                value: summary.all.upcoming,
-                hint: summary.next
-                  ? `sıradaki ${summary.next.name}, ${formatEventWhenShort(summary.next)}`
-                  : undefined,
-                active: statusFilter === 'upcoming',
-                onSelect: () => pick('upcoming'),
-              },
-              {
-                key: 'draft',
-                label: 'Taslak',
-                value: summary.all.draft,
-                hint: summary.lacking ? (
-                  <span className="text-warning">{summary.lacking} eksikli</span>
-                ) : undefined,
-                active: statusFilter === 'draft',
-                onSelect: () => pick('draft'),
-              },
+              // Sürüyor, Yaklaşan and Taslak are the view pills' counts under it; only what
+              // the pills do not say stays here
+              ...(summary.lacking
+                ? [
+                    {
+                      key: 'lacking',
+                      label: 'Eksik bilgili taslak',
+                      value: <span className="text-warning">{summary.lacking}</span>,
+                      active: statusFilter === 'draft',
+                      onSelect: () => pick('draft'),
+                    },
+                  ]
+                : []),
               {
                 key: 'registrations',
                 label: 'Son 14 gün kayıt',

@@ -660,12 +660,16 @@ describe('Etkinlikler listesi', () => {
     expect(await within(rowOf('Yakın Kodu')).findByText('7')).toBeInTheDocument();
   });
 
-  it('turns the list to a slice from its summary card and back', async () => {
+  it('says only what the view pills do not, and turns the list to the drafts that lack facts', async () => {
     const user = userEvent.setup();
     render(<EventsPage />);
     await listed('Taslak Kodu');
-    const cards = screen.getByRole('group', { name: 'Özet' });
-    await user.click(within(cards).getByRole('button', { name: /Taslak/ }));
+    const figures = screen.getByRole('group', { name: 'Özet' });
+    // Sürüyor, Yaklaşan and Taslak are the pills' counts; the line does not repeat them
+    expect(within(figures).queryByText('Sürüyor')).not.toBeInTheDocument();
+    expect(within(figures).queryByText('Yaklaşan')).not.toBeInTheDocument();
+    expect(within(figures).getByText('Son 14 gün kayıt')).toBeInTheDocument();
+    await user.click(within(figures).getByRole('button', { name: /Eksik bilgili taslak/ }));
     expect(window.location.search).toBe('?status=draft');
   });
 
