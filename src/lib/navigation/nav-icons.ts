@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Clock,
   FolderTree,
+  Gift,
   Hourglass,
   DoorOpen,
   Image,
@@ -61,6 +62,7 @@ const EVENT_TAB_ICON: Record<EventTab, LucideIcon> = {
   certificates: Award,
   content: Image,
   competition: Trophy,
+  raffles: Gift,
 };
 
 const GROUP_ICON: Record<string, LucideIcon> = {

@@ -23,7 +23,7 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /** Çekiliş: the Event's raffles so far and a new one; for who edits the Event or assigns its Tickets. */
 export default function EventRafflesPage() {
-  const { event, sessions, days, canMutate, canAssign } = useEventWorkspace();
+  const { event, sessions, days, canMutate, canAssign, setRaffleCount } = useEventWorkspace();
   const router = useRouter();
   const allowed = canMutate || canAssign;
   const [raffles, setRaffles] = useState<RaffleSummary[]>([]);
@@ -37,14 +37,17 @@ export default function EventRafflesPage() {
     setLoading(true);
     setFailed(null);
     try {
-      setRaffles(await rafflesApi.list(event.id));
+      const rows = await rafflesApi.list(event.id);
+      setRaffles(rows);
+      // The event's menu lists Çekiliş once there is one
+      setRaffleCount(rows.length);
     } catch (err) {
       if (isRaffleForbidden(err)) setForbidden(true);
       else setFailed(raffleProblemMessage(err, 'Çekilişler okunamadı'));
     } finally {
       setLoading(false);
     }
-  }, [allowed, event.id]);
+  }, [allowed, event.id, setRaffleCount]);
 
   useEffect(() => {
     void read();
@@ -80,7 +83,10 @@ export default function EventRafflesPage() {
         eventId={event.id}
         sessions={sessions}
         dates={dates}
-        onDrawn={(raffle) => router.push(raffleHref(event.id, raffle.id))}
+        onDrawn={(raffle) => {
+          setRaffleCount(raffles.length + 1);
+          router.push(raffleHref(event.id, raffle.id));
+        }}
       />
     </div>
   );
