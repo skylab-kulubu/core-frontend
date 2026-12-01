@@ -110,7 +110,7 @@ export function useAccountCommands({
             () => userAccountApi.setEnabled(id, false),
             'Hesap devre dışı',
             'Hesap devre dışı bırakılamadı',
-            { description: 'Giriş yapamaz; açık oturumları kapanır.', destructive: true },
+            { description: 'Oturum açamaz; açık oturumları kapanır.', destructive: true },
           )
         }
       >

@@ -61,7 +61,8 @@ export default function UserDetailPage() {
     ? `${card.firstName ?? ''} ${card.lastName ?? ''}`.trim() || card.email
     : '';
   const accountCommands = useAccountCommands({
-    account,
+    // Only whoever reads the full card acts on the account
+    account: canReadAccount ? account : null,
     personName,
     onChanged: async () => {
       await Promise.all([loadAccount(), load()]);
@@ -147,16 +148,18 @@ export default function UserDetailPage() {
     search?.get('tab'),
     canReadAccount ? ['genel', 'gruplar', 'hesap', 'girisler'] : ['genel', 'gruplar'],
   );
-  const activeAccount = account?.status === 'active' ? account : null;
-  const accountPending = accountError ? (
-    <CardSection title="Hesap ve güvenlik">
-      <LoadError title={accountError} onRetry={loadAccount} />
-    </CardSection>
-  ) : (
-    <CardSection title="Hesap ve güvenlik">
-      <p className="text-subtle-foreground text-sm">Yükleniyor…</p>
-    </CardSection>
-  );
+  // The status, the lock and the account commands: only for whoever reads the full card
+  const activeAccount = canReadAccount && account?.status === 'active' ? account : null;
+  const accountPending = (title: string) =>
+    accountError ? (
+      <CardSection title={title}>
+        <LoadError title={accountError} onRetry={loadAccount} />
+      </CardSection>
+    ) : (
+      <CardSection title={title}>
+        <p className="text-subtle-foreground text-sm">Yükleniyor…</p>
+      </CardSection>
+    );
 
   function askLogout() {
     confirm({
@@ -210,14 +213,17 @@ export default function UserDetailPage() {
         onOpenTab={(next) => router.push(personTabHref(cardId, next))}
         status={
           activeAccount ? (
-            activeAccount.enabled ? (
-              <StatusChip kind="active" label="Giriş yapabilir" />
+            !activeAccount.enabled ? (
+              <StatusChip kind="passive" label="Oturum açamaz" />
+            ) : activeAccount.lockout.locked ? (
+              <StatusChip kind="pending" label="Geçici kilitli" />
             ) : (
-              <StatusChip kind="passive" label="Giriş yapamaz" />
+              <StatusChip kind="active" label="Oturum açabilir" />
             )
           ) : null
         }
         menuItems={accountCommands.items}
+        commandError={accountCommands.error}
         notices={
           activeAccount?.lockout.locked ? (
             <Notice
@@ -236,7 +242,7 @@ export default function UserDetailPage() {
                 ) : undefined
               }
             >
-              {activeAccount.lockout.failures} hatalı giriş denemesi
+              {activeAccount.lockout.failures} hatalı oturum açma denemesi
             </Notice>
           ) : undefined
         }
@@ -249,22 +255,17 @@ export default function UserDetailPage() {
               }}
             />
           ) : (
-            accountPending
+            accountPending('Hesap ve güvenlik')
           )
         }
         history={
           !canReadAccount ? undefined : account ? (
             <AccountHistory account={account} />
           ) : (
-            accountPending
+            accountPending('Oturum geçmişi')
           )
         }
       />
-      {accountCommands.error ? (
-        <p role="alert" className="text-destructive text-sm">
-          {accountCommands.error}
-        </p>
-      ) : null}
       {accountCommands.dialogs}
       {confirmDialog}
       {canAddGroup ? (

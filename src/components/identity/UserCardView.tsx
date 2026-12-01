@@ -33,11 +33,13 @@ type UserCardViewProps = {
   status?: ReactNode;
   /** The commands used less often, behind Diğer in the command bar. */
   menuItems?: ReactNode[];
+  /** Why the last command did not go through, said under the command bar. */
+  commandError?: string | null;
   /** More notes that ask for attention on Genel, such as a locked account. */
   notices?: ReactNode;
   /** The Hesap ve güvenlik tab; no tab without it. */
   account?: ReactNode;
-  /** The Giriş geçmişi tab; no tab without it. */
+  /** The Oturum geçmişi tab; no tab without it. */
   history?: ReactNode;
 };
 
@@ -236,14 +238,15 @@ function Header({ card, status }: { card: UserCard; status?: ReactNode }) {
       <div className="min-w-0 flex-1">
         <h1 className="text-foreground-strong truncate text-2xl font-semibold">{name}</h1>
         <p className={`text-secondary-foreground flex flex-wrap gap-x-1.5 ${TEXT_SECONDARY}`}>
+          {/* The dot ends the fact before it, so a wrapped line never starts with one */}
           {facts.map((fact, index) => (
             <span key={fact} className="min-w-0 truncate">
-              {index ? (
-                <span aria-hidden="true" className="mr-1.5">
+              {fact}
+              {index < facts.length - 1 ? (
+                <span aria-hidden="true" className="ml-1.5">
                   ·
                 </span>
               ) : null}
-              {fact}
             </span>
           ))}
         </p>
@@ -256,7 +259,7 @@ function Header({ card, status }: { card: UserCard; status?: ReactNode }) {
 /**
  * The person card: who, the commands, then tabs. Genel holds what asks for attention
  * (a direct role, a lock), the profile and the groups by name; Gruplar ve yetkiler the
- * full group paths and the roles; Hesap ve güvenlik and Giriş geçmişi come from the
+ * full group paths and the roles; Hesap ve güvenlik and Oturum geçmişi come from the
  * account (`account`, `history`) for whoever may read it.
  */
 export function UserCardView(props: UserCardViewProps) {
@@ -272,6 +275,7 @@ export function UserCardView(props: UserCardViewProps) {
     onOpenTab,
     status,
     menuItems = [],
+    commandError,
     notices,
     account,
     history,
@@ -315,6 +319,11 @@ export function UserCardView(props: UserCardViewProps) {
             ) : null}
             <CommandMenu items={menuItems} />
           </CommandBar>
+        ) : null}
+        {commandError ? (
+          <p role="alert" className="text-destructive text-sm">
+            {commandError}
+          </p>
         ) : null}
       </header>
       <TabsNav
@@ -399,7 +408,12 @@ export function UserCardView(props: UserCardViewProps) {
           >
             <GroupList card={card} />
           </CardSection>
-          <CardSection id="yetkiler" title="Yetkiler" className="min-w-0 self-start">
+          <CardSection
+            id="yetkiler"
+            title="Yetkiler"
+            count={(card.inheritedRoles ?? []).length}
+            className="min-w-0 self-start"
+          >
             <RoleList card={card} onRemoveRole={onRemoveRole} />
           </CardSection>
         </div>

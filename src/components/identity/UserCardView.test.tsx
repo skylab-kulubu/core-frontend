@@ -62,6 +62,8 @@ describe('UserCardView', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Grup ekle' }));
     expect(onAddGroup).toHaveBeenCalled();
     expect(screen.getByText('send')).toBeInTheDocument();
+    // Yetkiler counts the roles that come from the groups
+    expect(screen.getByRole('heading', { name: 'Yetkiler 1' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Kaldır' }));
     expect(onRemoveRole).toHaveBeenCalledWith({ clientId: 'core', role: 'events:write' });
   });
@@ -74,6 +76,20 @@ describe('UserCardView', () => {
     await userEvent.type(screen.getByLabelText('Bölüm'), 'Elektrik');
     await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(onSaveProfile).toHaveBeenCalledWith(expect.objectContaining({ department: 'Elektrik' }));
+  });
+
+  it('ends a fact with its dot, so a wrapped line never starts with one', () => {
+    render(<UserCardView card={card} />);
+    const line = screen.getByText(
+      (_, el) => el?.tagName === 'P' && Boolean(el.textContent?.startsWith('ada@example.com')),
+    );
+    expect(line.firstElementChild?.textContent).toBe('ada@example.com·');
+    expect(line.lastElementChild?.textContent).toBe('SKY-1');
+  });
+
+  it('says a refused command under the command bar', () => {
+    render(<UserCardView card={card} onLogout={jest.fn()} commandError="Kilit açılamadı" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Kilit açılamadı');
   });
 
   it('opens Genel for Düzenle pressed on another tab', async () => {

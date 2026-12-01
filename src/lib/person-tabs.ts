@@ -3,7 +3,7 @@ export const PERSON_TABS = [
   { id: 'genel', label: 'Genel' },
   { id: 'gruplar', label: 'Gruplar ve yetkiler' },
   { id: 'hesap', label: 'Hesap ve güvenlik' },
-  { id: 'girisler', label: 'Giriş geçmişi' },
+  { id: 'girisler', label: 'Oturum geçmişi' },
 ] as const;
 
 export type PersonTab = (typeof PERSON_TABS)[number]['id'];

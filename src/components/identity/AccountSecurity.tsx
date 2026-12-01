@@ -69,7 +69,7 @@ function Verified({ on }: { on: boolean }) {
  * through core (core docs/user-accounts.md), each address, credential and link
  * with what can be done to it. What acts on the whole account (sign-in on or off,
  * password, lock) is in the card's command menu (useAccountCommands); the sessions
- * and sign-ins are on Giriş geçmişi (AccountHistory). Every change asks core; the
+ * and sign-ins are on Oturum geçmişi (AccountHistory). Every change asks core; the
  * buttons show only where core said the reader may (`account.can`).
  */
 export function AccountSecurity({
@@ -189,7 +189,7 @@ export function AccountSecurity({
         <div className="space-y-4">
           <Block title="Hesap">
             <Row label="Durum">
-              {account.enabled ? 'Giriş yapabilir' : 'Giriş yapamaz'}
+              {account.enabled ? 'Oturum açabilir' : 'Oturum açamaz'}
               {account.lockout.locked ? (
                 <Badge tone="warning">
                   Geçici kilitli · {account.lockout.failures} hatalı deneme
@@ -198,7 +198,7 @@ export function AccountSecurity({
             </Row>
             <Row label="Kullanıcı adı">{account.username || '—'}</Row>
             <Row label="Açıldı">{formatDay(account.createdAt)}</Row>
-            <Row label="Son giriş">
+            <Row label="Son oturum açma">
               {account.logins ? formatWhen(account.logins.last) : 'Okunamıyor'}
             </Row>
           </Block>
@@ -541,13 +541,13 @@ export function AccountSecurity({
 }
 
 /**
- * "Giriş geçmişi" on the person card: the open sessions and the last 30 days' sign-ins,
+ * "Oturum geçmişi" on the person card: the open sessions and the last 30 days' sign-ins,
  * read from the same account (core docs/user-accounts.md). Nothing to change here.
  */
 export function AccountHistory({ account }: { account: UserAccount }) {
   if (account.status !== 'active') {
     return (
-      <CardSection id="oturumlar" title="Giriş geçmişi">
+      <CardSection id="oturumlar" title="Oturum geçmişi">
         <Empty>Hesap silinmiş ya da siliniyor.</Empty>
       </CardSection>
     );
@@ -574,7 +574,7 @@ export function AccountHistory({ account }: { account: UserAccount }) {
           <Empty>Açık oturum yok</Empty>
         )}
       </CardSection>
-      <CardSection id="girisler" title="Son girişler" className="min-w-0 self-start">
+      <CardSection id="girisler" title="Oturum açma geçmişi" className="min-w-0 self-start">
         {account.logins === null ? (
           <Empty>Okunamıyor</Empty>
         ) : account.logins.events.length ? (

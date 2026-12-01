@@ -50,6 +50,7 @@ beforeEach(() => {
 jest.mock('@/lib/api/user-account', () => ({
   ...jest.requireActual('@/lib/api/user-account'),
   userAccountApi: {
+    clearLockout: jest.fn(),
     get: jest.fn().mockResolvedValue({
       id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
       status: 'active',
@@ -544,15 +545,38 @@ describe('User detail tabs', () => {
     const user = userEvent.setup();
     render(<UserDetailPage />);
     expect(await screen.findByText('Hesap geçici kilitli')).toBeInTheDocument();
+    expect(screen.getByText('4 hatalı oturum açma denemesi')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kilidi aç' })).toBeInTheDocument();
-    expect(screen.getByText('Giriş yapabilir')).toBeInTheDocument();
+    // Locked: the status beside the name says so, not "Oturum açabilir"
+    expect(screen.getByText('Geçici kilitli')).toBeInTheDocument();
+    expect(screen.queryByText('Oturum açabilir')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
     for (const name of ['Parola sıfırlama e-postası', 'Geçici parola', 'Devre dışı bırak']) {
       expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
     }
   });
 
-  it('opens Hesap ve güvenlik and Giriş geçmişi from ?tab=', async () => {
+  it('says a refused unlock under the command bar, above the tabs', async () => {
+    (userAccountApi.get as jest.Mock).mockResolvedValueOnce(managed);
+    (userAccountApi.clearLockout as jest.Mock).mockRejectedValueOnce(new Error('boom'));
+    const user = userEvent.setup();
+    render(<UserDetailPage />);
+    await user.click(await screen.findByRole('button', { name: 'Kilidi aç' }));
+    const said = await screen.findByRole('alert');
+    expect(said).toHaveTextContent('Kilit açılamadı');
+    const tabs = screen.getByRole('navigation', { name: 'Kişi' });
+    expect(said.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('names Oturum geçmişi while the account is still read', async () => {
+    (userAccountApi.get as jest.Mock).mockReturnValueOnce(new Promise(() => undefined));
+    mockTab = 'girisler';
+    render(<UserDetailPage />);
+    expect(await screen.findByRole('heading', { name: 'Oturum geçmişi' })).toBeInTheDocument();
+    expect(screen.getByText('Yükleniyor…')).toBeInTheDocument();
+  });
+
+  it('opens Hesap ve güvenlik and Oturum geçmişi from ?tab=', async () => {
     (userAccountApi.get as jest.Mock).mockResolvedValueOnce(managed);
     mockTab = 'hesap';
     const { unmount } = render(<UserDetailPage />);
@@ -577,6 +601,8 @@ describe('User detail tabs', () => {
     expect(await screen.findByText('Profil')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Hesap ve güvenlik' })).not.toBeInTheDocument();
     expect(userAccountApi.get).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Oturum aç(abilir|amaz)|Geçici kilitli/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Diğer eylemler' })).not.toBeInTheDocument();
   });
 
   it('opens Genel when Düzenle is pressed on another tab', async () => {

@@ -69,7 +69,7 @@ function account(over: Partial<UserAccount> = {}): UserAccount {
 
 beforeEach(() => jest.clearAllMocks());
 
-/** The account as the person card shows it: the command menu, the Hesap ve güvenlik and Giriş geçmişi tabs. */
+/** The account as the person card shows it: the command menu, the Hesap ve güvenlik and Oturum geçmişi tabs. */
 function Card({
   account,
   personName,
