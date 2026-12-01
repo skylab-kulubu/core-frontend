@@ -22,7 +22,7 @@ function clubConsoles(): ClubSwitcherLink[] {
     },
     {
       id: 'mail',
-      label: 'SkyNotify',
+      label: 'Notify',
       href: mailOrigin(),
     },
   ];

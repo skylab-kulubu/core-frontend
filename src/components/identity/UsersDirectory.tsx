@@ -454,7 +454,7 @@ export function UsersDirectory({
               items={[
                 {
                   key: 'active',
-                  label: 'Aktif üye',
+                  label: 'Etkin üye',
                   value: members.active,
                   active: view === 'all' && !teamId,
                   onSelect: () => {
@@ -497,7 +497,7 @@ export function UsersDirectory({
           views={
             hasDirectory && canFilter && !teamId
               ? [
-                  { value: 'all', label: 'Hepsi' },
+                  { value: 'all', label: 'Tümü' },
                   { value: 'new', label: 'Bu ay yeni' },
                   { value: 'no_school_email', label: 'Okul e-postası yok' },
                 ]
@@ -515,7 +515,7 @@ export function UsersDirectory({
               setParams({ page: 1, panel: null });
             }}
           >
-            <option value="">Ekip: hepsi</option>
+            <option value="">Ekip: tümü</option>
             {teams.map((team) => (
               <option key={team.id} value={team.id}>
                 {groupTitle(team)}

@@ -119,7 +119,7 @@ function MailCell({ mail }: { mail?: CertificateMailState }) {
 
 const batchReasonLabel: Record<CertificateBatch['reason'], string> = {
   finalization: 'Katılım kapatma',
-  manual: 'Manuel verme',
+  manual: 'Elle verme',
   reissue: 'Yeniden verme',
   rescan: 'Yeniden tarama',
 };
@@ -303,7 +303,7 @@ export function EventCertificatesPanel({
     setBusy(true);
     try {
       await certificatesApi.issue(eventId, ticketId);
-      done('Manuel sertifika üretim kuyruğuna alındı');
+      done('Elle verilen sertifika sıraya alındı');
       setPicking(false);
       await load();
     } catch (cause) {
@@ -348,9 +348,7 @@ export function EventCertificatesPanel({
         try {
           const result = await certificatesApi.rescan(eventId);
           settled(
-            result.queued
-              ? `${result.queued} sertifika üretim kuyruğuna alındı.`
-              : 'Yeni uygun kişi yok.',
+            result.queued ? `${result.queued} sertifika sıraya alındı.` : 'Yeni uygun kişi yok.',
           );
           await load();
         } finally {
@@ -370,7 +368,7 @@ export function EventCertificatesPanel({
         setBusy(true);
         try {
           const batch = await certificatesApi.finalize(eventId);
-          settled(`${batch.totalCount} sertifika üretim kuyruğuna alındı.`);
+          settled(`${batch.totalCount} sertifika sıraya alındı.`);
           await load();
         } finally {
           setBusy(false);
@@ -404,7 +402,7 @@ export function EventCertificatesPanel({
     setError(undefined);
     try {
       await certificatesApi.reissue(certificate.serial);
-      done(`${certificate.recipientName} sertifikası yeniden üretim kuyruğuna alındı`);
+      done(`${certificate.recipientName} sertifikası yeniden sıraya alındı`);
       await load();
     } catch (cause) {
       setError(coreProblemMessage(cause, 'Sertifika yeniden verilemedi'));
@@ -784,7 +782,7 @@ export function EventCertificatesPanel({
                 ? [
                     {
                       key: 'below',
-                      label: 'Eşik altı',
+                      label: 'Katılımı yetmedi',
                       value: summary.belowCount ?? peopleCounts.below,
                       active: peopleView === 'below',
                       onSelect: () => choosePeopleView(peopleView === 'below' ? 'all' : 'below'),
@@ -807,7 +805,7 @@ export function EventCertificatesPanel({
               },
               {
                 key: 'pending',
-                label: 'Üretim: sırada · başarısız',
+                label: 'Hazırlanıyor · hata',
                 value: `${summary.queuedCount} · ${summary.failedCount}`,
                 hint: summary.failedCount ? (
                   <span className={`text-destructive ${TEXT_SECONDARY}`}>
@@ -1093,9 +1091,9 @@ export function EventCertificatesPanel({
                     placeholder="Ad"
                     searchLabel="Katılımcı ara"
                     views={[
-                      { value: 'all', label: 'Hepsi', count: peopleCounts.all },
+                      { value: 'all', label: 'Tümü', count: peopleCounts.all },
                       { value: 'eligible', label: 'Uygun', count: peopleCounts.eligible },
-                      { value: 'below', label: 'Eşik altı', count: peopleCounts.below },
+                      { value: 'below', label: 'Katılımı yetmedi', count: peopleCounts.below },
                       { value: 'issued', label: 'Verildi', count: peopleCounts.issued },
                     ]}
                     view={peopleView}
@@ -1138,7 +1136,7 @@ export function EventCertificatesPanel({
               placeholder="Ad ya da kod"
               searchLabel="Sertifika ara"
               views={[
-                { value: 'all', label: 'Hepsi', count: searched.length },
+                { value: 'all', label: 'Tümü', count: searched.length },
                 { value: 'valid', label: 'Geçerli', count: validRows.length },
                 { value: 'revoked', label: 'İptal', count: revokedRows.length },
               ]}

@@ -4,12 +4,12 @@ import React from 'react';
 import NewEventPage from '@/app/(authorized)/events/new/page';
 import { emptyEventForm } from '@/components/scheduling/EventEditor';
 import { capabilitiesApi } from '@/lib/api/capabilities';
-import { ProblemError } from '@/lib/api/core';
+import { eventsApi, type CoreEvent } from '@/lib/api/events';
 import { EVENT_DRAFT_PREFIX } from '@/lib/event-draft';
-import { EventSaveIncomplete, saveEventWithSeason } from '@/lib/scheduling/save-event';
+import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 
 const mockPush = jest.fn();
-let mockSearchParams = new URLSearchParams({ formUrl: 'https://forms.example.com/f/gecekodu' });
+let mockSearchParams = new URLSearchParams();
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush, replace: jest.fn() }),
@@ -25,12 +25,21 @@ jest.mock('@/lib/api/capabilities', () => ({
   capabilitiesApi: { get: jest.fn() },
 }));
 
-jest.mock('@/lib/api/teams', () => ({ teamsApi: { list: jest.fn().mockResolvedValue([]) } }));
-jest.mock('@/lib/api/seasons', () => ({ seasonsApi: { list: jest.fn().mockResolvedValue([]) } }));
-jest.mock('@/lib/api/identity', () => ({
-  identityApi: { listUsers: jest.fn().mockResolvedValue([]) },
+jest.mock('@/lib/api/teams', () => ({
+  teamsApi: { list: jest.fn().mockResolvedValue([{ team: 'GECEKODU' }, { team: 'WEBLAB' }]) },
 }));
-jest.mock('@/lib/api/events', () => ({ eventsApi: { list: jest.fn().mockResolvedValue([]) } }));
+jest.mock('@/lib/api/map-regions', () => ({
+  mapRegionsApi: { list: jest.fn().mockResolvedValue([]) },
+  readyMapRegions: (rows: unknown[]) => rows,
+}));
+jest.mock('@/lib/api/events', () => ({
+  eventsApi: {
+    list: jest.fn().mockResolvedValue([]),
+    places: jest.fn().mockResolvedValue([]),
+    copy: jest.fn(),
+    listCompetitions: jest.fn().mockResolvedValue([]),
+  },
+}));
 
 // A test may hold core's capabilities back (loading), then let them in
 type EventCreate = ReturnType<typeof import('@/lib/use-event-create').useEventCreate>;
@@ -55,68 +64,64 @@ describe('Yeni etkinlik', () => {
     mockEventCreate = null;
     mockGroups = ['/UYELER/YK'];
     (capabilitiesApi.get as jest.Mock).mockRejectedValue(new Error('unread'));
-    mockSearchParams = new URLSearchParams({ formUrl: 'https://forms.example.com/f/gecekodu' });
-    sessionStorage.clear();
-    sessionStorage.setItem(
-      `${EVENT_DRAFT_PREFIX}:new`,
-      JSON.stringify({
-        ...emptyEventForm(''),
-        name: 'Gecekodu',
-        location: 'YTÜ',
-        imageIds: ['g1', 'g2'],
-        reservedId: '11111111-1111-4111-8111-111111111111',
-      }),
-    );
-  });
-
-  it('updates the created Event on retry when its gallery failed, keeping the gallery', async () => {
-    const user = userEvent.setup();
-    save
-      .mockRejectedValueOnce(
-        new EventSaveIncomplete(
-          'e-new',
-          new ProblemError(422, 'Unprocessable Content', {
-            code: 'media_not_linkable',
-            fields: { mediaId: 'g2', role: 'event_gallery' },
-          }),
-        ),
-      )
-      .mockResolvedValueOnce('e-new');
-    render(<NewEventPage />);
-
-    const saveButton = await screen.findByRole('button', { name: 'Oluştur' });
-    await user.click(saveButton);
-
-    const form = saveButton.closest('form') as HTMLElement;
-    expect(await within(form).findByRole('alert')).toHaveTextContent(
-      'Etkinlik oluşturuldu, ama kaydı tamamlanamadı: Seçilen dosya artık kullanılamıyor: silinmiş, arşivlenmiş ya da kaydedilmeden süresi dolmuş. Dosyayı yeniden yükle. Kaydet bu etkinliği günceller; yeni etkinlik açılmaz.',
-    );
-    expect(save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ imageIds: ['g1', 'g2'] }),
-      undefined,
-    );
-    expect(mockPush).not.toHaveBeenCalled();
-
-    await user.click(saveButton);
-
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/events/e-new'));
-    expect(await screen.findByText('Etkinlik oluşturuldu')).toBeInTheDocument();
-    expect(save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ imageIds: ['g1', 'g2'] }),
-      'e-new',
-    );
-  });
-
-  it('opens the whole form in sections on its own, no return from Skyforms needed', async () => {
     mockSearchParams = new URLSearchParams();
     sessionStorage.clear();
+  });
+
+  it('asks for five fields only: name, team, start, end and place', async () => {
+    render(<NewEventPage />);
+    const create = await screen.findByRole('button', { name: 'Oluştur' });
+    const form = create.closest('form') as HTMLElement;
+    expect(within(form).getByLabelText('Ad')).toBeInTheDocument();
+    expect(within(form).getByLabelText('Sahip ekip')).toBeInTheDocument();
+    expect(within(form).getByLabelText('Başlangıç')).toBeInTheDocument();
+    expect(within(form).getByLabelText('Bitiş')).toBeInTheDocument();
+    expect(within(form).getByLabelText('Konum')).toBeInTheDocument();
+    // Nothing else: the long form's sections, the address and the description are gone
+    expect(form.querySelectorAll('input:not([type=hidden]), select, textarea')).toHaveLength(5);
+    expect(screen.queryByRole('navigation', { name: 'Bölümler' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Açıklama')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Açık adres')).not.toBeInTheDocument();
+    expect(screen.queryByText('Kapı görevlileri')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Taslak olarak açılır. Kayıt, bilet ve öteki ayarlar etkinliğin sayfasında.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('creates the draft from the five fields and opens its page', async () => {
+    save.mockResolvedValueOnce('e-new');
     const user = userEvent.setup();
     render(<NewEventPage />);
-    const sections = await screen.findByRole('navigation', { name: 'Bölümler' });
-    expect(within(sections).getAllByRole('link')).toHaveLength(8);
-    await user.type(screen.getByLabelText('Ad'), 'Gece Kodu 2026');
-    expect(screen.getByText('Kaydedilmemiş değişiklik var')).toBeInTheDocument();
+    await user.type(await screen.findByLabelText('Ad'), 'Gece Kodu 2026');
+    await user.selectOptions(screen.getByLabelText('Sahip ekip'), 'GECEKODU');
+    await user.type(screen.getByLabelText('Konum'), 'YTÜ Davutpaşa');
+    await user.click(screen.getByRole('button', { name: 'Oluştur' }));
 
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/events/e-new'));
+    expect(save).toHaveBeenCalledTimes(1);
+    const [sent, existingId] = save.mock.calls[0];
+    expect(existingId).toBeUndefined();
+    expect(sent).toEqual(
+      expect.objectContaining({
+        name: 'Gece Kodu 2026',
+        ownerTeam: 'GECEKODU',
+        location: 'YTÜ Davutpaşa',
+        // Nothing to finish after the create: no season, no gallery
+        seasonId: '',
+        imageIds: [],
+        coverImageId: '',
+      }),
+    );
+    expect(await screen.findByText('Etkinlik oluşturuldu')).toBeInTheDocument();
+    expect(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:new`)).toBeNull();
+  });
+
+  it('says what is missing and sends nothing', async () => {
+    const user = userEvent.setup();
+    render(<NewEventPage />);
+    await user.type(await screen.findByLabelText('Ad'), 'Gece Kodu 2026');
     await user.click(screen.getByRole('button', { name: 'Oluştur' }));
     const form = screen.getByRole('button', { name: 'Oluştur' }).closest('form') as HTMLElement;
     expect(await within(form).findByRole('alert')).toHaveTextContent('Konum gerekli.');
@@ -124,9 +129,108 @@ describe('Yeni etkinlik', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it('keeps the form when core refuses, and creates once on the next try', async () => {
+    save.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce('e-new');
+    const user = userEvent.setup();
+    render(<NewEventPage />);
+    await user.type(await screen.findByLabelText('Ad'), 'Gece');
+    await user.type(screen.getByLabelText('Konum'), 'YTÜ');
+    await user.click(screen.getByRole('button', { name: 'Oluştur' }));
+    const form = screen.getByRole('button', { name: 'Oluştur' }).closest('form') as HTMLElement;
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Oluşturulamadı');
+    expect(screen.getByLabelText('Ad')).toHaveValue('Gece');
+
+    await user.click(screen.getByRole('button', { name: 'Oluştur' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/events/e-new'));
+    // Each try is a create: the first made no Event
+    expect(save.mock.calls.map((call) => call[1])).toEqual([undefined, undefined]);
+  });
+
+  it('takes only the five fields from a draft of the long form', async () => {
+    sessionStorage.setItem(
+      `${EVENT_DRAFT_PREFIX}:new`,
+      JSON.stringify({
+        ...emptyEventForm(''),
+        name: 'Gecekodu',
+        location: 'YTÜ',
+        description: 'Uzun açıklama',
+        capacity: 40,
+        seasonId: 's1',
+        imageIds: ['g1', 'g2'],
+        coverImageId: 'c1',
+        externalRegistrationUrl: 'not a link',
+        reservedId: '11111111-1111-4111-8111-111111111111',
+      }),
+    );
+    save.mockResolvedValueOnce('e-new');
+    const user = userEvent.setup();
+    render(<NewEventPage />);
+    expect(await screen.findByLabelText('Ad')).toHaveValue('Gecekodu');
+    await user.click(screen.getByRole('button', { name: 'Oluştur' }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/events/e-new'));
+    const [sent] = save.mock.calls[0];
+    expect(sent).toEqual(
+      expect.objectContaining({
+        name: 'Gecekodu',
+        location: 'YTÜ',
+        description: '',
+        capacity: 0,
+        seasonId: '',
+        imageIds: [],
+        coverImageId: '',
+        externalRegistrationUrl: '',
+        reservedId: '11111111-1111-4111-8111-111111111111',
+      }),
+    );
+  });
+
+  it('keeps a form made in Skyforms for this Event (the formUrl return)', async () => {
+    mockSearchParams = new URLSearchParams({ formUrl: 'https://forms.example.com/f/gecekodu' });
+    save.mockResolvedValueOnce('e-new');
+    const user = userEvent.setup();
+    render(<NewEventPage />);
+    await user.type(await screen.findByLabelText('Ad'), 'Gece');
+    await user.type(screen.getByLabelText('Konum'), 'YTÜ');
+    await user.click(screen.getByRole('button', { name: 'Oluştur' }));
+
+    expect(
+      screen.getByText('Bağlı form: https://forms.example.com/f/gecekodu'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0][0].formSlots[0]).toEqual(
+      expect.objectContaining({ url: 'https://forms.example.com/f/gecekodu', mode: 'skyforms' }),
+    );
+  });
+
+  it('takes an older draft’s address and point off when the place is renamed', async () => {
+    sessionStorage.setItem(
+      `${EVENT_DRAFT_PREFIX}:new`,
+      JSON.stringify({
+        ...emptyEventForm(''),
+        name: 'Gece',
+        location: 'YTÜ',
+        locationAddress: 'Davutpaşa Cd. No:127',
+        locationLat: 41.02,
+        locationLng: 28.89,
+      }),
+    );
+    save.mockResolvedValueOnce('e-new');
+    const user = userEvent.setup();
+    render(<NewEventPage />);
+    const place = await screen.findByLabelText('Konum');
+    await user.clear(place);
+    await user.type(place, 'Oditoryum');
+    await user.click(screen.getByRole('button', { name: 'Oluştur' }));
+
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    const [sent] = save.mock.calls[0];
+    expect(sent).toEqual(expect.objectContaining({ location: 'Oditoryum', locationAddress: '' }));
+    expect(sent.locationLat ?? null).toBeNull();
+    expect(sent.locationLng ?? null).toBeNull();
+  });
+
   it('asks before Vazgeç drops typed work', async () => {
-    mockSearchParams = new URLSearchParams();
-    sessionStorage.clear();
     const user = userEvent.setup();
     render(<NewEventPage />);
     await user.click(await screen.findByRole('button', { name: 'Vazgeç' }));
@@ -143,8 +247,6 @@ describe('Yeni etkinlik', () => {
   });
 
   it('drops the kept draft with "Değişiklikleri sil": the page opens empty again', async () => {
-    mockSearchParams = new URLSearchParams();
-    sessionStorage.clear();
     const user = userEvent.setup();
     const { unmount } = render(<NewEventPage />);
     await user.type(await screen.findByLabelText('Ad'), 'Gece');
@@ -160,12 +262,9 @@ describe('Yeni etkinlik', () => {
 
     render(<NewEventPage />);
     expect(await screen.findByLabelText('Ad')).toHaveValue('');
-    expect(screen.queryByText('Kaydedilmemiş değişiklik var')).not.toBeInTheDocument();
   });
 
   it('waits for core’s capabilities: a YK member who leads a team opens a clean form, no owner', async () => {
-    mockSearchParams = new URLSearchParams();
-    sessionStorage.clear();
     mockEventCreate = {
       canCreate: true,
       privilegedWriter: false,
@@ -175,46 +274,90 @@ describe('Yeni etkinlik', () => {
     const { rerender } = render(<NewEventPage />);
     mockEventCreate = { ...mockEventCreate, privilegedWriter: true, ready: true };
     rerender(<NewEventPage />);
-    expect(await screen.findByRole('navigation', { name: 'Bölümler' })).toBeInTheDocument();
-    expect(screen.queryByText('Kaydedilmemiş değişiklik var')).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Oluştur' })).toBeInTheDocument();
     expect(JSON.parse(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:new`) ?? '{}').ownerTeam).toBe(
       '',
     );
   });
 
-  describe('Kapı görevlileri', () => {
-    const leader = ['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER', '/UYELER/ORGANIZASYON/GECEKODU'];
-    const capabilitiesFor = (assignDoorStaff: boolean) => ({
-      can: { 'event.create': true },
-      teams: [
-        {
-          team: 'GECEKODU',
-          levels: ['LEADER'],
-          can: { 'event.create': true, 'event.assignDoorStaff': assignDoorStaff },
-        },
-      ],
-      otherTeams: { can: {} },
-      noOwnerTeam: { can: {} },
-    });
+  it('locks the team for a leader of one team', async () => {
+    mockGroups = ['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER', '/UYELER/ORGANIZASYON/GECEKODU'];
+    render(<NewEventPage />);
+    const team = await screen.findByLabelText('Sahip ekip');
+    await waitFor(() => expect(team).toHaveValue('GECEKODU'));
+    expect(team).toBeDisabled();
+  });
+
+  describe('Önceki etkinlikten kopyala', () => {
+    const past: CoreEvent = {
+      id: 'p',
+      name: 'Eski Kodu',
+      description: '',
+      location: 'YTÜ',
+      ownerTeam: 'GECEKODU',
+      capacity: 0,
+      active: false,
+      ranked: false,
+      status: 'published',
+      startDate: '2020-10-01T10:00:00+03:00',
+      createdAt: '',
+      updatedAt: '',
+    };
+    const other: CoreEvent = { ...past, id: 'o', name: 'Başka Ekip', ownerTeam: 'WEBLAB' };
 
     beforeEach(() => {
-      mockSearchParams = new URLSearchParams();
-      sessionStorage.clear();
-      mockGroups = leader;
+      mockGroups = ['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER', '/UYELER/ORGANIZASYON/GECEKODU'];
+      (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+        can: { 'event.create': true },
+        teams: [{ team: 'GECEKODU', levels: ['LEADER'], can: { 'event.create': true } }],
+        otherTeams: { can: {} },
+        noOwnerTeam: { can: {} },
+      });
+      (eventsApi.list as jest.Mock).mockResolvedValue([past, other]);
     });
 
-    it('shows the section to the Owner team’s Leader when core lets them assign', async () => {
-      (capabilitiesApi.get as jest.Mock).mockResolvedValue(capabilitiesFor(true));
+    it('picks an earlier Event the reader may copy and copies it like the list does', async () => {
+      (eventsApi.copy as jest.Mock).mockResolvedValue({
+        event: { ...past, id: 'c1', status: 'draft' },
+        skipped: [],
+      });
+      const user = userEvent.setup();
       render(<NewEventPage />);
-      expect(await screen.findByText('Kapı görevlileri')).toBeInTheDocument();
+      await user.click(await screen.findByRole('button', { name: 'Önceki etkinlikten kopyala' }));
+      const drawer = await screen.findByRole('dialog', { name: 'Önceki etkinlikten kopyala' });
+      expect(eventsApi.list).toHaveBeenCalledWith(undefined, undefined, { drafts: true });
+      const pick = await within(drawer).findByRole('button', { name: 'Eski Kodu' });
+      // Another team's Event the reader may not copy is not offered
+      expect(within(drawer).queryByRole('button', { name: 'Başka Ekip' })).not.toBeInTheDocument();
+      await user.click(pick);
+
+      const dialog = await screen.findByRole('dialog', { name: 'Etkinliği kopyala' });
+      await user.click(within(dialog).getByRole('button', { name: 'Kopyala' }));
+      expect(eventsApi.copy).toHaveBeenCalledWith(
+        'p',
+        expect.objectContaining({ name: 'Eski Kodu (kopya)' }),
+      );
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/events/c1'));
+      expect(save).not.toHaveBeenCalled();
     });
 
-    it('hides it when core does not (a core before the Leader rule)', async () => {
-      (capabilitiesApi.get as jest.Mock).mockResolvedValue(capabilitiesFor(false));
+    it('copies without creating the half-typed new Event too', async () => {
+      (eventsApi.copy as jest.Mock).mockResolvedValue({
+        event: { ...past, id: 'c1', status: 'draft' },
+        skipped: [],
+      });
+      const user = userEvent.setup();
       render(<NewEventPage />);
-      expect(await screen.findByRole('navigation', { name: 'Bölümler' })).toBeInTheDocument();
-      await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
-      expect(screen.queryByText('Kapı görevlileri')).not.toBeInTheDocument();
+      await user.type(await screen.findByLabelText('Ad'), 'Gece');
+      await user.type(screen.getByLabelText('Konum'), 'YTÜ');
+      await user.click(screen.getByRole('button', { name: 'Önceki etkinlikten kopyala' }));
+      const drawer = await screen.findByRole('dialog', { name: 'Önceki etkinlikten kopyala' });
+      await user.click(await within(drawer).findByRole('button', { name: 'Eski Kodu' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Etkinliği kopyala' });
+      await user.click(within(dialog).getByRole('button', { name: 'Kopyala' }));
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/events/c1'));
+      expect(eventsApi.copy).toHaveBeenCalledTimes(1);
+      expect(save).not.toHaveBeenCalled();
     });
   });
 });
