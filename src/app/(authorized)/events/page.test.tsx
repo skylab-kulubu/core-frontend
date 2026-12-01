@@ -459,6 +459,29 @@ describe('Etkinlikler listesi', () => {
     expect(screen.queryByRole('button', { name: 'Eski Kodu: eylemler' })).not.toBeInTheDocument();
   });
 
+  it('hides Arşivle while core’s capabilities cannot be read', async () => {
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new TypeError('Failed to fetch'));
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    const menu = await openMenu(user, 'Yakın Kodu');
+    expect(within(menu).queryByRole('menuitem', { name: 'Arşivle…' })).not.toBeInTheDocument();
+  });
+
+  it('hides Arşivle from a DK reader: no event:manage', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      permissions: ['global:read'],
+      teams: [{ team: 'GECEKODU', can: { 'event.update': false, 'event.delete': false } }],
+    });
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    const menu = await openMenu(user, 'Yakın Kodu');
+    expect(within(menu).queryByRole('menuitem', { name: 'Arşivle…' })).not.toBeInTheDocument();
+  });
+
   it('archives a published event after its own question naming the ticket holders', async () => {
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({ permissions: ['event:manage'] });
     (eventsApi.list as jest.Mock).mockResolvedValue([{ ...rows[1], ticketCount: 3 }, rows[0]]);
@@ -469,7 +492,9 @@ describe('Etkinlikler listesi', () => {
     const menu = await openMenu(user, 'Yakın Kodu');
     await user.click(within(menu).getByRole('menuitem', { name: 'Arşivle…' }));
     const dialog = await screen.findByRole('alertdialog', { name: '"Yakın Kodu" arşivlensin mi?' });
-    expect(within(dialog).getByText('Biletli 3 kişi etkinliği artık göremez.')).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      'Etkinlik listelerden kalkar. Biletli 3 kişi etkinliği artık göremez.',
+    );
     expect(ticketsApi.listByEvent).not.toHaveBeenCalled();
     expect(eventsApi.delete).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Arşivle' }));

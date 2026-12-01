@@ -362,12 +362,7 @@ export function useEventStatusActions({
         .catch(() => null));
     confirm({
       title: `"${event.name}" arşivlensin mi?`,
-      description: `Etkinlik listelerden ve herkese açık sayfasından kalkar. ${UNDO_HINT}`,
-      content: count ? (
-        <p className="text-secondary-foreground text-sm">
-          Biletli {count} kişi etkinliği artık göremez.
-        </p>
-      ) : undefined,
+      description: `Etkinlik listelerden kalkar.${count ? ` Biletli ${count} kişi etkinliği artık göremez.` : ''} ${UNDO_HINT}`,
       actionLabel: 'Arşivle',
       failure: 'Etkinlik arşivlenemedi',
       onConfirm: async () => {
