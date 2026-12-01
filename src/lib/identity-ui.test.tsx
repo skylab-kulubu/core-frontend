@@ -58,14 +58,12 @@ describe('filterSidebarNavForUser', () => {
     expect(filterSidebarNavForUser(user).map((l) => l.href)).toEqual([
       '/dashboard',
       '/events',
+      '/certificates/templates',
+      '/urls',
       '/users',
       '/groups',
       '/announcements',
-      '/urls',
       '/seasons',
-      '/certificates/templates',
-      '/certificates/fonts',
-      '/certificates/defaults',
     ]);
     expect(filterSidebarNavForUser(user).map((l) => l.href)).not.toContain('/sessions');
   });
@@ -83,8 +81,6 @@ describe('filterSidebarNavForUser', () => {
       '/dashboard',
       '/events',
       '/certificates/templates',
-      '/certificates/fonts',
-      '/certificates/defaults',
     ]);
     expect(filterSidebarNavForUser(user).map((l) => l.href)).not.toContain('/sessions');
   });
@@ -126,7 +122,7 @@ describe('filterSidebarNavForUser', () => {
       filterSidebarNavForUser(user, { hasDoorAssignment: true }).map((link) => link.href),
     ).toEqual(['/qr']);
   });
-  it('member with url:create sees Kısa URL', () => {
+  it('member with url:create sees Kısa link alone', () => {
     const user: UserDto = {
       id: '4',
       username: 'url',
@@ -136,7 +132,7 @@ describe('filterSidebarNavForUser', () => {
       roles: ['url:create'],
       groups: ['/UYELER/ARGE/WEBLAB'],
     };
-    expect(filterSidebarNavForUser(user).map((l) => l.href)).toEqual(['/dashboard', '/urls']);
+    expect(filterSidebarNavForUser(user).map((l) => l.href)).toEqual(['/urls']);
   });
   it('users:read sees only the read-safe user area', () => {
     const user: UserDto = {

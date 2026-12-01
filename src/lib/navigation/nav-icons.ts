@@ -64,8 +64,6 @@ const EVENT_TAB_ICON: Record<EventTab, LucideIcon> = {
 };
 
 const GROUP_ICON: Record<string, LucideIcon> = {
-  people: UsersRound,
-  content: Newspaper,
   settings: Settings2,
 };
 

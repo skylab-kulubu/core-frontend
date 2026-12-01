@@ -1,4 +1,10 @@
-import { buildSidebarNavigation, filterSidebarNavForUser, searchPages } from './sidebar-nav';
+import {
+  buildSidebarNavigation,
+  filterSidebarNavForUser,
+  panelHome,
+  panelHomeBeforeAnswers,
+  searchPages,
+} from './sidebar-nav';
 import type { SidebarNavigationContext } from './sidebar-nav';
 import type { UserDto } from '@/types/api';
 
@@ -17,41 +23,43 @@ const CORE_PRIVILEGED: SidebarNavigationContext = {
   appsVisible: true,
   subjectRequestsVisible: true,
   mapRegionsVisible: true,
+  managementTermsVisible: true,
 };
 
+/** Each block of the sidebar as [its title, its links]; the day's work has no title. */
 function shape(user: UserDto, context: SidebarNavigationContext = {}) {
-  return buildSidebarNavigation(user, context).map((node) =>
-    node.kind === 'link' ? node.label : [node.label, node.children.map((item) => item.label)],
-  );
+  return buildSidebarNavigation(user, context).map((section) => [
+    section.label ?? null,
+    section.links.map((link) => link.label),
+  ]);
 }
 
 describe('buildSidebarNavigation', () => {
-  it('puts the day’s work on top and every setting in Ayarlar at the foot (ADMIN)', () => {
+  it('puts the day’s work on top, Kulüp yönetimi under it and Ayarlar at the foot (ADMIN)', () => {
     expect(shape(person(['/ADMIN']), CORE_PRIVILEGED)).toEqual([
-      'Özet',
-      'Etkinlikler',
-      ['Kişiler', ['Kullanıcılar', 'Gruplar', 'KVKK başvuruları']],
-      ['İçerik', ['Duyurular', 'Kısa link']],
+      [null, ['Özet', 'Etkinlikler', 'Sertifika şablonları', 'Kısa link']],
       [
-        'Ayarlar',
-        [
-          'Sezonlar',
-          'Sertifika şablonları',
-          'Sertifika yazı tipleri',
-          'Sertifika varsayılanları',
-          'Uygulamalar',
-          "SkyApp'ten geçiş",
-          'Harita bölgeleri',
-        ],
+        'Kulüp yönetimi',
+        ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Duyurular', 'Sezonlar', 'KVKK başvuruları'],
       ],
+      ['Ayarlar', ['Uygulamalar', "SkyApp'ten geçiş", 'Harita bölgeleri']],
+    ]);
+  });
+
+  it('draws Ayarlar as the one closed group', () => {
+    const sections = buildSidebarNavigation(person(['/ADMIN']), CORE_PRIVILEGED);
+    expect(sections.map((section) => [section.id, section.collapsible === true])).toEqual([
+      ['daily', false],
+      ['club', false],
+      ['settings', true],
     ]);
   });
 
   it('gives YK the map regions core lets it manage, but not the SkyApp handoff', () => {
     const settings = buildSidebarNavigation(person(['/UYELER/YK']), CORE_PRIVILEGED).at(-1);
-    if (settings?.kind !== 'group') throw new Error('settings missing');
-    expect(settings.children.map((item) => item.href)).toContain('/map-regions');
-    expect(settings.children.map((item) => item.href)).not.toContain('/handoff-targets');
+    if (settings?.id !== 'settings') throw new Error('settings missing');
+    expect(settings.links.map((item) => item.href)).toContain('/map-regions');
+    expect(settings.links.map((item) => item.href)).not.toContain('/handoff-targets');
   });
 
   it('shows DK no menu that core would refuse it', () => {
@@ -82,26 +90,63 @@ describe('buildSidebarNavigation', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
-  it('gives a Leader the events, their teams and the certificate settings', () => {
-    expect(
-      shape(person(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']), { managedTeamsVisible: true }),
-    ).toEqual([
-      'Özet',
-      'Etkinlikler',
-      ['Kişiler', ['Ekibim']],
-      ['Ayarlar', ['Sertifika şablonları', 'Sertifika yazı tipleri', 'Sertifika varsayılanları']],
+  it('gives a Leader four links and no block: Özet, Etkinlikler, Ekibim, Sertifika şablonları', () => {
+    const leader = person(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+    const context = { managedTeamsVisible: true, managementTermsVisible: true };
+    expect(shape(leader, context)).toEqual([
+      [null, ['Özet', 'Etkinlikler', 'Ekibim', 'Sertifika şablonları']],
+    ]);
+    // With a short link role, Kısa link is the fifth
+    expect(shape(person(leader.groups ?? [], ['url:access']), context)).toEqual([
+      [null, ['Özet', 'Etkinlikler', 'Ekibim', 'Sertifika şablonları', 'Kısa link']],
     ]);
   });
 
+  it('keeps the templates current on the fonts and the defaults, which Ctrl+K still finds', () => {
+    const leader = person(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+    const [daily] = buildSidebarNavigation(leader);
+    expect(daily.links.find((link) => link.href === '/certificates/templates')?.also).toEqual([
+      '/certificates/fonts',
+      '/certificates/defaults',
+    ]);
+    expect(searchPages(leader).map((page) => page.href)).toEqual(
+      expect.arrayContaining(['/certificates/fonts', '/certificates/defaults']),
+    );
+  });
+
+  it('leads a Leader to Dönem devri from Ekibim, and the club’s keepers from Kulüp yönetimi', () => {
+    const context = { managedTeamsVisible: true, managementTermsVisible: true };
+    const leader = person(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+    expect(filterSidebarNavForUser(leader, context).map((l) => l.href)).not.toContain(
+      '/management-memberships',
+    );
+    const [daily] = buildSidebarNavigation(leader, context);
+    expect(daily.links.find((link) => link.href === '/my-teams')?.also).toEqual([
+      '/management-memberships',
+    ]);
+    expect(searchPages(leader, context).map((page) => page.href)).toContain(
+      '/management-memberships',
+    );
+    const dk = buildSidebarNavigation(person(['/UYELER/DK']), context);
+    expect(dk.find((section) => section.id === 'club')?.links.map((l) => l.href)).toContain(
+      '/management-memberships',
+    );
+  });
+
   it('gives door staff the door as their one way in', () => {
-    expect(shape(person(['/UYELER/ARGE/WEBLAB']), { hasDoorAssignment: true })).toEqual(['Kapı']);
+    expect(shape(person(['/UYELER/ARGE/WEBLAB']), { hasDoorAssignment: true })).toEqual([
+      [null, ['Kapı']],
+    ]);
     expect(shape(person(['/UYELER/ARGE/WEBLAB']))).toEqual([]);
   });
 
-  it('gives a url-only member Özet and Kısa URL', () => {
-    expect(shape(person(['/UYELER/ARGE/WEBLAB'], ['url:access']))).toEqual([
-      'Özet',
-      ['İçerik', ['Kısa link']],
+  it('gives a url-only member Kısa link alone, no Özet', () => {
+    expect(shape(person(['/UYELER/ARGE/WEBLAB'], ['url:access']))).toEqual([[null, ['Kısa link']]]);
+  });
+
+  it('puts a users:read holder’s Kullanıcılar in Kulüp yönetimi', () => {
+    expect(shape(person(['/SERVICES/FORMS'], ['users:read']))).toEqual([
+      ['Kulüp yönetimi', ['Kullanıcılar']],
     ]);
   });
 
@@ -135,7 +180,7 @@ describe('buildSidebarNavigation', () => {
     expect(leader({ managedTeamsVisible: true })).toContain('/my-teams');
   });
 
-  it('lists Dönem devri under Kişiler once core says the person reads Groups or leads a Team', () => {
+  it('lists Dönem devri under Kulüp yönetimi once core says the person reads Groups', () => {
     const hrefs = (context: SidebarNavigationContext) =>
       filterSidebarNavForUser(person(['/UYELER/YK']), context).map((link) => link.href);
     expect(hrefs({})).not.toContain('/management-memberships');
@@ -149,17 +194,83 @@ describe('buildSidebarNavigation', () => {
     expect(hrefs.some((href) => href.startsWith('/certificates'))).toBe(false);
   });
 
-  it('offers a template manager the templates and only a binder the defaults', () => {
-    const hrefs = (roles: string[]) =>
-      filterSidebarNavForUser(person(['/UYELER/ARGE/WEBLAB'], roles)).map((link) => link.href);
-    expect(hrefs(['certificate:template:manage'])).toEqual([
+  it('gives a member who issues or revokes certificates Etkinlikler, where that happens', () => {
+    for (const role of ['certificate:issue', 'certificate:revoke']) {
+      expect(filterSidebarNavForUser(person(['/UYELER/ARGE/WEBLAB'], [role]))).toEqual([
+        { href: '/events', label: 'Etkinlikler' },
+      ]);
+    }
+    // Issuing runs no event: their door stays in the menu beside the events
+    expect(
+      filterSidebarNavForUser(person(['/UYELER/ARGE/WEBLAB'], ['certificate:issue']), {
+        hasDoorAssignment: true,
+      }).map((link) => link.href),
+    ).toEqual(['/events', '/qr']);
+  });
+
+  it('offers a template manager the fonts and only a binder the defaults, from the templates', () => {
+    const pages = (roles: string[]) =>
+      searchPages(person(['/UYELER/ARGE/WEBLAB'], roles)).map((page) => page.href);
+    expect(pages(['certificate:template:manage'])).toEqual([
       '/certificates/templates',
       '/certificates/fonts',
     ]);
-    expect(hrefs(['certificate:binding:manage'])).toEqual([
+    expect(pages(['certificate:binding:manage'])).toEqual([
       '/certificates/templates',
       '/certificates/defaults',
     ]);
+    expect(
+      filterSidebarNavForUser(person(['/UYELER/ARGE/WEBLAB'], ['certificate:template:manage'])),
+    ).toEqual([{ href: '/certificates/templates', label: 'Sertifika şablonları' }]);
+  });
+});
+
+describe('panelHome', () => {
+  it('opens Özet for ADMIN, YK, DK and the Leaders', () => {
+    for (const groups of [['/ADMIN'], ['/UYELER/YK'], ['/DK'], ['/UYELER/ARGE/WEBLAB/LIDERLER']]) {
+      expect(panelHome(person(groups))).toBe('/dashboard');
+    }
+  });
+
+  it('opens Kısa link for a member who has short links alone', () => {
+    expect(panelHome(person(['/UYELER/ARGE/WEBLAB'], ['url:access']))).toBe('/urls');
+  });
+
+  it('opens the door for door staff and the events for a GECEKODU member', () => {
+    expect(panelHome(person(['/UYELER/ARGE/WEBLAB']), { hasDoorAssignment: true })).toBe('/qr');
+    expect(panelHome(person(['/UYELER/ORGANIZASYON/GECEKODU']))).toBe('/events');
+  });
+
+  it('opens nothing for a member the panel gives no page', () => {
+    expect(panelHome(person(['/UYELER/ARGE/WEBLAB']), { settled: true })).toBeNull();
+  });
+
+  it('opens the events for a member who issues certificates', () => {
+    expect(panelHome(person(['/UYELER/ARGE/WEBLAB'], ['certificate:issue']))).toBe('/events');
+  });
+
+  it('opens the door for door staff who also have short links, a template role or users:read', () => {
+    for (const role of ['url:access', 'certificate:template:manage', 'users:read']) {
+      expect(panelHome(person(['/UYELER/ARGE/WEBLAB'], [role]), { hasDoorAssignment: true })).toBe(
+        '/qr',
+      );
+    }
+  });
+});
+
+describe('panelHomeBeforeAnswers', () => {
+  it('settles Özet and a GECEKODU member’s events from the groups alone', () => {
+    expect(panelHomeBeforeAnswers(person(['/UYELER/YK']))).toBe('/dashboard');
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB/LIDERLER']))).toBe('/dashboard');
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ORGANIZASYON/GECEKODU']))).toBe('/events');
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB'], ['certificate:revoke']))).toBe(
+      '/events',
+    );
+  });
+
+  it('waits for the door list when Kapı could come before the person’s page', () => {
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB'], ['url:access']))).toBeUndefined();
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB']))).toBeUndefined();
   });
 });
 
@@ -167,7 +278,8 @@ describe('searchPages', () => {
   it('adds the door to Ctrl+K for whoever has a door to staff', () => {
     const pages = searchPages(person(['/UYELER/YK']), { hasDoorAssignment: true });
     expect(pages.slice(0, 3).map((page) => page.href)).toEqual(['/dashboard', '/events', '/qr']);
-    expect(pages.find((page) => page.href === '/seasons')?.section).toBe('Ayarlar');
+    expect(pages.find((page) => page.href === '/seasons')?.section).toBe('Kulüp yönetimi');
+    expect(pages.find((page) => page.href === '/handoff-targets')).toBeUndefined();
   });
 
   it('leaves the door out for whoever has none, DK included', () => {
@@ -178,7 +290,7 @@ describe('searchPages', () => {
     const staff = searchPages(person(['/UYELER/ARGE/WEBLAB']), { hasDoorAssignment: true });
     expect(staff.map((page) => page.href)).toEqual(['/qr']);
     expect(searchPages(person(['/UYELER/ARGE/WEBLAB'], ['url:access'])).map((p) => p.href)).toEqual(
-      ['/dashboard', '/urls'],
+      ['/urls'],
     );
   });
 
