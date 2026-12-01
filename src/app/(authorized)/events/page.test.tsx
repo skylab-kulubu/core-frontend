@@ -420,6 +420,11 @@ describe('Etkinlikler listesi', () => {
       { ...rows[0], location: '', formUrl: undefined },
     ]);
     (eventsApi.stats as jest.Mock).mockResolvedValue({ eventStats: [stat('u', 42, 21)] });
+    // Giriş is off by default; this reader turned it on in Sütunlar
+    window.localStorage.setItem(
+      'skylab.admin.columns.events',
+      JSON.stringify(['when', 'registrations', 'checkins']),
+    );
     render(<EventsPage />);
     await listed('Yakın Kodu');
     const row = rowOf('Yakın Kodu');
@@ -428,6 +433,18 @@ describe('Etkinlikler listesi', () => {
     expect(within(row).getByText('· %50')).toBeInTheDocument();
     // The draft has no cover, place nor form: the first two are named
     expect(within(rowOf('Taslak Kodu')).getByText('Yer, kapak +1 eksik')).toBeInTheDocument();
+  });
+
+  it('shows four data columns by default; Giriş and Son 14 gün wait in Sütunlar', async () => {
+    const user = userEvent.setup();
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    expect(screen.getByRole('columnheader', { name: 'Kayıt' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Giriş' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Son 14 gün' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sütunlar' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Giriş' }));
+    expect(await screen.findByRole('columnheader', { name: 'Giriş' })).toBeInTheDocument();
   });
 
   it("falls back on the dashboard's figures when core has no list figures yet", async () => {
