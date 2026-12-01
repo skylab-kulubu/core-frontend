@@ -194,10 +194,40 @@ describe('Yeni etkinlik', () => {
     await user.type(screen.getByLabelText('Konum'), 'YTÜ');
     await user.click(screen.getByRole('button', { name: 'Oluştur' }));
 
+    expect(
+      screen.getByText('Bağlı form: https://forms.example.com/f/gecekodu'),
+    ).toBeInTheDocument();
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save.mock.calls[0][0].formSlots[0]).toEqual(
       expect.objectContaining({ url: 'https://forms.example.com/f/gecekodu', mode: 'skyforms' }),
     );
+  });
+
+  it('takes an older draft’s address and point off when the place is renamed', async () => {
+    sessionStorage.setItem(
+      `${EVENT_DRAFT_PREFIX}:new`,
+      JSON.stringify({
+        ...emptyEventForm(''),
+        name: 'Gece',
+        location: 'YTÜ',
+        locationAddress: 'Davutpaşa Cd. No:127',
+        locationLat: 41.02,
+        locationLng: 28.89,
+      }),
+    );
+    save.mockResolvedValueOnce('e-new');
+    const user = userEvent.setup();
+    render(<NewEventPage />);
+    const place = await screen.findByLabelText('Konum');
+    await user.clear(place);
+    await user.type(place, 'Oditoryum');
+    await user.click(screen.getByRole('button', { name: 'Oluştur' }));
+
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    const [sent] = save.mock.calls[0];
+    expect(sent).toEqual(expect.objectContaining({ location: 'Oditoryum', locationAddress: '' }));
+    expect(sent.locationLat ?? null).toBeNull();
+    expect(sent.locationLng ?? null).toBeNull();
   });
 
   it('asks before Vazgeç drops typed work', async () => {
@@ -308,6 +338,25 @@ describe('Yeni etkinlik', () => {
         expect.objectContaining({ name: 'Eski Kodu (kopya)' }),
       );
       await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/events/c1'));
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('copies without creating the half-typed new Event too', async () => {
+      (eventsApi.copy as jest.Mock).mockResolvedValue({
+        event: { ...past, id: 'c1', status: 'draft' },
+        skipped: [],
+      });
+      const user = userEvent.setup();
+      render(<NewEventPage />);
+      await user.type(await screen.findByLabelText('Ad'), 'Gece');
+      await user.type(screen.getByLabelText('Konum'), 'YTÜ');
+      await user.click(screen.getByRole('button', { name: 'Önceki etkinlikten kopyala' }));
+      const drawer = await screen.findByRole('dialog', { name: 'Önceki etkinlikten kopyala' });
+      await user.click(await within(drawer).findByRole('button', { name: 'Eski Kodu' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Etkinliği kopyala' });
+      await user.click(within(dialog).getByRole('button', { name: 'Kopyala' }));
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/events/c1'));
+      expect(eventsApi.copy).toHaveBeenCalledTimes(1);
       expect(save).not.toHaveBeenCalled();
     });
   });

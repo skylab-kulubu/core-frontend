@@ -28,9 +28,9 @@ import {
 } from '@/lib/event-draft';
 import { useAuth } from '@/context/AuthContext';
 import { eventFormChanged } from '@/lib/event-draft';
-import { newEventForm } from '@/lib/new-event';
+import { linkedForms, newEventForm } from '@/lib/new-event';
 import { useUnsavedChanges } from '@/lib/ui/use-unsaved-changes';
-import { BUTTON_TEXT } from '@/lib/ui/type-scale';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 
 /**
@@ -147,6 +147,8 @@ function NewEventPageContent() {
           noValidate
           className="space-y-4"
           onSubmit={async (e) => {
+            // The copy dialog's form sits in a portal, but React bubbles its submit up here
+            if (e.target !== e.currentTarget) return;
             e.preventDefault();
             const issue = eventFormIssue(form);
             if (issue) {
@@ -193,6 +195,11 @@ function NewEventPageContent() {
             />
           </div>
           <EventLocationFields value={form} ownerTeam={form.ownerTeam} onChange={patch} nameOnly />
+          {linkedForms(form).map((url) => (
+            <p key={url} className={`text-subtle-foreground truncate ${TEXT_SECONDARY}`}>
+              Bağlı form: {url}
+            </p>
+          ))}
           {error ? (
             <div role="alert" className="text-destructive text-sm">
               {error}

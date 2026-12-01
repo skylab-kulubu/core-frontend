@@ -30,3 +30,15 @@ export function newEventForm(restored: EventFormState, empty: EventFormState): E
     reservedId: restored.reservedId,
   };
 }
+
+/**
+ * The forms a new Event already has: one made in Skyforms for it (the
+ * `formUrl` return) or kept from an older draft. The page names them, since
+ * it shows no form fields.
+ */
+export function linkedForms(form: EventFormState): string[] {
+  const urls = [...(form.formSlots ?? []), ...(form.feedbackSlot ? [form.feedbackSlot] : [])]
+    .map((slot) => slot.url.trim())
+    .filter(Boolean);
+  return [...new Set(urls)];
+}

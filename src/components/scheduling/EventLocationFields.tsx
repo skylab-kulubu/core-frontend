@@ -172,7 +172,13 @@ export function EventLocationFields({
           onBlur={() => setOpen(false)}
           onChange={(e) => {
             const name = e.target.value;
-            onChange(renamePatch(value, chosen, name));
+            const renamed = renamePatch(value, chosen, name);
+            // With the name alone, an address or point no place chosen here brought
+            // (an older draft's) is out of sight: a new name takes it off
+            if (nameOnly && !namesChosen(chosen, name)) {
+              Object.assign(renamed, { locationAddress: '' }, pointPatch(null));
+            }
+            onChange(renamed);
             if (!namesChosen(chosen, name)) setChosen(null);
             setOpen(true);
             setActive(-1);
