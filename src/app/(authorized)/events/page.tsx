@@ -276,6 +276,9 @@ function EventsPageContent() {
     return { lacking, recent, lastWeek, weekBefore };
   }, [events, stats]);
 
+  // The event's name is never dropped: beside the sidebar a md screen leaves the list ~450-700px,
+  // so the figures come in only where the name keeps its room (Tarih and Kayıt from lg; Giriş
+  // and Son 14 gün, when shown, from xl)
   const listColumns: DataListColumn<CoreEvent>[] = [
     {
       id: 'event',
@@ -298,7 +301,8 @@ function EventsPageContent() {
                     </span>
                   ) : null}
                   {[organizerTeamsChip(ev), ev.location?.trim()].filter(Boolean).join(' · ')}
-                  {when ? <span className="md:hidden"> · {when}</span> : null}
+                  {/* The date column comes from lg; narrower, the date is on this line */}
+                  {when ? <span className="lg:hidden"> · {when}</span> : null}
                 </span>
                 {/* A phone has no status column: the state is the first word of a line */}
                 <span className="inline-flex items-center gap-1.5 sm:hidden">
@@ -322,7 +326,7 @@ function EventsPageContent() {
           {
             id: 'when',
             width: '10.5rem',
-            from: 'md' as const,
+            from: 'lg' as const,
             header: 'Tarih',
             cell: (ev: CoreEvent) => (
               <span className="text-secondary-foreground text-[13px]/5 tabular-nums">
@@ -337,7 +341,7 @@ function EventsPageContent() {
           {
             id: 'registrations',
             width: '8.5rem',
-            from: 'md' as const,
+            from: 'lg' as const,
             header: 'Kayıt',
             cell: (ev: CoreEvent) => {
               const stat = stats.get(ev.id);
@@ -362,7 +366,7 @@ function EventsPageContent() {
           {
             id: 'checkins',
             width: '6.5rem',
-            from: 'lg' as const,
+            from: 'xl' as const,
             header: 'Giriş',
             cell: (ev: CoreEvent) => {
               const stat = stats.get(ev.id);
@@ -387,7 +391,7 @@ function EventsPageContent() {
           {
             id: 'trend',
             width: '6.5rem',
-            from: 'lg' as const,
+            from: 'xl' as const,
             header: 'Son 14 gün',
             cell: (ev: CoreEvent) => {
               const stat = stats.get(ev.id);
