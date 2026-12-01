@@ -25,8 +25,8 @@ export function requiredActionLabel(alias: string): string {
 }
 
 const EVENTS: Record<string, string> = {
-  LOGIN: 'Giriş',
-  LOGIN_ERROR: 'Başarısız giriş',
+  LOGIN: 'Oturum açtı',
+  LOGIN_ERROR: 'Oturum açamadı',
   LOGOUT: 'Çıkış',
   UPDATE_PASSWORD: 'Parola değişti',
   UPDATE_CREDENTIAL: 'Kimlik bilgisi değişti',
@@ -43,7 +43,7 @@ const CLIENTS: Record<string, string> = {
   admin: 'Yönetim paneli',
   'account-center': 'Hesap merkezi',
   skyforms: 'Form',
-  skynotify: 'SkyNotify',
+  skynotify: 'Notify',
   'frontend-main': 'Site',
   'frontend-arge': 'AR-GE sitesi',
   'sky-app': 'SkyApp',

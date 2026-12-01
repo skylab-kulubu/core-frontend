@@ -772,7 +772,7 @@ describe('CertificateTemplateEditor', () => {
       backgroundMediaId: 'bg-1',
       backgroundPlacement: { fit: 'fill', x: 0, y: 0.5, scale: 1 },
     });
-    expect(screen.queryByText('Yerleşim kaydedilmedi; core güncel değil.')).toBeNull();
+    expect(screen.queryByText('Yerleşim kaydedilmedi; sunucu güncel değil.')).toBeNull();
   });
 
   it('says so and does not publish when core drops the placement', async () => {
@@ -790,7 +790,7 @@ describe('CertificateTemplateEditor', () => {
     await user.click(screen.getByRole('button', { name: /Kaydet ve yayınla/ }));
 
     expect(
-      await screen.findByText('Yerleşim kaydedilmedi; core güncel değil.'),
+      await screen.findByText('Yerleşim kaydedilmedi; sunucu güncel değil.'),
     ).toBeInTheDocument();
     expect(certificatesApi.publishTemplate).not.toHaveBeenCalled();
     // The editor draws what that core prints, and sends no placement any more
@@ -913,7 +913,7 @@ describe('CertificateTemplateEditor', () => {
       backgroundMediaId: 'bg-1',
       backgroundPlacement: { fit: 'contain', x: 0, y: 1, scale: 0.8 },
     });
-    expect(screen.queryByText('Yerleşim kaydedilmedi; core güncel değil.')).toBeNull();
+    expect(screen.queryByText('Yerleşim kaydedilmedi; sunucu güncel değil.')).toBeNull();
   });
 
   it('shows the placement controls while the size is still being read', async () => {

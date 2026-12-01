@@ -330,8 +330,8 @@ export const COMPETITOR_CONFLICT = {
 /** core's own English titles that carry meaning but no code. */
 const TITLE_MESSAGES: Record<string, string> = {
   'Ambiguous Match': 'Bu adla birden fazla kayıt var; e-posta ile dene.',
-  'No mail recipients': 'Mail gönderilecek alıcı yok.',
-  'SkyNotify is not configured': 'Mail gönderimi şu an kullanılamıyor; yöneticiye haber ver.',
+  'No mail recipients': 'E-posta gönderilecek alıcı yok.',
+  'SkyNotify is not configured': 'E-posta gönderimi şu an kullanılamıyor; yöneticiye haber ver.',
 };
 
 const SERVER_FAILED = 'Sunucu isteği tamamlayamadı. Biraz sonra tekrar dene.';

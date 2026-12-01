@@ -109,7 +109,7 @@ it('shows the account and every action the reader may take', async () => {
   expect(screen.getByText('Geçici kilitli · 10 hatalı deneme')).toBeInTheDocument();
   expect(screen.getByText('Passkey')).toBeInTheDocument();
   expect(screen.getByText('YTÜ (Microsoft)')).toBeInTheDocument();
-  expect(screen.getByText('Başarısız giriş')).toBeInTheDocument();
+  expect(screen.getByText('Oturum açamadı')).toBeInTheDocument();
   expect(screen.getByText('Koşulları kabul etsin')).toBeInTheDocument();
   for (const name of ['Onaylı işaretle', 'Kilidi aç', 'Ayır', 'Değiştir']) {
     expect(screen.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument();

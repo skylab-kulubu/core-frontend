@@ -19,7 +19,7 @@ describe('statusChip', () => {
     expect(statusChip('member').label).toBe('Üye');
     expect(ticketCheckInStatus(true)).toBe('checked-in');
     expect(ticketCheckInStatus(false)).toBe('pending');
-    expect(statusChip('checked-in').label).toBe('Giriş yaptı');
+    expect(statusChip('checked-in').label).toBe('Girdi');
     expect(statusChip('pending').label).toBe('Kayıtlı');
   });
 

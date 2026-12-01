@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
+import { CertificateTabs } from '@/components/certificates/CertificateTabs';
 import { ListPage, RowMenu } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
 import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
@@ -289,14 +290,17 @@ export default function CertificateFontsPage() {
 
   return (
     <ListPage
-      title="Sertifika yazı tipleri"
+      title="Sertifika şablonları"
       commands={
-        <CommandBar label="Yazı tipi komutları">
-          {canUpload ? (
-            <Command primary icon={Upload} label="Yazı tipi yükle" onClick={openUpload} />
-          ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={load} />
-        </CommandBar>
+        <>
+          <CertificateTabs active="/certificates/fonts" />
+          <CommandBar label="Yazı tipi komutları">
+            {canUpload ? (
+              <Command primary icon={Upload} label="Yazı tipi yükle" onClick={openUpload} />
+            ) : null}
+            <Command icon={RefreshCw} label="Yenile" onClick={load} />
+          </CommandBar>
+        </>
       }
       toolbar={
         <ListToolbar
