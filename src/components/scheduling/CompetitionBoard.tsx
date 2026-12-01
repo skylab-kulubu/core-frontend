@@ -694,11 +694,7 @@ export function CompetitionBoard({ eventId, canManage }: { eventId: string; canM
                 key: 'top',
                 label: 'En yüksek',
                 value: scored.length ? formatPoints(scored[0].score) : '—',
-                hint: scored.length ? (
-                  <span className={cn('text-subtle-foreground truncate', TEXT_SECONDARY)}>
-                    {scored[0].displayName}
-                  </span>
-                ) : undefined,
+                hint: scored.length ? scored[0].displayName : undefined,
               },
             ]}
           />
