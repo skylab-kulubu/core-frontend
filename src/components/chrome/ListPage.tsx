@@ -115,6 +115,11 @@ export function ListPage({
 /** Whether a list page here fits the screen: false inside an object page's tab. */
 const FitsScreen = createContext(true);
 
+/** Whether a list laid out by hand here fits the screen (its column takes the height left). */
+export function useListFitsScreen(): boolean {
+  return useContext(FitsScreen);
+}
+
 /**
  * Around the open tab of an object page (a workspace with its band and menu): a list page
  * there flows with the page around it instead of fitting the screen.

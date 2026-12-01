@@ -69,6 +69,8 @@ export type EventShellProps = {
   menuItems: ReactNode[];
   /** Cancellation, copy and error bands under the header. */
   notices: ReactNode;
+  /** The open page is one list: the band is one line and the list fits the screen. */
+  listPage?: boolean;
   children: ReactNode;
 };
 
@@ -104,6 +106,7 @@ export function EventShell({
   mailing,
   menuItems,
   notices,
+  listPage = false,
   children,
 }: EventShellProps) {
   const status = eventDisplayStatus(event);
@@ -144,6 +147,7 @@ export function EventShell({
           section={open.section}
           cover={{ src: coverSrc, initials: eventInitials(event.name) }}
           compact={!(page.kind === 'tab' && page.tab === 'overview')}
+          line={listPage}
           badges={
             <>
               <StatusChip kind={status} />
@@ -177,6 +181,7 @@ export function EventShell({
         </CommandBar>
       }
       notices={notices}
+      fit={listPage}
       menu={{
         label: 'Etkinlik',
         sections,

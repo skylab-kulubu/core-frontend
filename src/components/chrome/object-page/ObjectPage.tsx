@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AppShellFill,
   Card,
   DescriptionList,
   SideNav,
@@ -29,6 +30,7 @@ export function ObjectPageHeader({
   meta,
   cover,
   compact = false,
+  line = false,
 }: {
   /** The kind of thing and whose it is: "Etkinlik · GECEKODU". */
   eyebrow?: ReactNode;
@@ -41,7 +43,45 @@ export function ObjectPageHeader({
   cover?: { src?: string; initials: string };
   /** On a phone, the picture small beside the name (an object's inner pages), not over it. */
   compact?: boolean;
+  /**
+   * One line, as the header of SkyForms' answers page: a small picture, the name, the open page
+   * and the badges; the kind and the facts are left to the overview. For a page that is one list.
+   */
+  line?: boolean;
 }) {
+  if (line) {
+    return (
+      <div
+        data-slot="object-page-header"
+        data-line=""
+        className="border-border-subtle bg-card relative overflow-hidden rounded-xl border"
+      >
+        {cover ? <CoverBackdrop src={cover.src} /> : null}
+        <div className="relative flex min-w-0 items-center gap-3 px-3 py-2">
+          {cover ? (
+            <CoverFrame
+              src={cover.src}
+              initials={cover.initials}
+              className="w-16 shrink-0 text-xs [&_img]:rounded-md"
+            />
+          ) : null}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex min-w-0 items-baseline gap-x-1.5">
+              <h1 className="text-foreground-strong truncate text-base leading-tight font-semibold">
+                {title}
+              </h1>
+              {section ? (
+                <span className="text-muted-foreground shrink-0 text-base leading-tight">
+                  | {section}
+                </span>
+              ) : null}
+            </div>
+            {badges ? <div className="flex flex-wrap items-center gap-1.5">{badges}</div> : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       data-slot="object-page-header"
@@ -87,15 +127,34 @@ export function ObjectPageHeader({
 }
 
 /**
+ * The menu row of an object page whose open page is one list: from md it takes the height left
+ * and its open page fills it as a column, so the list scrolls inside (ListPage, ListBody). The
+ * classes reach into skylcn-ui's SideNavLayout (the menu, its phone button, the open page) and
+ * leave the menu its own height beside the list.
+ */
+const FIT_ROW = cn(
+  'flex min-w-0 flex-col md:min-h-0 md:flex-1',
+  '[&>div]:md:min-h-0 [&>div]:md:flex-1',
+  '[&>div]:lg:grid-rows-[minmax(0,1fr)] [&>div]:lg:items-stretch [&>div>nav]:lg:self-start',
+  '[&>div>div:last-child]:flex [&>div>div:last-child]:flex-col',
+  '[&>div>div:last-child]:md:min-h-0 [&>div>div:last-child]:md:flex-1',
+);
+
+/**
  * An object page: its top band and command bar, notices under them, then the object's own menu
  * on the left (a button opening it on a phone) beside the open page. Without a menu, the page
  * alone at full width.
+ *
+ * `fit`: the open page is one list (Katılımcılar, Üyeler). As SkyForms' answers page, the page
+ * fits the screen from md: the band (drawn as one line, ObjectPageHeader `line`), the commands
+ * and the menu stay, and the list scrolls inside. Otherwise a list page here flows with the page.
  */
 export function ObjectPage({
   header,
   commands,
   notices,
   menu,
+  fit = false,
   children,
 }: {
   header: ReactNode;
@@ -108,33 +167,47 @@ export function ObjectPage({
     /** Extra classes on the wide-screen menu, such as an indent for an item's sub-items. */
     className?: string;
   };
+  fit?: boolean;
   children: ReactNode;
 }) {
-  return (
-    <div className="space-y-4" data-slot="object-page">
-      <header className="space-y-2">
+  const page = fit ? children : <ListPagesFlow>{children}</ListPagesFlow>;
+  const body = menu ? (
+    <SideNavLayout
+      nav={
+        <SideNav
+          aria-label={menu.label}
+          sections={menu.sections}
+          activeHref={menu.activeHref}
+          className={menu.className}
+        />
+      }
+    >
+      {page}
+    </SideNavLayout>
+  ) : (
+    <div className={cn('min-w-0', fit && 'flex flex-col md:min-h-0 md:flex-1')}>{page}</div>
+  );
+  const top = (
+    <>
+      <header className="shrink-0 space-y-2">
         {header}
         {commands}
       </header>
       {notices}
-      {menu ? (
-        <SideNavLayout
-          nav={
-            <SideNav
-              aria-label={menu.label}
-              sections={menu.sections}
-              activeHref={menu.activeHref}
-              className={menu.className}
-            />
-          }
-        >
-          <ListPagesFlow>{children}</ListPagesFlow>
-        </SideNavLayout>
-      ) : (
-        <div className="min-w-0">
-          <ListPagesFlow>{children}</ListPagesFlow>
-        </div>
-      )}
+    </>
+  );
+  if (fit) {
+    return (
+      <AppShellFill data-fit="list">
+        {top}
+        {menu ? <div className={FIT_ROW}>{body}</div> : body}
+      </AppShellFill>
+    );
+  }
+  return (
+    <div className="space-y-4" data-slot="object-page">
+      {top}
+      {body}
     </div>
   );
 }

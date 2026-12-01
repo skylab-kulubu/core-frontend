@@ -71,6 +71,7 @@ import { publicMediaUrl } from '@/lib/event-media';
 import {
   EVENT_CARDS,
   eventFileCount,
+  eventListPage,
   eventPageFromPath,
   eventRegistrationSettingsHref,
   eventTabFromPath,
@@ -869,6 +870,7 @@ export function EventWorkspace({
         event={event}
         coverSrc={event.coverImageUrl ? publicMediaUrl(event.coverImageUrl) : undefined}
         page={eventPageFromPath(pathname ?? '') ?? { kind: 'tab', tab: 'overview' }}
+        listPage={eventListPage(pathname ?? '')}
         pages={pages}
         registrations={can.canTickets ? tickets.length : undefined}
         publish={
