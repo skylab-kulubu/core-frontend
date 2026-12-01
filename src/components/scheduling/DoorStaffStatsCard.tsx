@@ -1,10 +1,10 @@
 'use client';
 
-import { Button, StatCard } from '@skylab-kulubu/skylcn-ui';
+import { Button } from '@skylab-kulubu/skylcn-ui';
 import { BarChart } from '@skylab-kulubu/skylcn-ui/charts';
 import { DataTable, type DataTableColumn } from '@skylab-kulubu/skylcn-ui/data-table';
-import { DoorOpen, ListChecks, Undo2, UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { SummaryStrip } from '@/components/chrome/ListPage';
 import { StateCard } from '@/components/chrome/StateCard';
 import { ReportDownload } from '@/components/scheduling/exports/ExportMenu';
 import { EventCardFrame } from '@/components/scheduling/settings/EventSettingsCard';
@@ -163,17 +163,20 @@ function DoorStaffBody({ stats }: { stats: DoorStaffStats }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {!self ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard
-            label="Kişi"
-            value={totals.people}
-            icon={DoorOpen}
-            hint={`${totals.staff} görevli`}
-          />
-          <StatCard label="Kapıda kayıt" value={totals.walkIns} icon={UserPlus} />
-          <StatCard label="Oturum yoklaması" value={totals.checkIns} icon={ListChecks} />
-          <StatCard label="Geri alınan" value={totals.undone} icon={Undo2} />
-        </div>
+        <SummaryStrip
+          label="Kapı sayıları"
+          items={[
+            {
+              key: 'people',
+              label: 'Kişi',
+              value: totals.people,
+              hint: `${totals.staff} görevli`,
+            },
+            { key: 'walkIns', label: 'Kapıda kayıt', value: totals.walkIns },
+            { key: 'checkIns', label: 'Oturum yoklaması', value: totals.checkIns },
+            { key: 'undone', label: 'Geri alınan', value: totals.undone },
+          ]}
+        />
       ) : null}
       {chart.length > 1 ? (
         <BarChart

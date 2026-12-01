@@ -99,7 +99,7 @@ describe('Sezon sayfası', () => {
       await within(figures).findByRole('button', { name: /Başvuru\s*72/ }),
     ).toBeInTheDocument();
     expect(within(figures).getByRole('button', { name: /Katılım\s*41/ })).toBeInTheDocument();
-    expect(screen.getByText('1 bitti · 1 sırada')).toBeInTheDocument();
+    expect(screen.getByText('1 bitti, 1 sırada')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Etkinlikler/ })[0]).toHaveAttribute(
       'href',
       '/seasons/s1?bolum=etkinlikler',

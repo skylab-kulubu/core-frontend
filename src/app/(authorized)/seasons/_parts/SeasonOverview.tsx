@@ -77,11 +77,7 @@ export function SeasonOverview({
             key: 'events',
             label: 'Etkinlik',
             value: fmt(figures.events),
-            hint: (
-              <span className="text-subtle-foreground text-[13px]/5">
-                {figures.past} bitti · {figures.events - figures.past} sırada
-              </span>
-            ),
+            hint: `${figures.past} bitti, ${figures.events - figures.past} sırada`,
             onSelect: onOpenEvents,
           },
           ...(figures.applications !== null
@@ -96,12 +92,7 @@ export function SeasonOverview({
                   key: 'attendees',
                   label: 'Katılım',
                   value: fmt(figures.attendees ?? 0),
-                  hint:
-                    rate !== null ? (
-                      <span className="text-subtle-foreground text-[13px]/5">
-                        Başvuranların %{rate}’i
-                      </span>
-                    ) : undefined,
+                  hint: rate !== null ? `başvuranların %${rate}’i` : undefined,
                   onSelect: onOpenEvents,
                 },
               ]

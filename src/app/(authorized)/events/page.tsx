@@ -273,11 +273,10 @@ function EventsPageContent() {
       });
     }
     const recent = daily.reduce((sum, n) => sum + n, 0);
-    const live = filterEventsByStatus(sortEventsForList(events), 'live')[0];
     const next = filterEventsByStatus(sortEventsForList(events), 'upcoming')[0];
     const lastWeek = daily.slice(7).reduce((sum, n) => sum + n, 0);
     const weekBefore = daily.slice(0, 7).reduce((sum, n) => sum + n, 0);
-    return { all, lacking, daily, recent, lastWeek, weekBefore, live, next };
+    return { all, lacking, recent, lastWeek, weekBefore, next };
   }, [events, stats]);
 
   const pick = (slice: EventStatusFilter) =>
@@ -541,11 +540,6 @@ function EventsPageContent() {
                 key: 'live',
                 label: 'Sürüyor',
                 value: summary.all.live,
-                hint: summary.live ? (
-                  <span className={cn('text-secondary-foreground line-clamp-2', TEXT_SECONDARY)}>
-                    {summary.live.name}
-                  </span>
-                ) : undefined,
                 active: statusFilter === 'live',
                 onSelect: () => pick('live'),
               },
@@ -553,11 +547,9 @@ function EventsPageContent() {
                 key: 'upcoming',
                 label: 'Yaklaşan',
                 value: summary.all.upcoming,
-                hint: summary.next ? (
-                  <span className={cn('text-secondary-foreground line-clamp-2', TEXT_SECONDARY)}>
-                    Sıradaki: {summary.next.name} · {formatEventWhenShort(summary.next)}
-                  </span>
-                ) : undefined,
+                hint: summary.next
+                  ? `sıradaki ${summary.next.name}, ${formatEventWhenShort(summary.next)}`
+                  : undefined,
                 active: statusFilter === 'upcoming',
                 onSelect: () => pick('upcoming'),
               },
@@ -566,9 +558,7 @@ function EventsPageContent() {
                 label: 'Taslak',
                 value: summary.all.draft,
                 hint: summary.lacking ? (
-                  <span className={cn('text-warning', TEXT_SECONDARY)}>
-                    {summary.lacking} eksikli
-                  </span>
+                  <span className="text-warning">{summary.lacking} eksikli</span>
                 ) : undefined,
                 active: statusFilter === 'draft',
                 onSelect: () => pick('draft'),
@@ -577,14 +567,9 @@ function EventsPageContent() {
                 key: 'registrations',
                 label: 'Son 14 gün kayıt',
                 value: summary.recent,
-                hint: stats.size ? (
-                  <span className="flex flex-col gap-1">
-                    <Sparkline values={summary.daily} className="h-6 w-full" />
-                    <span className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                      Bu hafta {summary.lastWeek} · önceki {summary.weekBefore}
-                    </span>
-                  </span>
-                ) : undefined,
+                hint: stats.size
+                  ? `bu hafta ${summary.lastWeek}, önceki ${summary.weekBefore}`
+                  : undefined,
               },
             ]}
           />
