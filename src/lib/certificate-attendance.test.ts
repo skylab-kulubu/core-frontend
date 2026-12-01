@@ -267,9 +267,7 @@ describe('certificate mail', () => {
     expect(mailReason({ status: 'failed', errorCode: 'skynotify_unreachable' })).toBe(
       "Notify'a ulaşılamadı",
     );
-    expect(mailReason({ status: 'queued', errorCode: 'skynotify_503' })).toBe(
-      'Notify hata verdi',
-    );
+    expect(mailReason({ status: 'queued', errorCode: 'skynotify_503' })).toBe('Notify hata verdi');
     expect(mailReason({ status: 'failed', errorCode: 'skynotify_400' })).toBe('Notify reddetti');
     expect(mailReason({ status: 'failed', errorCode: 'expired' })).toBe('Süresi doldu');
     expect(mailReason({ status: 'failed', errorCode: 'new_code' })).toBe('Gönderilemedi');

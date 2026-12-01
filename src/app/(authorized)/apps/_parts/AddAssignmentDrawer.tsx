@@ -19,6 +19,7 @@ import { appsApi, type AppSummary, type AppTarget, type AppTargetType } from '@/
 import { PERSON_ASSIGNMENT_HINT, initialRoles, targetSubtitle } from '@/lib/app-assignments';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { listStatus } from '@/lib/list-status';
+import { roleName } from '@/lib/role-labels';
 import { useNotify } from '@/lib/ui/use-notify';
 
 /**
@@ -88,7 +89,7 @@ export function AddAssignmentDrawer({
         await appsApi.assign(app.clientId, { type: target.type, id: target.id, role });
         done += 1;
       } catch (err) {
-        failures.push(`${role}: ${coreProblemMessage(err, 'Atanamadı')}`);
+        failures.push(`${roleName(role, app.clientId)}: ${coreProblemMessage(err, 'Atanamadı')}`);
       }
     }
     setSaving(false);
@@ -156,7 +157,11 @@ export function AddAssignmentDrawer({
                       )
                     }
                   />
-                  <span>{held ? `${role} (atanmış)` : role}</span>
+                  <span title={role}>
+                    {held
+                      ? `${roleName(role, app.clientId)} (atanmış)`
+                      : roleName(role, app.clientId)}
+                  </span>
                 </label>
               );
             })}

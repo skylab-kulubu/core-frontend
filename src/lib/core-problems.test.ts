@@ -457,7 +457,7 @@ describe('groupWriteProblemMessage', () => {
         'create',
         'Oluşturulamadı',
       ),
-    ).toBe('Rol grubunun altına grup açılmaz; /ROLLER altındaki rol grupları tek katmandır.');
+    ).toBe('Rol grubunun altına grup açılmaz; Roller altındaki rol grupları tek katmandır.');
   });
 
   it('puts the rename context before the placement reason on a save', () => {
