@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import CertificateTemplatesPage from '@/app/(authorized)/certificates/templates/page';
@@ -48,6 +48,26 @@ beforeEach(() => {
 });
 
 describe('Certificate templates', () => {
+  it('opens on Şablonlar, beside Yazı tipleri and Varsayılanlar at their own addresses', async () => {
+    render(<CertificateTemplatesPage />);
+    expect(
+      await screen.findByRole('heading', { name: 'Sertifika şablonları' }),
+    ).toBeInTheDocument();
+    const tabs = screen.getByRole('navigation', { name: 'Sertifika şablonları' });
+    expect(within(tabs).getByRole('link', { name: 'Şablonlar' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(within(tabs).getByRole('link', { name: 'Yazı tipleri' })).toHaveAttribute(
+      'href',
+      '/certificates/fonts',
+    );
+    expect(within(tabs).getByRole('link', { name: 'Varsayılanlar' })).toHaveAttribute(
+      'href',
+      '/certificates/defaults',
+    );
+  });
+
   it('shows each template as a card: picture, owner, state and where it is the default', async () => {
     render(<CertificateTemplatesPage />);
     const card = (await screen.findByText('Kulüp şablonu')).closest('a') as HTMLElement;
