@@ -48,7 +48,12 @@ import type { Person } from '@/lib/api/identity';
 import type { Ticket } from '@/lib/api/tickets';
 import { waitedFor, waitlistOrder, waitlistPlaces } from '@/lib/capacity';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { defaultDoorSessionId, doorSessionLabel, type DoorSession } from '@/lib/door-check-in';
+import {
+  defaultDoorSessionId,
+  doorSessionLabel,
+  doorSessionTiming,
+  type DoorSession,
+} from '@/lib/door-check-in';
 import { emptyListCopy } from '@/lib/list-query';
 import {
   formatEntry,
@@ -97,12 +102,12 @@ const PILL_VIEWS: readonly { value: RosterView; label: string }[] = [
   { value: 'unsent', label: 'Bilet gitmedi' },
 ];
 /** The others, behind the filter button with the sort. */
-const MORE_VIEWS: readonly { value: ListView; label: string; dot?: string }[] = [
+const MORE_VIEWS: readonly { value: ListView; label: string; dot?: string; wide?: boolean }[] = [
   { value: 'member', label: 'Üye' },
   { value: 'waitlisted', label: 'Bekleme listesi', dot: 'bg-warning' },
   { value: 'cancelled', label: 'İptal edilenler', dot: 'bg-destructive' },
   { value: 'unticketed', label: 'Bileti yok', dot: 'bg-warning' },
-  { value: 'formsPending', label: 'Forms’ta onay bekliyor', dot: 'bg-warning' },
+  { value: 'formsPending', label: 'Forms’ta onay bekliyor', dot: 'bg-warning', wide: true },
 ];
 const VIEW_LABELS = Object.fromEntries(
   [...PILL_VIEWS, ...MORE_VIEWS].map((view) => [view.value, view.label]),
@@ -295,6 +300,25 @@ export function ParticipantRoster({
     return (moreCounts[option.value] ?? 0) > 0;
   });
 
+  // Work waiting on someone stays in sight: the respondent views with anyone in them are pills too
+  const pillViews: { value: ListView; label: string; count?: number }[] = [
+    ...PILL_VIEWS.filter(
+      (option) => option.value === 'all' || counts[option.value] > 0 || option.value === view,
+    ).map((option) => ({ ...option, count: counts[option.value] })),
+    ...MORE_VIEWS.filter(
+      (option) =>
+        (option.value === 'unticketed' || option.value === 'formsPending') &&
+        respondentCounts &&
+        !respondentCounts.failed &&
+        ((moreCounts[option.value] ?? 0) > 0 || option.value === view),
+    ).map((option) => ({
+      value: option.value,
+      label: option.label,
+      count: moreCounts[option.value],
+    })),
+  ];
+  const inPills = pillViews.some((option) => option.value === view);
+
   const rows = useMemo(() => {
     if (view === 'unticketed' || view === 'formsPending') return [];
     // The waiting list is served in its own order
@@ -339,8 +363,16 @@ export function ParticipantRoster({
   function askEntry(ticket: Ticket) {
     if (!onMarkAttended) return;
     const entered = new Set((ticket.checkIns ?? []).map((entry) => entry.sessionId));
-    const preferred = defaultDoorSessionId(sessions);
-    const choice = { current: preferred && !entered.has(preferred) ? preferred : '' };
+    const open = sessions.filter((session) => !session.cancelled && !entered.has(session.id));
+    const running = defaultDoorSessionId(sessions);
+    // The running session, or the only one left: its note says when it is not running now
+    const preferred =
+      running && open.some((session) => session.id === running)
+        ? running
+        : open.length === 1
+          ? open[0].id
+          : '';
+    const choice = { current: preferred };
     ask({
       title: `${ticketRosterRow(ticket, people, event).name} girdi olarak işaretlensin mi?`,
       content: (
@@ -386,7 +418,7 @@ export function ParticipantRoster({
       ? []
       : [
           <MenuItem key="mail" icon={Mail} onClick={mailChosen}>
-            Listedekilere e-posta gönder
+            Bu listeye e-posta gönder
           </MenuItem>,
         ]),
     ...(raffleHref
@@ -409,20 +441,20 @@ export function ParticipantRoster({
       ) : null}
       {renderExport?.({ ticketIds: rows.map((row) => row.id), filtered })}
       <CommandMenu items={moreItems} name="Diğer katılımcı eylemleri" />
-      <CapacityLine
-        active={tickets.length}
-        capacity={capacity}
-        waitlisted={waitlistedTickets?.length ?? 0}
-        onWaitlist={() => pickView('waitlisted')}
-      />
     </CommandBar>
   );
+  const capacityLine = selection.count ? null : (
+    <CapacityLine
+      active={tickets.length}
+      capacity={capacity}
+      waitlisted={waitlistedTickets?.length ?? 0}
+      onWaitlist={() => pickView('waitlisted')}
+    />
+  );
 
-  const moreActive =
-    (view !== 'all' && !PILL_VIEWS.some((option) => option.value === view) ? 1 : 0) +
-    (sort !== 'newest' ? 1 : 0);
+  const moreActive = (inPills ? 0 : 1) + (sort !== 'newest' && sortable ? 1 : 0);
   const active = [
-    ...(PILL_VIEWS.some((option) => option.value === view) || view === 'all'
+    ...(inPills
       ? []
       : [{ key: 'view', label: VIEW_LABELS[view], onRemove: () => pickView('all') }]),
     ...(sort !== 'newest' && sortable
@@ -437,7 +469,7 @@ export function ParticipantRoster({
         stagger
         align="start"
         aria-label="Süzgeç"
-        className="flex w-72 flex-col gap-4 p-4"
+        className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-4 p-4"
       >
         {sortable ? (
           <ChoiceGroup
@@ -572,7 +604,11 @@ export function ParticipantRoster({
 
   return (
     <div className="flex flex-col gap-3">
-      {commands}
+      {/* The capacity sits at the end of the command bar where there is room, under it on a phone */}
+      <div className="relative flex flex-col gap-2">
+        {commands}
+        {capacityLine}
+      </div>
       <ListToolbar
         query={query}
         onQuery={(value) => {
@@ -581,14 +617,8 @@ export function ParticipantRoster({
         }}
         placeholder="Ad, e-posta, bilet kodu"
         searchLabel="Katılımcı ara"
-        views={PILL_VIEWS.filter(
-          (option) => option.value === 'all' || counts[option.value] > 0 || option.value === view,
-        ).map((option) => ({ ...option, count: counts[option.value] }))}
-        view={
-          PILL_VIEWS.some((option) => option.value === view)
-            ? (view as RosterView)
-            : ('' as RosterView)
-        }
+        views={pillViews}
+        view={inPills ? view : ('' as ListView)}
         onView={pickView}
         columns={
           <ColumnPicker
@@ -666,7 +696,7 @@ export function ParticipantRoster({
   );
 }
 
-/** "Oturum": which session the entry is for; the ones already entered cannot be chosen. */
+/** "Oturum": which session the entry is for; an entered or cancelled one cannot be chosen. */
 function EntrySessionField({
   sessions,
   entered,
@@ -679,6 +709,8 @@ function EntrySessionField({
   onChange: (id: string) => void;
 }) {
   const [value, setValue] = useState(initial);
+  // Not running now (another day, later today, over): said under the choice, not blocking
+  const note = doorSessionTiming(sessions.find((session) => session.id === value));
   return (
     <label className="flex flex-col gap-1.5">
       <span className={cn('text-secondary-foreground font-medium', TEXT_SECONDARY)}>Oturum</span>
@@ -692,12 +724,17 @@ function EntrySessionField({
       >
         <option value="">Oturum seç</option>
         {sessions.map((session) => (
-          <option key={session.id} value={session.id} disabled={entered.has(session.id)}>
+          <option
+            key={session.id}
+            value={session.id}
+            disabled={entered.has(session.id) || Boolean(session.cancelled)}
+          >
             {doorSessionLabel(session)}
             {entered.has(session.id) ? ' · girişi var' : ''}
           </option>
         ))}
       </Select>
+      {note ? <span className={cn('text-muted-foreground', TEXT_SECONDARY)}>{note}</span> : null}
     </label>
   );
 }
@@ -711,7 +748,13 @@ function ChoiceGroup({
 }: {
   label: string;
   value: string;
-  options: readonly { value: string; label: string; count?: number; dot?: string }[];
+  options: readonly {
+    value: string;
+    label: string;
+    count?: number;
+    dot?: string;
+    wide?: boolean;
+  }[];
   onChange: (value: string) => void;
 }) {
   return (
@@ -726,6 +769,7 @@ function ChoiceGroup({
             onClick={() => onChange(option.value)}
             className={cn(
               'flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors',
+              option.wide && 'col-span-2',
               value === option.value
                 ? 'border-border-strong bg-accent-strong text-foreground'
                 : 'border-border bg-muted text-secondary-foreground hover:text-foreground',
@@ -746,9 +790,8 @@ function ChoiceGroup({
 }
 
 /**
- * The capacity in one line at the end of the command bar (core docs/event-capacity.md):
- * "78 yer kaldı · Bekleme listesi 0", the waiting list opening its view. Nothing while there
- * is neither a bound nor a list; on phones the header's figure says it.
+ * The capacity in one line (core docs/event-capacity.md): "78 yer kaldı · Bekleme listesi 0",
+ * the waiting list opening its view. Nothing while there is neither a bound nor a list.
  */
 function CapacityLine({
   active,
@@ -773,7 +816,7 @@ function CapacityLine({
   return (
     <span
       className={cn(
-        'text-muted-foreground ms-auto hidden shrink-0 items-center gap-1.5 ps-3 whitespace-nowrap sm:flex',
+        'text-muted-foreground flex flex-wrap items-center gap-x-1.5 xl:absolute xl:top-1 xl:right-0 xl:whitespace-nowrap',
         TEXT_SECONDARY,
       )}
     >

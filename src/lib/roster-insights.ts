@@ -9,7 +9,7 @@ export const ROSTER_VIEWS: readonly { value: RosterView; label: string }[] = [
   { value: 'checked-in', label: 'Girdi' },
   { value: 'guest', label: 'Misafir' },
   { value: 'member', label: 'Üye' },
-  { value: 'unsent', label: 'Posta gitmedi' },
+  { value: 'unsent', label: 'Bilet gitmedi' },
 ];
 
 type RosterTicket = Pick<Ticket, 'ticketType' | 'checkIns' | 'sent'>;

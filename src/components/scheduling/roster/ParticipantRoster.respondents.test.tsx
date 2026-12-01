@@ -58,7 +58,11 @@ describe('ParticipantRoster form respondents', () => {
     ));
     setup({ respondentCounts: { unticketed: 3, formsPending: 1 }, renderRespondents });
 
-    await pickView(user, 'Bileti yok');
+    // Work waiting on someone is in sight without opening the panel
+    const pills = within(screen.getByRole('group', { name: 'Görünüm' }));
+    expect(pills.getByRole('button', { name: /Bileti yok/ })).toHaveTextContent('3');
+    expect(pills.getByRole('button', { name: /Forms’ta onay bekliyor/ })).toHaveTextContent('1');
+    await user.click(pills.getByRole('button', { name: /Bileti yok/ }));
     expect(screen.getByText('liste:unticketed:')).toBeInTheDocument();
     // Not Tickets: no mail, no sorting, no Ticket rows
     expect(screen.queryByRole('group', { name: 'Sıralama' })).not.toBeInTheDocument();

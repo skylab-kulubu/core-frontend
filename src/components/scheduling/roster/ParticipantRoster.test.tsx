@@ -85,6 +85,13 @@ describe('ParticipantRoster', () => {
     expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument();
   });
 
+  it('says the capacity in one line, on a phone too', () => {
+    setup({ capacity: 10 });
+    const line = screen.getByText('8 yer kaldı');
+    expect(line).toBeVisible();
+    expect(line.closest('[class*="hidden"]')).toBeNull();
+  });
+
   it('puts the commands first, then the search, and no figures or charts over the list', () => {
     setup({ onAddParticipant: jest.fn() });
     const commands = screen.getByRole('group', { name: 'Katılımcı komutları' });
@@ -141,7 +148,7 @@ describe('ParticipantRoster', () => {
     const props = setup();
     await userEvent.click(screen.getByRole('button', { name: 'Diğer katılımcı eylemleri' }));
     await userEvent.click(
-      await screen.findByRole('menuitem', { name: 'Listedekilere e-posta gönder' }),
+      await screen.findByRole('menuitem', { name: 'Bu listeye e-posta gönder' }),
     );
     expect(props.onMail).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ ticketId: 't-guest' })]),
@@ -156,6 +163,29 @@ describe('ParticipantRoster', () => {
     expect(within(dialog).getByRole('combobox', { name: 'Oturum' })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Girdi işaretle' }));
     expect(onMarkAttended).toHaveBeenCalledWith(guest, expect.any(String));
+  });
+
+  it('keeps a cancelled session out of the entry, and says when the one left is not running', async () => {
+    const onMarkAttended = jest.fn().mockResolvedValue(null);
+    const later = [
+      { ...sessions[0], id: 's-gone', title: 'Kapanış', cancelled: true },
+      {
+        ...sessions[0],
+        id: 's-later',
+        title: 'Final',
+        startTime: '2099-01-01T09:00:00+03:00',
+        endTime: '2099-01-01T10:00:00+03:00',
+      },
+    ] as DoorSession[];
+    setup({ sessions: later, onMarkAttended });
+    const dialog = await askEntry('Ada Lovelace');
+    const field = within(dialog).getByRole('combobox', { name: 'Oturum' });
+    expect(within(field).getByRole('option', { name: /Kapanış/ })).toBeDisabled();
+    // The only open session is chosen, with its note
+    expect(field).toHaveValue('s-later');
+    expect(within(dialog).getByText(/Bu oturum henüz başlamadı/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Girdi işaretle' }));
+    expect(onMarkAttended).toHaveBeenCalledWith(guest, 's-later');
   });
 
   it('says a refused entry in the question', async () => {
