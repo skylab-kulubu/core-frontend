@@ -606,7 +606,7 @@ export function GroupMembers() {
         {/* The pages stay in sight at the foot of a list that fits the screen; the top ones are for phones */}
         <ListPager {...paging} placement="top" className={fits ? 'md:hidden' : undefined} />
       </div>
-      <ListBody>
+      <ListBody label="Üyeler">
         {rows.length === 0 ? (
           filtered ? (
             <EmptyState kind="no-results" onClear={() => setParams({ q: '', view: 'all' })} />

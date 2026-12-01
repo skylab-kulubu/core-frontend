@@ -664,7 +664,7 @@ export function ParticipantRoster({
       ) : (
         <>
           {/* As SkyForms' answers: the rows scroll inside, the count and the pages stay under them */}
-          <ListBody>
+          <ListBody label="Katılımcılar">
             <DataList
               aria-label="Katılımcılar"
               columns={columns}
