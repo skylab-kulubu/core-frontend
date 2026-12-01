@@ -72,7 +72,7 @@ import {
 import { ticketCheckInStatus, ticketTypeStatus } from '@/lib/status-chip';
 
 /**
- * One registration as an object page (Entra's user overview): who, with Katıldı, the ticket
+ * One registration as an object page (Entra's user overview): who, with Girdi işaretle, the ticket
  * mail and a new link as commands; the key facts, what happened (entries can be taken back)
  * and the form's answers. The same content the participants list opens beside itself.
  */
@@ -325,15 +325,15 @@ export default function TicketDetailPage({
       <Command
         primary
         icon={CheckCircle2}
-        label="Katıldı"
+        label="Girdi işaretle"
         title={attendSession.title}
         disabled={busy}
         onClick={() => void attend(attendSession.id)}
       />
     ) : unentered.length ? (
       <CommandMenu
-        label="Katıldı"
-        name="Katıldı: oturum seç"
+        label="Girdi işaretle"
+        name="Girdi işaretle: oturum seç"
         items={unentered.map((session) => (
           <MenuItem key={session.id} onClick={() => void attend(session.id)}>
             {session.title}
