@@ -498,7 +498,7 @@ export function ParticipantRoster({
       : []),
     {
       id: 'state',
-      width: { base: '8.5rem', sm: '10.5rem' },
+      width: { base: '6.75rem', sm: '10.5rem' },
       header: 'Durum',
       cell: (ticket) => <StateCell ticket={ticket} place={places.get(ticket.id)} />,
     },
@@ -816,10 +816,15 @@ function PersonCell({
   const formsPending = !cancelled && !rejected && ticket.formsStatus === 'pending';
   return (
     <DataListTitle
-      leading={<Avatar name={row.name} email={row.email} size="sm" />}
+      // On a phone the name takes the avatar's room
+      leading={
+        <span className="hidden sm:block">
+          <Avatar name={row.name} email={row.email} size="sm" />
+        </span>
+      }
       title={row.name}
       subtitle={
-        <>
+        <span className="flex min-w-0 flex-col">
           <span className="block truncate">{row.email || '—'}</span>
           {cancelled && ticket.cancelReason ? (
             <span className="block truncate">Gerekçe: {ticket.cancelReason}</span>
@@ -829,7 +834,7 @@ function PersonCell({
           ) : formsPending ? (
             <span className="text-warning block truncate">Forms’ta yeniden onay bekliyor</span>
           ) : null}
-        </>
+        </span>
       }
     />
   );
