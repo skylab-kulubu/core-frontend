@@ -130,7 +130,13 @@ describe('event overview', () => {
     await waitFor(() => expect(figure('Kayıt')).toHaveTextContent('3 / 10'));
     expect(figure('Kayıt')).toHaveAttribute('href', '/events/e1/participants');
     expect(figure('Girdi')).toHaveTextContent('1');
+    // The list opens on the view the figure counts
+    expect(figure('Girdi')).toHaveAttribute('href', '/events/e1/participants?gorunum=girdi');
     expect(figure('Bilet gitmedi')).toHaveTextContent('1');
+    expect(figure('Bilet gitmedi')).toHaveAttribute(
+      'href',
+      '/events/e1/participants?gorunum=bilet-gitmedi',
+    );
     // Who qualified and has not had one yet, after those already given
     await waitFor(() => expect(figure('Sertifika alacak')).toHaveTextContent('2'));
     expect(figure('Sertifika alacak')).toHaveTextContent('1 verildi');

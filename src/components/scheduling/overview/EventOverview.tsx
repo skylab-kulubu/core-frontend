@@ -8,6 +8,7 @@ import { useEventWorkspace } from '@/components/scheduling/EventWorkspace';
 import { eventReadiness } from '@/lib/event-overview';
 import { eventTabHref, type EventTab } from '@/lib/event-workspace';
 import { attendanceFinalizeOpen, eventDisplayStatus } from '@/lib/events-view';
+import { eventParticipantsViewHref } from '@/lib/participant-views';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import {
   EventFacts,
@@ -87,7 +88,7 @@ function Now({ o }: { o: Overview }) {
   );
 }
 
-/** The four figures, each opening the page that lists them. */
+/** The four figures, each opening the page that lists them, Katılımcılar on the view they count. */
 function Figures({ o }: { o: Overview }) {
   const { counts, entered } = attendanceFigures(o.ws.tickets);
   const participants = o.href('participants');
@@ -102,10 +103,16 @@ function Figures({ o }: { o: Overview }) {
       value={capacity > 0 ? `${counts.all} / ${capacity}` : counts.all}
       hint={waitlistCount ? `${waitlistCount} bekliyor` : undefined}
     />,
-    <StatCard key="entered" href={participants} label="Girdi" dot="success" value={entered} />,
+    <StatCard
+      key="entered"
+      href={eventParticipantsViewHref(o.event.id, 'checked-in')}
+      label="Girdi"
+      dot="success"
+      value={entered}
+    />,
     <StatCard
       key="unsent"
-      href={participants}
+      href={eventParticipantsViewHref(o.event.id, 'unsent')}
       label="Bilet gitmedi"
       dot={counts.unsent ? 'warning' : 'neutral'}
       valueTone={counts.unsent ? 'warning' : 'default'}
