@@ -119,9 +119,9 @@ export function kpis(summary: DashboardSummary, home: DashboardHome | undefined)
   if (summary.members) {
     out.push({
       key: 'active-members',
-      label: 'Aktif üye',
+      label: 'Etkin üye',
       value: summary.members.active,
-      hint: 'Kayıtlı ve etkin',
+      hint: 'Kayıtlı ve hesabı açık',
       href: '/users',
     });
   }

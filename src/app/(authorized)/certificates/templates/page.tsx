@@ -4,6 +4,7 @@ import { Badge } from '@skylab-kulubu/skylcn-ui';
 import { Plus, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CertificateTabs } from '@/components/certificates/CertificateTabs';
 import { TemplateThumbBox } from '@/components/certificates/TemplateThumb';
 import {
   shownLayout,
@@ -87,17 +88,20 @@ export default function CertificateTemplatesPage() {
     <ListPage
       title="Sertifika şablonları"
       commands={
-        <CommandBar label="Şablon komutları">
-          {canCreate ? (
-            <Command
-              primary
-              icon={Plus}
-              label="Şablon oluştur"
-              href="/certificates/templates/new"
-            />
-          ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={load} />
-        </CommandBar>
+        <>
+          <CertificateTabs active="/certificates/templates" />
+          <CommandBar label="Şablon komutları">
+            {canCreate ? (
+              <Command
+                primary
+                icon={Plus}
+                label="Şablon oluştur"
+                href="/certificates/templates/new"
+              />
+            ) : null}
+            <Command icon={RefreshCw} label="Yenile" onClick={load} />
+          </CommandBar>
+        </>
       }
       toolbar={
         <ListToolbar
@@ -107,7 +111,7 @@ export default function CertificateTemplatesPage() {
           placeholder="Ad ya da ekip"
           searchLabel="Şablon ara"
           views={[
-            { value: 'all', label: 'Hepsi', count: searched.length },
+            { value: 'all', label: 'Tümü', count: searched.length },
             { value: 'live', label: 'Yayında', count: live.length },
             { value: 'draft', label: 'Taslak', count: drafts.length },
           ]}
