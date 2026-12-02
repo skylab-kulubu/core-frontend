@@ -221,8 +221,8 @@ export function doorConflict(error: unknown): ScanRefusal | null {
 export function scanRefusal(error: unknown): ScanRefusal {
   const status = error instanceof ProblemError ? error.status : 0;
   const code = error instanceof ProblemError ? error.code : undefined;
-  // `event_closed` with its reason, or a bare `event_archived`; an older core answers an
-  // archived event 404, read below as another event's ticket
+  // `event_closed` with its reason, or a bare `event_archived` (an older core answers an
+  // archived event 404: read below as another event's ticket)
   if (code === 'event_closed' || code === 'event_archived') {
     return {
       kind: 'refused',
@@ -252,7 +252,6 @@ export function scanRefusal(error: unknown): ScanRefusal {
   if (status === 401) {
     return { kind: 'refused', title: 'Geçersiz bilet', text: 'Bu kod bir SKY LAB bileti değil.' };
   }
-
   if (code === 'session_closed') {
     return { kind: 'refused', title: 'Oturum girişe kapalı', text: 'Etkinlik taslak ya da iptal.' };
   }
