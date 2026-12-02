@@ -229,10 +229,26 @@ it('sends door staff with short links to their doors, first in their menu', () =
   expect(mockReplace).not.toHaveBeenCalledWith('/urls');
 });
 
-it('sends a member who issues certificates to the events at once', () => {
+it('sends a member who issues certificates to the events once core names no Team workspace', () => {
   signIn(['/UYELER/ARGE/WEBLAB'], ['certificate:issue']);
-  renderInChrome({ settled: false });
+  // A Team workspace would put Benim işlerim first: wait for core
+  const view = renderInChrome({ settled: false });
+  expect(mockReplace).not.toHaveBeenCalled();
+  view.rerender(
+    <ChromeNavigationProvider value={{ settled: true }}>
+      <DashboardPage />
+    </ChromeNavigationProvider>,
+  );
   expect(mockReplace).toHaveBeenCalledWith('/events');
+});
+
+it('sends a member of a Team workspace to Benim işlerim, not to "no page"', () => {
+  signIn(['/UYELER/ARGE/AIRLAB']);
+  renderInChrome({ settled: true, workspaceVisible: true });
+  expect(mockReplace).toHaveBeenCalledWith('/my-work');
+  expect(
+    screen.queryByRole('heading', { name: 'Panelde senin için bir sayfa yok' }),
+  ).not.toBeInTheDocument();
 });
 
 it('tells a member the panel gives no page so, once the menu is whole', () => {

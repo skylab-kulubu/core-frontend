@@ -27,6 +27,11 @@ export type SidebarNavigationContext = Readonly<{
   appsVisible?: boolean;
   /** core's `managedTeams` is not empty: team delegation is on and the reader leads a Team. */
   managedTeamsVisible?: boolean;
+  /**
+   * core's capabilities name a Team workspace of the reader (TEAM_WORKSPACE not off): Benim
+   * işlerim, and Ekibim for its members too.
+   */
+  workspaceVisible?: boolean;
   /** core's `group.read` or a led Team: the management membership terms (Dönem devri). */
   managementTermsVisible?: boolean;
   /** core's `subjectRequest.manage`: the KVKK md. 11 register (ADMIN and YK, never DK). */
@@ -91,6 +96,13 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     label: 'Özet',
     visibleWhen: ({ privileged, leader }) => privileged || leader,
   },
+  // A Team workspace's member lands here: the code field, their meetings, their rate
+  {
+    href: '/my-work',
+    label: 'Benim işlerim',
+    keywords: 'yoklama kodu toplantı',
+    visibleWhen: ({ context }) => context.workspaceVisible === true,
+  },
   { href: '/events', label: 'Etkinlikler', visibleWhen: seesEvents },
   // Whoever runs the events opens the door from the event; door staff have this one way in
   {
@@ -99,13 +111,15 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: (facts) => facts.context.hasDoorAssignment === true && !runsEvents(facts),
   },
   // One teams item: ADMIN and YK run every team from Gruplar (its Ekipler view) and are not
-  // offered the ones they lead apart; a DK member who leads a team keeps Ekibim
+  // offered the ones they lead apart; a DK member who leads a team keeps Ekibim. With the
+  // Team workspace on, every member of a Team has it
   {
     href: '/my-teams',
     label: 'Ekibim',
-    keywords: 'ekiplerim ekipler',
+    keywords: 'ekiplerim ekipler toplantılar',
     visibleWhen: ({ groups, context }) =>
-      !isAdminOrYk(groups) && context.managedTeamsVisible === true,
+      !isAdminOrYk(groups) &&
+      (context.managedTeamsVisible === true || context.workspaceVisible === true),
   },
   {
     href: '/certificates/templates',
@@ -273,6 +287,7 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   hasDoorAssignment: true,
   appsVisible: true,
   managedTeamsVisible: true,
+  workspaceVisible: true,
   managementTermsVisible: true,
   subjectRequestsVisible: true,
   mapRegionsVisible: true,
@@ -287,6 +302,22 @@ const EVERY_ANSWER: SidebarNavigationContext = {
 export function panelHomeBeforeAnswers(user: UserDto): string | undefined {
   const home = panelHome(user);
   return home && home === panelHome(user, EVERY_ANSWER) ? home : undefined;
+}
+
+/** The pages a Team workspace's member has without any other work in the panel. */
+const WORKSPACE_ONLY = new Set(['/my-work', '/my-teams']);
+
+/**
+ * The console's name in the sidebar brand: "Ekibim" for whom the panel is only their Team's
+ * workspace (Benim işlerim and Ekibim), "Yönetim" for anyone else.
+ */
+export function consoleName(user: UserDto, context: SidebarNavigationContext = {}): string {
+  const links = filterSidebarNavForUser(user, context);
+  const memberOnly =
+    context.workspaceVisible === true &&
+    links.length > 0 &&
+    links.every((link) => WORKSPACE_ONLY.has(link.href));
+  return memberOnly ? 'Ekibim' : 'Yönetim';
 }
 
 /**

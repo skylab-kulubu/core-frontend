@@ -42,6 +42,7 @@ import {
   groupSectionOf,
   groupTitle,
   type GroupSection,
+  type WorkspacePage,
 } from '@/lib/group-page';
 import { findManagedGroup, useManagedGroups, type ManagedGroupsState } from '@/lib/managed-groups';
 import { showsManagementTerms } from '@/lib/management-terms';
@@ -88,14 +89,26 @@ export function useGroupWorkspace(): GroupWorkspaceValue {
  * One Group as an object page (Entra's group: Overview, Members, Owners, Properties,
  * Audit logs): its band and commands, its own menu on the left, the open page beside it.
  * It reads the Group once for all its pages; a page's change reads it again.
+ *
+ * `work`: the Team workspace's pages (Toplantılar, …), listed after the overview for a Leader
+ * whose Team has one. Such a page brings its own commands, so the Group's stay away on it.
  */
-export function GroupWorkspace({ children }: { children: ReactNode }) {
+export function GroupWorkspace({
+  children,
+  work = [],
+}: {
+  children: ReactNode;
+  work?: readonly WorkspacePage[];
+}) {
   const params = useParams<{ id: string }>();
   const id = decodeURIComponent(params.id);
   const pathname = usePathname();
   // Ekiplerim opens this page under /my-teams (ticket 08): its trail stays there
   const base = pathname?.startsWith('/my-teams/') ? '/my-teams' : '/groups';
   const section = groupSectionOf(pathname);
+  const workPage = work.find(
+    (page) => pathname === page.href || Boolean(pathname?.startsWith(`${page.href}/`)),
+  );
   const { user } = useAuth();
   const capabilities = useCapabilities();
   // core's group.write decides every change here (a DK member reads only); the
@@ -269,7 +282,13 @@ export function GroupWorkspace({ children }: { children: ReactNode }) {
           <ObjectPageHeader
             eyebrow={GROUP_KIND_LABELS[kind]}
             title={title}
-            section={section !== 'overview' ? GROUP_SECTION_LABELS[section] : undefined}
+            section={
+              workPage
+                ? workPage.label
+                : section !== 'overview'
+                  ? GROUP_SECTION_LABELS[section]
+                  : undefined
+            }
             badges={
               <>
                 <StatusChip kind="neutral" label={`${members.length} üye`} />
@@ -282,34 +301,36 @@ export function GroupWorkspace({ children }: { children: ReactNode }) {
           />
         }
         commands={
-          <CommandBar label="Grup komutları">
-            {memberWrite && section !== 'members' ? (
-              <Command
-                primary
-                icon={UserPlus}
-                label="Üye ekle"
-                href={`${groupSectionHref(base, id, 'members')}?ekle=1`}
-              />
-            ) : null}
-            {termsVisible && teamTerms ? (
-              <Command icon={Hourglass} label="Dönem devri" href="/management-memberships" />
-            ) : null}
-            {section !== 'settings' ? (
-              <Command
-                icon={Settings}
-                label="Ayarlar"
-                href={groupSectionHref(base, id, 'settings')}
-              />
-            ) : null}
-            <Command icon={RefreshCw} label="Yenile" onClick={() => void reload()} />
-          </CommandBar>
+          workPage ? null : (
+            <CommandBar label="Grup komutları">
+              {memberWrite && section !== 'members' ? (
+                <Command
+                  primary
+                  icon={UserPlus}
+                  label="Üye ekle"
+                  href={`${groupSectionHref(base, id, 'members')}?ekle=1`}
+                />
+              ) : null}
+              {termsVisible && teamTerms ? (
+                <Command icon={Hourglass} label="Dönem devri" href="/management-memberships" />
+              ) : null}
+              {section !== 'settings' ? (
+                <Command
+                  icon={Settings}
+                  label="Ayarlar"
+                  href={groupSectionHref(base, id, 'settings')}
+                />
+              ) : null}
+              <Command icon={RefreshCw} label="Yenile" onClick={() => void reload()} />
+            </CommandBar>
+          )
         }
         notices={
           <>
             {error ? (
               <EmptyState kind="failed" title={error} onRetry={() => void reload()} />
             ) : null}
-            {leaderless && section !== 'leaders' ? (
+            {leaderless && section !== 'leaders' && !workPage ? (
               <Notice
                 tone="warning"
                 title="Ekibin lideri yok"
@@ -327,8 +348,8 @@ export function GroupWorkspace({ children }: { children: ReactNode }) {
         }
         menu={{
           label: 'Grup',
-          sections: groupMenuSections(base, id, pages),
-          activeHref: groupSectionHref(base, id, section),
+          sections: groupMenuSections(base, id, pages, work),
+          activeHref: workPage?.href ?? groupSectionHref(base, id, section),
         }}
       >
         {children}
