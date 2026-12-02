@@ -425,6 +425,8 @@ export default function TaskPage() {
         <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>Bu görev sana atanmamış.</p>
       ) : null}
 
+      {error ? <EmptyState kind="failed" title={error} onRetry={() => void load()} /> : null}
+
       {lines ? (
         <section className="flex flex-col gap-3" aria-label="Atananlar">
           <SummaryStrip

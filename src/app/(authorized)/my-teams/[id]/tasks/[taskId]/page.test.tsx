@@ -145,6 +145,22 @@ it('shows a Leader the task, its table and its commands', async () => {
   expect(screen.queryByRole('button', { name: 'Kaan Öztürk: eylemler' })).not.toBeInTheDocument();
 });
 
+it('says when the table could not be read, with a way to read it again', async () => {
+  workspace('leader');
+  api.getTask.mockResolvedValue(leaderTask());
+  api.assignments
+    .mockRejectedValueOnce(
+      new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),
+    )
+    .mockResolvedValue(LINES);
+  render(<TaskPage />);
+  expect(
+    await screen.findByText('Ekip bilgisi şu an okunamıyor. Biraz sonra yeniden dene.'),
+  ).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }));
+  expect(await screen.findByText('Ege Kurt')).toBeInTheDocument();
+});
+
 it('opens a submission beside the table and accepts its last version with a score', async () => {
   workspace('leader');
   api.getTask.mockResolvedValue(leaderTask());
