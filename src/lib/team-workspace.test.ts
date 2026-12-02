@@ -6,6 +6,7 @@ import {
   checkInUrl,
   dayLabel,
   formatCode,
+  meetingProblemMessage,
   istanbulLocalToIso,
   isoToIstanbulLocal,
   normalizeCheckInCode,
@@ -46,6 +47,16 @@ describe('checkInFailure', () => {
     expect(checkInFailure(problem(409, 'meeting_closed')).message).toMatch(/kapandı/);
     expect(checkInFailure(problem(403, 'not_in_scope')).message).toMatch(/alt ekibinin değil/);
     expect(checkInFailure(problem(404, '')).message).toBe('Yoklama şu an kapalı.');
+    // An account being erased: refused while the attendance is open too (core #510)
+    expect(checkInFailure(problem(409, 'not_expected')).message).toBe(
+      'Bu toplantıda yoklaman alınamıyor.',
+    );
+  });
+
+  it('says a manager’s mark of someone the meeting does not take', () => {
+    expect(meetingProblemMessage(problem(409, 'not_expected'), 'x')).toBe(
+      'Bu kişi bu toplantıda işaretlenemez.',
+    );
   });
 
   it('waits as long as core says after five wrong codes', () => {

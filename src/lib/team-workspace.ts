@@ -210,6 +210,8 @@ export function checkInFailure(error: unknown): CheckInFailure {
       return { message: 'Bu toplantının yoklaması kapandı.' };
     case P.notInScope:
       return { message: 'Bu toplantı senin ekibinin ya da alt ekibinin değil.' };
+    case P.notExpected:
+      return { message: 'Bu toplantıda yoklaman alınamıyor.' };
     case P.ambiguous: {
       const options = Array.isArray(error.fields.options)
         ? (error.fields.options as CheckInMeeting[])
@@ -245,7 +247,7 @@ export function meetingProblemMessage(error: unknown, fallback: string): string 
       case P.meetingNotCancelled:
         return 'Toplantı iptal edilmemiş.';
       case P.notExpected:
-        return 'Bu kişi toplantı kapandığında beklenenler arasında değildi.';
+        return 'Bu kişi bu toplantıda işaretlenemez.';
       case P.scopeInvalid:
         return 'Kapsam yalnız bu ekip ya da alt ekipleri olabilir.';
     }
