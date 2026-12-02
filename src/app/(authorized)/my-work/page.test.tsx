@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import MyWorkPage from '@/app/(authorized)/my-work/page';
+import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { seasonsApi } from '@/lib/api/seasons';
 import { workspacesApi, type MyWork, type WorkMeeting } from '@/lib/api/workspaces';
@@ -11,6 +12,22 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mockReplace, push: jest.fn() }),
 }));
 jest.mock('@/lib/api/seasons', () => ({ seasonsApi: { list: jest.fn() } }));
+jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
+
+const OFF = { workspace: { mode: 'off', teams: [], clubOverview: false } };
+const ON = {
+  workspace: {
+    mode: 'pilot',
+    teams: [{ id: 'airlab', code: 'AIRLAB', path: '/UYELER/ARGE/AIRLAB', role: 'member' }],
+    clubOverview: false,
+  },
+};
+/** core's capabilities: the menu's kept answer (`get()`) and a fresh read (`get(true)`). */
+function capabilities(menu: object, fresh: object) {
+  (capabilitiesApi.get as jest.Mock).mockImplementation((isFresh?: boolean) =>
+    Promise.resolve(isFresh ? fresh : menu),
+  );
+}
 
 jest.mock('@/lib/api/workspaces', () => ({
   ...jest.requireActual('@/lib/api/workspaces'),
@@ -105,6 +122,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   api.myWork.mockResolvedValue(WORK);
   (seasonsApi.list as jest.Mock).mockResolvedValue([]);
+  capabilities(ON, ON);
 });
 
 afterEach(() => jest.useRealTimers());
@@ -219,6 +237,7 @@ it('keeps the code field when no meeting awaits a code yet', async () => {
 
 it('leaves for the panel’s home when the workspace is off (core 404)', async () => {
   api.myWork.mockRejectedValue(new ProblemError(404, 'Not Found'));
+  capabilities(OFF, OFF);
   render(<MyWorkPage />);
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/dashboard'));
   expect(screen.queryByRole('heading', { name: 'İşlerim' })).not.toBeInTheDocument();
@@ -239,4 +258,23 @@ it('shows the rate of the active Season when core lists several, in no order of 
   ]);
   render(<MyWorkPage />);
   expect(await screen.findByText('AIR LAB · 6 / 10 toplantı')).toBeInTheDocument();
+});
+
+it('stays and says the workspace is closed while core still names a Team', async () => {
+  api.myWork.mockRejectedValue(new ProblemError(404, 'Not Found'));
+  capabilities(ON, ON);
+  render(<MyWorkPage />);
+  expect(await screen.findByText('Ekip çalışma alanı kapalı')).toBeInTheDocument();
+  expect(capabilitiesApi.get).toHaveBeenCalledWith(true);
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+
+it('stays while the menu’s kept answer still names a Team, so Özet does not send back here', async () => {
+  // The switch just went off: core says so, the menu's answer (up to five minutes) not yet
+  api.myWork.mockRejectedValue(new ProblemError(404, 'Not Found'));
+  capabilities(ON, OFF);
+  render(<MyWorkPage />);
+  expect(await screen.findByText('Ekip çalışma alanı kapalı')).toBeInTheDocument();
+  expect(mockReplace).not.toHaveBeenCalled();
+  expect(api.myWork).toHaveBeenCalledTimes(1);
 });

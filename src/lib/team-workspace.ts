@@ -308,9 +308,10 @@ export type SeasonFacts = { id: string; active: boolean; startDate?: string };
 
 /**
  * The person's rate at a Team this Season (core answers every Season the person has rows in, in
- * no order of time): the Season of the Team's meetings in "İşlerim", else the active
- * Season, else the one that started last; with no Seasons to read, the only rate there is.
- * core is to mark the Season now itself; then this reads that.
+ * no order of time). The Season now is the one of the Team's meetings in "İşlerim", else the
+ * active one: its rate, or none (a new Season with nothing closed yet shows no rate, not the last
+ * Season's). With neither, the Season that started last, and with no Seasons to read the only
+ * rate there is. core is to mark the Season now itself; then this reads that.
  */
 export function rateFor(
   teamId: string,
@@ -327,7 +328,9 @@ export function rateFor(
     .map((rate) => ({ rate, start: seasons.find((s) => s.id === rate.seasonId)?.startDate }))
     .filter((row): row is { rate: AttendanceRate; start: string } => Boolean(row.start))
     .sort((a, b) => b.start.localeCompare(a.start))[0]?.rate;
-  return of(meetingSeason) ?? of(active) ?? latest ?? (own.length === 1 ? own[0] : undefined);
+  const now = meetingSeason ?? active;
+  if (now) return of(now);
+  return latest ?? (own.length === 1 ? own[0] : undefined);
 }
 
 /** The rate as a whole percent; null with nothing to divide. */

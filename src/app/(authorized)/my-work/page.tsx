@@ -12,9 +12,11 @@ import { StatusChip } from '@/components/chrome/StatusChip';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AbsenceNotice } from '@/components/workspace/AbsenceNotice';
 import { CheckInForm } from '@/components/workspace/CheckInForm';
+import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { seasonsApi } from '@/lib/api/seasons';
 import { workspacesApi, type MyWork, type WorkMeeting } from '@/lib/api/workspaces';
+import { useCapabilities } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   attendanceChipKind,
@@ -24,6 +26,7 @@ import {
   ratePercent,
   rateFor,
   timeRange,
+  workspaceTeams,
   type SeasonFacts,
   workspaceTeamName,
 } from '@/lib/team-workspace';
@@ -35,7 +38,9 @@ const TODAY_REFRESH_MS = 30_000;
 
 type State =
   | { kind: 'loading' }
+  // core 404: `off` once core's capabilities say so too; `closed` while they still name a Team
   | { kind: 'off' }
+  | { kind: 'closed' }
   | { kind: 'failed'; message: string }
   | { kind: 'ready'; work: MyWork; seasons: SeasonFacts[] };
 
@@ -130,6 +135,9 @@ function Rates({ work, seasons }: { work: MyWork; seasons: SeasonFacts[] }) {
  */
 export default function MyWorkPage() {
   const router = useRouter();
+  // The menu's answer (kept up to five minutes): while it names a Team, Özet would send the
+  // member back here, so the page stays and says the workspace is closed
+  const menuNamesTeam = workspaceTeams(useCapabilities()).length > 0;
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [now, setNow] = useState<Date | null>(null);
 
@@ -143,8 +151,12 @@ export default function MyWorkPage() {
       setState({ kind: 'ready', work, seasons: seasons ?? [] });
       setNow(new Date());
     } catch (cause) {
-      if (cause instanceof ProblemError && cause.status === 404) setState({ kind: 'off' });
-      else setState({ kind: 'failed', message: coreProblemMessage(cause, 'Yüklenemedi') });
+      if (cause instanceof ProblemError && cause.status === 404) {
+        // Ask core again, past the kept answer: the switch may have just gone off (or back on)
+        const fresh = await capabilitiesApi.get(true).catch(() => null);
+        const off = fresh !== null && workspaceTeams({ status: 'ready', data: fresh }).length === 0;
+        setState({ kind: off ? 'off' : 'closed' });
+      } else setState({ kind: 'failed', message: coreProblemMessage(cause, 'Yüklenemedi') });
     }
   }, []);
 
@@ -157,11 +169,12 @@ export default function MyWorkPage() {
   const today = Boolean(
     work && now && work.meetings.some((m) => dayLabel(m.startsAt, now) === 'Bugün'),
   );
-  // The workspace off (core 404): the page does not exist; the panel's home decides where to go
-  const off = state.kind === 'off';
+  // The workspace off (core 404, its capabilities too): the page does not exist; the panel's home
+  // decides where to go. Not while the menu still names a Team: home would send back here
+  const leave = state.kind === 'off' && !menuNamesTeam;
   useEffect(() => {
-    if (off) router.replace('/dashboard');
-  }, [off, router]);
+    if (leave) router.replace('/dashboard');
+  }, [leave, router]);
 
   useEffect(() => {
     if (!today) return;
@@ -171,8 +184,16 @@ export default function MyWorkPage() {
     return () => clearInterval(timer);
   }, [today, load]);
 
-  if (state.kind === 'loading' || state.kind === 'off' || (work && !now)) {
+  if (state.kind === 'loading' || leave || (work && !now)) {
     return <PageSkeleton variant="detail" />;
+  }
+  if (state.kind === 'off' || state.kind === 'closed') {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="İşlerim" />
+        <EmptyState kind="first-use" title="Ekip çalışma alanı kapalı" />
+      </div>
+    );
   }
   if (state.kind === 'failed') {
     return (

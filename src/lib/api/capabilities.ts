@@ -69,5 +69,7 @@ export type Capabilities = {
 };
 
 export const capabilitiesApi = {
-  get: () => coreFetch<Capabilities>('/v1/users/me/capabilities'),
+  /** `fresh`: past the read kept a moment for the whole page (core-read-cache). */
+  get: (fresh = false) =>
+    coreFetch<Capabilities>('/v1/users/me/capabilities', fresh ? { cache: 'no-store' } : {}),
 };

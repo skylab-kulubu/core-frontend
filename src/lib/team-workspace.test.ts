@@ -117,6 +117,15 @@ describe('the rate', () => {
     expect(rateFor('t', rates, [])).toBeUndefined();
   });
 
+  it('is none at a new Season’s start, not the last Season’s', () => {
+    const seasons = [
+      { id: 'old', active: false, startDate: '2025-09-15T00:00:00Z' },
+      { id: 'now', active: true, startDate: '2026-09-15T00:00:00Z' },
+    ];
+    expect(rateFor('t', [rate('old', 0.5)], [], seasons)).toBeUndefined();
+    expect(rateFor('t', [rate('old', 0.5)], [{ teamId: 't', seasonId: 'now' }])).toBeUndefined();
+  });
+
   it('is a whole percent, none with nothing to divide', () => {
     expect(ratePercent(rate(null, 0.818))).toBe(82);
     expect(ratePercent(rate(null, null))).toBeNull();
