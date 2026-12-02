@@ -153,7 +153,7 @@ export function CheckInForm({
           value={text}
           autoFocus={autoFocus}
           onChange={(event) => setText(event.target.value)}
-          className="w-36 font-mono tracking-widest"
+          className="w-36 font-mono tracking-widest placeholder:font-sans placeholder:tracking-normal"
         />
         <Button type="submit" variant="outline" className={BUTTON_TEXT} disabled={check.pending}>
           Katıldım

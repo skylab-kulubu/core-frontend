@@ -136,8 +136,8 @@ it('splits the meetings to come from the ones held, the series apart', async () 
     'href',
     '/my-teams/airlab/meetings/m1',
   );
-  expect(screen.getByText('Bütün ekip · B-201')).toBeInTheDocument();
-  expect(screen.getByText('CV · B-201')).toBeInTheDocument();
+  expect(screen.getAllByText(/Bütün ekip · B-201/).length).toBeGreaterThan(0);
+  expect(screen.getByText(/CV · B-201/)).toBeInTheDocument();
   expect(screen.queryByText('Geçen hafta')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Yaklaşan/ })).toHaveTextContent('2');
   expect(screen.getByRole('button', { name: /Geçmiş/ })).toHaveTextContent('1');

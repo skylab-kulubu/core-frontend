@@ -162,6 +162,12 @@ export function AttendanceScreen({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // The page draws again every second (the countdown): full screen is asked for once, on opening
+  const close = useRef(onClose);
+  const fullOnce = useRef(false);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     const node = ref.current;
@@ -169,14 +175,21 @@ export function AttendanceScreen({
     // The browser may refuse full screen (no gesture, an iframe): the overlay still covers the page
     node?.requestFullscreen?.().catch(() => undefined);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') close.current();
+    };
+    // Leaving the browser's full screen (its own Esc) closes the screen too
+    const onFullscreen = () => {
+      if (!document.fullscreenElement && fullOnce.current) close.current();
+      if (document.fullscreenElement) fullOnce.current = true;
     };
     document.addEventListener('keydown', onKey);
+    document.addEventListener('fullscreenchange', onFullscreen);
     return () => {
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('fullscreenchange', onFullscreen);
       if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
     };
-  }, [onClose]);
+  }, []);
 
   if (typeof document === 'undefined') return null;
   return createPortal(

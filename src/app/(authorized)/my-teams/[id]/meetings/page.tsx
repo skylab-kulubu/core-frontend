@@ -156,6 +156,10 @@ export default function MeetingsPage() {
           }
           subtitle={
             <span className={cn('text-muted-foreground block truncate', TEXT_SECONDARY)}>
+              {/* The time has its own column from md; on a phone it leads this line */}
+              <span className="md:hidden">
+                {dayLabel(m.startsAt, date)} · {timeRange(m)} ·{' '}
+              </span>
               {[scopeLabel(m.scope, summary), m.location || (m.onlineUrl ? 'Çevrim içi' : '')]
                 .filter(Boolean)
                 .join(' · ')}
@@ -167,6 +171,7 @@ export default function MeetingsPage() {
     {
       id: 'when',
       width: '13rem',
+      from: 'md' as const,
       header: 'Zaman',
       cell: (m: Meeting) => (
         <span className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
@@ -176,8 +181,7 @@ export default function MeetingsPage() {
     },
     {
       id: 'state',
-      width: '9.5rem',
-      from: 'md' as const,
+      width: '9rem',
       header: view === 'past' && !manages ? 'Yoklamam' : 'Durum',
       cell: (m: Meeting) => {
         const mine = m.mine;
@@ -220,6 +224,9 @@ export default function MeetingsPage() {
           title={s.title}
           subtitle={
             <span className={cn('text-muted-foreground block truncate', TEXT_SECONDARY)}>
+              <span className="md:hidden">
+                Her {weekdayName(s.weekday).toLocaleLowerCase('tr-TR')} {s.startTime} ·{' '}
+              </span>
               {[scopeLabel(s.scope, summary), s.location || (s.onlineUrl ? 'Çevrim içi' : '')]
                 .filter(Boolean)
                 .join(' · ')}
@@ -231,6 +238,7 @@ export default function MeetingsPage() {
     {
       id: 'when',
       width: '13rem',
+      from: 'md' as const,
       header: 'Zaman',
       cell: (s: MeetingSeries) => (
         <span className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
