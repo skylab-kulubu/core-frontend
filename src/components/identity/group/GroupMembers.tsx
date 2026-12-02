@@ -4,6 +4,7 @@ import {
   DataListTitle,
   MenuItem,
   MenuLinkItem,
+  cn,
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
@@ -14,10 +15,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar } from '@/components/chrome/Avatar';
 import { ColumnPicker, useColumnChoice, type ColumnChoice } from '@/components/chrome/ColumnPicker';
 import {
+  ListBody,
   ListPager,
   RowMenu,
   SelectionBar,
   selectionColumn,
+  useListFitsScreen,
   useRowSelection,
 } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
@@ -143,6 +146,7 @@ export function GroupMembers() {
     canReadAudit,
     reload,
   } = useGroupWorkspace();
+  const fits = useListFitsScreen();
   const router = useRouter();
   const search = useSearchParams();
   const notify = useNotify();
@@ -556,7 +560,7 @@ export function GroupMembers() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn('flex flex-col gap-3', fits && 'md:min-h-0 md:flex-1')}>
       {selection.count ? (
         <SelectionBar count={selection.count} onClear={selection.clear}>
           <Command icon={UserMinus} label="Gruptan çıkar" onClick={askRemoveChosen} />
@@ -599,23 +603,26 @@ export function GroupMembers() {
             }
           />
         </div>
-        <ListPager {...paging} placement="top" />
+        {/* The pages stay in sight at the foot of a list that fits the screen; the top ones are for phones */}
+        <ListPager {...paging} placement="top" className={fits ? 'md:hidden' : undefined} />
       </div>
-      {rows.length === 0 ? (
-        filtered ? (
-          <EmptyState kind="no-results" onClear={() => setParams({ q: '', view: 'all' })} />
+      <ListBody label="Üyeler">
+        {rows.length === 0 ? (
+          filtered ? (
+            <EmptyState kind="no-results" onClear={() => setParams({ q: '', view: 'all' })} />
+          ) : (
+            <EmptyState kind="first-use" title="Henüz üye yok" />
+          )
         ) : (
-          <EmptyState kind="first-use" title="Henüz üye yok" />
-        )
-      ) : (
-        <DataList
-          columns={listColumns}
-          rows={paged.slice}
-          getRowId={(m) => m.id}
-          rowHref={personHref}
-          rowLabel={personName}
-        />
-      )}
+          <DataList
+            columns={listColumns}
+            rows={paged.slice}
+            getRowId={(m) => m.id}
+            rowHref={personHref}
+            rowLabel={personName}
+          />
+        )}
+      </ListBody>
       <ListPager {...paging} />
       {confirmDialog}
       <PickerDrawer

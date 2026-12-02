@@ -33,10 +33,12 @@ import { DataList } from '@/components/chrome/DataList';
 import { Drawer } from '@/components/chrome/Drawer';
 import {
   ClearFiltersButton,
+  ListBody,
   ListFooter,
   RowMenu,
   SelectionBar,
   selectionColumn,
+  useListFitsScreen,
   useRowSelection,
 } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
@@ -222,6 +224,7 @@ export function ParticipantRoster({
   renderExport,
   linkedView = null,
 }: ParticipantRosterProps) {
+  const fits = useListFitsScreen();
   const [query, setQuery] = useState('');
   const [view, setView] = useState<ListView>('all');
   const [sort, setSort] = useState<Sort>('newest');
@@ -626,7 +629,7 @@ export function ParticipantRoster({
   ];
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn('flex flex-col gap-3', fits && 'md:min-h-0 md:flex-1')}>
       {/* The capacity sits at the end of the command bar where there is room, under it on a phone */}
       <div className="relative flex flex-col gap-2">
         {commands}
@@ -660,19 +663,22 @@ export function ParticipantRoster({
         <LoadError title="Kayıtlar yüklenemedi" onRetry={onRetry} />
       ) : (
         <>
-          <DataList
-            aria-label="Katılımcılar"
-            columns={columns}
-            rows={slice}
-            getRowId={(ticket) => ticket.id}
-            rowLabel={(ticket) => ticketRosterRow(ticket, people, event).name}
-            onRowSelect={(ticket) => onOpenTicket(ticket)}
-            rowClassName={(ticket) => (openTicket?.id === ticket.id ? 'bg-card' : undefined)}
-            empty={{
-              title: emptyMessage,
-              children: filtered ? <ClearFiltersButton onClear={clearFilters} /> : undefined,
-            }}
-          />
+          {/* As SkyForms' answers: the rows scroll inside, the count and the pages stay under them */}
+          <ListBody label="Katılımcılar">
+            <DataList
+              aria-label="Katılımcılar"
+              columns={columns}
+              rows={slice}
+              getRowId={(ticket) => ticket.id}
+              rowLabel={(ticket) => ticketRosterRow(ticket, people, event).name}
+              onRowSelect={(ticket) => onOpenTicket(ticket)}
+              rowClassName={(ticket) => (openTicket?.id === ticket.id ? 'bg-card' : undefined)}
+              empty={{
+                title: emptyMessage,
+                children: filtered ? <ClearFiltersButton onClear={clearFilters} /> : undefined,
+              }}
+            />
+          </ListBody>
           <ListFooter
             total={rows.length}
             page={safePage}
