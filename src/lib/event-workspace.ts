@@ -138,6 +138,14 @@ export function eventPageFromPath(pathname: string): EventPage | null {
   return sub === 'charts' ? { kind: 'tab', tab } : null;
 }
 
+/**
+ * Whether the path is a workspace page that is one list (Katılımcılar' list): its band is one
+ * line and the list fits the screen, as SkyForms' answers page.
+ */
+export function eventListPage(pathname: string): boolean {
+  return /^\/events\/[^/]+\/participants\/?$/.test(pathname);
+}
+
 /** The tab a path under /events/[id] shows; null for a setting or a page outside the tabs. */
 export function eventTabFromPath(pathname: string): EventTab | null {
   const page = eventPageFromPath(pathname);

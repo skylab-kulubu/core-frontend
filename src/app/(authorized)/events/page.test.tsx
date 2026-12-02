@@ -652,6 +652,15 @@ describe('Etkinlikler listesi', () => {
     expect(await screen.findByRole('columnheader', { name: 'Giriş' })).toBeInTheDocument();
   });
 
+  it('never drops the event’s name on a narrow screen; the figures come in later', async () => {
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    // Beside the sidebar a md screen leaves the list ~450-700px: the name column is always drawn
+    expect(screen.getByRole('columnheader', { name: 'Etkinlik' })).not.toHaveClass('hidden');
+    expect(screen.getByRole('columnheader', { name: 'Tarih' })).toHaveClass('hidden', 'lg:flex');
+    expect(screen.getByRole('columnheader', { name: 'Kayıt' })).toHaveClass('hidden', 'lg:flex');
+  });
+
   it("falls back on the dashboard's figures when core has no list figures yet", async () => {
     (eventsApi.stats as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
     (dashboardApi.summary as jest.Mock).mockResolvedValue({ eventStats: [stat('u', 7, 3)] });
@@ -660,13 +669,17 @@ describe('Etkinlikler listesi', () => {
     expect(await within(rowOf('Yakın Kodu')).findByText('7')).toBeInTheDocument();
   });
 
-  it('turns the list to a slice from its summary card and back', async () => {
-    const user = userEvent.setup();
+  it('says only what the view pills do not: the drafts that lack facts and the registrations', async () => {
     render(<EventsPage />);
     await listed('Taslak Kodu');
-    const cards = screen.getByRole('group', { name: 'Özet' });
-    await user.click(within(cards).getByRole('button', { name: /Taslak/ }));
-    expect(window.location.search).toBe('?status=draft');
+    const figures = screen.getByRole('group', { name: 'Özet' });
+    // Sürüyor, Yaklaşan and Taslak are the pills' counts; the line does not repeat them
+    expect(within(figures).queryByText('Sürüyor')).not.toBeInTheDocument();
+    expect(within(figures).queryByText('Yaklaşan')).not.toBeInTheDocument();
+    expect(within(figures).getByText('Son 14 gün kayıt')).toBeInTheDocument();
+    // It only says: the Taslak pill lists every draft
+    expect(within(figures).getByText('Eksik bilgili taslak')).toBeInTheDocument();
+    expect(within(figures).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('opens a row beside the list and leads to its page', async () => {

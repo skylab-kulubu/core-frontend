@@ -401,12 +401,8 @@ export default function UrlsPage() {
               {
                 key: 'top',
                 label: 'En çok tıklanan',
-                value: top ? <span className="text-xl">{top.alias}</span> : '—',
-                hint: top ? (
-                  <span className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
-                    {top.clickCount.toLocaleString('tr-TR')} tıklama
-                  </span>
-                ) : undefined,
+                value: top ? top.alias : '—',
+                hint: top ? `${top.clickCount.toLocaleString('tr-TR')} tıklama` : undefined,
                 onSelect: top ? () => setParams({ view: 'all', panel: top.id }) : undefined,
               },
             ]}

@@ -49,7 +49,6 @@ import {
   eventStatusFilterFrom,
   filterEventsByStatus,
   formatEventWhenShort,
-  sortEventsForList,
   sortEvents,
   type EventStatusFilter,
 } from '@/lib/events-view';
@@ -263,7 +262,6 @@ function EventsPageContent() {
   const openEvent = open.row ?? (params.panel ? events.find((ev) => ev.id === params.panel) : null);
 
   const summary = useMemo(() => {
-    const all = countEventsByStatus(events);
     const drafts = filterEventsByStatus(events, 'draft');
     const lacking = drafts.filter((ev) => eventGaps(ev).length > 0).length;
     const daily = Array<number>(14).fill(0);
@@ -273,16 +271,14 @@ function EventsPageContent() {
       });
     }
     const recent = daily.reduce((sum, n) => sum + n, 0);
-    const live = filterEventsByStatus(sortEventsForList(events), 'live')[0];
-    const next = filterEventsByStatus(sortEventsForList(events), 'upcoming')[0];
     const lastWeek = daily.slice(7).reduce((sum, n) => sum + n, 0);
     const weekBefore = daily.slice(0, 7).reduce((sum, n) => sum + n, 0);
-    return { all, lacking, daily, recent, lastWeek, weekBefore, live, next };
+    return { lacking, recent, lastWeek, weekBefore };
   }, [events, stats]);
 
-  const pick = (slice: EventStatusFilter) =>
-    setAddress('status', statusFilter === slice ? null : slice);
-
+  // The event's name is never dropped: beside the sidebar a md screen leaves the list ~450-700px,
+  // so the figures come in only where the name keeps its room (Tarih and Kayıt from lg; Giriş
+  // and Son 14 gün, when shown, from xl)
   const listColumns: DataListColumn<CoreEvent>[] = [
     {
       id: 'event',
@@ -305,7 +301,8 @@ function EventsPageContent() {
                     </span>
                   ) : null}
                   {[organizerTeamsChip(ev), ev.location?.trim()].filter(Boolean).join(' · ')}
-                  {when ? <span className="md:hidden"> · {when}</span> : null}
+                  {/* The date column comes from lg; narrower, the date is on this line */}
+                  {when ? <span className="lg:hidden"> · {when}</span> : null}
                 </span>
                 {/* A phone has no status column: the state is the first word of a line */}
                 <span className="inline-flex items-center gap-1.5 sm:hidden">
@@ -329,7 +326,7 @@ function EventsPageContent() {
           {
             id: 'when',
             width: '10.5rem',
-            from: 'md' as const,
+            from: 'lg' as const,
             header: 'Tarih',
             cell: (ev: CoreEvent) => (
               <span className="text-secondary-foreground text-[13px]/5 tabular-nums">
@@ -344,7 +341,7 @@ function EventsPageContent() {
           {
             id: 'registrations',
             width: '8.5rem',
-            from: 'md' as const,
+            from: 'lg' as const,
             header: 'Kayıt',
             cell: (ev: CoreEvent) => {
               const stat = stats.get(ev.id);
@@ -369,7 +366,7 @@ function EventsPageContent() {
           {
             id: 'checkins',
             width: '6.5rem',
-            from: 'lg' as const,
+            from: 'xl' as const,
             header: 'Giriş',
             cell: (ev: CoreEvent) => {
               const stat = stats.get(ev.id);
@@ -394,7 +391,7 @@ function EventsPageContent() {
           {
             id: 'trend',
             width: '6.5rem',
-            from: 'lg' as const,
+            from: 'xl' as const,
             header: 'Son 14 gün',
             cell: (ev: CoreEvent) => {
               const stat = stats.get(ev.id);
@@ -537,54 +534,25 @@ function EventsPageContent() {
         events.length && !archived ? (
           <SummaryStrip
             items={[
-              {
-                key: 'live',
-                label: 'Sürüyor',
-                value: summary.all.live,
-                hint: summary.live ? (
-                  <span className={cn('text-secondary-foreground line-clamp-2', TEXT_SECONDARY)}>
-                    {summary.live.name}
-                  </span>
-                ) : undefined,
-                active: statusFilter === 'live',
-                onSelect: () => pick('live'),
-              },
-              {
-                key: 'upcoming',
-                label: 'Yaklaşan',
-                value: summary.all.upcoming,
-                hint: summary.next ? (
-                  <span className={cn('text-secondary-foreground line-clamp-2', TEXT_SECONDARY)}>
-                    Sıradaki: {summary.next.name} · {formatEventWhenShort(summary.next)}
-                  </span>
-                ) : undefined,
-                active: statusFilter === 'upcoming',
-                onSelect: () => pick('upcoming'),
-              },
-              {
-                key: 'draft',
-                label: 'Taslak',
-                value: summary.all.draft,
-                hint: summary.lacking ? (
-                  <span className={cn('text-warning', TEXT_SECONDARY)}>
-                    {summary.lacking} eksikli
-                  </span>
-                ) : undefined,
-                active: statusFilter === 'draft',
-                onSelect: () => pick('draft'),
-              },
+              // Sürüyor, Yaklaşan and Taslak are the view pills' counts under it; only what
+              // the pills do not say stays here. The drafts that lack facts only say: Taslak
+              // turns the list to every draft
+              ...(summary.lacking
+                ? [
+                    {
+                      key: 'lacking',
+                      label: 'Eksik bilgili taslak',
+                      value: <span className="text-warning">{summary.lacking}</span>,
+                    },
+                  ]
+                : []),
               {
                 key: 'registrations',
                 label: 'Son 14 gün kayıt',
                 value: summary.recent,
-                hint: stats.size ? (
-                  <span className="flex flex-col gap-1">
-                    <Sparkline values={summary.daily} className="h-6 w-full" />
-                    <span className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                      Bu hafta {summary.lastWeek} · önceki {summary.weekBefore}
-                    </span>
-                  </span>
-                ) : undefined,
+                hint: stats.size
+                  ? `bu hafta ${summary.lastWeek}, önceki ${summary.weekBefore}`
+                  : undefined,
               },
             ]}
           />
