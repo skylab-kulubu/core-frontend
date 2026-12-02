@@ -661,6 +661,16 @@ describe('Etkinlikler listesi', () => {
     expect(screen.getByRole('columnheader', { name: 'Kayıt' })).toHaveClass('hidden', 'lg:flex');
   });
 
+  it('says the registrations under the name where the Kayıt column is not drawn', async () => {
+    (eventsApi.stats as jest.Mock).mockResolvedValue({ eventStats: [stat('u', 42, 21)] });
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    const line = await within(rowOf('Yakın Kodu')).findByText('· 42 kayıt');
+    expect(line).toHaveClass('lg:hidden');
+    // An event without figures says nothing there
+    expect(within(rowOf('Taslak Kodu')).queryByText(/kayıt$/)).not.toBeInTheDocument();
+  });
+
   it("falls back on the dashboard's figures when core has no list figures yet", async () => {
     (eventsApi.stats as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
     (dashboardApi.summary as jest.Mock).mockResolvedValue({ eventStats: [stat('u', 7, 3)] });

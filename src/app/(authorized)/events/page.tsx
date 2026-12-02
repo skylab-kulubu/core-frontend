@@ -31,7 +31,7 @@ import {
   useEventStatusRights,
 } from '@/components/scheduling/use-event-status-actions';
 import { useCapabilities } from '@/lib/capabilities-context';
-import { coreProblemMessage, formInUseOf } from '@/lib/core-problems';
+import { coreProblemMessage, eventRestoreProblemMessage, formInUseOf } from '@/lib/core-problems';
 import { dashboardApi, type EventStat } from '@/lib/api/dashboard';
 import { eventsApi, type CoreEvent } from '@/lib/api/events';
 import { isCoOrganizerView, organizerTeamsChip } from '@/lib/event-organizers';
@@ -116,7 +116,7 @@ function restoreFailure(error: unknown): string {
       ? `Geri getirilemedi: kayıt formu artık "${inUse.event.name}" etkinliğinde. Önce oradan kaldır.`
       : 'Geri getirilemedi: kayıt formu artık başka bir etkinlikte. Önce oradan kaldır.';
   }
-  return coreProblemMessage(error, 'Etkinlik geri getirilemedi');
+  return eventRestoreProblemMessage(error, 'Etkinlik geri getirilemedi');
 }
 
 const percent = (part: number, whole: number) =>
@@ -288,6 +288,9 @@ function EventsPageContent() {
         const gaps = eventGaps(ev);
         const when = formatEventWhenShort(ev);
         const status = eventDisplayStatus(ev);
+        const registered = columns.isShown('registrations')
+          ? stats.get(ev.id)?.applications
+          : undefined;
         return (
           <DataListTitle
             leading={<Cover src={ev.coverImageUrl} />}
@@ -301,8 +304,11 @@ function EventsPageContent() {
                     </span>
                   ) : null}
                   {[organizerTeamsChip(ev), ev.location?.trim()].filter(Boolean).join(' · ')}
-                  {/* The date column comes from lg; narrower, the date is on this line */}
+                  {/* The date and Kayıt columns come from lg; narrower, they are on this line */}
                   {when ? <span className="lg:hidden"> · {when}</span> : null}
+                  {registered !== undefined ? (
+                    <span className="tabular-nums lg:hidden"> · {registered} kayıt</span>
+                  ) : null}
                 </span>
                 {/* A phone has no status column: the state is the first word of a line */}
                 <span className="inline-flex items-center gap-1.5 sm:hidden">

@@ -1,6 +1,7 @@
 import { ProblemError } from '@/lib/api/core';
 import {
   coreProblemMessage,
+  eventRestoreProblemMessage,
   formInUseOf,
   groupWriteProblemMessage,
   isFormInUse,
@@ -383,6 +384,7 @@ describe('coreProblemMessage for any core refusal', () => {
     ['event_has_competitors', 409, 'Etkinliğin yarışmacısı var; taslağa alınamaz.'],
     ['event_ended', 409, 'Etkinlik bitmiş; iptal edilemez.'],
     ['event_not_draft', 409, 'Yalnız taslak etkinlik silinir.'],
+    ['event_archived', 409, 'Etkinlik arşivlenmiş.'],
     ['event_not_cancelled', 409, 'Etkinlik iptal edilmemiş.'],
     ['registration_closed', 409, 'Etkinliğin kayıtları kapalı.'],
     ['event_location_invalid', 400, 'Konum geçersiz: noktayı ve açık adresi denetle.'],
@@ -551,5 +553,29 @@ describe('form_in_use (ADR 0069, 2026-11-22)', () => {
     expect(isFormInUse('https://forms.example.test/other', inUse)).toBe(false);
     expect(isFormInUse('', inUse)).toBe(false);
     expect(isFormInUse(`https://forms.example.test/${formId}`, null)).toBe(false);
+  });
+});
+
+describe('an archived Event: its restore and its door', () => {
+  it('says a refused restore is YK’s, not a delete', () => {
+    expect(eventRestoreProblemMessage(problem(409, 'event_not_draft'), 'x')).toBe(
+      'Yayımlanmış ya da iptal edilmiş etkinliği yalnız YK geri getirir.',
+    );
+    expect(eventRestoreProblemMessage(problem(409, 'event_not_cancelled'), 'x')).toBe(
+      'Etkinlik iptal edilmemiş.',
+    );
+    expect(eventRestoreProblemMessage(new Error('boom'), 'Geri getirilemedi')).toBe(
+      'Geri getirilemedi',
+    );
+  });
+
+  it('names why the door is closed', () => {
+    expect(coreProblemMessage(problem(403, 'event_closed', { reason: 'event_archived' }))).toBe(
+      'Etkinlik arşivlenmiş.',
+    );
+    expect(coreProblemMessage(problem(403, 'event_closed', { reason: 'event_ended' }))).toBe(
+      'Etkinlik bitmiş.',
+    );
+    expect(coreProblemMessage(problem(403, 'event_closed'))).toBe('Etkinlik girişe kapalı.');
   });
 });

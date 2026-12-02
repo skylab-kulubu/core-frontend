@@ -3,7 +3,7 @@ import { ProblemError } from '@/lib/api/core';
 import type { Person } from '@/lib/api/identity';
 import type { EventSession } from '@/lib/api/sessions';
 import type { Ticket } from '@/lib/api/tickets';
-import { coreProblemMessage } from '@/lib/core-problems';
+import { coreProblemMessage, eventClosedMessage } from '@/lib/core-problems';
 import { DOOR_GUEST_QR_WINDOW_HOURS } from '@/lib/door-qr';
 import { ticketApplicantName, formatApplicantWhen } from '@/lib/tickets-ui';
 
@@ -221,6 +221,15 @@ export function doorConflict(error: unknown): ScanRefusal | null {
 export function scanRefusal(error: unknown): ScanRefusal {
   const status = error instanceof ProblemError ? error.status : 0;
   const code = error instanceof ProblemError ? error.code : undefined;
+  // `event_closed` with its reason, or a bare `event_archived`; an older core answers an
+  // archived event 404, read below as another event's ticket
+  if (code === 'event_closed' || code === 'event_archived') {
+    return {
+      kind: 'refused',
+      title: 'Etkinlik girişe kapalı',
+      text: eventClosedMessage(error) ?? 'Etkinlik taslak, iptal ya da bitmiş.',
+    };
+  }
   const conflict = doorConflict(error);
   if (conflict?.kind === 'already') {
     if (code === 'already_entered') return conflict;
@@ -243,13 +252,7 @@ export function scanRefusal(error: unknown): ScanRefusal {
   if (status === 401) {
     return { kind: 'refused', title: 'Geçersiz bilet', text: 'Bu kod bir SKY LAB bileti değil.' };
   }
-  if (code === 'event_closed') {
-    return {
-      kind: 'refused',
-      title: 'Etkinlik girişe kapalı',
-      text: 'Etkinlik taslak, iptal ya da bitmiş.',
-    };
-  }
+
   if (code === 'session_closed') {
     return { kind: 'refused', title: 'Oturum girişe kapalı', text: 'Etkinlik taslak ya da iptal.' };
   }
