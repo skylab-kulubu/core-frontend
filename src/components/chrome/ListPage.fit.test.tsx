@@ -18,12 +18,28 @@ describe('ListPage fits the screen (SkyForms lists)', () => {
     expect(page).toBeInTheDocument();
     const body = screen.getByText('liste').closest('[data-slot=list-body]');
     expect(body).toHaveClass('md:flex-1', 'md:min-h-48', 'md:overflow-y-auto');
-    // The scrolling rows are a named region, reached from the keyboard
+    // A row reached by Tab stops below the held column header
+    expect(body).toHaveClass('md:scroll-pt-10');
     expect(screen.getByRole('region', { name: 'Duyurular' })).toBe(body);
-    expect(body).toHaveAttribute('tabindex', '0');
     // The count and the pages stay under the scrolling rows, outside them
     expect(body).not.toContainElement(screen.getByText('alt'));
     expect(body).not.toContainElement(screen.getByText('araç'));
+  });
+
+  it('takes the keyboard only while its rows run past it (never on a phone)', () => {
+    const { unmount } = render(<Page />);
+    // jsdom lays nothing out: the rows fit, as on a phone where the box grows with them
+    expect(screen.getByRole('region', { name: 'Duyurular' })).not.toHaveAttribute('tabindex');
+    unmount();
+    const sizes = jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900);
+    const room = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    try {
+      render(<Page />);
+      expect(screen.getByRole('region', { name: 'Duyurular' })).toHaveAttribute('tabindex', '0');
+    } finally {
+      sizes.mockRestore();
+      room.mockRestore();
+    }
   });
 
   it('keeps the pages at the foot on wide screens, the top pager for phones', () => {

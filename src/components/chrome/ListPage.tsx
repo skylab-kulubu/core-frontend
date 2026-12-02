@@ -13,7 +13,16 @@ import {
 } from '@skylab-kulubu/skylcn-ui';
 import Link from 'next/link';
 import { MoreHorizontal, X } from 'lucide-react';
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Pagination } from '@/components/chrome/Pagination';
 import { Select } from '@/components/chrome/Select';
 import { PAGE_SIZES } from '@/lib/ui/page-sizes';
@@ -156,8 +165,9 @@ export function ListPagesFlow({ flow = true, children }: { flow?: boolean; child
  * held at its top; on phones the page scrolls. It keeps 12rem at least: on a short screen
  * (or zoomed in) the page runs on below and the content area scrolls, as before. ListPage
  * puts its list in one; a page laid out by hand puts its list in one inside ListPageFrame,
- * with the count or the pages after it. `label` names the scrolling region, so it is reached
- * and scrolled from the keyboard.
+ * with the count or the pages after it. `label` names the scrolling region; while its rows
+ * run past it (from md, never on a phone) it is reached and scrolled from the keyboard. The
+ * rows a Tab reaches stop below the held header (scroll padding), not under it.
  */
 export function ListBody({
   children,
@@ -169,21 +179,55 @@ export function ListBody({
   label?: string;
 }) {
   const fits = useContext(FitsScreen);
-  const region = fits && label ? { role: 'region', 'aria-label': label, tabIndex: 0 } : {};
+  const [box, scrolls] = useScrolls(fits && Boolean(label));
+  const region =
+    fits && label ? { role: 'region', 'aria-label': label, tabIndex: scrolls ? 0 : undefined } : {};
   return (
     <div
+      ref={box}
       data-slot="list-body"
       {...region}
       className={cn(
         'flex flex-col gap-3',
         fits &&
-          'scrollbar focus-visible:ring-ring rounded-sm outline-hidden focus-visible:ring-2 md:min-h-48 md:flex-1 md:overflow-y-auto',
+          'scrollbar focus-visible:ring-ring rounded-sm outline-hidden focus-visible:ring-2 md:min-h-48 md:flex-1 md:scroll-pt-10 md:overflow-y-auto',
         className,
       )}
     >
       {children}
     </div>
   );
+}
+
+/**
+ * Whether the box scrolls: its rows run past its height. Read again when the box or a row
+ * changes size, and when rows come and go; a phone's box grows with its rows and never does.
+ */
+function useScrolls(watch: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const node = box.current;
+    if (!watch || !node) return;
+    const check = () => setScrolls(node.scrollHeight > node.clientHeight);
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const sizes = new ResizeObserver(check);
+    const observe = () => {
+      sizes.disconnect();
+      sizes.observe(node);
+      for (const child of Array.from(node.children)) sizes.observe(child);
+      check();
+    };
+    const rows = new MutationObserver(observe);
+    rows.observe(node, { childList: true });
+    observe();
+    return () => {
+      sizes.disconnect();
+      rows.disconnect();
+    };
+  }, [watch]);
+  return [box, scrolls] as const;
 }
 
 export type SummaryItem = {

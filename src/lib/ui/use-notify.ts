@@ -2,13 +2,16 @@
 
 import { useToast } from '@skylab-kulubu/skylcn-ui';
 import { useMemo } from 'react';
-import { coreProblemMessage } from '@/lib/core-problems';
+import { ProblemError } from '@/lib/api/core';
+import { coreProblemMessage, EVENT_RESTORE_NOT_DRAFT } from '@/lib/core-problems';
 
 /**
  * Why Geri al did not work, in Turkish: the panel's one problem text
  * (core-problems), with 403/404/409 worded for undoing.
  */
 export function undoFailureReason(err: unknown): string {
+  // Undoing an Event's delete is its restore
+  if (err instanceof ProblemError && err.code === 'event_not_draft') return EVENT_RESTORE_NOT_DRAFT;
   return coreProblemMessage(err, 'Geri alma tamamlanamadı. Sayfayı yenileyip tekrar dene.', {
     403: 'Bunu geri almaya yetkin yok.',
     404: 'Kayıt bulunamadı; bu arada kalıcı olarak silinmiş olabilir.',
