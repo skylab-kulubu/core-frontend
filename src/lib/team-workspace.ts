@@ -124,6 +124,20 @@ export function dayLabel(iso: string, now: Date): string {
   return longDay(new Date(iso));
 }
 
+/** "Bugün 18:00", "Yarın 18:00" or "3 Aralık 15:00": a start in few words, for a phone's row. */
+export function shortWhen(iso: string, now: Date): string {
+  const day = dayLabel(iso, now);
+  const short =
+    day === 'Bugün' || day === 'Yarın'
+      ? day
+      : new Date(iso).toLocaleDateString('tr-TR', {
+          day: 'numeric',
+          month: 'long',
+          timeZone: TEAM_TIME_ZONE,
+        });
+  return `${short} ${timeOf(iso)}`;
+}
+
 /** "Salı 2 Aralık 2026", Istanbul's day. */
 export function dateLabel(iso: string): string {
   return longDay(new Date(iso), true);

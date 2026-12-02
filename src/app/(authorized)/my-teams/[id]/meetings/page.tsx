@@ -24,6 +24,7 @@ import {
   meetingStateChip,
   meetingStateLabel,
   scopeLabel,
+  shortWhen,
   timeRange,
   weekdayName,
 } from '@/lib/team-workspace';
@@ -158,9 +159,7 @@ export default function MeetingsPage() {
           subtitle={
             <span className={cn('text-muted-foreground block truncate', TEXT_SECONDARY)}>
               {/* The time has its own column from md; on a phone it leads this line */}
-              <span className="md:hidden">
-                {dayLabel(m.startsAt, date)} · {timeRange(m)} ·{' '}
-              </span>
+              <span className="md:hidden">{shortWhen(m.startsAt, date)} · </span>
               {[scopeLabel(m.scope, summary), m.location || (m.onlineUrl ? 'Çevrim içi' : '')]
                 .filter(Boolean)
                 .join(' · ')}
@@ -182,7 +181,7 @@ export default function MeetingsPage() {
     },
     {
       id: 'state',
-      width: '9rem',
+      width: '7.5rem',
       header: view === 'past' && !manages ? 'Yoklamam' : 'Durum',
       cell: (m: Meeting) => {
         const mine = m.mine;

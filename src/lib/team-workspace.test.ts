@@ -12,6 +12,7 @@ import {
   ratePercent,
   rateFor,
   scopeLabel,
+  shortWhen,
   workspaceTeams,
 } from './team-workspace';
 
@@ -133,5 +134,14 @@ describe('workspaceTeams', () => {
     expect(workspaceTeams(ready('off'))).toEqual([]);
     expect(workspaceTeams({ status: 'ready', data: {} })).toEqual([]);
     expect(workspaceTeams({ status: 'failed' })).toEqual([]);
+  });
+});
+
+describe('shortWhen', () => {
+  it('writes a start in few words for a phone’s row', () => {
+    const now = new Date('2026-12-02T09:00:00Z');
+    expect(shortWhen('2026-12-02T15:00:00Z', now)).toBe('Bugün 18:00');
+    expect(shortWhen('2026-12-03T12:00:00Z', now)).toBe('Yarın 15:00');
+    expect(shortWhen('2026-12-08T15:00:00Z', now)).toBe('8 Aralık 18:00');
   });
 });
