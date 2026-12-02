@@ -3,6 +3,7 @@ import {
   Award,
   CalendarDays,
   ChevronRight,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   FolderTree,
@@ -33,6 +34,7 @@ import { eventTabFromPath, type EventTab } from '@/lib/event-workspace';
 
 const PAGE_ICON: Record<string, LucideIcon> = {
   '/dashboard': LayoutDashboard,
+  '/my-work': ClipboardCheck,
   '/events': CalendarDays,
   '/seasons': Layers,
   '/qr': QrCode,

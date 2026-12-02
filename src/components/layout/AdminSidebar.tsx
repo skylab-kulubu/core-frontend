@@ -14,6 +14,7 @@ import { isNavActive } from '@/lib/navigation/nav-active';
 import { CONSOLE_DESCRIPTION, CONSOLE_ICON, groupIcon, navIcon } from '@/lib/navigation/nav-icons';
 import {
   buildSidebarNavigation,
+  consoleName,
   type SidebarNavigationContext,
   type SidebarNavItem,
 } from '@/lib/navigation/sidebar-nav';
@@ -73,7 +74,12 @@ export function AdminSidebar({
   // The account, the theme and the sites the person edits are in the top bar's account menu
   return (
     <>
-      <SidebarBrand eyebrow="SKY LAB" name="Yönetim" consoles={consoles()} current="admin" />
+      <SidebarBrand
+        eyebrow="SKY LAB"
+        name={consoleName(user, navigationContext)}
+        consoles={consoles()}
+        current="admin"
+      />
       <SidebarContent>
         {sections.map((section) =>
           section.collapsible && section.label ? (

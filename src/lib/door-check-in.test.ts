@@ -250,6 +250,23 @@ describe('scanRefusal', () => {
     expect(scanRefusal(new Error('boom'))).toMatchObject({ kind: 'refused', title: 'Okunamadı' });
   });
 
+  it('names why the event is closed to entry, an archived one too', () => {
+    const closed = (reason: string) =>
+      new ProblemError(403, 'Forbidden', { code: 'event_closed', fields: { reason } });
+    expect(scanRefusal(closed('event_archived'))).toEqual({
+      kind: 'refused',
+      title: 'Etkinlik girişe kapalı',
+      text: 'Etkinlik arşivlenmiş.',
+    });
+    expect(scanRefusal(closed('event_ended')).text).toBe('Etkinlik bitmiş.');
+    expect(scanRefusal(closed('something_new')).text).toBe('Etkinlik taslak, iptal ya da bitmiş.');
+    expect(scanRefusal(problem(403, 'event_archived')).text).toBe('Etkinlik arşivlenmiş.');
+    expect(scanRefusal(problem(409, 'event_archived'))).toMatchObject({
+      title: 'Etkinlik girişe kapalı',
+      text: 'Etkinlik arşivlenmiş.',
+    });
+  });
+
   it('keeps amber for "already in" alone: every other 409 is a red refusal', () => {
     expect(scanRefusal(problem(409, 'ticket_cancelled'))).toMatchObject({
       kind: 'refused',
@@ -284,11 +301,13 @@ describe('doorConflict', () => {
   });
 
   it('reads the codes core gives its bare 409s (core docs/problem-codes.md)', () => {
-    expect(doorConflict(new ProblemError(409, 'Conflict', { code: 'already_checked_in' }))).toEqual({
-      kind: 'already',
-      title: 'Zaten girmiş',
-      text: 'Bu kişi bu oturuma zaten girmiş.',
-    });
+    expect(doorConflict(new ProblemError(409, 'Conflict', { code: 'already_checked_in' }))).toEqual(
+      {
+        kind: 'already',
+        title: 'Zaten girmiş',
+        text: 'Bu kişi bu oturuma zaten girmiş.',
+      },
+    );
     expect(
       doorConflict(new ProblemError(409, 'Ambiguous Match', { code: 'ambiguous_match' })),
     ).toEqual({
