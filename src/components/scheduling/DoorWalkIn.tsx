@@ -14,7 +14,7 @@ import {
   type WalkInGrade,
   type WalkInResult,
 } from '@/lib/api/tickets';
-import { coreProblemMessage } from '@/lib/core-problems';
+import { coreProblemMessage, eventClosedMessage } from '@/lib/core-problems';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 type Values = Required<WalkInBody>;
@@ -112,13 +112,6 @@ export function walkInSummary(result: WalkInResult): { title: string; line: stri
   return { title, line: [result.name, result.ticketCode, note].filter(Boolean).join(' · ') };
 }
 
-const CLOSED: Record<string, string> = {
-  event_not_published: 'Etkinlik henüz yayımlanmadı.',
-  event_cancelled: 'Etkinlik iptal edilmiş.',
-  event_archived: 'Etkinlik arşivlenmiş.',
-  event_ended: 'Etkinlik bitmiş.',
-};
-
 /** Core's refusals of a walk-in, in the door's words. */
 const REFUSED: Record<string, string> = {
   email_invalid: EMAIL_INVALID,
@@ -146,9 +139,8 @@ export function walkInRefusal(err: unknown): Extract<Shown, { kind: 'already' | 
       const name = typeof err.fields.name === 'string' ? err.fields.name : '';
       return { kind: 'already', text: name ? `${name} bugün zaten girdi.` : 'Bugün zaten girmiş.' };
     }
-    if (err.code === 'event_closed') {
-      const reason = typeof err.fields.reason === 'string' ? err.fields.reason : '';
-      return { kind: 'refused', text: CLOSED[reason] ?? 'Etkinlik girişe kapalı.' };
+    if (err.code === 'event_closed' || err.code === 'event_archived') {
+      return { kind: 'refused', text: eventClosedMessage(err) ?? 'Etkinlik girişe kapalı.' };
     }
     if (err.code && REFUSED[err.code]) return { kind: 'refused', text: REFUSED[err.code] };
     if (!err.code && err.status === 403) {
