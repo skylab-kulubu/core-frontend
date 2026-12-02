@@ -1,7 +1,7 @@
 'use client';
 
 import { Progress, cn } from '@skylab-kulubu/skylcn-ui';
-import { MapPin, Video } from 'lucide-react';
+import { ChevronRight, MapPin, Video } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -15,7 +15,7 @@ import { CheckInForm } from '@/components/workspace/CheckInForm';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { seasonsApi } from '@/lib/api/seasons';
-import { workspacesApi, type MyWork, type WorkMeeting } from '@/lib/api/workspaces';
+import { workspacesApi, type MyWork, type WorkMeeting, type WorkTask } from '@/lib/api/workspaces';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
@@ -25,11 +25,13 @@ import {
   meetingHref,
   ratePercent,
   rateFor,
+  shortWhen,
   timeRange,
   workspaceTeams,
   type SeasonFacts,
   workspaceTeamName,
 } from '@/lib/team-workspace';
+import { taskHref, taskStateChip, taskStateLabel, tasksHref } from '@/lib/team-tasks';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -96,6 +98,27 @@ function MeetingItem({
   );
 }
 
+function TaskItem({ task, now }: { task: WorkTask; now: Date }) {
+  const a = task.assignment;
+  return (
+    <li>
+      <Link
+        href={taskHref(task.team.id, task.id)}
+        className="hover:bg-accent -mx-2 flex min-w-0 items-center gap-3 rounded-md px-2 py-2.5"
+      >
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="text-foreground-strong truncate font-medium">{task.title}</p>
+          <p className={cn('text-muted-foreground truncate', TEXT_SECONDARY)}>
+            {workspaceTeamName(task.team)} · son tarih {shortWhen(a.dueAt, now)}
+          </p>
+        </div>
+        <StatusChip kind={taskStateChip(a.state)} label={taskStateLabel(a, task.maxScore)} />
+        <ChevronRight className="text-subtle-foreground size-4 shrink-0" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
 function Rates({ work, seasons }: { work: MyWork; seasons: SeasonFacts[] }) {
   return (
     <div className="flex flex-col gap-4">
@@ -131,7 +154,7 @@ function Rates({ work, seasons }: { work: MyWork; seasons: SeasonFacts[] }) {
 /**
  * İşlerim: where a Team workspace's member lands. The one "Yoklama kodu" field, their
  * meetings of today and the next 14 days (core's GET /v1/users/me/work) with their own status
- * or "Katılamayacağım", and their attendance rate per Team.
+ * or "Katılamayacağım", their attendance rate per Team, and their open tasks by their own due.
  */
 export default function MyWorkPage() {
   const router = useRouter();
@@ -245,6 +268,25 @@ export default function MyWorkPage() {
           <ObjectCard title="Devam oranım">
             <Rates work={work} seasons={state.kind === 'ready' ? state.seasons : []} />
           </ObjectCard>
+          {work.tasks ? (
+            <ObjectCard
+              title="Görevlerim"
+              className="lg:col-span-2"
+              href={work.teams.length === 1 ? tasksHref(work.teams[0].id) : undefined}
+              linkLabel="Hepsi"
+              linkName="Bütün görevler"
+            >
+              {work.tasks.length ? (
+                <ul className="divide-border-subtle flex flex-col divide-y">
+                  {work.tasks.map((task) => (
+                    <TaskItem key={`${task.team.id}-${task.id}`} task={task} now={now} />
+                  ))}
+                </ul>
+              ) : (
+                <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Açık görevin yok.</p>
+              )}
+            </ObjectCard>
+          ) : null}
         </div>
       )}
     </div>

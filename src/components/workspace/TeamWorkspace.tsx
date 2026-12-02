@@ -22,6 +22,7 @@ import { workspacesApi, type WorkspaceSummary, type WorkspaceTeam } from '@/lib/
 import { useCapabilities } from '@/lib/capabilities-context';
 import type { WorkspacePage } from '@/lib/group-page';
 import { ROLE_LABELS, meetingsHref, workspaceTeamName, workspaceTeams } from '@/lib/team-workspace';
+import { tasksHref } from '@/lib/team-tasks';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
 export type TeamWorkspaceValue = {
@@ -64,7 +65,7 @@ export function WorkspaceSummaryNotice({
         </Button>
       }
     >
-      Toplantı ekleme ve düzenleme bu bilgi gelene kadar kapalı.
+      Ekleme ve düzenleme bu bilgi gelene kadar kapalı.
     </Notice>
   );
 }
@@ -88,9 +89,12 @@ export function LeaveForTeamPage() {
   return <PageSkeleton />;
 }
 
-/** The workspace's pages for now (Görevler, Oylamalar, … come with their own tickets). */
+/** The workspace's pages for now (Oylamalar, Öğrenme, … come with their own tickets). */
 export function workspacePages(teamId: string): WorkspacePage[] {
-  return [{ href: meetingsHref(teamId), label: 'Toplantılar' }];
+  return [
+    { href: meetingsHref(teamId), label: 'Toplantılar' },
+    { href: tasksHref(teamId), label: 'Görevler' },
+  ];
 }
 
 /**

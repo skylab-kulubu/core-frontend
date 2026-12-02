@@ -63,7 +63,7 @@ beforeEach(() => {
   });
 });
 
-it('gives a member the workspace alone: its overview and Toplantılar', async () => {
+it('gives a member the workspace alone: its overview, Toplantılar and Görevler', async () => {
   capabilities('member');
   render(
     <TeamWorkspaceLayout>
@@ -74,6 +74,7 @@ it('gives a member the workspace alone: its overview and Toplantılar', async ()
   const menu = screen.getAllByRole('navigation', { name: 'Ekip' })[0];
   expect(menu).toHaveTextContent('Genel bakış');
   expect(menu).toHaveTextContent('Toplantılar');
+  expect(menu).toHaveTextContent('Görevler');
   expect(menu).not.toHaveTextContent('Üyeler');
   expect(screen.queryByTestId('group-workspace')).not.toBeInTheDocument();
 });
@@ -90,7 +91,7 @@ it('tells a member the Group’s own pages are not theirs', async () => {
   expect(screen.queryByText(/çalışma alanı:/)).not.toBeInTheDocument();
 });
 
-it('keeps a Leader on the Group’s pages, with Toplantılar added', async () => {
+it('keeps a Leader on the Group’s pages, with Toplantılar and Görevler added', async () => {
   capabilities('leader', true);
   render(
     <TeamWorkspaceLayout>
@@ -98,7 +99,10 @@ it('keeps a Leader on the Group’s pages, with Toplantılar added', async () =>
     </TeamWorkspaceLayout>,
   );
   expect(await screen.findByText('çalışma alanı: leader')).toBeInTheDocument();
-  expect(screen.getByTestId('group-workspace')).toHaveAttribute('data-work', 'Toplantılar');
+  expect(screen.getByTestId('group-workspace')).toHaveAttribute(
+    'data-work',
+    'Toplantılar,Görevler',
+  );
 });
 
 it('is the Group’s pages as before while the switch is off', async () => {

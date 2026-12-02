@@ -60,6 +60,7 @@ function formatSegment(part: string): string {
     settings: 'Ayarlar',
     audit: 'Denetim kaydı',
     meetings: 'Toplantılar',
+    tasks: 'Görevler',
   };
   if (known[part]) return known[part];
   return part.replace(/[-_]/g, ' ').replace(/^\S/u, (ch) => ch.toLocaleUpperCase('tr-TR'));

@@ -278,3 +278,73 @@ it('stays while the menu’s kept answer still names a Team, so Özet does not s
   expect(mockReplace).not.toHaveBeenCalled();
   expect(api.myWork).toHaveBeenCalledTimes(1);
 });
+
+it('lists the open tasks by the person’s own due, each with where it stands', async () => {
+  const assignment = (over: object) => ({
+    id: 'a',
+    taskId: 't',
+    userId: 'me',
+    status: 'assigned' as const,
+    state: 'assigned' as const,
+    dueAt: '2026-12-03T20:59:00Z',
+    extendedDueAt: null,
+    closeAt: null,
+    outOfScope: false,
+    submittedAt: null,
+    late: false,
+    versions: 0,
+    score: null,
+    reviewedBy: null,
+    reviewedAt: null,
+    createdAt: '',
+    updatedAt: '',
+    canSubmit: true,
+    ...over,
+  });
+  api.myWork.mockResolvedValue({
+    ...WORK,
+    tasks: [
+      {
+        id: 't10',
+        title: 'Hafta 10: RNN',
+        dueAt: '2026-12-03T20:59:00Z',
+        closeAt: null,
+        submissionType: 'file',
+        maxScore: 10,
+        team: AIRLAB,
+        assignment: assignment({}),
+      },
+      {
+        id: 't9',
+        title: 'Hafta 9: CNN',
+        dueAt: '2026-11-28T20:59:00Z',
+        closeAt: null,
+        submissionType: 'file',
+        maxScore: 10,
+        team: AIRLAB,
+        assignment: assignment({
+          status: 'returned',
+          state: 'returned',
+          dueAt: '2026-12-05T20:59:00Z',
+        }),
+      },
+    ],
+  });
+  render(<MyWorkPage />);
+  expect(await screen.findByRole('heading', { name: 'Görevlerim' })).toBeInTheDocument();
+  const rnn = screen.getByRole('link', { name: /Hafta 10: RNN/ });
+  expect(rnn).toHaveAttribute('href', '/my-teams/airlab/tasks/t10');
+  expect(rnn).toHaveTextContent('AIR LAB · son tarih Yarın 23:59');
+  expect(rnn).toHaveTextContent('Atandı');
+  // The person's own due (their extension), not the task's
+  expect(screen.getByRole('link', { name: /Hafta 9: CNN/ })).toHaveTextContent(
+    'son tarih 5 Aralık 23:59',
+  );
+  expect(screen.getByText('Düzeltme istendi')).toBeInTheDocument();
+});
+
+it('shows no task card for a core that does not answer tasks yet', async () => {
+  render(<MyWorkPage />);
+  expect(await screen.findByRole('heading', { name: 'İşlerim' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Görevlerim' })).not.toBeInTheDocument();
+});

@@ -307,11 +307,10 @@ export function scopeLabel(
 export type SeasonFacts = { id: string; active: boolean; startDate?: string };
 
 /**
- * The person's rate at a Team this Season (core answers every Season the person has rows in, in
- * no order of time). The Season now is the one of the Team's meetings in "İşlerim", else the
- * active one: its rate, or none (a new Season with nothing closed yet shows no rate, not the last
- * Season's). With neither, the Season that started last, and with no Seasons to read the only
- * rate there is. core is to mark the Season now itself; then this reads that.
+ * The person's rate at a Team this Season. core marks it (`current`, core #505): that rate, or
+ * none when the person has no closed meeting this Season yet (not the last Season's). An older
+ * core without the mark: the Season of the Team's meetings in "İşlerim", else the active one;
+ * with neither, the Season that started last, and with no Seasons to read the only rate there is.
  */
 export function rateFor(
   teamId: string,
@@ -320,6 +319,9 @@ export function rateFor(
   seasons: readonly SeasonFacts[] = [],
 ): AttendanceRate | undefined {
   const own = rates.filter((rate) => rate.teamId === teamId);
+  if (own.some((rate) => typeof rate.current === 'boolean')) {
+    return own.find((rate) => rate.current === true);
+  }
   const of = (id: string | null | undefined) =>
     id ? own.find((rate) => rate.seasonId === id) : undefined;
   const meetingSeason = meetings.find((m) => m.teamId === teamId && m.seasonId)?.seasonId;

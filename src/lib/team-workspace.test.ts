@@ -96,6 +96,18 @@ describe('the rate', () => {
     rate: value,
   });
 
+  it('is the one core marks as this Season’s, whatever the meetings and Seasons say', () => {
+    const marked = [
+      { ...rate('old', 0.5), current: false },
+      { ...rate('now', 0.9), current: true },
+    ];
+    expect(rateFor('t', marked, [{ teamId: 't', seasonId: 'old' }])?.rate).toBe(0.9);
+    const seasons = [{ id: 'old', active: true, startDate: '2025-09-15T00:00:00Z' }];
+    expect(rateFor('t', marked, [], seasons)?.rate).toBe(0.9);
+    // Marked, but nothing this Season yet: none, not the last Season's
+    expect(rateFor('t', [{ ...rate('old', 0.5), current: false }], [], seasons)).toBeUndefined();
+  });
+
   it('is this Season’s: the one the Team’s meetings fall in', () => {
     const rates = [rate('old', 0.5), rate('now', 0.9)];
     expect(rateFor('t', rates, [{ teamId: 't', seasonId: 'now' }])?.rate).toBe(0.9);

@@ -2,8 +2,8 @@ import { coreFetch } from './core';
 
 /**
  * core's Team workspace (e-skylab ADR 0096; core docs/team-workspace.md): a top Team's meetings,
- * their series and attendance, "İşlerim". Every type and route the panel uses is here, so a
- * change in core's contract is made in one file.
+ * their series and attendance, its tasks with their submissions and reviews, "İşlerim". Every
+ * type and route the panel uses is here, so a change in core's contract is made in one file.
  */
 
 /** `TEAM_WORKSPACE`: off (every route 404), pilot (the Teams named), on. */
@@ -206,15 +206,231 @@ export type AttendanceRate = {
   excused: number;
   absent: number;
   rate: number | null;
+  /** This is the Season of now (core #505); left out by an older core. */
+  current?: boolean;
 };
 
 export type WorkMeeting = Meeting & { team: TeamRef };
 
-/** GET /v1/users/me/work: the workspaces, today's and the next 14 days' meetings, the rates. */
+/** A task's state of work: a draft (its managers' and Privileged readers' only) or published. */
+export type TaskStatus = 'draft' | 'published';
+
+/** What a submission carries: files, links, a text, or nothing ("Tamamladım"). */
+export type SubmissionType = 'file' | 'link' | 'text' | 'none';
+
+/** An assignment as stored. */
+export type AssignmentStatus = 'assigned' | 'submitted' | 'returned' | 'accepted' | 'excused';
+
+/**
+ * What an assignment shows, computed by core at each answer: `missing` is no submission past the
+ * person's due, `late` the last version came after it.
+ */
+export type AssignmentState =
+  | 'assigned'
+  | 'missing'
+  | 'submitted'
+  | 'late'
+  | 'returned'
+  | 'accepted'
+  | 'excused';
+
+/** Why the person may not send a version now (their own assignment only). */
+export type SubmitRefusal =
+  | 'task_not_open'
+  | 'assignment_excused'
+  | 'assignment_accepted'
+  | 'submission_closed'
+  | 'not_in_scope';
+
+/** One person's assignment of a task. */
+export type Assignment = {
+  id: string;
+  taskId: string;
+  /** null once the person's account is erased. */
+  userId: string | null;
+  status: AssignmentStatus;
+  state: AssignmentState;
+  /** The person's due: the later of the task's and their own extension. */
+  dueAt: string;
+  /** Their extension as stored; it may be earlier than the task's due once the task moved. */
+  extendedDueAt: string | null;
+  /** When they can no longer submit; null without a close. */
+  closeAt: string | null;
+  /** Left the scope after the task was published: kept, not counted. */
+  outOfScope: boolean;
+  submittedAt: string | null;
+  /** The last version came past the person's due (frozen at the submission). */
+  late: boolean;
+  versions: number;
+  score: number | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** The caller's own assignment only: whether they may send a version now, else why not. */
+  canSubmit?: boolean;
+  submitRefusal?: SubmitRefusal | string;
+};
+
+/** One person's line in a task's table (its reviewers and Privileged readers). */
+export type AssignmentLine = Assignment & {
+  firstName: string;
+  lastName: string;
+  erased: boolean;
+  /** The caller reviews this person (extends, excuses, accepts, returns). */
+  canReview: boolean;
+};
+
+/** `pending` while the malware scan runs, `rejected` when it found something (the file is gone). */
+export type FileScan = 'pending' | 'clean' | 'rejected';
+
+export type SubmissionFile = {
+  mediaId: string;
+  name: string;
+  type: string;
+  size: number;
+  scan: FileScan;
+};
+
+/** One version a person sent; none is deleted. */
+export type Submission = {
+  id: string;
+  version: number;
+  kind: SubmissionType;
+  files: SubmissionFile[];
+  links: string[];
+  text: string;
+  late: boolean;
+  submittedAt: string;
+  /** Retention removed its files, links and text; the version stays. */
+  contentRemoved: boolean;
+};
+
+/** GET …/assignments/{userId}: the person's assignment with every version, newest first. */
+export type AssignmentDetail = AssignmentLine & {
+  submissions: Submission[];
+  can: { submit?: boolean; review?: boolean; comment?: boolean };
+};
+
+/** A task's assignments by state (out-of-scope ones only in `outOfScope`); `total` the rest. */
+export type TaskCounts = Record<AssignmentState | 'outOfScope' | 'total', number>;
+
+export type Task = {
+  id: string;
+  teamId: string;
+  seasonId: string | null;
+  title: string;
+  /** Markdown the panel draws as text (no HTML). */
+  description: string;
+  dueAt: string;
+  closeAt: string | null;
+  submissionType: SubmissionType;
+  /** null: no score. */
+  maxScore: number | null;
+  /** People only in the scope's Leader groups get an assignment too. */
+  leadersIncluded: boolean;
+  status: TaskStatus;
+  publishedAt: string | null;
+  /** Group ids; empty: the whole Team. */
+  scope: string[];
+  /** Named people (the task is for them alone); `[]` for a member. */
+  people: string[];
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt?: string | null;
+  /**
+   * `manage`: edits, publishes, archives, extends everyone; `review`: reviews somebody;
+   * `readAssignments`: reads the table; `self`: has an assignment.
+   */
+  can: { manage?: boolean; review?: boolean; self?: boolean; readAssignments?: boolean };
+  counts: TaskCounts;
+  /** The caller's own assignment; null without one. */
+  mine: Assignment | null;
+};
+
+/** A task written: a draft changes every field; a published one title, description, due, close. */
+export type TaskInput = {
+  title?: string;
+  description?: string;
+  dueAt?: string;
+  /** null clears the close. */
+  closeAt?: string | null;
+  submissionType?: SubmissionType;
+  /** null: no score. */
+  maxScore?: number | null;
+  leadersIncluded?: boolean;
+  scope?: string[];
+  people?: string[];
+};
+
+export type TaskQuery = {
+  status?: TaskStatus[];
+  season?: string;
+  scope?: string;
+  /** The archived ones too. */
+  archived?: boolean;
+};
+
+/** A version: a file task's Media ids, a link task's links, a text (a note beside the others). */
+export type SubmissionInput = { files?: string[]; links?: string[]; text?: string };
+
+export type ReviewDecision = 'accept' | 'return';
+
+export type ReviewInput = {
+  /** The version the reviewer opened (core: 409 submission_changed when a newer came). */
+  version: number;
+  decision: ReviewDecision;
+  comment?: string;
+  score?: number | null;
+  /** With `return` only: the person's own new due in the same step. */
+  dueAt?: string;
+};
+
+/** One person's due (null takes the extension back) and/or their excuse. */
+export type AssignmentChange = { dueAt?: string | null; excused?: boolean };
+
+/** POST …/extensions: how many people got the new due. */
+export type ExtensionResult = { updated: number; dueAt: string };
+
+/** An entry under an assignment: a message, or a review with its decision (and score). */
+export type TaskComment = {
+  id: string;
+  authorId: string | null;
+  firstName: string;
+  lastName: string;
+  erased: boolean;
+  body: string;
+  decision: ReviewDecision | null;
+  score: number | null;
+  createdAt: string;
+};
+
+/** A read link to a submission's file, open for five minutes without a token. */
+export type ReadLink = { url: string; expiresAt: string };
+
+/** An open assignment in "İşlerim", with its task and Team. */
+export type WorkTask = {
+  id: string;
+  title: string;
+  dueAt: string;
+  closeAt: string | null;
+  submissionType: SubmissionType;
+  maxScore: number | null;
+  team: TeamRef;
+  assignment: Assignment;
+};
+
+/**
+ * GET /v1/users/me/work: the workspaces, today's and the next 14 days' meetings, the rates, the
+ * open assignments (assigned, submitted, returned) by the person's own due.
+ */
 export type MyWork = {
   teams: WorkspaceTeam[];
   meetings: WorkMeeting[];
   attendanceRates: AttendanceRate[];
+  /** Left out by a core before tasks. */
+  tasks?: WorkTask[];
 };
 
 /** core's problem codes on these routes. */
@@ -232,6 +448,23 @@ export const WORKSPACE_PROBLEMS = {
   meetingNotCancelled: 'meeting_not_cancelled',
   notExpected: 'not_expected',
   scopeInvalid: 'scope_invalid',
+  peopleInvalid: 'people_invalid',
+  notAssigned: 'not_assigned',
+  taskNotDraft: 'task_not_draft',
+  taskDuePassed: 'task_due_passed',
+  taskNotEditable: 'task_not_editable',
+  taskArchived: 'task_archived',
+  taskNotArchived: 'task_not_archived',
+  taskNotOpen: 'task_not_open',
+  submissionClosed: 'submission_closed',
+  assignmentExcused: 'assignment_excused',
+  assignmentAccepted: 'assignment_accepted',
+  notSubmitted: 'not_submitted',
+  submissionChanged: 'submission_changed',
+  fileInvalid: 'file_invalid',
+  mediaScanning: 'media_scanning',
+  mediaRejected: 'media_rejected',
+  directoryUnavailable: 'directory_unavailable',
 } as const;
 
 const ws = (groupId: string) => `/v1/workspaces/${encodeURIComponent(groupId)}`;
@@ -244,6 +477,20 @@ const json = (method: string, body?: unknown): RequestInit => ({
 // Reads that change by the second (the code, the live list, a meeting's state) skip the
 // shared read cache
 const live: RequestInit = { cache: 'no-store' };
+
+const task = (groupId: string, id: string) => `${ws(groupId)}/tasks/${encodeURIComponent(id)}`;
+const assignment = (groupId: string, id: string, userId: string) =>
+  `${task(groupId, id)}/assignments/${encodeURIComponent(userId)}`;
+
+function taskQuery(q: TaskQuery): string {
+  const params = new URLSearchParams();
+  if (q.status?.length) params.set('status', q.status.join(','));
+  if (q.season) params.set('season', q.season);
+  if (q.scope) params.set('scope', q.scope);
+  if (q.archived) params.set('archived', 'true');
+  const text = params.toString();
+  return text ? `?${text}` : '';
+}
 
 function meetingQuery(q: MeetingQuery): string {
   const params = new URLSearchParams();
@@ -306,4 +553,42 @@ export const workspacesApi = {
 
   checkIn: (body: { code: string; via?: 'code' | 'qr'; meetingId?: string }) =>
     coreFetch<CheckInResult>('/v1/workspaces/check-in', json('POST', body)),
+
+  // Tasks change as people submit and get reviewed: every read skips the shared read cache
+  listTasks: (groupId: string, query: TaskQuery = {}) =>
+    coreFetch<Task[]>(`${ws(groupId)}/tasks${taskQuery(query)}`, live),
+  getTask: (groupId: string, id: string) => coreFetch<Task>(task(groupId, id), live),
+  createTask: (groupId: string, body: TaskInput) =>
+    coreFetch<Task>(`${ws(groupId)}/tasks`, json('POST', body)),
+  updateTask: (groupId: string, id: string, body: TaskInput) =>
+    coreFetch<Task>(task(groupId, id), json('PATCH', body)),
+  publishTask: (groupId: string, id: string) =>
+    coreFetch<Task>(`${task(groupId, id)}/publish`, json('POST')),
+  archiveTask: (groupId: string, id: string) =>
+    coreFetch<Task>(`${task(groupId, id)}/archive`, json('POST')),
+  restoreTask: (groupId: string, id: string) =>
+    coreFetch<Task>(`${task(groupId, id)}/restore`, json('POST')),
+  /** Everyone still without a submission whose due is earlier gets `dueAt`. */
+  extendTask: (groupId: string, id: string, dueAt: string) =>
+    coreFetch<ExtensionResult>(`${task(groupId, id)}/extensions`, json('POST', { dueAt })),
+
+  submit: (groupId: string, id: string, body: SubmissionInput) =>
+    coreFetch<AssignmentDetail>(`${task(groupId, id)}/submission`, json('POST', body)),
+  assignments: (groupId: string, id: string) =>
+    coreFetch<AssignmentLine[]>(`${task(groupId, id)}/assignments`, live),
+  assignment: (groupId: string, id: string, userId: string) =>
+    coreFetch<AssignmentDetail>(assignment(groupId, id, userId), live),
+  updateAssignment: (groupId: string, id: string, userId: string, body: AssignmentChange) =>
+    coreFetch<AssignmentDetail>(assignment(groupId, id, userId), json('PATCH', body)),
+  review: (groupId: string, id: string, userId: string, body: ReviewInput) =>
+    coreFetch<AssignmentDetail>(`${assignment(groupId, id, userId)}/review`, json('POST', body)),
+  comments: (groupId: string, id: string, userId: string) =>
+    coreFetch<TaskComment[]>(`${assignment(groupId, id, userId)}/comments`, live),
+  addComment: (groupId: string, id: string, userId: string, body: string) =>
+    coreFetch<TaskComment>(`${assignment(groupId, id, userId)}/comments`, json('POST', { body })),
+  fileLink: (groupId: string, id: string, userId: string, mediaId: string) =>
+    coreFetch<ReadLink>(
+      `${assignment(groupId, id, userId)}/files/${encodeURIComponent(mediaId)}/link`,
+      json('POST'),
+    ),
 };
