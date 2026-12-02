@@ -292,21 +292,6 @@ export default function TaskPage() {
         </span>
       ),
     },
-    ...(task.maxScore !== null
-      ? [
-          {
-            id: 'score',
-            width: '5rem',
-            from: 'md' as const,
-            header: 'Puan',
-            cell: (line: Line) => (
-              <span className={cn('text-secondary-foreground tabular-nums', TEXT_SECONDARY)}>
-                {line.score ?? '—'}
-              </span>
-            ),
-          },
-        ]
-      : []),
     ...(reviewOpen && rows.some((line) => line.canReview)
       ? [
           {
@@ -522,7 +507,7 @@ export default function TaskPage() {
           task={task}
           bulk
           title="Teslim etmeyenlere ek süre"
-          intro="Henüz teslim etmemiş ve muaf olmayan herkesin son tarihi bu tarihe çekilir. Kendi son tarihi daha geç olan değişmez."
+          intro="Henüz teslim etmemiş ve muaf olmayan herkesin son tarihi bu tarihe uzar. Kendi son tarihi daha geç olan değişmez."
           onSave={async (dueAt) => {
             const result = await workspacesApi.extendTask(teamId, taskId, dueAt);
             notify.success(

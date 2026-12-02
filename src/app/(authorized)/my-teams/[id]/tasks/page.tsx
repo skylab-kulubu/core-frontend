@@ -149,6 +149,7 @@ export default function TasksPage() {
             <span className={cn('text-muted-foreground block truncate', TEXT_SECONDARY)}>
               <span className="md:hidden">{shortWhen(dueOf(task), now)} · </span>
               {[
+                task.archivedAt ? 'Arşivde' : null,
                 overseer ? scopeLabel(task.scope, summary) : null,
                 task.people.length ? `${task.people.length} kişi` : null,
                 SUBMISSION_TYPE_LABELS[task.submissionType],
@@ -174,7 +175,7 @@ export default function TasksPage() {
     },
     {
       id: 'state',
-      width: overseer ? '12rem' : '9.5rem',
+      width: '9.5rem',
       header: overseer ? 'Teslim' : 'Durum',
       cell: (task: Task) => {
         const phase = taskPhase(task, now);
@@ -182,13 +183,10 @@ export default function TasksPage() {
           const total = task.counts?.total ?? 0;
           return (
             <div className="flex min-w-0 items-center gap-2">
-              <TaskBar counts={task.counts} className="w-20 shrink-0" />
+              <TaskBar counts={task.counts} className="w-10 shrink-0 sm:w-20" />
               <span className={cn('text-secondary-foreground tabular-nums', TEXT_SECONDARY)}>
                 {handedIn(task.counts)}/{total}
               </span>
-              {phase === 'archived' ? (
-                <span className={cn('text-subtle-foreground', TEXT_SECONDARY)}>arşivde</span>
-              ) : null}
             </div>
           );
         }

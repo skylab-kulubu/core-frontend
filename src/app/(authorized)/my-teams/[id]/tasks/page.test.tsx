@@ -97,7 +97,7 @@ it('lists a Leader’s tasks by Açık · Değerlendirme bekleyen · Geçmiş ·
 
   await userEvent.click(within(views).getByRole('button', { name: /Geçmiş/ }));
   expect(screen.getByRole('link', { name: 'Hafta 9: CNN' })).toBeInTheDocument();
-  expect(screen.getByText('arşivde')).toBeInTheDocument();
+  expect(screen.getByText(/^Arşivde · Bütün ekip/)).toBeInTheDocument();
   await userEvent.click(within(views).getByRole('button', { name: /Taslak/ }));
   expect(screen.getByRole('link', { name: 'Hafta 11: Transformer' })).toBeInTheDocument();
 });
