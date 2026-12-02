@@ -3,6 +3,7 @@ import { APPLY_SLOT_KEY } from '@/lib/event-forms';
 import {
   eventCertificateTemplateHref,
   eventDoorStaffHref,
+  eventListPage,
   eventPageFromPath,
   eventParticipantChartsHref,
   eventRegistrationSettingsHref,
@@ -17,6 +18,15 @@ import {
 } from '@/lib/event-workspace';
 
 describe('event workspace routes', () => {
+  it('fits the screen only on the pages that are one list (Katılımcılar’ list)', () => {
+    expect(eventListPage('/events/e1/participants')).toBe(true);
+    expect(eventListPage('/events/e1/participants/')).toBe(true);
+    expect(eventListPage('/events/e1')).toBe(false);
+    expect(eventListPage('/events/e1/participants/settings')).toBe(false);
+    expect(eventListPage('/events/e1/participants/charts')).toBe(false);
+    expect(eventListPage('/events/e1/certificates')).toBe(false);
+  });
+
   it('draws the door and the certificate template editor without the sidebar', () => {
     expect(isFocusPath('/events/e1/door')).toBe(true);
     expect(eventCertificateTemplateHref('e1')).toBe('/events/e1/certificate-template');

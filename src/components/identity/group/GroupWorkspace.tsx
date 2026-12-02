@@ -278,8 +278,11 @@ export function GroupWorkspace({
   return (
     <GroupWorkspaceContext.Provider value={value}>
       <ObjectPage
+        // Üyeler is one list: the band is one line and the list fits the screen (SkyForms)
+        fit={section === 'members'}
         header={
           <ObjectPageHeader
+            line={section === 'members'}
             eyebrow={GROUP_KIND_LABELS[kind]}
             title={title}
             section={

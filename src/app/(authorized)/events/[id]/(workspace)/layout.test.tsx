@@ -504,6 +504,9 @@ describe('Event workspace layout', () => {
       'aria-current',
       'page',
     );
+    // Katılımcılar' parts share the one-line band (the tab row stays put); only the list fits
+    expect(document.querySelector('[data-slot="object-page-header"]')).toHaveAttribute('data-line');
+    expect(document.querySelector('[data-slot="app-shell-fill"]')).toBeNull();
   });
 
   it('shows the list and its charts, without Kayıt ayarları, to who does not edit the event', async () => {

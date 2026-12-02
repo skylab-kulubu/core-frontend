@@ -652,6 +652,15 @@ describe('Etkinlikler listesi', () => {
     expect(await screen.findByRole('columnheader', { name: 'Giriş' })).toBeInTheDocument();
   });
 
+  it('never drops the event’s name on a narrow screen; the figures come in later', async () => {
+    render(<EventsPage />);
+    await listed('Yakın Kodu');
+    // Beside the sidebar a md screen leaves the list ~450-700px: the name column is always drawn
+    expect(screen.getByRole('columnheader', { name: 'Etkinlik' })).not.toHaveClass('hidden');
+    expect(screen.getByRole('columnheader', { name: 'Tarih' })).toHaveClass('hidden', 'lg:flex');
+    expect(screen.getByRole('columnheader', { name: 'Kayıt' })).toHaveClass('hidden', 'lg:flex');
+  });
+
   it("falls back on the dashboard's figures when core has no list figures yet", async () => {
     (eventsApi.stats as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
     (dashboardApi.summary as jest.Mock).mockResolvedValue({ eventStats: [stat('u', 7, 3)] });
