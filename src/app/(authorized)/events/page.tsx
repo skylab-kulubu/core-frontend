@@ -304,16 +304,25 @@ function EventsPageContent() {
                     </span>
                   ) : null}
                   {[organizerTeamsChip(ev), ev.location?.trim()].filter(Boolean).join(' · ')}
-                  {/* The date and Kayıt columns come from lg; narrower, they are on this line */}
+                  {/* The date column comes from lg; narrower, the date is on this line */}
                   {when ? <span className="lg:hidden"> · {when}</span> : null}
-                  {registered !== undefined ? (
-                    <span className="tabular-nums lg:hidden"> · {registered} kayıt</span>
-                  ) : null}
                 </span>
-                {/* A phone has no status column: the state is the first word of a line */}
-                <span className="inline-flex items-center gap-1.5 sm:hidden">
-                  <StatusDot kind={status} />
-                  {EVENT_STATUS_LABELS[status]}
+                {/* Below lg a short line: the state on a phone (no status column), then the
+                    registrations until the Kayıt column comes in */}
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1.5 lg:hidden',
+                    registered === undefined && 'sm:hidden',
+                  )}
+                >
+                  <span className="inline-flex items-center gap-1.5 sm:hidden">
+                    <StatusDot kind={status} />
+                    {EVENT_STATUS_LABELS[status]}
+                    {registered !== undefined ? <span aria-hidden>·</span> : null}
+                  </span>
+                  {registered !== undefined ? (
+                    <span className="tabular-nums">{registered} kayıt</span>
+                  ) : null}
                 </span>
                 {gaps.length ? (
                   <span className="text-warning inline-flex items-center gap-1">

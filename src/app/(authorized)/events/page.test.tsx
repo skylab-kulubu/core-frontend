@@ -665,8 +665,9 @@ describe('Etkinlikler listesi', () => {
     (eventsApi.stats as jest.Mock).mockResolvedValue({ eventStats: [stat('u', 42, 21)] });
     render(<EventsPage />);
     await listed('Yakın Kodu');
-    const line = await within(rowOf('Yakın Kodu')).findByText('· 42 kayıt');
-    expect(line).toHaveClass('lg:hidden');
+    const count = await within(rowOf('Yakın Kodu')).findByText('42 kayıt');
+    expect(count.parentElement).toHaveClass('lg:hidden');
+    expect(count.parentElement).not.toHaveClass('sm:hidden');
     // An event without figures says nothing there
     expect(within(rowOf('Taslak Kodu')).queryByText(/kayıt$/)).not.toBeInTheDocument();
   });
