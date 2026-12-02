@@ -1,0 +1,118 @@
+import { render, screen } from '@testing-library/react';
+import React from 'react';
+import { TeamWorkspaceLayout, useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
+import { capabilitiesApi } from '@/lib/api/capabilities';
+import { workspacesApi } from '@/lib/api/workspaces';
+
+let mockPath = '/my-teams/airlab';
+jest.mock('next/navigation', () => ({
+  useParams: () => ({ id: 'airlab' }),
+  usePathname: () => mockPath,
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+}));
+jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
+jest.mock('@/lib/api/workspaces', () => ({
+  ...jest.requireActual('@/lib/api/workspaces'),
+  workspacesApi: { summary: jest.fn() },
+}));
+// The Group's own frame reads identity; here it only says which workspace pages it was given
+jest.mock('@/components/identity/group/GroupWorkspace', () => ({
+  GroupWorkspace: ({
+    work = [],
+    children,
+  }: {
+    work?: { label: string }[];
+    children: React.ReactNode;
+  }) => (
+    <div data-testid="group-workspace" data-work={work.map((page) => page.label).join(',')}>
+      {children}
+    </div>
+  ),
+}));
+
+const TEAM = {
+  id: 'airlab',
+  code: 'AIRLAB',
+  path: '/UYELER/ARGE/AIRLAB',
+  displayName: { tr: 'AIR LAB' },
+};
+
+function Probe() {
+  const workspace = useTeamWorkspace();
+  return <p>{workspace ? `çalışma alanı: ${workspace.team.role}` : 'çalışma alanı yok'}</p>;
+}
+
+function capabilities(role: string | null, led = false) {
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+    managedTeams: led ? [{ id: 'airlab', code: 'AIRLAB', path: TEAM.path }] : [],
+    workspace: role
+      ? { mode: 'pilot', teams: [{ ...TEAM, role }], clubOverview: false }
+      : { mode: 'off', teams: [], clubOverview: false },
+  });
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockPath = '/my-teams/airlab';
+  (workspacesApi.summary as jest.Mock).mockResolvedValue({
+    team: TEAM,
+    role: 'member',
+    can: { read: true },
+    subTeams: [],
+    settings: { lateAfterMinutes: 10, absenceNoticeExcused: true },
+  });
+});
+
+it('gives a member the workspace alone: its overview, Toplantılar and Görevler', async () => {
+  capabilities('member');
+  render(
+    <TeamWorkspaceLayout>
+      <Probe />
+    </TeamWorkspaceLayout>,
+  );
+  expect(await screen.findByText('çalışma alanı: member')).toBeInTheDocument();
+  const menu = screen.getAllByRole('navigation', { name: 'Ekip' })[0];
+  expect(menu).toHaveTextContent('Genel bakış');
+  expect(menu).toHaveTextContent('Toplantılar');
+  expect(menu).toHaveTextContent('Görevler');
+  expect(menu).not.toHaveTextContent('Üyeler');
+  expect(screen.queryByTestId('group-workspace')).not.toBeInTheDocument();
+});
+
+it('tells a member the Group’s own pages are not theirs', async () => {
+  capabilities('member');
+  mockPath = '/my-teams/airlab/members';
+  render(
+    <TeamWorkspaceLayout>
+      <Probe />
+    </TeamWorkspaceLayout>,
+  );
+  expect(await screen.findByText('Bu sayfaya erişimin yok')).toBeInTheDocument();
+  expect(screen.queryByText(/çalışma alanı:/)).not.toBeInTheDocument();
+});
+
+it('keeps a Leader on the Group’s pages, with Toplantılar and Görevler added', async () => {
+  capabilities('leader', true);
+  render(
+    <TeamWorkspaceLayout>
+      <Probe />
+    </TeamWorkspaceLayout>,
+  );
+  expect(await screen.findByText('çalışma alanı: leader')).toBeInTheDocument();
+  expect(screen.getByTestId('group-workspace')).toHaveAttribute(
+    'data-work',
+    'Toplantılar,Görevler',
+  );
+});
+
+it('is the Group’s pages as before while the switch is off', async () => {
+  capabilities(null, true);
+  render(
+    <TeamWorkspaceLayout>
+      <Probe />
+    </TeamWorkspaceLayout>,
+  );
+  expect(await screen.findByText('çalışma alanı yok')).toBeInTheDocument();
+  expect(screen.getByTestId('group-workspace')).toHaveAttribute('data-work', '');
+  expect(workspacesApi.summary).not.toHaveBeenCalled();
+});

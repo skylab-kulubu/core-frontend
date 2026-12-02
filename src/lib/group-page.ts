@@ -75,8 +75,19 @@ export type GroupPages = {
   counts: Partial<Record<GroupSection, number>>;
 };
 
-/** The Group's menu: its overview, then its people, then how it is set up. */
-export function groupMenuSections(base: string, id: string, pages: GroupPages): SideNavSection[] {
+/** A page of a Team's workspace beside the Group's own pages (Toplantılar, …). */
+export type WorkspacePage = { href: string; label: string; badge?: number };
+
+/**
+ * The Group's menu: its overview, then the Team workspace's pages when it has one, then its
+ * people, then how it is set up.
+ */
+export function groupMenuSections(
+  base: string,
+  id: string,
+  pages: GroupPages,
+  work: readonly WorkspacePage[] = [],
+): SideNavSection[] {
   const item = (section: GroupSection) => ({
     href: groupSectionHref(base, id, section),
     label: GROUP_SECTION_LABELS[section],
@@ -84,6 +95,7 @@ export function groupMenuSections(base: string, id: string, pages: GroupPages): 
   });
   return [
     { items: [item('overview')] },
+    ...(work.length ? [{ items: [...work] }] : []),
     { label: 'Kişiler', items: [item('members'), ...(pages.leaders ? [item('leaders')] : [])] },
     {
       label: 'Yönetim',

@@ -15,6 +15,7 @@ export type MediaPurpose =
   | 'club_file'
   | 'answer_file_large'
   | 'video'
+  | 'team_submission'
   | 'legacy';
 
 /** The roles superadmin links a Media under; core names each after the purpose it takes. */
@@ -43,6 +44,7 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, MediaPurposeInfo> = {
   club_file: { label: 'Kulüp dosyası' },
   answer_file_large: { label: 'Büyük yanıt dosyası' },
   video: { label: 'Video' },
+  team_submission: { label: 'Görev teslimi' },
   legacy: { label: 'Eski kayıt (legacy)' },
 };
 

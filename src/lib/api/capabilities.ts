@@ -1,4 +1,5 @@
 import { coreFetch } from './core';
+import type { WorkspaceCapabilities } from './workspaces';
 
 /** A site whose CMS the person may edit: its Keycloak client, name and address (no trailing slash). */
 export type EditableSite = {
@@ -60,8 +61,15 @@ export type Capabilities = {
    * template keys). An older core leaves it out.
    */
   features?: { attendanceWelcomeMail?: boolean; attendanceRecordedMail?: boolean };
+  /**
+   * The Team workspace (TEAM_WORKSPACE): the switch, the workspaces the person is in or leads
+   * with their role there, and whether they read the club overview. An older core leaves it out.
+   */
+  workspace?: WorkspaceCapabilities;
 };
 
 export const capabilitiesApi = {
-  get: () => coreFetch<Capabilities>('/v1/users/me/capabilities'),
+  /** `fresh`: past the read kept a moment for the whole page (core-read-cache). */
+  get: (fresh = false) =>
+    coreFetch<Capabilities>('/v1/users/me/capabilities', fresh ? { cache: 'no-store' } : {}),
 };

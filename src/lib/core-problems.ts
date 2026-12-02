@@ -97,6 +97,7 @@ const CODE_MESSAGES: Record<string, string> = {
   event_has_competitors: 'Etkinliğin yarışmacısı var; taslağa alınamaz.',
   event_ended: 'Etkinlik bitmiş; iptal edilemez.',
   event_not_draft: 'Yalnız taslak etkinlik silinir.',
+  event_archived: 'Etkinlik arşivlenmiş.',
   event_not_cancelled: 'Etkinlik iptal edilmemiş.',
   registration_closed: 'Etkinliğin kayıtları kapalı.',
   // An Event's place (core docs/event-location.md): a half point, one off the globe, a control character
@@ -271,6 +272,41 @@ const EVENT_FIELD_NAMES: Record<string, string> = {
   startDate: 'başlangıç tarihi',
 };
 
+/**
+ * Bringing back an archived Event that is no draft is event:manage's (core docs/event-drafts.md):
+ * there `event_not_draft` is about the restore, not a delete.
+ */
+export const EVENT_RESTORE_NOT_DRAFT =
+  'Yayımlanmış ya da iptal edilmiş etkinliği yalnız YK geri getirir.';
+
+/** A failed restore of an archived Event, in Turkish. */
+export function eventRestoreProblemMessage(error: unknown, fallback: string): string {
+  if (error instanceof ProblemError && error.code === 'event_not_draft') {
+    return EVENT_RESTORE_NOT_DRAFT;
+  }
+  return coreProblemMessage(error, fallback);
+}
+
+/** Why an Event's door takes no entry: `event_closed`'s `reason` (core docs/venue-entry.md). */
+const EVENT_CLOSED_REASONS: Record<string, string> = {
+  event_not_published: 'Etkinlik henüz yayımlanmadı.',
+  event_cancelled: 'Etkinlik iptal edilmiş.',
+  event_archived: CODE_MESSAGES.event_archived,
+  event_ended: 'Etkinlik bitmiş.',
+};
+
+/**
+ * The door's sentence for an Event closed to entry: `event_closed` with its `reason`, or a bare
+ * `event_archived`. Undefined for any other answer (an older core's 404 for an archived Event
+ * among them) and for a reason the panel does not know.
+ */
+export function eventClosedMessage(error: unknown): string | undefined {
+  if (!(error instanceof ProblemError)) return undefined;
+  if (error.code === 'event_archived') return EVENT_CLOSED_REASONS.event_archived;
+  if (error.code !== 'event_closed') return undefined;
+  return EVENT_CLOSED_REASONS[text(error.fields.reason)];
+}
+
 /** The sentence for a Group created under a role group (core roleGroupStaysLeaf). */
 export const ROLE_GROUP_STAYS_LEAF =
   'Rol grubunun altına grup açılmaz; Roller altındaki rol grupları tek katmandır.';
@@ -443,6 +479,8 @@ export function coreProblemMessage(
       const name = formInUseOf(error)?.event?.name;
       return name ? `Bu form şu etkinlikte kullanılıyor: ${name}.` : CODE_MESSAGES.form_in_use;
     }
+    case 'event_closed':
+      return eventClosedMessage(error) ?? 'Etkinlik girişe kapalı.';
     case 'media_team_mismatch':
       return 'Bu fotoğraf başka bir ekibin etkinliğinde kullanılıyor. Yalnız kendi ekibinin fotoğraflarını kullanabilirsin.';
     default:
