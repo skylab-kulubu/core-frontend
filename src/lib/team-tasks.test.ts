@@ -1,5 +1,6 @@
 import { ProblemError } from '@/lib/api/core';
 import {
+  countsOf,
   extensionDue,
   extensionOf,
   fileRefusal,
@@ -195,5 +196,23 @@ describe('a review', () => {
     expect(taskStateLabel({ state: 'accepted', score: 9 }, 10)).toBe('Kabul · 9');
     expect(taskStateLabel({ state: 'accepted', score: null }, null)).toBe('Kabul edildi');
     expect(taskStateLabel({ state: 'late', score: null }, 10)).toBe('Geç teslim');
+  });
+});
+
+describe('the counts of the lines read', () => {
+  it('counts each state, out-of-scope lines apart', () => {
+    const counts = countsOf([
+      { state: 'submitted', outOfScope: false },
+      { state: 'submitted', outOfScope: false },
+      { state: 'missing', outOfScope: false },
+      { state: 'accepted', outOfScope: true },
+    ]);
+    expect(counts).toMatchObject({
+      submitted: 2,
+      missing: 1,
+      accepted: 0,
+      outOfScope: 1,
+      total: 3,
+    });
   });
 });

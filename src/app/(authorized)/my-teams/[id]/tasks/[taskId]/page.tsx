@@ -32,6 +32,7 @@ import {
 import {
   SUBMISSION_TYPE_LABELS,
   TASK_STATE_LABELS,
+  countsOf,
   extensionOf,
   handedIn,
   taskHref,
@@ -98,6 +99,8 @@ export default function TaskPage() {
   const [bulk, setBulk] = useState(false);
   const [extending, setExtending] = useState<AssignmentLine | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
+  // A review or a message typed in the side panel: stepping away or closing asks first
+  const [panelDirty, setPanelDirty] = useState(false);
   const [view, setView] = useState<View>('all');
   const [query, setQuery] = useState('');
   const [now, setNow] = useState(() => new Date());
@@ -219,8 +222,9 @@ export default function TaskPage() {
   }
 
   const name = (line: AssignmentLine) => lineName(line);
-  const counts = task.counts;
-  const total = counts?.total ?? 0;
+  // A reviewer who does not manage the task (a Sub-team's Leader) counts the lines they read
+  const counts = lines && task.can.review && !manages ? countsOf(lines) : task.counts;
+  const total = task.counts?.total ?? 0;
   const teamWide = scopeLabel(task.scope, summary);
   const facts = [
     `Son tarih ${longWhen(task.dueAt)}`,
@@ -409,7 +413,7 @@ export default function TaskPage() {
             <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>{stateWords}</p>
           ) : null}
           <TaskText text={task.description} />
-          {readsTable && task.status === 'published' && total ? (
+          {readsTable && task.status === 'published' && counts?.total ? (
             <TaskBar counts={counts} legend />
           ) : null}
         </div>
@@ -432,11 +436,11 @@ export default function TaskPage() {
           <SummaryStrip
             label="Teslim sayıları"
             items={[
-              { key: 'total', label: 'Atanan', value: total },
-              { key: 'in', label: 'Teslim eden', value: handedIn(counts) },
-              ...(counts?.outOfScope
-                ? [{ key: 'out', label: 'Kapsam dışı', value: counts.outOfScope }]
-                : []),
+              {
+                key: 'in',
+                label: 'Teslim eden',
+                value: `${handedIn(counts)}/${counts?.total ?? 0}`,
+              },
             ]}
           />
           <ListToolbar<View>
@@ -471,6 +475,7 @@ export default function TaskPage() {
       ) : null}
 
       <SidePanel
+        dirty={panelDirty}
         open={Boolean(panel && panelLine)}
         onClose={() => setPanel(null)}
         title={panelLine ? `Teslim · ${name(panelLine)}` : 'Teslim'}
@@ -484,6 +489,7 @@ export default function TaskPage() {
             userId={panel}
             self={panel === mineId}
             onChanged={() => void load()}
+            onDirty={setPanelDirty}
           />
         ) : null}
       </SidePanel>

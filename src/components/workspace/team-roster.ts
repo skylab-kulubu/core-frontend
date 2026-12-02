@@ -83,3 +83,18 @@ export function subTeamNames(
     .map(workspaceTeamName)
     .join(', ');
 }
+
+/**
+ * The people named who are still inside the scope (`[]`: the whole Team) as the roster reads
+ * them; without a roster the names stay as they are (core checks them: 400 people_invalid).
+ */
+export function peopleInScope(
+  roster: readonly RosterPerson[],
+  scope: readonly string[],
+  people: readonly string[],
+): string[] {
+  if (!scope.length || !roster.length) return [...people];
+  return people.filter((id) =>
+    roster.find((person) => person.id === id)?.subTeams.some((sub) => scope.includes(sub)),
+  );
+}

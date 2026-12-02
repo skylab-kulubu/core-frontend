@@ -23,6 +23,7 @@ import {
   SUBMISSION_TYPE_LABELS,
   TASK_PHASE_LABELS,
   awaitingReview,
+  countsOf,
   handedIn,
   taskHref,
   taskPhase,
@@ -87,7 +88,17 @@ export default function TasksPage() {
   const load = useCallback(async () => {
     if (!teamId) return;
     try {
-      setTasks(await workspacesApi.listTasks(teamId, { archived: true }));
+      const list = await workspacesApi.listTasks(teamId, { archived: true });
+      // A reviewer who does not manage a task (a Sub-team's Leader) counts their own people's
+      // lines, in its bar and in Değerlendirme bekleyen, not the whole task's
+      const own = await Promise.all(
+        list.map(async (task) => {
+          if (!task.can.review || task.can.manage || task.status !== 'published') return task;
+          const lines = await workspacesApi.assignments(teamId, task.id).catch(() => null);
+          return lines ? { ...task, counts: countsOf(lines) } : task;
+        }),
+      );
+      setTasks(own);
       setNow(new Date());
       setError(null);
     } catch (cause) {
@@ -175,7 +186,8 @@ export default function TasksPage() {
     },
     {
       id: 'state',
-      width: '9.5rem',
+      // A phone's row keeps its room for the title
+      width: overseer ? { base: '6rem', sm: '9.5rem' } : '9.5rem',
       header: overseer ? 'Teslim' : 'Durum',
       cell: (task: Task) => {
         const phase = taskPhase(task, now);

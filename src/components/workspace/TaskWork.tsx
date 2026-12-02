@@ -268,12 +268,15 @@ export function Conversation({
   canWrite,
   refresh,
   now,
+  onDirty,
 }: {
   task: TaskFacts;
   userId: string;
   canWrite: boolean;
   refresh: number;
   now: Date;
+  /** Whether a message is typed and not sent. */
+  onDirty?: (dirty: boolean) => void;
 }) {
   const [comments, setComments] = useState<TaskComment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -281,6 +284,8 @@ export function Conversation({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const fieldId = useId();
+  const typed = body.trim() !== '';
+  useEffect(() => onDirty?.(typed), [typed, onDirty]);
 
   const load = useCallback(async () => {
     try {
@@ -380,10 +385,11 @@ export function Conversation({
 }
 
 /**
- * Kabul et / Düzeltme iste on the last version, with a comment and (for a task with a maximum) a
- * score. Returning a person whose close has passed asks for their new due in the same step,
- * else they could not send again. A newer version that came meanwhile (409 submission_changed)
- * is read and shown; the typing stays.
+ * Kabul et / Düzeltme iste on the version the reviewer opened, with a comment and (for a task
+ * with a maximum) a score. Returning a person whose close has passed asks for their new due in
+ * the same step, else they could not send again. A newer version that comes meanwhile (the scan's
+ * reading, or core's 409 submission_changed) is not reviewed unseen: the form says so and waits
+ * until the reviewer turns to it; the typing stays.
  */
 export function ReviewForm({
   task,
@@ -391,25 +397,34 @@ export function ReviewForm({
   now,
   onReviewed,
   onStale,
+  onDirty,
 }: {
   task: TaskFacts;
   detail: AssignmentDetail;
   now: Date;
   onReviewed: (detail: AssignmentDetail) => void;
   onStale: () => Promise<void> | void;
+  /** Whether a comment, a score or a due is typed and not sent. */
+  onDirty?: (dirty: boolean) => void;
 }) {
   const notify = useNotify();
+  const startScore = detail.score === null ? '' : String(detail.score);
   const [comment, setComment] = useState('');
-  const [score, setScore] = useState(detail.score === null ? '' : String(detail.score));
+  const [score, setScore] = useState(startScore);
   const [dueLocal, setDueLocal] = useState('');
   const [busy, setBusy] = useState<ReviewDecision | null>(null);
   const [error, setError] = useState<string | null>(null);
   const commentId = useId();
   const last = detail.submissions[0];
+  // The version the reviewer is looking at; a newer one does not take its place unseen
+  const [opened, setOpened] = useState(() => last?.version ?? 0);
+  const stale = Boolean(last && last.version !== opened);
   const needsDue = closePassed(detail, now);
+  const typed = comment.trim() !== '' || score !== startScore || dueLocal !== '';
+  useEffect(() => onDirty?.(typed), [typed, onDirty]);
 
   async function review(decision: ReviewDecision) {
-    if (!last || !detail.userId) return;
+    if (!last || !detail.userId || stale) return;
     let value: number | null | undefined;
     if (task.maxScore !== null) {
       const typed = scoreValue(score, task.maxScore);
@@ -436,7 +451,7 @@ export function ReviewForm({
     setError(null);
     try {
       const answer = await workspacesApi.review(task.teamId, task.id, detail.userId, {
-        version: last.version,
+        version: opened,
         decision,
         ...(comment.trim() ? { comment: comment.trim() } : {}),
         ...(value !== undefined ? { score: value } : {}),
@@ -492,12 +507,33 @@ export function ReviewForm({
         </div>
       ) : null}
       <Problem text={error} />
+      {stale && last ? (
+        <Notice
+          tone="warning"
+          title={`${last.version}. sürüm geldi`}
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              className={BUTTON_TEXT}
+              onClick={() => {
+                setOpened(last.version);
+                setError(null);
+              }}
+            >
+              Son sürümü değerlendir
+            </Button>
+          }
+        >
+          {`Sen ${opened}. sürümü açmıştın. Yeni sürüme bakıp öyle değerlendir; yazdıkların kalır.`}
+        </Notice>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
           variant="primary"
           className={BUTTON_TEXT}
-          disabled={busy !== null}
+          disabled={busy !== null || stale}
           onClick={() => void review('accept')}
         >
           Kabul et
@@ -506,7 +542,7 @@ export function ReviewForm({
           size="sm"
           variant="outline"
           className={BUTTON_TEXT}
-          disabled={busy !== null}
+          disabled={busy !== null || stale}
           onClick={() => void review('return')}
         >
           Düzeltme iste
@@ -515,6 +551,16 @@ export function ReviewForm({
     </section>
   );
 }
+
+/** Submission refusals that mean the form is no use now: the assignment is read again. */
+const SUBMIT_REFUSALS = new Set<string>([
+  P.submissionClosed,
+  P.assignmentAccepted,
+  P.assignmentExcused,
+  P.notInScope,
+  P.taskNotOpen,
+  P.notAssigned,
+]);
 
 type UploadItem = FileUploadItem & { mediaId?: string; file?: File };
 
@@ -543,11 +589,17 @@ export function SubmissionForm({
   task,
   last,
   onSubmitted,
+  onRefused,
+  onCancel,
 }: {
   task: TaskFacts;
   /** The last version sent, if any. */
   last?: Submission;
   onSubmitted: (detail: AssignmentDetail) => void;
+  /** core says the person may no longer send (closed, accepted, excused, out of scope). */
+  onRefused?: () => void;
+  /** Leaves the form without sending; left out, the form has no Vazgeç. */
+  onCancel?: () => void;
 }) {
   const notify = useNotify();
   const kind = task.submissionType;
@@ -620,7 +672,7 @@ export function SubmissionForm({
         return;
       }
       if (typed.some((link) => !validLink(link))) {
-        setError('Bağlantı https:// ile başlamalı (en çok 500 karakter).');
+        setError('Bağlantı http:// ya da https:// ile başlamalı (en çok 500 karakter).');
         return;
       }
       body.links = typed;
@@ -642,6 +694,7 @@ export function SubmissionForm({
       onSubmitted(detail);
     } catch (cause) {
       setError(taskProblemMessage(cause, 'Teslim edilemedi'));
+      if (cause instanceof ProblemError && SUBMIT_REFUSALS.has(cause.code ?? '')) onRefused?.();
     } finally {
       setSending(false);
     }
@@ -732,13 +785,24 @@ export function SubmissionForm({
         onChange={(event) => setText(event.target.value)}
       />
       <Problem text={error} />
-      <div>
+      <div className="flex flex-wrap gap-2">
         <SaveButton
           pending={sending}
           disabled={sending || items.some((item) => item.status === 'uploading')}
         >
           {label}
         </SaveButton>
+        {onCancel ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className={BUTTON_TEXT}
+            disabled={sending}
+            onClick={onCancel}
+          >
+            Vazgeç
+          </Button>
+        ) : null}
       </div>
     </form>
   );
@@ -764,6 +828,7 @@ export function AssignmentView({
   userId,
   self,
   onChanged,
+  onDirty,
 }: {
   task: TaskFacts;
   userId: string;
@@ -771,11 +836,20 @@ export function AssignmentView({
   self: boolean;
   /** Something changed that the page's list or counts show. */
   onChanged?: () => void;
+  /** Whether a review or a message is typed and not sent (the side panel asks before leaving). */
+  onDirty?: (dirty: boolean) => void;
 }) {
   const [detail, setDetail] = useState<AssignmentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [now, setNow] = useState(() => new Date());
+  // A new version is written only when asked for: after a sending the form closes
+  const [composing, setComposing] = useState(false);
+  const [reviewTyped, setReviewTyped] = useState(false);
+  const [messageTyped, setMessageTyped] = useState(false);
+  const typed = reviewTyped || messageTyped;
+  useEffect(() => onDirty?.(typed), [typed, onDirty]);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
 
   const load = useCallback(async () => {
     try {
@@ -806,11 +880,18 @@ export function AssignmentView({
 
   const last = detail.submissions[0];
   const canSubmit = Boolean(detail.can.submit);
+  // The form is open at once while nothing is sent yet or a correction is asked for
+  const formOpen = canSubmit && (!last || detail.state === 'returned' || composing);
   const changed = (next: AssignmentDetail) => {
     setDetail(next);
     setNow(new Date());
     setRefresh((n) => n + 1);
+    setComposing(false);
     onChanged?.();
+  };
+  const refused = () => {
+    setComposing(false);
+    void load().then(() => onChanged?.());
   };
   const refusal =
     self && !canSubmit && detail.submitRefusal
@@ -841,7 +922,28 @@ export function AssignmentView({
             : 'Son sürümdeki bir dosya taramadan geçmedi ve açılamaz; teslim yine de "Teslim edildi" görünür. Düzeltme isteyebilirsin.'}
         </Notice>
       ) : null}
-      {self && canSubmit ? <SubmissionForm task={task} last={last} onSubmitted={changed} /> : null}
+      {self && formOpen ? (
+        <SubmissionForm
+          key={last?.id ?? 'ilk'}
+          task={task}
+          last={last}
+          onSubmitted={changed}
+          onRefused={refused}
+          onCancel={composing ? () => setComposing(false) : undefined}
+        />
+      ) : null}
+      {self && canSubmit && !formOpen ? (
+        <div>
+          <Button
+            size="sm"
+            variant="outline"
+            className={BUTTON_TEXT}
+            onClick={() => setComposing(true)}
+          >
+            Yeni sürüm gönder
+          </Button>
+        </div>
+      ) : null}
       {refusal ? <Muted className="text-foreground">{refusal}</Muted> : null}
       {last ? (
         <VersionList task={task} userId={userId} submissions={detail.submissions} now={now} />
@@ -849,7 +951,14 @@ export function AssignmentView({
         <Muted>Henüz teslim yok.</Muted>
       )}
       {detail.can.review && last ? (
-        <ReviewForm task={task} detail={detail} now={now} onReviewed={changed} onStale={load} />
+        <ReviewForm
+          task={task}
+          detail={detail}
+          now={now}
+          onReviewed={changed}
+          onStale={load}
+          onDirty={setReviewTyped}
+        />
       ) : null}
       <Conversation
         task={task}
@@ -857,6 +966,7 @@ export function AssignmentView({
         canWrite={Boolean(detail.can.comment)}
         refresh={refresh}
         now={now}
+        onDirty={setMessageTyped}
       />
     </div>
   );

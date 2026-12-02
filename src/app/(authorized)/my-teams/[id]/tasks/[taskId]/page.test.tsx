@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import TaskPage from '@/app/(authorized)/my-teams/[id]/tasks/[taskId]/page';
@@ -230,15 +230,81 @@ it('sends the reviewer to the new version when one came meanwhile (409 submissio
   await userEvent.type(within(panel).getByLabelText('Yorum'), 'Eğriyi ekle');
   await userEvent.click(within(panel).getByRole('button', { name: 'Düzeltme iste' }));
   expect(await within(panel).findByRole('alert')).toHaveTextContent('yeni bir sürüm geldi');
-  expect(await within(panel).findByText(/2\. sürüm/)).toBeInTheDocument();
-  // The typing stays for the new version
-  expect(within(panel).getByLabelText('Yorum')).toHaveValue('Eğriyi ekle');
+  expect(await within(panel).findByText('2. sürüm geldi')).toBeInTheDocument();
   expect(api.review).toHaveBeenCalledWith('airlab', 't1', 'u1', {
     version: 1,
     decision: 'return',
     comment: 'Eğriyi ekle',
     score: null,
   });
+  // Not reviewed unseen: the reviewer turns to the new version first; the typing stays
+  expect(within(panel).getByRole('button', { name: 'Düzeltme iste' })).toBeDisabled();
+  expect(within(panel).getByLabelText('Yorum')).toHaveValue('Eğriyi ekle');
+  api.review.mockResolvedValue(detail({ ...LINES[0], status: 'returned', state: 'returned' }));
+  await userEvent.click(within(panel).getByRole('button', { name: 'Son sürümü değerlendir' }));
+  await userEvent.click(within(panel).getByRole('button', { name: 'Düzeltme iste' }));
+  await waitFor(() =>
+    expect(api.review).toHaveBeenLastCalledWith('airlab', 't1', 'u1', {
+      version: 2,
+      decision: 'return',
+      comment: 'Eğriyi ekle',
+      score: null,
+    }),
+  );
+});
+
+it('does not review a version the scan’s reading brought in unseen', async () => {
+  workspace('leader');
+  api.getTask.mockResolvedValue(leaderTask());
+  api.assignments.mockResolvedValue(LINES);
+  const scanning = submission({
+    version: 1,
+    files: [
+      { mediaId: 'm1', name: 'odev.zip', type: 'application/zip', size: 10, scan: 'pending' },
+    ],
+  });
+  api.assignment
+    .mockResolvedValueOnce(detail({ ...LINES[0], submissions: [scanning], can: { review: true } }))
+    .mockResolvedValue(
+      detail({
+        ...LINES[0],
+        submissions: [submission({ id: 's2', version: 2 }), scanning],
+        can: { review: true },
+      }),
+    );
+  render(<TaskPage />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Ege Kurt: Teslim edildi' }));
+  const panel = await screen.findByRole('dialog', { name: 'Teslim · Ege Kurt' });
+  await within(panel).findByText(/1\. sürüm/);
+  await userEvent.type(within(panel).getByRole('spinbutton'), '8');
+  // The scan is read again every ten seconds; this reading brings a second version
+  await act(async () => {
+    jest.advanceTimersByTime(10_000);
+  });
+  expect(await within(panel).findByText('2. sürüm geldi')).toBeInTheDocument();
+  expect(within(panel).getByRole('button', { name: 'Kabul et' })).toBeDisabled();
+  expect(within(panel).getByRole('spinbutton')).toHaveValue(8);
+  expect(api.review).not.toHaveBeenCalled();
+});
+
+it('asks before leaving a review typed in the side panel', async () => {
+  workspace('leader');
+  api.getTask.mockResolvedValue(leaderTask());
+  api.assignments.mockResolvedValue(LINES);
+  api.assignment.mockResolvedValue(
+    detail({ ...LINES[0], submissions: [submission()], can: { review: true, comment: true } }),
+  );
+  render(<TaskPage />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Ege Kurt: Teslim edildi' }));
+  const panel = await screen.findByRole('dialog', { name: 'Teslim · Ege Kurt' });
+  await userEvent.type(await within(panel).findByLabelText('Yorum'), 'Güzel');
+  await userEvent.click(within(panel).getByRole('button', { name: 'Sonraki' }));
+  expect(await screen.findByText('Kaydedilmemiş değişiklikler silinsin mi?')).toBeInTheDocument();
+  // Still on the same person until the question is answered
+  expect(
+    screen.getByRole('dialog', { name: 'Teslim · Ege Kurt', hidden: true }),
+  ).toBeInTheDocument();
+  expect(api.assignment).toHaveBeenCalledTimes(1);
 });
 
 it('asks for a new due when returning a person whose close has passed', async () => {
@@ -462,6 +528,52 @@ describe('a member', () => {
     );
   });
 
+  it('closes the form once a version is sent, behind "Yeni sürüm gönder"', async () => {
+    workspace('member');
+    api.getTask.mockResolvedValue(memberTask({ submissionType: 'text' }));
+    api.assignment.mockResolvedValue(detail({ can: { submit: true }, canSubmit: true }));
+    api.submit.mockResolvedValue(
+      detail({
+        status: 'submitted',
+        state: 'submitted',
+        versions: 1,
+        canSubmit: true,
+        can: { submit: true, comment: true },
+        submissions: [submission({ kind: 'text', files: [], text: 'Cevabım' })],
+      }),
+    );
+    render(<TaskPage />);
+    await userEvent.type(await screen.findByLabelText('Metin'), 'Cevabım');
+    await userEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
+    expect(await screen.findByRole('button', { name: 'Yeni sürüm gönder' })).toBeInTheDocument();
+    // No form left full: a second press cannot send the same version again
+    expect(screen.queryByLabelText('Metin')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /teslim et$/i })).not.toBeInTheDocument();
+    expect(api.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the assignment again and closes the form when core refuses the version', async () => {
+    workspace('member');
+    api.getTask.mockResolvedValue(memberTask({ submissionType: 'text' }));
+    api.assignment
+      .mockResolvedValueOnce(detail({ can: { submit: true }, canSubmit: true }))
+      .mockResolvedValue(
+        detail({
+          closeAt: '2026-12-02T08:59:00Z',
+          canSubmit: false,
+          submitRefusal: 'submission_closed',
+          can: { submit: false, comment: true },
+        }),
+      );
+    api.submit.mockRejectedValue(new ProblemError(409, 'Conflict', { code: 'submission_closed' }));
+    render(<TaskPage />);
+    await userEvent.type(await screen.findByLabelText('Metin'), 'Cevabım');
+    await userEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
+    expect(await screen.findByText('Teslim Bugün 11:59 kapandı.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Teslim et' })).not.toBeInTheDocument();
+    expect(api.assignment).toHaveBeenCalledTimes(2);
+  });
+
   it('says "Tamamladım" for a task without content', async () => {
     workspace('member');
     api.getTask.mockResolvedValue(memberTask({ submissionType: 'none', maxScore: null }));
@@ -520,8 +632,13 @@ describe('a member', () => {
     expect(await screen.findByText('Dosya taramada reddedildi')).toBeInTheDocument();
     expect(screen.getByText('Teslim edildi')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'odev.zip: aç' })).not.toBeInTheDocument();
-    // The new version starts without the rejected file
+    // A new version is written only when asked for; it starts without the rejected file
+    expect(screen.queryByRole('button', { name: 'Yeniden teslim et' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni sürüm gönder' }));
     expect(screen.getByRole('button', { name: 'Yeniden teslim et' })).toBeInTheDocument();
+    expect(screen.queryByText('odev.zip', { selector: 'p' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect(screen.getByRole('button', { name: 'Yeni sürüm gönder' })).toBeInTheDocument();
   });
 
   it('reads the review and writes under it', async () => {

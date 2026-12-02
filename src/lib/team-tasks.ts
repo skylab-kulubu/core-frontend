@@ -129,6 +129,35 @@ export function handedIn(counts: Partial<TaskCounts> | undefined): number {
   );
 }
 
+/**
+ * The counts of the assignments the reader sees, as core counts a task's (out-of-scope ones only
+ * in `outOfScope`): a Sub-team's Leader reads their own people's lines, not the whole task's.
+ */
+export function countsOf(
+  lines: ReadonlyArray<Pick<Assignment, 'state' | 'outOfScope'>>,
+): TaskCounts {
+  const counts: TaskCounts = {
+    assigned: 0,
+    missing: 0,
+    submitted: 0,
+    late: 0,
+    returned: 0,
+    accepted: 0,
+    excused: 0,
+    outOfScope: 0,
+    total: 0,
+  };
+  for (const line of lines) {
+    if (line.outOfScope) {
+      counts.outOfScope += 1;
+      continue;
+    }
+    counts[line.state] += 1;
+    counts.total += 1;
+  }
+  return counts;
+}
+
 /** The parts of a task's bar, in the order drawn, each with its colour. */
 export const TASK_BAR: ReadonlyArray<{ state: AssignmentState; label: string; tone: string }> = [
   { state: 'accepted', label: 'Kabul edildi', tone: 'bg-emerald-400' },

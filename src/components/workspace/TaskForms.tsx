@@ -11,7 +11,7 @@ import { Switch } from '@/components/chrome/Switch';
 import { TextArea } from '@/components/chrome/TextArea';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { ScopePicker } from '@/components/workspace/MeetingForms';
-import type { RosterPerson } from '@/components/workspace/team-roster';
+import { peopleInScope, type RosterPerson } from '@/components/workspace/team-roster';
 import {
   workspacesApi,
   type SubmissionType,
@@ -302,7 +302,10 @@ export function TaskDrawer({
             <ScopePicker
               summary={summary}
               value={form.scope}
-              onChange={(scope) => set({ scope })}
+              // A narrower scope drops the people named outside it
+              onChange={(scope) =>
+                set({ scope, people: peopleInScope(roster, scope, form.people) })
+              }
             />
             <Switch
               checked={form.named}

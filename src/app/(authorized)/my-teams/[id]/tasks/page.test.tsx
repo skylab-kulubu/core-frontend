@@ -27,6 +27,7 @@ jest.mock('@/lib/api/workspaces', () => ({
   ...jest.requireActual('@/lib/api/workspaces'),
   workspacesApi: {
     listTasks: jest.fn(),
+    assignments: jest.fn(),
     createTask: jest.fn(),
     publishTask: jest.fn(),
     updateTask: jest.fn(),
@@ -144,6 +145,44 @@ it('lists a member’s own tasks by their own due, with Geç and Eksik', async (
   expect(screen.queryByRole('button', { name: /Taslak/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: /Geçmiş\s*1/ }));
   expect(screen.getByText('Kabul · 9')).toBeInTheDocument();
+});
+
+it('counts a Sub-team’s Leader’s own people, not the whole task', async () => {
+  workspace('subteam_leader');
+  api.listTasks.mockResolvedValue([
+    task({
+      id: 'cv',
+      title: 'Hafta 10: RNN',
+      can: { review: true, readAssignments: true },
+      counts: counts({ assigned: 12, submitted: 5 }),
+    }),
+  ]);
+  api.assignments.mockResolvedValue([
+    {
+      ...assignment({ userId: 'u1', state: 'submitted' }),
+      firstName: 'A',
+      lastName: 'B',
+      erased: false,
+      canReview: true,
+    },
+    {
+      ...assignment({ userId: 'u2' }),
+      firstName: 'C',
+      lastName: 'D',
+      erased: false,
+      canReview: true,
+    },
+  ]);
+  render(<TasksPage />);
+  expect(
+    await screen.findByRole('img', { name: 'Değerlendirme bekliyor 1, Atandı 1' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText('1/2')).toBeInTheDocument();
+  expect(api.assignments).toHaveBeenCalledWith('airlab', 'cv');
+  const views = screen.getByRole('group', { name: 'Görevler' });
+  expect(
+    within(views).getByRole('button', { name: /Değerlendirme bekleyen\s*1/ }),
+  ).toBeInTheDocument();
 });
 
 it('gives DK the managers’ views without Görev ekle', async () => {
