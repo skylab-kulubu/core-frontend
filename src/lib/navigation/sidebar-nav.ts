@@ -99,7 +99,7 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
   // A Team workspace's member lands here: the code field, their meetings, their rate
   {
     href: '/my-work',
-    label: 'Benim işlerim',
+    label: 'İşlerim',
     keywords: 'yoklama kodu toplantı',
     visibleWhen: ({ context }) => context.workspaceVisible === true,
   },
@@ -309,7 +309,7 @@ const WORKSPACE_ONLY = new Set(['/my-work', '/my-teams']);
 
 /**
  * The console's name in the sidebar brand: "Ekibim" for whom the panel is only their Team's
- * workspace (Benim işlerim and Ekibim), "Yönetim" for anyone else.
+ * workspace (İşlerim and Ekibim), "Yönetim" for anyone else.
  */
 export function consoleName(user: UserDto, context: SidebarNavigationContext = {}): string {
   const links = filterSidebarNavForUser(user, context);

@@ -103,6 +103,20 @@ describe('the rate', () => {
     expect(rateFor('x', rates, [])).toBeUndefined();
   });
 
+  it('without meetings, is the active Season’s, else the one that started last', () => {
+    // core lists the Seasons in no order of time
+    const rates = [rate('now', 0.9), rate('old', 0.5)];
+    const seasons = [
+      { id: 'old', active: false, startDate: '2025-09-15T00:00:00Z' },
+      { id: 'now', active: true, startDate: '2026-09-15T00:00:00Z' },
+    ];
+    expect(rateFor('t', rates, [], seasons)?.rate).toBe(0.9);
+    const none = seasons.map((season) => ({ ...season, active: false }));
+    expect(rateFor('t', [rate('old', 0.5), rate('now', 0.9)], [], none)?.rate).toBe(0.9);
+    // Several rates and nothing to tell them apart: none rather than a guess
+    expect(rateFor('t', rates, [])).toBeUndefined();
+  });
+
   it('is a whole percent, none with nothing to divide', () => {
     expect(ratePercent(rate(null, 0.818))).toBe(82);
     expect(ratePercent(rate(null, null))).toBeNull();

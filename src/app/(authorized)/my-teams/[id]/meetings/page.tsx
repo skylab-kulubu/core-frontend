@@ -11,7 +11,11 @@ import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar'
 import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { MeetingDrawer, SeriesDrawer } from '@/components/workspace/MeetingForms';
-import { useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
+import {
+  LeaveForTeamPage,
+  WorkspaceSummaryNotice,
+  useTeamWorkspace,
+} from '@/components/workspace/TeamWorkspace';
 import { workspacesApi, type Meeting, type MeetingSeries } from '@/lib/api/workspaces';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
@@ -20,6 +24,7 @@ import {
   dayLabel,
   managesSomething,
   meetingHref,
+  managesScope,
   meetingProblemMessage,
   meetingStateChip,
   meetingStateLabel,
@@ -93,7 +98,7 @@ export default function MeetingsPage() {
     return { upcoming, past, series: lists?.series ?? [] };
   }, [lists, now]);
 
-  if (!workspace) return <EmptyState kind="failed" title="Bu ekibin çalışma alanı yok" />;
+  if (!workspace) return <LeaveForTeamPage />;
 
   // One date of a series (or a meeting on its own) off, with Geri al on the toast and the row
   async function toggleCancel(meeting: Meeting) {
@@ -264,14 +269,17 @@ export default function MeetingsPage() {
             id: 'menu',
             width: '2.5rem',
             interactive: true,
-            cell: (s: MeetingSeries) => (
-              <RowMenu rowName={s.title}>
-                <MenuItem onClick={() => setSeriesDrawer({ series: s })}>Düzenle</MenuItem>
-                <MenuItem destructive onClick={() => archiveSeries(s)}>
-                  Seriyi durdur
-                </MenuItem>
-              </RowMenu>
-            ),
+            // core lets change a series only whom manages its whole scope: a Sub-team's
+            // Leader not the whole Team's series
+            cell: (s: MeetingSeries) =>
+              managesScope(summary, s.scope) ? (
+                <RowMenu rowName={s.title}>
+                  <MenuItem onClick={() => setSeriesDrawer({ series: s })}>Düzenle</MenuItem>
+                  <MenuItem destructive onClick={() => archiveSeries(s)}>
+                    Seriyi durdur
+                  </MenuItem>
+                </RowMenu>
+              ) : null,
           },
         ]
       : []),
@@ -279,6 +287,7 @@ export default function MeetingsPage() {
 
   return (
     <div className={cn('flex min-w-0 flex-col gap-4', fits && 'md:min-h-0 md:flex-1')}>
+      <WorkspaceSummaryNotice workspace={workspace} />
       <CommandBar label="Toplantı komutları">
         {manages ? (
           <>

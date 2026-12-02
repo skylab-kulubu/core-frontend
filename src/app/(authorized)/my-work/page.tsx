@@ -3,6 +3,7 @@
 import { Progress, cn } from '@skylab-kulubu/skylcn-ui';
 import { MapPin, Video } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
@@ -12,6 +13,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { AbsenceNotice } from '@/components/workspace/AbsenceNotice';
 import { CheckInForm } from '@/components/workspace/CheckInForm';
 import { ProblemError } from '@/lib/api/core';
+import { seasonsApi } from '@/lib/api/seasons';
 import { workspacesApi, type MyWork, type WorkMeeting } from '@/lib/api/workspaces';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
@@ -22,6 +24,7 @@ import {
   ratePercent,
   rateFor,
   timeRange,
+  type SeasonFacts,
   workspaceTeamName,
 } from '@/lib/team-workspace';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
@@ -34,7 +37,7 @@ type State =
   | { kind: 'loading' }
   | { kind: 'off' }
   | { kind: 'failed'; message: string }
-  | { kind: 'ready'; work: MyWork };
+  | { kind: 'ready'; work: MyWork; seasons: SeasonFacts[] };
 
 function MeetingItem({
   meeting,
@@ -88,11 +91,11 @@ function MeetingItem({
   );
 }
 
-function Rates({ work }: { work: MyWork }) {
+function Rates({ work, seasons }: { work: MyWork; seasons: SeasonFacts[] }) {
   return (
     <div className="flex flex-col gap-4">
       {work.teams.map((team) => {
-        const rate = rateFor(team.id, work.attendanceRates, work.meetings);
+        const rate = rateFor(team.id, work.attendanceRates, work.meetings, seasons);
         const percent = ratePercent(rate);
         const came = rate ? rate.present + rate.late : 0;
         const counted = rate ? came + rate.absent : 0;
@@ -121,18 +124,23 @@ function Rates({ work }: { work: MyWork }) {
 }
 
 /**
- * Benim işlerim: where a Team workspace's member lands. The one "Yoklama kodu" field, their
+ * İşlerim: where a Team workspace's member lands. The one "Yoklama kodu" field, their
  * meetings of today and the next 14 days (core's GET /v1/users/me/work) with their own status
  * or "Katılamayacağım", and their attendance rate per Team.
  */
 export default function MyWorkPage() {
+  const router = useRouter();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [now, setNow] = useState<Date | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const work = await workspacesApi.myWork();
-      setState({ kind: 'ready', work });
+      // The Seasons only tell which rate is this Season's; without them the rate may be left out
+      const [work, seasons] = await Promise.all([
+        workspacesApi.myWork(),
+        seasonsApi.list().catch(() => []),
+      ]);
+      setState({ kind: 'ready', work, seasons: seasons ?? [] });
       setNow(new Date());
     } catch (cause) {
       if (cause instanceof ProblemError && cause.status === 404) setState({ kind: 'off' });
@@ -149,6 +157,12 @@ export default function MyWorkPage() {
   const today = Boolean(
     work && now && work.meetings.some((m) => dayLabel(m.startsAt, now) === 'Bugün'),
   );
+  // The workspace off (core 404): the page does not exist; the panel's home decides where to go
+  const off = state.kind === 'off';
+  useEffect(() => {
+    if (off) router.replace('/dashboard');
+  }, [off, router]);
+
   useEffect(() => {
     if (!today) return;
     const timer = setInterval(() => {
@@ -157,19 +171,13 @@ export default function MyWorkPage() {
     return () => clearInterval(timer);
   }, [today, load]);
 
-  if (state.kind === 'loading' || (work && !now)) return <PageSkeleton variant="detail" />;
-  if (state.kind === 'off') {
-    return (
-      <div className="space-y-4">
-        <PageHeader title="Benim işlerim" />
-        <EmptyState kind="first-use" title="Ekip çalışma alanı kapalı" />
-      </div>
-    );
+  if (state.kind === 'loading' || state.kind === 'off' || (work && !now)) {
+    return <PageSkeleton variant="detail" />;
   }
   if (state.kind === 'failed') {
     return (
       <div className="space-y-4">
-        <PageHeader title="Benim işlerim" />
+        <PageHeader title="İşlerim" />
         <EmptyState kind="failed" title={state.message} onRetry={() => void load()} />
       </div>
     );
@@ -181,7 +189,7 @@ export default function MyWorkPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4">
-      <PageHeader title="Benim işlerim" description={names || undefined} />
+      <PageHeader title="İşlerim" description={names || undefined} />
       {work.teams.length === 0 ? (
         <EmptyState kind="first-use" title="Çalışma alanı olan ekibin yok" />
       ) : (
@@ -214,7 +222,7 @@ export default function MyWorkPage() {
             </div>
           </ObjectCard>
           <ObjectCard title="Devam oranım">
-            <Rates work={work} />
+            <Rates work={work} seasons={state.kind === 'ready' ? state.seasons : []} />
           </ObjectCard>
         </div>
       )}

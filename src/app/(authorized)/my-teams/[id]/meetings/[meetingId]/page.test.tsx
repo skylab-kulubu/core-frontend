@@ -15,7 +15,10 @@ jest.mock('next/navigation', () => ({
   usePathname: () => '/my-teams/airlab/meetings/m1',
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
-jest.mock('@/components/workspace/TeamWorkspace', () => ({ useTeamWorkspace: jest.fn() }));
+jest.mock('@/components/workspace/TeamWorkspace', () => ({
+  ...jest.requireActual('@/components/workspace/TeamWorkspace'),
+  useTeamWorkspace: jest.fn(),
+}));
 jest.mock('@/lib/api/workspaces', () => ({
   ...jest.requireActual('@/lib/api/workspaces'),
   workspacesApi: {
@@ -218,4 +221,77 @@ it('lets a Leader open a scheduled meeting’s attendance', async () => {
   render(<MeetingPage />);
   await user.click(await screen.findByRole('button', { name: 'Yoklamayı aç' }));
   expect(api.openAttendance).toHaveBeenCalledWith('airlab', 'm1');
+});
+
+it('waits for the 15 minutes before the start to offer opening the attendance', async () => {
+  workspace('leader', true);
+  api.getMeeting.mockResolvedValue(
+    meeting({
+      status: 'scheduled',
+      startsAt: '2099-12-01T15:00:00Z',
+      endsAt: '2099-12-01T16:30:00Z',
+    }),
+  );
+  api.attendance.mockResolvedValue({ ...ROWS, status: 'scheduled' });
+  render(<MeetingPage />);
+  const open = await screen.findByRole('button', { name: 'Yoklamayı aç' });
+  expect(open).toBeDisabled();
+  expect(open).toHaveAttribute('title', 'Yoklama başlangıçtan en çok 15 dakika önce açılır.');
+});
+
+it('lists people whose accounts were erased apart, with nothing to change on them', async () => {
+  workspace('leader', true);
+  api.getMeeting.mockResolvedValue(meeting({ status: 'closed' }));
+  const erased = {
+    userId: null,
+    firstName: '',
+    lastName: '',
+    erased: true,
+    status: 'absent' as const,
+    source: 'close',
+    markedAt: '2026-12-01T18:30:00Z',
+    notice: null,
+  };
+  api.attendance.mockResolvedValue({
+    ...ROWS,
+    status: 'closed',
+    counts: { present: 1, late: 0, excused: 0, absent: 2, pending: 0, notices: 0 },
+    // Two erased lines with the same status and time: each keeps a row of its own
+    rows: [ROWS.rows![0], erased, { ...erased }],
+  });
+  const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  render(<MeetingPage />);
+  expect(await screen.findAllByText('Silinmiş kullanıcı')).toHaveLength(2);
+  expect(screen.getAllByRole('button', { name: /eylemler$/ })).toHaveLength(1);
+  expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+  errors.mockRestore();
+});
+
+it('offers no change of the meeting until the workspace’s summary is read, and says why', async () => {
+  const user = userEvent.setup();
+  const reload = jest.fn();
+  (useTeamWorkspace as jest.Mock).mockReturnValue({
+    teamId: 'airlab',
+    team: { ...TEAM, role: 'leader' },
+    summary: null,
+    summaryFailed: true,
+    groupPages: true,
+    reload,
+  });
+  api.getMeeting.mockResolvedValue(meeting({ status: 'scheduled' }));
+  api.attendance.mockResolvedValue({ ...ROWS, status: 'scheduled' });
+  render(<MeetingPage />);
+  expect(await screen.findByText('Ekip bilgisi yüklenemedi')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+  expect(reload).toHaveBeenCalled();
+});
+
+it('keeps a manager’s list when core answers no lines', async () => {
+  workspace('leader', true);
+  api.getMeeting.mockResolvedValue(meeting());
+  api.attendance.mockResolvedValue({ ...ROWS, rows: null });
+  render(<MeetingPage />);
+  expect(await screen.findByText('Beklenen kimse yok')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Yoklamam' })).toBeNull();
 });

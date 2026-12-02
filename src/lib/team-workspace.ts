@@ -303,18 +303,31 @@ export function scopeLabel(
     .join(', ');
 }
 
+/** What the rate's choice reads of a Season (core GET /v1/seasons, open to every signed-in person). */
+export type SeasonFacts = { id: string; active: boolean; startDate?: string };
+
 /**
- * The person's rate at a Team this Season: the Season of the Team's meetings in "Benim
- * işlerim" (core answers every Season the person has rows in); without one, the last listed.
+ * The person's rate at a Team this Season (core answers every Season the person has rows in, in
+ * no order of time): the Season of the Team's meetings in "İşlerim", else the active
+ * Season, else the one that started last; with no Seasons to read, the only rate there is.
+ * core is to mark the Season now itself; then this reads that.
  */
 export function rateFor(
   teamId: string,
   rates: readonly AttendanceRate[],
   meetings: readonly Pick<Meeting, 'teamId' | 'seasonId'>[],
+  seasons: readonly SeasonFacts[] = [],
 ): AttendanceRate | undefined {
   const own = rates.filter((rate) => rate.teamId === teamId);
-  const season = meetings.find((m) => m.teamId === teamId && m.seasonId)?.seasonId;
-  return (season && own.find((rate) => rate.seasonId === season)) || own[own.length - 1];
+  const of = (id: string | null | undefined) =>
+    id ? own.find((rate) => rate.seasonId === id) : undefined;
+  const meetingSeason = meetings.find((m) => m.teamId === teamId && m.seasonId)?.seasonId;
+  const active = seasons.find((season) => season.active)?.id;
+  const latest = own
+    .map((rate) => ({ rate, start: seasons.find((s) => s.id === rate.seasonId)?.startDate }))
+    .filter((row): row is { rate: AttendanceRate; start: string } => Boolean(row.start))
+    .sort((a, b) => b.start.localeCompare(a.start))[0]?.rate;
+  return of(meetingSeason) ?? of(active) ?? latest ?? (own.length === 1 ? own[0] : undefined);
 }
 
 /** The rate as a whole percent; null with nothing to divide. */
@@ -342,6 +355,24 @@ export const WEEKDAYS = [
 
 export function weekdayName(weekday: number): string {
   return WEEKDAYS[weekday - 1] ?? String(weekday);
+}
+
+/**
+ * Whether the reader manages every Group of a scope, as core decides a series' change: the whole
+ * Team's managers any scope; a Sub-team's Leader a scope of their Sub-teams alone (`[]`, the
+ * whole Team, is not theirs).
+ */
+export function managesScope(
+  summary: Pick<WorkspaceSummary, 'team' | 'can' | 'subTeams'> | null | undefined,
+  scope: readonly string[],
+): boolean {
+  if (!summary) return false;
+  if (summary.can.manage) return true;
+  const named = scope.filter((id) => id !== summary.team.id);
+  return (
+    named.length > 0 &&
+    named.every((id) => summary.subTeams.some((team) => team.id === id && team.canManage))
+  );
 }
 
 /** Whether the role writes anything in the workspace (a reader writes nothing). */

@@ -58,3 +58,62 @@ it('asks for the code when the address carries none', () => {
   render(<CheckInPage />);
   expect(screen.getByRole('textbox', { name: 'Yoklama kodu' })).toBeInTheDocument();
 });
+
+it.each([
+  [new ProblemError(409, 'x', { code: 'meeting_closed' }), 'Bu toplantının yoklaması kapandı.'],
+  [
+    new ProblemError(403, 'x', { code: 'not_in_scope' }),
+    'Bu toplantı senin ekibinin ya da alt ekibinin değil.',
+  ],
+  [
+    new ProblemError(429, 'x', { code: 'rate_limited', fields: { retryAfterSeconds: 300 } }),
+    'Çok fazla yanlış kod. 5 dakika sonra yeniden dene.',
+  ],
+])('says why the QR’s code was refused (%#)', async (problem, text) => {
+  const user = userEvent.setup();
+  api.checkIn.mockRejectedValue(problem);
+  render(<CheckInPage />);
+  await user.click(screen.getByRole('button', { name: 'Katıldım' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(text);
+});
+
+it('lets the person pick the meeting when the QR’s code is open at two', async () => {
+  const user = userEvent.setup();
+  const options = [
+    { id: 'm1', title: 'Haftalık toplantı', startsAt: '', endsAt: '', team: TEAM },
+    { id: 'm9', title: 'CV okuma', startsAt: '', endsAt: '', team: TEAM },
+  ];
+  api.checkIn
+    .mockRejectedValueOnce(new ProblemError(409, 'x', { code: 'ambiguous', fields: { options } }))
+    .mockResolvedValueOnce({
+      meeting: options[1],
+      status: 'present',
+      markedAt: '2026-12-02T15:04:00Z',
+      already: false,
+    });
+  render(<CheckInPage />);
+  await user.click(screen.getByRole('button', { name: 'Katıldım' }));
+  await user.click(await screen.findByRole('button', { name: 'AIR LAB · CV okuma' }));
+  expect(api.checkIn).toHaveBeenLastCalledWith({ code: '482913', via: 'qr', meetingId: 'm9' });
+  expect(await screen.findByText('AIR LAB · CV okuma')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('drops the QR’s refusal once a typed code goes through', async () => {
+  const user = userEvent.setup();
+  api.checkIn
+    .mockRejectedValueOnce(new ProblemError(422, 'x', { code: 'code_expired' }))
+    .mockResolvedValueOnce({
+      meeting: { id: 'm1', title: 'Haftalık toplantı', startsAt: '', endsAt: '', team: TEAM },
+      status: 'late',
+      markedAt: '2026-12-02T15:14:00Z',
+      already: false,
+    });
+  render(<CheckInPage />);
+  await user.click(screen.getByRole('button', { name: 'Katıldım' }));
+  await user.type(await screen.findByRole('textbox', { name: 'Yoklama kodu' }), '552-108');
+  await user.click(screen.getByRole('button', { name: 'Katıldım' }));
+  expect(api.checkIn).toHaveBeenLastCalledWith({ code: '552108', via: 'code' });
+  expect(await screen.findByText('Geç · 18:14')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});

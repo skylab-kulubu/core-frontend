@@ -13,7 +13,7 @@ export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/sessions': 'Oturumlar',
   '/teams': 'Ekipler',
   '/my-teams': 'Ekibim',
-  '/my-work': 'Benim işlerim',
+  '/my-work': 'İşlerim',
   '/my-work/check-in': 'Yoklama',
   '/management-memberships': 'Dönem devri',
   '/subject-requests': 'KVKK başvuruları',

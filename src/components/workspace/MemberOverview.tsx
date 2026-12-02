@@ -9,6 +9,7 @@ import { StatusChip } from '@/components/chrome/StatusChip';
 import { AbsenceNotice } from '@/components/workspace/AbsenceNotice';
 import { CheckInForm } from '@/components/workspace/CheckInForm';
 import { useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
+import { seasonsApi } from '@/lib/api/seasons';
 import { workspacesApi, type AttendanceRate, type Meeting } from '@/lib/api/workspaces';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
@@ -43,11 +44,15 @@ export function MemberOverview() {
   const load = useCallback(async () => {
     if (!teamId) return;
     try {
-      const [meetings, work] = await Promise.all([
+      const [meetings, work, seasons] = await Promise.all([
         workspacesApi.listMeetings(teamId),
         workspacesApi.myWork(),
+        seasonsApi.list().catch(() => []),
       ]);
-      setData({ meetings, rate: rateFor(teamId, work.attendanceRates, work.meetings) });
+      setData({
+        meetings,
+        rate: rateFor(teamId, work.attendanceRates, work.meetings, seasons ?? []),
+      });
       setNow(new Date());
       setError(null);
     } catch (cause) {

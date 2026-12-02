@@ -265,7 +265,7 @@ describe('panelHomeBeforeAnswers', () => {
     expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB/LIDERLER']))).toBe('/dashboard');
   });
 
-  it('waits for core when a Team workspace could put Benim işlerim before the events', () => {
+  it('waits for core when a Team workspace could put İşlerim before the events', () => {
     expect(panelHomeBeforeAnswers(person(['/UYELER/ORGANIZASYON/GECEKODU']))).toBeUndefined();
     expect(
       panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB'], ['certificate:revoke'])),
@@ -282,24 +282,22 @@ describe('Team workspace (TEAM_WORKSPACE)', () => {
   const member = person(['/UYELER/ARGE/AIRLAB']);
   const leader = person(['/UYELER/ARGE/AIRLAB/LIDERLER']);
 
-  it('gives a member Benim işlerim and Ekibim, and lands them on Benim işlerim', () => {
-    expect(shape(member, { workspaceVisible: true })).toEqual([
-      [null, ['Benim işlerim', 'Ekibim']],
-    ]);
+  it('gives a member İşlerim and Ekibim, and lands them on İşlerim', () => {
+    expect(shape(member, { workspaceVisible: true })).toEqual([[null, ['İşlerim', 'Ekibim']]]);
     expect(panelHome(member, { workspaceVisible: true, settled: true })).toBe('/my-work');
     expect(consoleName(member, { workspaceVisible: true })).toBe('Ekibim');
   });
 
-  it('adds Benim işlerim after Özet for a Leader, who keeps the console’s name', () => {
+  it('adds İşlerim after Özet for a Leader, who keeps the console’s name', () => {
     const context = { managedTeamsVisible: true, workspaceVisible: true };
     expect(shape(leader, context)).toEqual([
-      [null, ['Özet', 'Benim işlerim', 'Etkinlikler', 'Ekibim', 'Sertifika şablonları']],
+      [null, ['Özet', 'İşlerim', 'Etkinlikler', 'Ekibim', 'Sertifika şablonları']],
     ]);
     expect(panelHome(leader, context)).toBe('/dashboard');
     expect(consoleName(leader, context)).toBe('Yönetim');
   });
 
-  it('gives ADMIN and YK Benim işlerim but no Ekibim: they reach a Team from the club', () => {
+  it('gives ADMIN and YK İşlerim but no Ekibim: they reach a Team from the club', () => {
     const links = filterSidebarNavForUser(person(['/UYELER/YK']), { workspaceVisible: true });
     expect(links.map((link) => link.href)).toContain('/my-work');
     expect(links.map((link) => link.href)).not.toContain('/my-teams');
@@ -311,7 +309,7 @@ describe('Team workspace (TEAM_WORKSPACE)', () => {
     expect(consoleName(member, {})).toBe('Yönetim');
   });
 
-  it('lands a GECEKODU member on Benim işlerim when they have a workspace, else the events', () => {
+  it('lands a GECEKODU member on İşlerim when they have a workspace, else the events', () => {
     const gecekodu = person(['/UYELER/ORGANIZASYON/GECEKODU']);
     expect(panelHome(gecekodu, { workspaceVisible: true })).toBe('/my-work');
     expect(panelHome(gecekodu, { workspaceVisible: false })).toBe('/events');

@@ -2,7 +2,7 @@ import { coreFetch } from './core';
 
 /**
  * core's Team workspace (e-skylab ADR 0096; core docs/team-workspace.md): a top Team's meetings,
- * their series and attendance, "Benim işlerim". Every type and route the panel uses is here, so a
+ * their series and attendance, "İşlerim". Every type and route the panel uses is here, so a
  * change in core's contract is made in one file.
  */
 

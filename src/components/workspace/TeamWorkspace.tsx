@@ -1,6 +1,8 @@
 'use client';
 
-import { useParams, usePathname } from 'next/navigation';
+import { Button, Notice } from '@skylab-kulubu/skylcn-ui';
+import { RotateCw } from 'lucide-react';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import {
   createContext,
   useCallback,
@@ -12,7 +14,7 @@ import {
 } from 'react';
 import { ObjectPage, ObjectPageHeader } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
-import { Forbidden } from '@/components/chrome/PageState';
+import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { GroupWorkspace } from '@/components/identity/group/GroupWorkspace';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
@@ -20,6 +22,7 @@ import { workspacesApi, type WorkspaceSummary, type WorkspaceTeam } from '@/lib/
 import { useCapabilities } from '@/lib/capabilities-context';
 import type { WorkspacePage } from '@/lib/group-page';
 import { ROLE_LABELS, meetingsHref, workspaceTeamName, workspaceTeams } from '@/lib/team-workspace';
+import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
 export type TeamWorkspaceValue = {
   teamId: string;
@@ -38,6 +41,51 @@ const TeamWorkspaceContext = createContext<TeamWorkspaceValue | null>(null);
 /** The Team workspace of the open Team page; null for a Team without one (or the switch off). */
 export function useTeamWorkspace(): TeamWorkspaceValue | null {
   return useContext(TeamWorkspaceContext);
+}
+
+/**
+ * Says the workspace's summary (role, Sub-teams, settings) could not be read, with a way to read
+ * it again: without it the pages offer no command that writes (Toplantı ekle, Düzenle).
+ */
+export function WorkspaceSummaryNotice({
+  workspace,
+}: {
+  workspace: Pick<TeamWorkspaceValue, 'summaryFailed' | 'reload'> | null;
+}) {
+  if (!workspace?.summaryFailed) return null;
+  return (
+    <Notice
+      tone="danger"
+      title="Ekip bilgisi yüklenemedi"
+      action={
+        <Button size="sm" variant="outline" className={BUTTON_TEXT} onClick={workspace.reload}>
+          <RotateCw aria-hidden />
+          Yeniden dene
+        </Button>
+      }
+    >
+      Toplantı ekleme ve düzenleme bu bilgi gelene kadar kapalı.
+    </Notice>
+  );
+}
+
+/**
+ * A workspace page opened where the Team has no workspace (the switch off, a Team outside the
+ * pilot): back to the Team's own page, as if the address did not exist.
+ */
+export function LeaveForTeamPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const capabilities = useCapabilities();
+  const ready = capabilities.status === 'ready';
+  const href = `/my-teams/${encodeURIComponent(decodeURIComponent(params.id))}`;
+  useEffect(() => {
+    if (ready) router.replace(href);
+  }, [ready, href, router]);
+  if (capabilities.status === 'failed') {
+    return <EmptyState kind="failed" title="Ekip çalışma alanı okunamadı" />;
+  }
+  return <PageSkeleton />;
 }
 
 /** The workspace's pages for now (Görevler, Oylamalar, … come with their own tickets). */

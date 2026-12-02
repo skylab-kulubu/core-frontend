@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import MyWorkPage from '@/app/(authorized)/my-work/page';
 import { ProblemError } from '@/lib/api/core';
+import { seasonsApi } from '@/lib/api/seasons';
 import { workspacesApi, type MyWork, type WorkMeeting } from '@/lib/api/workspaces';
+
+const mockReplace = jest.fn();
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: mockReplace, push: jest.fn() }),
+}));
+jest.mock('@/lib/api/seasons', () => ({ seasonsApi: { list: jest.fn() } }));
 
 jest.mock('@/lib/api/workspaces', () => ({
   ...jest.requireActual('@/lib/api/workspaces'),
@@ -97,13 +104,14 @@ beforeEach(() => {
   });
   jest.clearAllMocks();
   api.myWork.mockResolvedValue(WORK);
+  (seasonsApi.list as jest.Mock).mockResolvedValue([]);
 });
 
 afterEach(() => jest.useRealTimers());
 
 it('lists the meetings with the one code field in the open one, and the rate per Team', async () => {
   render(<MyWorkPage />);
-  expect(await screen.findByRole('heading', { name: 'Benim işlerim' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'İşlerim' })).toBeInTheDocument();
   expect(screen.getAllByRole('textbox', { name: 'Yoklama kodu' })).toHaveLength(1);
   expect(screen.getByText(/Yoklama açık/)).toHaveTextContent('Yoklama açık · 18:00–19:30');
   expect(screen.getByRole('link', { name: 'Tasarım toplantısı' })).toHaveAttribute(
@@ -187,7 +195,9 @@ it('sends "Katılamayacağım" with a short note, warning against health details
   api.putNotice.mockResolvedValue({ note: 'Sınavım var', at: '' });
   render(<MyWorkPage />);
   await user.click(await screen.findByRole('button', { name: 'Katılamayacağım' }));
-  expect(screen.getByText(/Sağlık bilgisi yazma/)).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Kısa not' })).toHaveAccessibleDescription(
+    /Sağlık bilgisi yazma/,
+  );
   await user.type(screen.getByRole('textbox', { name: 'Kısa not' }), 'Sınavım var');
   await user.click(screen.getByRole('button', { name: 'Bildir' }));
   expect(api.putNotice).toHaveBeenCalledWith('artlab', 'm2', 'Sınavım var');
@@ -207,8 +217,26 @@ it('keeps the code field when no meeting awaits a code yet', async () => {
   expect(await screen.findByRole('textbox', { name: 'Yoklama kodu' })).toBeInTheDocument();
 });
 
-it('says the workspace is off when core answers 404', async () => {
+it('leaves for the panel’s home when the workspace is off (core 404)', async () => {
   api.myWork.mockRejectedValue(new ProblemError(404, 'Not Found'));
   render(<MyWorkPage />);
-  expect(await screen.findByText('Ekip çalışma alanı kapalı')).toBeInTheDocument();
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/dashboard'));
+  expect(screen.queryByRole('heading', { name: 'İşlerim' })).not.toBeInTheDocument();
+});
+
+it('shows the rate of the active Season when core lists several, in no order of time', async () => {
+  api.myWork.mockResolvedValue({
+    ...WORK,
+    meetings: [],
+    attendanceRates: [
+      { teamId: 'airlab', seasonId: 'now', present: 6, late: 0, excused: 0, absent: 4, rate: 0.6 },
+      { teamId: 'airlab', seasonId: 'old', present: 9, late: 0, excused: 0, absent: 1, rate: 0.9 },
+    ],
+  });
+  (seasonsApi.list as jest.Mock).mockResolvedValue([
+    { id: 'old', name: '2025-2026', active: false, startDate: '2025-09-15T00:00:00Z' },
+    { id: 'now', name: '2026-2027', active: true, startDate: '2026-09-14T00:00:00Z' },
+  ]);
+  render(<MyWorkPage />);
+  expect(await screen.findByText('AIR LAB · 6 / 10 toplantı')).toBeInTheDocument();
 });

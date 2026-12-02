@@ -131,7 +131,9 @@ export function CheckInForm({
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
+      {/* The form checks the code itself: "482 913" and "482-913" are both six digits */}
       <form
+        noValidate
         className="flex items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
@@ -147,7 +149,6 @@ export function CheckInForm({
           aria-label="Yoklama kodu"
           inputMode="numeric"
           autoComplete="one-time-code"
-          pattern="[0-9 ]*"
           maxLength={7}
           placeholder="6 haneli kod"
           value={text}

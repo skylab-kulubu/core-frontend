@@ -20,7 +20,11 @@ import {
 } from '@/components/workspace/AttendanceScreen';
 import { CheckInForm } from '@/components/workspace/CheckInForm';
 import { MeetingDrawer } from '@/components/workspace/MeetingForms';
-import { useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
+import {
+  LeaveForTeamPage,
+  WorkspaceSummaryNotice,
+  useTeamWorkspace,
+} from '@/components/workspace/TeamWorkspace';
 import {
   workspacesApi,
   type AttendanceLine,
@@ -34,6 +38,7 @@ import {
   ATTENDANCE_LABELS,
   OPEN_BEFORE_MS,
   attendanceChipKind,
+  attendanceOpensNow,
   attendanceLabel,
   dateLabel,
   lineName,
@@ -51,6 +56,11 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /** While the attendance is open, its managers' list is read again this often. */
 const LIVE_MS = 5_000;
+/** While a meeting is scheduled, the clock is looked at this often ("Yoklamayı aç" waits for it). */
+const CLOCK_MS = 30_000;
+
+/** A line with a key of its own: an erased person's lines have no id. */
+type Line = AttendanceLine & { key: string };
 
 type View = 'all' | AttendanceStatus;
 
@@ -120,6 +130,7 @@ export default function MeetingPage() {
   const [editing, setEditing] = useState(false);
   const [view, setView] = useState<View>('all');
   const [query, setQuery] = useState('');
+  const [now, setNow] = useState(() => new Date());
 
   const load = useCallback(async () => {
     if (!teamId) return;
@@ -142,7 +153,15 @@ export default function MeetingPage() {
 
   const manages = Boolean(meeting?.can.manage);
   const open = meeting?.status === 'open';
-  const readsRows = Boolean(list?.rows);
+  // A manager reads the lines even when core answers none (never the member's view)
+  const readsRows = Boolean(list?.rows) || manages;
+  const scheduled = meeting?.status === 'scheduled';
+  useEffect(() => {
+    if (!scheduled) return;
+    setNow(new Date());
+    const timer = setInterval(() => setNow(new Date()), CLOCK_MS);
+    return () => clearInterval(timer);
+  }, [scheduled]);
   useEffect(() => {
     if (!open || !readsRows) return;
     const timer = setInterval(() => {
@@ -159,7 +178,14 @@ export default function MeetingPage() {
   const expected = counts
     ? counts.present + counts.late + counts.excused + counts.absent + counts.pending
     : 0;
-  const rows = useMemo(() => list?.rows ?? [], [list]);
+  const rows = useMemo<Line[]>(
+    () =>
+      (list?.rows ?? []).map((line, index) => ({
+        ...line,
+        key: line.userId ?? `silinmis-${index}`,
+      })),
+    [list],
+  );
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('tr-TR');
     return rows.filter(
@@ -169,7 +195,7 @@ export default function MeetingPage() {
     );
   }, [rows, view, query]);
 
-  if (!workspace) return <EmptyState kind="failed" title="Bu ekibin çalışma alanı yok" />;
+  if (!workspace) return <LeaveForTeamPage />;
   if (error && !meeting) {
     return <EmptyState kind="failed" title={error} onRetry={() => void load()} />;
   }
@@ -203,7 +229,7 @@ export default function MeetingPage() {
   }
 
   const noticed = rows.filter((line) => line.status === 'pending' && line.notice).length;
-  const excusedAtClose = summary?.settings.absenceNoticeExcused !== false;
+  const excusedAtClose = summary?.settings?.absenceNoticeExcused !== false;
   const pending = counts?.pending ?? 0;
   const closeWords =
     excusedAtClose && noticed
@@ -238,7 +264,7 @@ export default function MeetingPage() {
       id: 'name',
       width: 'minmax(0,1fr)',
       header: 'Üye',
-      cell: (line: AttendanceLine) => (
+      cell: (line: Line) => (
         <DataListTitle
           title={lineName(line)}
           subtitle={
@@ -255,14 +281,14 @@ export default function MeetingPage() {
       id: 'state',
       width: '9.5rem',
       header: 'Yoklama',
-      cell: (line: AttendanceLine) => <StatusCell line={line} />,
+      cell: (line: Line) => <StatusCell line={line} />,
     },
     {
       id: 'source',
       width: '9rem',
       from: 'md' as const,
       header: 'Nasıl',
-      cell: (line: AttendanceLine) => (
+      cell: (line: Line) => (
         <span className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
           {line.status === 'pending' ? '—' : sourceLabel(line.source)}
         </span>
@@ -274,7 +300,7 @@ export default function MeetingPage() {
             id: 'menu',
             width: '2.5rem',
             interactive: true,
-            cell: (line: AttendanceLine) =>
+            cell: (line: Line) =>
               line.userId && (meeting.status === 'open' || line.status !== 'pending') ? (
                 <RowMenu rowName={lineName(line)}>
                   {MARKS.map((status) => (
@@ -307,6 +333,7 @@ export default function MeetingPage() {
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      <WorkspaceSummaryNotice workspace={workspace} />
       {manages ? (
         <CommandBar label="Toplantı komutları">
           {meeting.status === 'scheduled' ? (
@@ -315,12 +342,19 @@ export default function MeetingPage() {
                 primary
                 icon={Play}
                 label="Yoklamayı aç"
-                disabled={busy}
+                disabled={busy || !attendanceOpensNow(meeting, now)}
+                title={
+                  attendanceOpensNow(meeting, now)
+                    ? undefined
+                    : 'Yoklama başlangıçtan en çok 15 dakika önce açılır.'
+                }
                 onClick={() =>
                   void run(() => workspacesApi.openAttendance(teamId, meetingId), 'Yoklama açıldı')
                 }
               />
-              <Command icon={Pencil} label="Düzenle" onClick={() => setEditing(true)} />
+              {summary ? (
+                <Command icon={Pencil} label="Düzenle" onClick={() => setEditing(true)} />
+              ) : null}
               <Command
                 icon={CalendarX}
                 label="Bu tarihi iptal et"
@@ -338,7 +372,9 @@ export default function MeetingPage() {
             <>
               <Command primary icon={Square} label="Yoklamayı kapat" onClick={closeAttendance} />
               <Command icon={Monitor} label="Yoklama ekranı" onClick={() => setScreen(true)} />
-              <Command icon={Pencil} label="Düzenle" onClick={() => setEditing(true)} />
+              {summary ? (
+                <Command icon={Pencil} label="Düzenle" onClick={() => setEditing(true)} />
+              ) : null}
             </>
           ) : null}
           {meeting.status === 'cancelled' ? (
@@ -427,7 +463,7 @@ export default function MeetingPage() {
         />
       ) : null}
 
-      {list.rows && meeting.status !== 'cancelled' ? (
+      {(list.rows || manages) && meeting.status !== 'cancelled' ? (
         <section className="flex flex-col gap-3">
           <ListToolbar<View>
             query={query}
@@ -443,7 +479,7 @@ export default function MeetingPage() {
             <DataList
               columns={columns}
               rows={shown}
-              getRowId={(line) => line.userId ?? `${line.status}-${line.markedAt}`}
+              getRowId={(line) => line.key}
               rowLabel={(line) => lineName(line)}
             />
           ) : (

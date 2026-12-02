@@ -7,18 +7,27 @@ import { createPortal } from 'react-dom';
 import { CodeQr } from '@/components/workspace/CodeQr';
 import { workspacesApi, type MeetingCode } from '@/lib/api/workspaces';
 import { checkInUrl, formatCode } from '@/lib/team-workspace';
+import { useBackgroundInert } from '@/lib/ui/use-background-inert';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
 /** After a failed read, the next one this soon (the code before stays valid one more slot). */
 const RETRY_MS = 3_000;
 /** A read a little after the slot turns, so core answers the new code. */
 const TURN_MS = 250;
+/**
+ * How long past its slot a code may stay on screen while the next read is on its way. Past it
+ * the code is taken away: the room would type a code that is turning stale (core takes the slot
+ * before for one more slot only) and get code_expired.
+ */
+export const STALE_AFTER_MS = 3_000;
 
 export type CodeState = {
   code: MeetingCode | null;
   /** Whole seconds until the code shown turns. */
   secondsLeft: number;
   failed: boolean;
+  /** The slot of the last code read has passed and no new code came: it is not shown. */
+  stale: boolean;
 };
 
 /**
@@ -72,7 +81,8 @@ export function useMeetingCode(teamId: string, meetingId: string, enabled: boole
   }, [enabled]);
 
   const secondsLeft = code ? Math.max(0, Math.ceil(code.secondsLeft - (now - readAt) / 1000)) : 0;
-  return { code, secondsLeft, failed };
+  const stale = Boolean(code && now - readAt > code.secondsLeft * 1000 + STALE_AFTER_MS);
+  return { code, secondsLeft, failed, stale };
 }
 
 /** The panel's address for the QR: where this page is served. */
@@ -88,12 +98,22 @@ export function CodeBlock({
   state: CodeState;
   size?: 'card' | 'screen';
 }) {
-  const { code, secondsLeft, failed } = state;
+  const { code, secondsLeft, failed, stale } = state;
   const screen = size === 'screen';
-  if (!code) {
+  if (!code || stale) {
     return (
-      <p className={screen ? 'text-muted-foreground text-xl' : 'text-muted-foreground text-sm'}>
-        {failed ? 'Kod alınamadı; yeniden deneniyor.' : 'Kod alınıyor…'}
+      <p
+        role={stale || failed ? 'alert' : undefined}
+        className={cn(
+          stale || failed ? 'text-warning' : 'text-muted-foreground',
+          screen ? 'text-xl' : 'text-sm',
+        )}
+      >
+        {stale
+          ? 'Yeni kod alınamadı; yeniden deneniyor. Bağlantıyı denetle.'
+          : failed
+            ? 'Kod alınamadı; yeniden deneniyor.'
+            : 'Kod alınıyor…'}
       </p>
     );
   }
@@ -168,9 +188,13 @@ export function AttendanceScreen({
   useEffect(() => {
     close.current = onClose;
   }, [onClose]);
+  // A modal: the page under it takes no focus or clicks (Tab stays in the screen)
+  useBackgroundInert(true, ref);
 
   useEffect(() => {
     const node = ref.current;
+    // Focus goes back where it was (the "Yoklama ekranı" command) once the screen closes
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     node?.focus();
     // The browser may refuse full screen (no gesture, an iframe): the overlay still covers the page
     node?.requestFullscreen?.().catch(() => undefined);
@@ -188,6 +212,7 @@ export function AttendanceScreen({
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('fullscreenchange', onFullscreen);
       if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+      opener?.focus();
     };
   }, []);
 
@@ -218,8 +243,8 @@ export function AttendanceScreen({
       <CodeBlock state={state} size="screen" />
       <div className="text-center">
         <p className="text-foreground text-2xl">
-          Panel’de <span className="font-semibold">Benim işlerim › Yoklama kodu</span> alanına yaz
-          ya da QR’ı okut
+          Panel’de <span className="font-semibold">İşlerim › Yoklama kodu</span> alanına yaz ya da
+          QR’ı okut
         </p>
         <p className="text-muted-foreground mt-3 text-xl tabular-nums">
           {came} / {expected} kişi yoklama verdi

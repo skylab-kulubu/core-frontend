@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Input, cn } from '@skylab-kulubu/skylcn-ui';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { workspacesApi, type Meeting } from '@/lib/api/workspaces';
 import { meetingProblemMessage } from '@/lib/team-workspace';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -36,6 +36,7 @@ export function AbsenceNotice({
   const [note, setNote] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hintId = useId();
   const notice = meeting.mine?.notice ?? null;
   const editable = meeting.status === 'scheduled' || meeting.status === 'open';
 
@@ -114,11 +115,12 @@ export function AbsenceNotice({
         aria-label="Kısa not"
         placeholder="Kısa not (isteğe bağlı)"
         maxLength={NOTE_MAX}
+        aria-describedby={hintId}
         value={note}
         autoFocus
         onChange={(event) => setNote(event.target.value)}
       />
-      <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+      <p id={hintId} className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
         Sağlık bilgisi yazma. Not toplantıdan 30 gün sonra silinir.
       </p>
       <div className="flex gap-2">

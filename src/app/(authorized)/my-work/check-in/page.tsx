@@ -3,6 +3,7 @@
 import { Button, Card, cn } from '@skylab-kulubu/skylcn-ui';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import {
   CheckInDone,
@@ -10,6 +11,7 @@ import {
   CheckInProblem,
   useCheckIn,
 } from '@/components/workspace/CheckInForm';
+import type { CheckInResult } from '@/lib/api/workspaces';
 import { MY_WORK_HREF, formatCode, normalizeCheckInCode } from '@/lib/team-workspace';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -22,14 +24,16 @@ export default function CheckInPage() {
   const params = useSearchParams();
   const code = normalizeCheckInCode(params.get('code') ?? '');
   const check = useCheckIn();
-  const done = check.result && !check.error;
+  // A code typed after the QR's was refused: its answer replaces the QR's refusal
+  const [typed, setTyped] = useState<CheckInResult | null>(null);
+  const done = typed ?? (check.result && !check.error ? check.result : null);
 
   return (
     <div className="mx-auto flex w-full max-w-md min-w-0 flex-col gap-4">
       <PageHeader title="Yoklama" />
       <Card className="flex flex-col gap-4 p-4">
-        {done && check.result ? (
-          <CheckInDone result={check.result} />
+        {done ? (
+          <CheckInDone result={done} />
         ) : code && !check.error ? (
           <>
             <p className="text-foreground-strong font-mono text-3xl tracking-[0.18em] tabular-nums">
@@ -48,11 +52,11 @@ export default function CheckInPage() {
           <>
             <CheckInProblem check={check} />
             <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>Ekrandaki kodu yaz.</p>
-            <CheckInForm autoFocus />
+            <CheckInForm autoFocus onDone={setTyped} />
           </>
         )}
         <Link href={MY_WORK_HREF} className={cn('text-skylab-300 hover:underline', TEXT_SECONDARY)}>
-          Benim işlerim
+          İşlerim
         </Link>
       </Card>
     </div>

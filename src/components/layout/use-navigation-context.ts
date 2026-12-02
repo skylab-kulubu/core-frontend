@@ -37,7 +37,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // Ekiplerim only once core names a Team the person leads (delegation on)
   const managedTeamsVisible =
     capabilities.status === 'ready' && (capabilities.data.managedTeams?.length ?? 0) > 0;
-  // Benim işlerim (and Ekibim for a member) only once core names a Team workspace of theirs
+  // İşlerim (and Ekibim for a member) only once core names a Team workspace of theirs
   const workspaceVisible = workspaceTeams(capabilities).length > 0;
   const settled = doors !== null && capabilities.status !== 'loading';
   const failed = doors?.failed === true || capabilities.status === 'failed';

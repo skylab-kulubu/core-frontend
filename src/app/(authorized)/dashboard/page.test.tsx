@@ -231,7 +231,7 @@ it('sends door staff with short links to their doors, first in their menu', () =
 
 it('sends a member who issues certificates to the events once core names no Team workspace', () => {
   signIn(['/UYELER/ARGE/WEBLAB'], ['certificate:issue']);
-  // A Team workspace would put Benim işlerim first: wait for core
+  // A Team workspace would put İşlerim first: wait for core
   const view = renderInChrome({ settled: false });
   expect(mockReplace).not.toHaveBeenCalled();
   view.rerender(
@@ -242,7 +242,7 @@ it('sends a member who issues certificates to the events once core names no Team
   expect(mockReplace).toHaveBeenCalledWith('/events');
 });
 
-it('sends a member of a Team workspace to Benim işlerim, not to "no page"', () => {
+it('sends a member of a Team workspace to İşlerim, not to "no page"', () => {
   signIn(['/UYELER/ARGE/AIRLAB']);
   renderInChrome({ settled: true, workspaceVisible: true });
   expect(mockReplace).toHaveBeenCalledWith('/my-work');
