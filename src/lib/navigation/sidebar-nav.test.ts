@@ -1,5 +1,6 @@
 import {
   buildSidebarNavigation,
+  consoleName,
   filterSidebarNavForUser,
   panelHome,
   panelHomeBeforeAnswers,
@@ -259,18 +260,59 @@ describe('panelHome', () => {
 });
 
 describe('panelHomeBeforeAnswers', () => {
-  it('settles Özet and a GECEKODU member’s events from the groups alone', () => {
+  it('settles Özet from the groups alone', () => {
     expect(panelHomeBeforeAnswers(person(['/UYELER/YK']))).toBe('/dashboard');
     expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB/LIDERLER']))).toBe('/dashboard');
-    expect(panelHomeBeforeAnswers(person(['/UYELER/ORGANIZASYON/GECEKODU']))).toBe('/events');
-    expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB'], ['certificate:revoke']))).toBe(
-      '/events',
-    );
+  });
+
+  it('waits for core when a Team workspace could put İşlerim before the events', () => {
+    expect(panelHomeBeforeAnswers(person(['/UYELER/ORGANIZASYON/GECEKODU']))).toBeUndefined();
+    expect(
+      panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB'], ['certificate:revoke'])),
+    ).toBeUndefined();
   });
 
   it('waits for the door list when Kapı could come before the person’s page', () => {
     expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB'], ['url:access']))).toBeUndefined();
     expect(panelHomeBeforeAnswers(person(['/UYELER/ARGE/WEBLAB']))).toBeUndefined();
+  });
+});
+
+describe('Team workspace (TEAM_WORKSPACE)', () => {
+  const member = person(['/UYELER/ARGE/AIRLAB']);
+  const leader = person(['/UYELER/ARGE/AIRLAB/LIDERLER']);
+
+  it('gives a member İşlerim and Ekibim, and lands them on İşlerim', () => {
+    expect(shape(member, { workspaceVisible: true })).toEqual([[null, ['İşlerim', 'Ekibim']]]);
+    expect(panelHome(member, { workspaceVisible: true, settled: true })).toBe('/my-work');
+    expect(consoleName(member, { workspaceVisible: true })).toBe('Ekibim');
+  });
+
+  it('adds İşlerim after Özet for a Leader, who keeps the console’s name', () => {
+    const context = { managedTeamsVisible: true, workspaceVisible: true };
+    expect(shape(leader, context)).toEqual([
+      [null, ['Özet', 'İşlerim', 'Etkinlikler', 'Ekibim', 'Sertifika şablonları']],
+    ]);
+    expect(panelHome(leader, context)).toBe('/dashboard');
+    expect(consoleName(leader, context)).toBe('Yönetim');
+  });
+
+  it('gives ADMIN and YK İşlerim but no Ekibim: they reach a Team from the club', () => {
+    const links = filterSidebarNavForUser(person(['/UYELER/YK']), { workspaceVisible: true });
+    expect(links.map((link) => link.href)).toContain('/my-work');
+    expect(links.map((link) => link.href)).not.toContain('/my-teams');
+  });
+
+  it('shows none of it while the switch is off: the member has no panel page', () => {
+    expect(shape(member, { workspaceVisible: false })).toEqual([]);
+    expect(panelHome(member, { workspaceVisible: false, settled: true })).toBeNull();
+    expect(consoleName(member, {})).toBe('Yönetim');
+  });
+
+  it('lands a GECEKODU member on İşlerim when they have a workspace, else the events', () => {
+    const gecekodu = person(['/UYELER/ORGANIZASYON/GECEKODU']);
+    expect(panelHome(gecekodu, { workspaceVisible: true })).toBe('/my-work');
+    expect(panelHome(gecekodu, { workspaceVisible: false })).toBe('/events');
   });
 });
 

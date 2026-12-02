@@ -78,6 +78,48 @@ describe('Ekibim', () => {
     expect(identityApi.managedGroups).not.toHaveBeenCalled();
   });
 
+  it('takes a member of one Team workspace straight to it', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      managedTeams: [],
+      workspace: {
+        mode: 'pilot',
+        teams: [{ id: 'g-air', code: 'AIRLAB', path: '/UYELER/ARGE/AIRLAB', role: 'member' }],
+        clubOverview: false,
+      },
+    });
+    render(<MyTeamsPage />);
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/my-teams/g-air'));
+    expect(identityApi.managedGroups).not.toHaveBeenCalled();
+  });
+
+  it('lists a member’s Team workspaces with their role in each', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      managedTeams: [{ id: 'g-web', path: '/UYELER/ARGE/WEBLAB', code: 'WEBLAB' }],
+      workspace: {
+        mode: 'on',
+        teams: [
+          { ...WEBLAB, role: 'leader' },
+          {
+            id: 'g-air',
+            code: 'AIRLAB',
+            path: '/UYELER/ARGE/AIRLAB',
+            displayName: { tr: 'AIR LAB' },
+            role: 'subteam_leader',
+          },
+          { id: 'g-art', code: 'ARTLAB', path: '/UYELER/SOSYAL/ARTLAB', role: 'member' },
+        ],
+        clubOverview: false,
+      },
+    });
+    (identityApi.managedGroups as jest.Mock).mockResolvedValue([WEBLAB]);
+    render(<MyTeamsPage />);
+    expect(await screen.findByRole('link', { name: /Web Geliştirme/ })).toHaveTextContent('Lider');
+    expect(screen.getByRole('link', { name: /AIR LAB/ })).toHaveTextContent('Alt ekip lideri');
+    expect(screen.getByRole('link', { name: /ARTLAB/ })).toHaveAttribute('href', '/my-teams/g-art');
+    expect(screen.getByRole('link', { name: /ARTLAB/ })).toHaveTextContent('Üye');
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   it('says the tree could not be read', async () => {
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({
       managedTeams: [{ id: 'g-web', path: '/UYELER/ARGE/WEBLAB', code: 'WEBLAB' }],

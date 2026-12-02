@@ -6,6 +6,7 @@ import { ticketsApi } from '@/lib/api/tickets';
 import type { SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
 import { showsManagementTerms } from '@/lib/management-terms';
 import { siteEditLinks } from '@/lib/site-edit-links';
+import { workspaceTeams } from '@/lib/team-workspace';
 import type { UserDto } from '@/types/api';
 
 /**
@@ -36,6 +37,8 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // Ekiplerim only once core names a Team the person leads (delegation on)
   const managedTeamsVisible =
     capabilities.status === 'ready' && (capabilities.data.managedTeams?.length ?? 0) > 0;
+  // İşlerim (and Ekibim for a member) only once core names a Team workspace of theirs
+  const workspaceVisible = workspaceTeams(capabilities).length > 0;
   const settled = doors !== null && capabilities.status !== 'loading';
   const failed = doors?.failed === true || capabilities.status === 'failed';
 
@@ -62,6 +65,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       hasDoorAssignment,
       appsVisible,
       managedTeamsVisible,
+      workspaceVisible,
       managementTermsVisible,
       subjectRequestsVisible,
       mapRegionsVisible,
@@ -73,6 +77,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       hasDoorAssignment,
       appsVisible,
       managedTeamsVisible,
+      workspaceVisible,
       managementTermsVisible,
       subjectRequestsVisible,
       mapRegionsVisible,
