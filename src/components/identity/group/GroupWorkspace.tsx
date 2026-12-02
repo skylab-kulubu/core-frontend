@@ -109,6 +109,8 @@ export function GroupWorkspace({
   const workPage = work.find(
     (page) => pathname === page.href || Boolean(pathname?.startsWith(`${page.href}/`)),
   );
+  // Üyeler, and a workspace page's own list (Toplantılar, not a meeting's page), are one list
+  const oneList = workPage ? pathname === workPage.href : section === 'members';
   const { user } = useAuth();
   const capabilities = useCapabilities();
   // core's group.write decides every change here (a DK member reads only); the
@@ -278,11 +280,11 @@ export function GroupWorkspace({
   return (
     <GroupWorkspaceContext.Provider value={value}>
       <ObjectPage
-        // Üyeler is one list: the band is one line and the list fits the screen (SkyForms)
-        fit={section === 'members'}
+        // One list: the band is one line and the list fits the screen (SkyForms)
+        fit={oneList}
         header={
           <ObjectPageHeader
-            line={section === 'members'}
+            line={oneList}
             eyebrow={GROUP_KIND_LABELS[kind]}
             title={title}
             section={

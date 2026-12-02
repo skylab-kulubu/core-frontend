@@ -5,7 +5,7 @@ import { CalendarPlus, Plus, RefreshCw, Repeat } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
-import { RowMenu } from '@/components/chrome/ListPage';
+import { ListBody, RowMenu, useListFitsScreen } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
 import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
@@ -47,6 +47,7 @@ function isUpcoming(meeting: Meeting, now: number): boolean {
  */
 export default function MeetingsPage() {
   const workspace = useTeamWorkspace();
+  const fits = useListFitsScreen();
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
   const [actionError, setActionError] = useState<string | null>(null);
@@ -278,7 +279,7 @@ export default function MeetingsPage() {
   ];
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className={cn('flex min-w-0 flex-col gap-4', fits && 'md:min-h-0 md:flex-1')}>
       <CommandBar label="Toplantı komutları">
         {manages ? (
           <>
@@ -319,48 +320,52 @@ export default function MeetingsPage() {
         </p>
       ) : null}
 
-      {error ? (
-        <EmptyState kind="failed" title={error} onRetry={() => void load()} />
-      ) : !lists ? (
-        <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>Yükleniyor…</p>
-      ) : view === 'series' ? (
-        shownSeries.length ? (
+      <ListBody label="Toplantılar">
+        {error ? (
+          <EmptyState kind="failed" title={error} onRetry={() => void load()} />
+        ) : !lists ? (
+          <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>Yükleniyor…</p>
+        ) : view === 'series' ? (
+          shownSeries.length ? (
+            <DataList
+              columns={seriesColumns}
+              rows={shownSeries}
+              getRowId={(s) => s.id}
+              rowLabel={(s) => s.title}
+            />
+          ) : (
+            <EmptyState
+              kind={q ? 'no-results' : 'first-use'}
+              title={q ? undefined : 'Seri yok'}
+              onClear={() => setQuery('')}
+            />
+          )
+        ) : shownMeetings.length ? (
           <DataList
-            columns={seriesColumns}
-            rows={shownSeries}
-            getRowId={(s) => s.id}
-            rowLabel={(s) => s.title}
+            columns={meetingColumns}
+            rows={shownMeetings}
+            getRowId={(m) => m.id}
+            rowLabel={(m) => m.title}
           />
         ) : (
           <EmptyState
             kind={q ? 'no-results' : 'first-use'}
-            title={q ? undefined : 'Seri yok'}
+            title={
+              q ? undefined : view === 'past' ? 'Geçmiş toplantı yok' : 'Yaklaşan toplantı yok'
+            }
+            action={
+              manages && !q && view === 'upcoming' ? (
+                <Command
+                  icon={CalendarPlus}
+                  label="Toplantı ekle"
+                  onClick={() => setMeetingDrawer(true)}
+                />
+              ) : undefined
+            }
             onClear={() => setQuery('')}
           />
-        )
-      ) : shownMeetings.length ? (
-        <DataList
-          columns={meetingColumns}
-          rows={shownMeetings}
-          getRowId={(m) => m.id}
-          rowLabel={(m) => m.title}
-        />
-      ) : (
-        <EmptyState
-          kind={q ? 'no-results' : 'first-use'}
-          title={q ? undefined : view === 'past' ? 'Geçmiş toplantı yok' : 'Yaklaşan toplantı yok'}
-          action={
-            manages && !q && view === 'upcoming' ? (
-              <Command
-                icon={CalendarPlus}
-                label="Toplantı ekle"
-                onClick={() => setMeetingDrawer(true)}
-              />
-            ) : undefined
-          }
-          onClear={() => setQuery('')}
-        />
-      )}
+        )}
+      </ListBody>
 
       {summary && manages ? (
         <>

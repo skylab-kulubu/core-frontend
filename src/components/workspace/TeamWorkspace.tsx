@@ -108,6 +108,8 @@ function WorkspaceFrame({ value, children }: { value: TeamWorkspaceValue; childr
   const pages = workspacePages(teamId);
   const open = pages.find((page) => pathname === page.href || pathname.startsWith(`${page.href}/`));
   const overview = pathname === base || pathname === `/my-teams/${teamId}`;
+  // A workspace page's own list (Toplantılar) fits the screen, as the Group's Üyeler does
+  const oneList = Boolean(open && pathname === open.href);
   const name = workspaceTeamName(value.summary?.team ?? team);
   const area = team.path.split('/').filter(Boolean).slice(-2, -1)[0];
   const role = value.summary?.role ?? team.role;
@@ -115,8 +117,10 @@ function WorkspaceFrame({ value, children }: { value: TeamWorkspaceValue; childr
 
   return (
     <ObjectPage
+      fit={oneList}
       header={
         <ObjectPageHeader
+          line={oneList}
           eyebrow={area ? `Ekip · ${area}` : 'Ekip'}
           title={name}
           section={open?.label}
