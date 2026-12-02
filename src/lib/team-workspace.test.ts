@@ -6,6 +6,7 @@ import {
   checkInUrl,
   dayLabel,
   formatCode,
+  meetingProblemMessage,
   istanbulLocalToIso,
   isoToIstanbulLocal,
   normalizeCheckInCode,
@@ -46,6 +47,16 @@ describe('checkInFailure', () => {
     expect(checkInFailure(problem(409, 'meeting_closed')).message).toMatch(/kapandı/);
     expect(checkInFailure(problem(403, 'not_in_scope')).message).toMatch(/alt ekibinin değil/);
     expect(checkInFailure(problem(404, '')).message).toBe('Yoklama şu an kapalı.');
+    // An account being erased: refused while the attendance is open too (core #510)
+    expect(checkInFailure(problem(409, 'not_expected')).message).toBe(
+      'Bu toplantıda yoklaman alınamıyor.',
+    );
+  });
+
+  it('says a manager’s mark of someone the meeting does not take', () => {
+    expect(meetingProblemMessage(problem(409, 'not_expected'), 'x')).toBe(
+      'Bu kişi bu toplantıda işaretlenemez.',
+    );
   });
 
   it('waits as long as core says after five wrong codes', () => {
@@ -94,6 +105,18 @@ describe('the rate', () => {
     excused: 0,
     absent: 0,
     rate: value,
+  });
+
+  it('is the one core marks as this Season’s, whatever the meetings and Seasons say', () => {
+    const marked = [
+      { ...rate('old', 0.5), current: false },
+      { ...rate('now', 0.9), current: true },
+    ];
+    expect(rateFor('t', marked, [{ teamId: 't', seasonId: 'old' }])?.rate).toBe(0.9);
+    const seasons = [{ id: 'old', active: true, startDate: '2025-09-15T00:00:00Z' }];
+    expect(rateFor('t', marked, [], seasons)?.rate).toBe(0.9);
+    // Marked, but nothing this Season yet: none, not the last Season's
+    expect(rateFor('t', [{ ...rate('old', 0.5), current: false }], [], seasons)).toBeUndefined();
   });
 
   it('is this Season’s: the one the Team’s meetings fall in', () => {
