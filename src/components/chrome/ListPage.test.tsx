@@ -62,6 +62,27 @@ describe('SummaryStrip', () => {
     // A card that only says is not a button
     expect(screen.queryByRole('button', { name: /Bu ay/ })).not.toBeInTheDocument();
   });
+
+  it('writes the figures on one line, as SkyForms does, not as cards', () => {
+    render(
+      <SummaryStrip
+        label="Grup sayıları"
+        items={[
+          { key: 'm', label: 'Üye', value: 34, href: '/groups/g/members' },
+          { key: 'l', label: 'Lider', value: 2, hint: '1 alt ekip' },
+        ]}
+      />,
+    );
+    const line = screen.getByRole('group', { name: 'Grup sayıları' });
+    expect(line).toHaveTextContent('Üye34·Lider21 alt ekip');
+    // A figure that counts a page opens it
+    expect(screen.getByRole('link', { name: 'Üye 34' })).toHaveAttribute(
+      'href',
+      '/groups/g/members',
+    );
+    // No figure is set in the cards' large type any more
+    expect(line.querySelector('.text-2xl')).toBeNull();
+  });
 });
 
 describe('ListFooter', () => {
