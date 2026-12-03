@@ -9,6 +9,7 @@ describe('role labels', () => {
     expect(roleName('event:manage')).toBe('Etkinlik yönetimi');
     expect(roleName('skynotify:mails:approve')).toBe('Onaylama');
     expect(appRoleName('skynotify', 'skynotify:mails:send')).toBe('Notify: Gönderme');
+    expect(appRoleName('skymail', 'skymail:manage')).toBe('SkyMail: Ekip kutusu (info@)');
     expect(appRoleName('forms', 'skyforms:access')).toBe('Forms erişimi');
   });
 
