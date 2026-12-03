@@ -153,6 +153,9 @@ const CODE_MESSAGES: Record<string, string> = {
   service_account: 'Servis hesabı buradan değiştirilmez.',
   account_not_active: 'Hesap silinmiş ya da siliniyor.',
   school_domain: 'Okul adresi buradan eklenmez; YTÜ hesabı bağlanınca gelir.',
+  // A club address (yildizskylab.com) put, proven or made primary, or a mail to a club Primary
+  club_domain:
+    'Kulüp adresi kişisel ya da birincil e-posta olamaz; okul ya da kişisel adresi birincil yap.',
   email_invalid: 'E-posta adresi geçerli değil.',
   email_taken: 'Bu adres başka bir hesapta.',
   email_not_verified: 'Önce kişisel adresi onayla.',
