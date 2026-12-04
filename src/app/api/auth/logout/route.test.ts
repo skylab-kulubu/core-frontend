@@ -43,7 +43,14 @@ describe('OAuth logout route', () => {
   const realFetch = global.fetch;
 
   afterEach(
-    saveEnv('AUTH_COOKIE_SECURE', 'OAUTH2_ISSUER', 'OAUTH2_CLIENT_ID', 'OAUTH2_CLIENT_SECRET'),
+    saveEnv(
+      'AUTH_COOKIE_SECURE',
+      'OAUTH2_ISSUER',
+      'OAUTH2_CLIENT_ID',
+      'OAUTH2_CLIENT_SECRET',
+      'APP_URL',
+      'OAUTH2_REDIRECT_URI',
+    ),
   );
 
   beforeEach(() => {
@@ -52,6 +59,8 @@ describe('OAuth logout route', () => {
     process.env.OAUTH2_ISSUER = ISSUER;
     process.env.OAUTH2_CLIENT_ID = 'superadmin';
     process.env.OAUTH2_CLIENT_SECRET = 'client-secret';
+    delete process.env.APP_URL;
+    delete process.env.OAUTH2_REDIRECT_URI;
     fakeKeycloak(() => new Response(null, { status: 204 }));
   });
 
@@ -231,6 +240,45 @@ describe('OAuth logout route', () => {
     expect(response.status).toBe(200);
     expect(endpoint).not.toHaveBeenCalled();
     expect(jar.sentNames()).toEqual(EVERY_SECURE_SESSION_COOKIE);
+  });
+
+  it("accepts the panel's own page behind the proxy, where Next sees 0.0.0.0:3000", async () => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    process.env.APP_URL = 'https://admin.yildizskylab.com';
+    const jar = fakeCookieStore({ '__Host-refresh_token': 'refresh-1' });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    const endpoint = fakeKeycloak(() => new Response(null, { status: 204 }));
+
+    const response = await POST(
+      new NextRequest('http://0.0.0.0:3000/api/auth/logout', {
+        method: 'POST',
+        headers: { origin: 'https://admin.yildizskylab.com' },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(endpoint).toHaveBeenCalledTimes(1);
+    expect(jar.sentNames()).toEqual(EVERY_SECURE_SESSION_COOKIE);
+  });
+
+  it("takes the panel's address from OAUTH2_REDIRECT_URI without APP_URL", async () => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    delete process.env.APP_URL;
+    process.env.OAUTH2_REDIRECT_URI = 'https://admin.yildizskylab.com/api/auth/callback';
+    const jar = fakeCookieStore({ '__Host-refresh_token': 'refresh-1' });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    fakeKeycloak(() => new Response(null, { status: 204 }));
+    const fromProxy = (origin: string) =>
+      POST(
+        new NextRequest('http://0.0.0.0:3000/api/auth/logout', {
+          method: 'POST',
+          headers: { origin },
+        }),
+      );
+
+    expect((await fromProxy('https://admin.yildizskylab.com')).status).toBe(200);
+    expect((await fromProxy('http://0.0.0.0:3000')).status).toBe(403);
+    expect((await fromProxy('https://evil.example')).status).toBe(403);
   });
 
   it.each([

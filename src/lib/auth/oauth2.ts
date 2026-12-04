@@ -23,6 +23,24 @@ function oauthErrorCode(body: string): string {
   }
 }
 
+/**
+ * The panel's public origin (`https://admin.yildizskylab.com`): APP_URL, else the origin of
+ * OAUTH2_REDIRECT_URI, else `null`. Behind the proxy the request's own URL says where Next listens
+ * (HOSTNAME/PORT, 0.0.0.0:3000), not the address the browser used, so checks that need the
+ * browser's origin compare with this.
+ */
+export function panelOrigin(): string | null {
+  for (const value of [process.env.APP_URL, process.env.OAUTH2_REDIRECT_URI]) {
+    if (!value) continue;
+    try {
+      return new URL(value).origin;
+    } catch {
+      // not a URL: try the next one
+    }
+  }
+  return null;
+}
+
 export function oauthClientId(): string {
   return process.env.OAUTH2_CLIENT_ID || '';
 }

@@ -82,4 +82,12 @@ describe('Giriş sayfası', () => {
     expect(await screen.findByRole('heading', { name: 'Çıkış yapıldı' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Giriş yap' })).toBeInTheDocument();
   });
+
+  it('says so when the sign-out failed, and offers to try again', async () => {
+    mockSearchParams = new URLSearchParams({ logout: 'failed' });
+    render(<LoginPage />);
+    expect(await screen.findByRole('heading', { name: 'Çıkış yapılamadı' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Çıkış yapıldı' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeInTheDocument();
+  });
 });

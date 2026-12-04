@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { endKeycloakSession } from '@/lib/auth/oauth2';
+import { endKeycloakSession, panelOrigin } from '@/lib/auth/oauth2';
 import { clearSessionCookies, readSessionRefreshToken } from '@/lib/auth/session-cookies';
 
 /**
@@ -23,16 +23,13 @@ async function endServerSession(refreshToken: string | null): Promise<void> {
 /**
  * Whether the request comes from a page of this panel. Browsers send Origin with every POST; a
  * missing one or another site's is refused, so no other site can sign the admin out (logout CSRF),
- * which now also ends their e-skylab session.
+ * which now also ends their e-skylab session. The panel's address comes from its settings
+ * (`panelOrigin`): behind the proxy the request's own URL is where Next listens, not the panel's
+ * address. Only without those settings (local development) does the request's origin count.
  */
 function fromThisPanel(request: NextRequest): boolean {
   const origin = request.headers.get('origin');
-  if (!origin) return false;
-  try {
-    return new URL(origin).host === request.nextUrl.host;
-  } catch {
-    return false;
-  }
+  return origin !== null && origin === (panelOrigin() ?? request.nextUrl.origin);
 }
 
 export async function POST(request: NextRequest) {
