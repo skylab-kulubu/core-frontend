@@ -30,8 +30,13 @@ function sentForm(endpoint: jest.Mock): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(String(init.body)));
 }
 
-function signOut() {
-  return POST(new NextRequest('https://admin.yildizskylab.com/api/auth/logout'));
+function signOut(origin: string | null = 'https://admin.yildizskylab.com') {
+  return POST(
+    new NextRequest('https://admin.yildizskylab.com/api/auth/logout', {
+      method: 'POST',
+      headers: origin ? { origin } : {},
+    }),
+  );
 }
 
 describe('OAuth logout route', () => {
@@ -65,7 +70,7 @@ describe('OAuth logout route', () => {
     });
     (cookies as jest.Mock).mockResolvedValue(jar.store);
 
-    const response = await POST(new NextRequest('https://admin.yildizskylab.com/api/auth/logout'));
+    const response = await signOut();
 
     expect(response.status).toBe(200);
     expect(jar.sentNames()).toEqual(EVERY_SECURE_SESSION_COOKIE);
@@ -79,7 +84,12 @@ describe('OAuth logout route', () => {
     const jar = fakeCookieStore({ auth_token: 'access-1', refresh_token: 'refresh-1' });
     (cookies as jest.Mock).mockResolvedValue(jar.store);
 
-    const response = await POST(new NextRequest('http://localhost:3000/api/auth/logout'));
+    const response = await POST(
+      new NextRequest('http://localhost:3000/api/auth/logout', {
+        method: 'POST',
+        headers: { origin: 'http://localhost:3000' },
+      }),
+    );
 
     expect(response.status).toBe(200);
     expect(jar.sentNames()).toEqual([
@@ -221,5 +231,22 @@ describe('OAuth logout route', () => {
     expect(response.status).toBe(200);
     expect(endpoint).not.toHaveBeenCalled();
     expect(jar.sentNames()).toEqual(EVERY_SECURE_SESSION_COOKIE);
+  });
+
+  it.each([
+    ['another site', 'https://evil.example'],
+    ['a sibling subdomain', 'https://place.yildizskylab.com'],
+    ['no Origin header', null],
+  ])('refuses a sign-out from %s and changes nothing', async (_name, origin) => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    const jar = fakeCookieStore({ '__Host-refresh_token': 'refresh-1' });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    const endpoint = fakeKeycloak(() => new Response(null, { status: 204 }));
+
+    const response = await signOut(origin);
+
+    expect(response.status).toBe(403);
+    expect(endpoint).not.toHaveBeenCalled();
+    expect(jar.sentNames()).toEqual([]);
   });
 });

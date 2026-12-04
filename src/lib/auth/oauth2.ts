@@ -9,6 +9,20 @@ function oauthEndpoint(path: string): string {
   return issuer ? `${issuer}/protocol/openid-connect/${path}` : '';
 }
 
+/**
+ * The OAuth `error` code of a Keycloak error body (RFC 6749 5.2), or `unknown`. Only this and the
+ * HTTP status reach the log or an error message: the description may name the person, and the
+ * body of a failed request is never echoed.
+ */
+function oauthErrorCode(body: string): string {
+  try {
+    const error = (JSON.parse(body) as { error?: unknown }).error;
+    return typeof error === 'string' && /^[a-z_]{1,64}$/.test(error) ? error : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 export function oauthClientId(): string {
   return process.env.OAUTH2_CLIENT_ID || '';
 }
@@ -87,16 +101,9 @@ export async function exchangeCodeForToken(
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    console.error('Token exchange failed:', {
-      status: response.status,
-      statusText: response.statusText,
-      body: errorText,
-      clientId,
-      redirectUri,
-      hasClientSecret: !!clientSecret,
-    });
-    throw new Error(`Token exchange failed: ${response.status} - ${errorText}`);
+    const code = oauthErrorCode(await response.text().catch(() => ''));
+    console.error('Token exchange failed:', { status: response.status, error: code });
+    throw new Error(`Token exchange failed: ${response.status} ${code}`);
   }
 
   const data = await response.json();
@@ -113,14 +120,6 @@ export async function exchangeCodeForToken(
  * unreachable, a 5xx) says nothing about the session and must not end it.
  */
 export class RefreshTokenRejectedError extends Error {}
-
-function isInvalidGrant(body: string): boolean {
-  try {
-    return (JSON.parse(body) as { error?: unknown }).error === 'invalid_grant';
-  } catch {
-    return false;
-  }
-}
 
 export async function refreshAccessToken(
   refreshToken: string,
@@ -148,14 +147,10 @@ export async function refreshAccessToken(
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    console.error('Token refresh failed:', {
-      status: response.status,
-      statusText: response.statusText,
-      body: errorText,
-    });
-    const message = `Token refresh failed: ${response.status} - ${errorText}`;
-    if (isInvalidGrant(errorText)) throw new RefreshTokenRejectedError(message);
+    const code = oauthErrorCode(await response.text().catch(() => ''));
+    console.error('Token refresh failed:', { status: response.status, error: code });
+    const message = `Token refresh failed: ${response.status} ${code}`;
+    if (code === 'invalid_grant') throw new RefreshTokenRejectedError(message);
     throw new Error(message);
   }
 
@@ -202,17 +197,7 @@ export async function endKeycloakSession(refreshToken: string): Promise<void> {
   });
   if (response.ok) return;
 
-  const errorText = await response.text().catch(() => '');
-  if (isInvalidGrant(errorText)) return;
-  throw new Error(`Keycloak logout failed: ${response.status} ${oauthErrorCode(errorText)}`);
-}
-
-/** The OAuth `error` code of a Keycloak error body, or `unknown`; never the description. */
-function oauthErrorCode(body: string): string {
-  try {
-    const error = (JSON.parse(body) as { error?: unknown }).error;
-    return typeof error === 'string' && /^[a-z_]{1,64}$/.test(error) ? error : 'unknown';
-  } catch {
-    return 'unknown';
-  }
+  const code = oauthErrorCode(await response.text().catch(() => ''));
+  if (code === 'invalid_grant') return;
+  throw new Error(`Keycloak logout failed: ${response.status} ${code}`);
 }

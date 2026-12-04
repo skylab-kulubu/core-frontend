@@ -20,7 +20,25 @@ async function endServerSession(refreshToken: string | null): Promise<void> {
   }
 }
 
+/**
+ * Whether the request comes from a page of this panel. Browsers send Origin with every POST; a
+ * missing one or another site's is refused, so no other site can sign the admin out (logout CSRF),
+ * which now also ends their e-skylab session.
+ */
+function fromThisPanel(request: NextRequest): boolean {
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  try {
+    return new URL(origin).host === request.nextUrl.host;
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: NextRequest) {
+  if (!fromThisPanel(request)) {
+    return NextResponse.json({ success: false }, { status: 403 });
+  }
   try {
     const cookieStore = await cookies();
 
