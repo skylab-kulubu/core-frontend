@@ -27,7 +27,15 @@ const door = (id: string, name: string) => ({
 });
 
 describe('DoorEventList', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // Before door()'s start, so SkySec stays ahead whatever day the tests run on.
+    jest.useFakeTimers({ advanceTimers: true, now: new Date('2026-12-01T12:00:00+03:00') });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
   it('goes straight to the one door the person staffs', async () => {
     (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([door('e1', 'SkyDays')]);

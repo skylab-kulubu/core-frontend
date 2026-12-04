@@ -85,6 +85,14 @@ describe('GET /api/auth/token', () => {
     for (const name of jar.sentNames()) {
       expect(jar.sent(name)).toEqual(expiredCookie());
     }
+    // Only the status and the OAuth error code reach the log, never Keycloak's description
+    expect(console.error).toHaveBeenCalledWith('Token refresh failed:', {
+      status: 400,
+      error: 'invalid_grant',
+    });
+    expect(JSON.stringify((console.error as jest.Mock).mock.calls)).not.toMatch(
+      /Session not active|revoked-refresh/,
+    );
   });
 
   it('keeps the session cookies when Keycloak is unreachable, since the refresh token may still be valid', async () => {

@@ -317,6 +317,9 @@ describe('coreProblemMessage for any core refusal', () => {
     expect(coreProblemMessage(new ProblemError(409, 'Conflict', { code: 'managed' }), 'x')).toBe(
       'Bu kısa link sistem tarafından yönetiliyor; buradan değiştirilemez.',
     );
+    expect(coreProblemMessage(problem(422, 'club_domain'), 'x')).toBe(
+      'Kulüp adresi kişisel ya da birincil e-posta olamaz; okul ya da kişisel adresi birincil yap.',
+    );
   });
 
   it("says core's own English titles without a code in Turkish", () => {
