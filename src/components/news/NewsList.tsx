@@ -197,8 +197,13 @@ export function NewsList({ kind }: { kind: NewsKind }) {
         const status = NEWS_STATUS[summaryStatus(row)];
         return (
           <span className="flex flex-wrap justify-end gap-1">
+            {/* On a phone the row keeps room for its title: the record's page says it */}
             {hasDraftOverLive(row) ? (
-              <StatusChip kind="pending" label="Taslakta değişiklik" />
+              <StatusChip
+                kind="pending"
+                label="Taslakta değişiklik"
+                className="hidden sm:inline-flex"
+              />
             ) : null}
             <StatusChip kind={status.chip} label={status.label} />
           </span>

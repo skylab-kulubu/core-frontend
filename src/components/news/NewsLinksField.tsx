@@ -21,23 +21,23 @@ export function NewsLinksField({
   return (
     <div className="space-y-2">
       {value.map((row, index) => (
-        <div key={index} className="flex flex-wrap items-center gap-2">
-          <Field
-            aria-label={`${index + 1}. bağlantının adı`}
-            placeholder="Ad"
-            className="min-w-32 flex-1"
-            value={row.label}
-            maxLength={NEWS_LIMITS.label}
-            onChange={(event) => edit(index, { label: event.target.value })}
-          />
-          <Field
-            aria-label={`${index + 1}. bağlantının adresi`}
-            placeholder="https://…"
-            inputMode="url"
-            className="min-w-48 flex-[2]"
-            value={row.url}
-            onChange={(event) => edit(index, { url: event.target.value })}
-          />
+        <div key={index} className="flex items-start gap-2">
+          <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <Field
+              aria-label={`${index + 1}. bağlantının adı`}
+              placeholder="Ad"
+              value={row.label}
+              maxLength={NEWS_LIMITS.label}
+              onChange={(event) => edit(index, { label: event.target.value })}
+            />
+            <Field
+              aria-label={`${index + 1}. bağlantının adresi`}
+              placeholder="https://…"
+              inputMode="url"
+              value={row.url}
+              onChange={(event) => edit(index, { url: event.target.value })}
+            />
+          </div>
           <Button
             type="button"
             size="sm"

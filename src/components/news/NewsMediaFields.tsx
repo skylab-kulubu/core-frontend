@@ -281,10 +281,10 @@ export function NewsGalleryField({
           {value.map((row, index) => (
             <li
               key={`${row.mediaId}-${index}`}
-              className="border-border-subtle flex flex-wrap items-start gap-2 rounded-md border p-2"
+              className="border-border-subtle flex items-start gap-2 rounded-md border p-2"
             >
-              <Thumb src={imageUrl(info.get(row.mediaId))} className="aspect-[4/3] w-24" />
-              <div className="grid min-w-48 flex-1 gap-1.5">
+              <Thumb src={imageUrl(info.get(row.mediaId))} className="aspect-[4/3] w-20 sm:w-24" />
+              <div className="grid min-w-0 flex-1 gap-1.5">
                 <Field
                   aria-label={`${index + 1}. fotoğrafın açıklaması (alt metin)`}
                   placeholder="Açıklama (alt metin)"
@@ -385,10 +385,10 @@ export function NewsAttachmentsField({
             return (
               <li
                 key={`${row.mediaId}-${index}`}
-                className="border-border-subtle flex flex-wrap items-center gap-2 rounded-md border p-2"
+                className="border-border-subtle flex items-center gap-2 rounded-md border p-2"
               >
                 <FileText className="text-subtle-foreground size-5 shrink-0" aria-hidden />
-                <div className="grid min-w-48 flex-1 gap-1">
+                <div className="grid min-w-0 flex-1 gap-1">
                   <Field
                     aria-label={`${index + 1}. dosyanın adı`}
                     value={row.label}

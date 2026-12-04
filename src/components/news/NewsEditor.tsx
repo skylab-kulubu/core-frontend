@@ -114,6 +114,11 @@ function mediaIds(form: NewsForm): string[] {
   ];
 }
 
+/** Whether the person submitted or wrote the version: their approval is their own (core's selfApproved). */
+function isOwn(version: NewsVersion, userId: string | undefined): boolean {
+  return Boolean(userId) && (version.submittedBy === userId || version.createdBy === userId);
+}
+
 /** A refusal for a decision without the note it needs. */
 const NOTE_MISSING = new Error('note');
 
@@ -141,18 +146,10 @@ function NoteField({
   );
 }
 
-function SideSection({
-  title,
-  children,
-  collapsible,
-}: {
-  title: string;
-  children: ReactNode;
-  collapsible?: boolean;
-}) {
+function SideSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card className="p-4">
-      <Section title={title} level={2} collapsible={collapsible} defaultOpen={!collapsible}>
+      <Section title={title} level={2}>
         <div className="space-y-3 pt-3">{children}</div>
       </Section>
     </Card>
@@ -423,7 +420,7 @@ export function NewsEditor({
     if (!view || !pending) return;
     const note = { value: '' };
     const title = pending.title || KIND_LABEL[kind];
-    const self = pending.submittedBy !== undefined && pending.submittedBy === userId;
+    const self = isOwn(pending, userId);
     const at = pending.approvedPublishAt ?? pending.publishAt;
     const questions = {
       approve: {
@@ -674,7 +671,7 @@ export function NewsEditor({
 
   const decisionPanel =
     decides && pending ? (
-      <Card className="flex flex-wrap items-center gap-3 p-3" role="region" aria-label="Karar">
+      <Card className="flex-row flex-wrap items-center gap-3 p-3" role="region" aria-label="Karar">
         <div className="min-w-48 flex-1 space-y-0.5">
           <p className="text-foreground text-sm font-medium">
             {leaderDecision ? 'Ön onayını bekliyor' : 'Onayını bekliyor'}
@@ -685,7 +682,7 @@ export function NewsEditor({
               Değişiklik notu: {pending.changeNote}
             </p>
           ) : null}
-          {!leaderDecision && pending.submittedBy && pending.submittedBy === userId ? (
+          {!leaderDecision && isOwn(pending, userId) ? (
             <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
               Kendi onayın olarak kaydedilecek.
             </p>
@@ -1079,7 +1076,7 @@ export function NewsEditor({
               />
             </Labelled>
           </SideSection>
-          <SideSection title="Arama ve paylaşım" collapsible>
+          <SideSection title="Arama ve paylaşım">
             <Labelled label="Arama başlığı" hint="Boşsa başlık kullanılır.">
               <Field
                 aria-label="Arama başlığı"
