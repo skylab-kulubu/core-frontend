@@ -360,18 +360,19 @@ export function NewsAttachmentsField({
     .map((row) => row.mediaId)
     .filter((id) => info.get(id)?.status === 'scanning')
     .join(',');
-  const polls = useRef(0);
   useEffect(() => {
     if (!scanning) return undefined;
+    // Each set of files waited on has its own reads: a new upload starts them again
+    let polls = 0;
     const timer = window.setInterval(() => {
-      polls.current += 1;
-      if (polls.current > SCAN_POLL_LIMIT) {
+      polls += 1;
+      if (polls > SCAN_POLL_LIMIT) {
         window.clearInterval(timer);
         return;
       }
       for (const id of scanning.split(',')) {
         mediaApi
-          .get(id)
+          .get(id, true)
           .then(onUploaded)
           .catch(() => undefined);
       }

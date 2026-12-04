@@ -22,13 +22,16 @@ const file = (over: Partial<Media>): Media => ({
   ...over,
 });
 
-function Files({ start }: { start: Media }) {
+function Files({ start, more = [] }: { start: Media; more?: Media[] }) {
   const [info, setInfo] = useState(() => new Map([[start.id, start]]));
+  const all = [start, ...more];
+  const shown = new Map(info);
+  for (const media of more) if (!shown.has(media.id)) shown.set(media.id, media);
   return (
     <NewsAttachmentsField
-      value={[{ mediaId: start.id, label: 'Program' }]}
+      value={all.map((media) => ({ mediaId: media.id, label: media.name }))}
       onChange={() => undefined}
-      info={info}
+      info={shown}
       onUploaded={(media) => setInfo((current) => new Map(current).set(media.id, media))}
     />
   );
@@ -50,7 +53,8 @@ describe('News attachments', () => {
     await act(async () => {
       jest.advanceTimersByTime(SCAN_POLL_MS);
     });
-    expect(mediaApi.get).toHaveBeenCalledWith('f1');
+    // Past the read the page keeps a moment: the scan's end must show
+    expect(mediaApi.get).toHaveBeenCalledWith('f1', true);
     expect(screen.getByText('Taranıyor')).toBeInTheDocument();
     await act(async () => {
       jest.advanceTimersByTime(SCAN_POLL_MS);
@@ -71,5 +75,23 @@ describe('News attachments', () => {
     });
     expect(mediaApi.get).not.toHaveBeenCalled();
     expect(screen.queryByText('Taranıyor')).not.toBeInTheDocument();
+  });
+
+  it('reads again for a new file once the reads for the earlier ones ran out', async () => {
+    (mediaApi.get as jest.Mock).mockImplementation(async (id: string) => file({ id }));
+    const { rerender } = render(<Files start={file({})} />);
+    await act(async () => {
+      jest.advanceTimersByTime(SCAN_POLL_MS * 70);
+    });
+    const spent = (mediaApi.get as jest.Mock).mock.calls.length;
+    expect(spent).toBe(60);
+    rerender(<Files start={file({})} more={[file({ id: 'f2', name: 'ek.pdf' })]} />);
+    await act(async () => {
+      jest.advanceTimersByTime(SCAN_POLL_MS);
+    });
+    expect((mediaApi.get as jest.Mock).mock.calls.slice(spent).map(([id]) => id)).toEqual([
+      'f1',
+      'f2',
+    ]);
   });
 });

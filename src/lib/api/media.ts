@@ -29,7 +29,9 @@ export type Media = {
 export const mediaApi = {
   /** Every current Media the caller may list (privileged people). */
   list: () => coreFetch<Media[]>('/v1/media'),
-  get: (id: string) => coreFetch<Media>(`/v1/media/${encodeURIComponent(id)}`),
+  /** `fresh`: past the read kept a moment for the page (a file whose scan is being waited on). */
+  get: (id: string, fresh = false) =>
+    coreFetch<Media>(`/v1/media/${encodeURIComponent(id)}`, fresh ? { cache: 'no-store' } : {}),
   upload: (file: File, purpose?: MediaPurpose) => {
     const body = new FormData();
     if (purpose) body.append('purpose', purpose);

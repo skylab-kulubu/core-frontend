@@ -659,4 +659,34 @@ describe('Writes', () => {
     expect(screen.getByLabelText('Özet')).toHaveValue('Kazananlar belli oldu yazılıyor');
     expect(newsApi.get).toHaveBeenCalledTimes(1);
   });
+
+  it('saves what was just typed before taking the version back, never drops it', async () => {
+    const user = typist();
+    const order: string[] = [];
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({
+        pending: version({ id: 'v2', number: 2, state: 'in_review', submittedBy: 'leader' }),
+        pendingState: 'in_review',
+        can: { read: true, write: true, submit: true, withdraw: true },
+      }),
+    );
+    (newsApi.patchDraft as jest.Mock).mockImplementation(async (_id, revision) => {
+      order.push(`patch ${revision}`);
+      return record({ revision: revision + 1 });
+    });
+    (newsApi.withdraw as jest.Mock).mockImplementation(async () => {
+      order.push('withdraw');
+      return record();
+    });
+    render(<NewsRecordPage />);
+    await user.type(await screen.findByLabelText('Başlık'), '!');
+    // Within the autosave's wait
+    await user.click(screen.getByRole('button', { name: 'Geri çek' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Geri çek' }));
+    await waitFor(() => expect(order).toEqual(['patch 4', 'withdraw']));
+    expect((newsApi.patchDraft as jest.Mock).mock.calls[0][2]).toEqual({
+      title: 'Hackathon sonuçları!',
+    });
+  });
 });

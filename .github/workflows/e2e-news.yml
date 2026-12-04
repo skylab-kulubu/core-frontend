@@ -1,0 +1,73 @@
+name: E2E (haber editörü)
+
+# The News editor in a real browser against a stand-in core on another origin
+# (tests/e2e/news-editor.spec.ts): the edge's CORS rule is asked before every write that
+# names a revision (If-Match), which jsdom never sees. Chromium alone; a pull request runs it
+# when the editor or its API client changes, main always. Apart from the Jest check, beside it.
+on:
+  pull_request:
+    paths:
+      - 'src/components/news/**'
+      - 'src/lib/api/news.ts'
+      - 'src/lib/api/core.ts'
+      - 'tests/e2e/news-editor.spec.ts'
+      - '.github/workflows/e2e-news.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-news-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  news-editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HUSKY: '0'
+      NEXT_TELEMETRY_DISABLED: '1'
+      # The stand-in core the spec starts; the build writes its address into the page
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:48701
+      NEXT_PUBLIC_CMS_URL: http://127.0.0.1:48702/api
+      E2E_NEWS_API_PORT: '48701'
+      PLAYWRIGHT_BASE_URL: http://localhost:3100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Build
+        run: pnpm build
+      - name: Start
+        # Plain cookie names over http (the spec signs in with them)
+        env:
+          AUTH_COOKIE_SECURE: 'false'
+        run: |
+          pnpm start -p 3100 > next.log 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -s -o /dev/null http://localhost:3100/login && exit 0
+            sleep 2
+          done
+          cat next.log
+          exit 1
+      - name: Playwright
+        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts --project=chromium --workers=1
+      - name: Report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-news-report
+          path: |
+            playwright-report
+            test-results
+            next.log
+          retention-days: 7

@@ -127,6 +127,9 @@ function isOwn(version: NewsVersion, userId: string | undefined): boolean {
 const NOTE_MISSING = new Error('note');
 /** An approval that would leave the record on no surface. */
 const SURFACE_MISSING = new Error('surface');
+/** An action held back: what was typed could not be saved first. */
+const UNSAVED = new Error('unsaved');
+const UNSAVED_TEXT = 'Son değişiklik kaydedilemedi; düzeltip yeniden dene.';
 
 /**
  * What a submission did, as core answered it: a change of the live record that only narrows it
@@ -432,18 +435,26 @@ export function NewsEditor({
   }, [saveNow]);
 
   /**
-   * Stops the autosave and waits for the one on its way, before an action on the record: its
-   * answer carries the revision the action names, and no later write lands after it.
+   * Stops the autosave before an action on the record and waits for the save on its way: its
+   * answer carries the revision the action names, and no later write lands after it. With
+   * `save`, what was typed and not saved yet (the autosave's wait) is saved first, never lost.
    */
-  const quietly = useCallback(async <T,>(run: () => Promise<T>): Promise<T> => {
-    setActing(true);
-    try {
-      await saving.current;
-      return await run();
-    } finally {
-      setActing(false);
-    }
-  }, []);
+  const quietly = useCallback(
+    async <T,>(run: () => Promise<T>, { save = false }: { save?: boolean } = {}): Promise<T> => {
+      setActing(true);
+      try {
+        if (save) {
+          if (!(await persist())) throw UNSAVED;
+        } else {
+          await saving.current;
+        }
+        return await run();
+      } finally {
+        setActing(false);
+      }
+    },
+    [persist],
+  );
 
   useEffect(() => {
     if (!editable || stopped || acting || !payload.title) return undefined;
@@ -635,12 +646,13 @@ export function NewsEditor({
       actionLabel: 'Geri çek',
       destructive: false,
       onConfirm: async () => {
-        await quietly(() => newsApi.withdraw(view.id));
+        await quietly(() => newsApi.withdraw(view.id), { save: true });
         leaving.allowLeave();
         notify.success('Geri çekildi');
         onReload();
       },
-      failure: (err) => newsProblemMessage(err, 'Geri çekilemedi'),
+      failure: (err) =>
+        err === UNSAVED ? UNSAVED_TEXT : newsProblemMessage(err, 'Geri çekilemedi'),
     });
   }
 
@@ -653,12 +665,14 @@ export function NewsEditor({
       content: <NoteField label="Not" onChange={(value) => (note.value = value)} />,
       actionLabel: 'Yayından kaldır',
       onConfirm: async () => {
-        await quietly(() => newsApi.unpublish(view.id, note.value.trim() || undefined));
+        await quietly(() => newsApi.unpublish(view.id, note.value.trim() || undefined), {
+          save: true,
+        });
         leaving.allowLeave();
         notify.success('Yayından kaldırıldı');
         onReload();
       },
-      failure: (err) => newsProblemMessage(err, 'Kaldırılamadı'),
+      failure: (err) => (err === UNSAVED ? UNSAVED_TEXT : newsProblemMessage(err, 'Kaldırılamadı')),
     });
   }
 
