@@ -1,10 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { clearSessionCookies } from '@/lib/auth/session-cookies';
+import { endKeycloakSession } from '@/lib/auth/oauth2';
+import { clearSessionCookies, readSessionRefreshToken } from '@/lib/auth/session-cookies';
+
+/**
+ * Signs the admin out on the server first, then in the browser. Keycloak ends the session the
+ * refresh token belongs to, so the tokens die there too: a copy that comes back (a refresh answer
+ * that was in flight writes its cookies after these are cleared) only works until its access token
+ * expires. Keycloak being down or refusing must not keep anyone signed in, so the cookies are
+ * cleared either way and the failure is only logged.
+ */
+async function endServerSession(refreshToken: string | null): Promise<void> {
+  if (!refreshToken) return;
+  try {
+    await endKeycloakSession(refreshToken);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'unknown error';
+    console.error('Logout: Keycloak session not ended:', reason);
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
     const cookieStore = await cookies();
+
+    await endServerSession(readSessionRefreshToken(cookieStore));
 
     // Oturum cookie'lerini (güncel __Host- adları ve eski öneksiz adlar) maxAge 0 ile geçersizleştir.
     clearSessionCookies(cookieStore);

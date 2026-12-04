@@ -166,3 +166,53 @@ export async function refreshAccessToken(
     id_token: data.id_token,
   };
 }
+
+/** How long sign-out waits for Keycloak before it clears the cookies anyway. */
+const END_SESSION_TIMEOUT_MS = 5000;
+
+/**
+ * Ends the admin's Keycloak session from the server: the refresh token names the session, and the
+ * client authenticates the same way it does at the token endpoint. Afterwards every token of that
+ * session is dead, so a refresh token the browser still holds (or gets back from a response that
+ * was in flight) can no longer renew it, and the next sign-in asks for the password again.
+ *
+ * A refresh token Keycloak no longer knows (`invalid_grant`: the session already ended) counts as
+ * done. Any other failure throws an error that names only the HTTP status and OAuth error code.
+ */
+export async function endKeycloakSession(refreshToken: string): Promise<void> {
+  const clientId = oauthClientId();
+  const clientSecret = oauthClientSecret();
+  const logoutUrl = oauthEndpoint('logout');
+  if (!clientId || !logoutUrl) {
+    throw new Error('OAuth2 configuration is incomplete');
+  }
+  const bodyParams = new URLSearchParams({
+    client_id: clientId,
+    refresh_token: refreshToken,
+  });
+  if (clientSecret) {
+    bodyParams.append('client_secret', clientSecret);
+  }
+
+  const response = await fetch(logoutUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: bodyParams,
+    signal: AbortSignal.timeout(END_SESSION_TIMEOUT_MS),
+  });
+  if (response.ok) return;
+
+  const errorText = await response.text().catch(() => '');
+  if (isInvalidGrant(errorText)) return;
+  throw new Error(`Keycloak logout failed: ${response.status} ${oauthErrorCode(errorText)}`);
+}
+
+/** The OAuth `error` code of a Keycloak error body, or `unknown`; never the description. */
+function oauthErrorCode(body: string): string {
+  try {
+    const error = (JSON.parse(body) as { error?: unknown }).error;
+    return typeof error === 'string' && /^[a-z_]{1,64}$/.test(error) ? error : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}

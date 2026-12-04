@@ -14,11 +14,45 @@ jest.mock('next/headers', () => ({
   cookies: jest.fn(),
 }));
 
+const ISSUER = 'https://e.yildizskylab.com/realms/e-skylab';
+const LOGOUT_ENDPOINT = `${ISSUER}/protocol/openid-connect/logout`;
+
+/** Stands in for Keycloak's logout endpoint on the network boundary. */
+function fakeKeycloak(answer: () => Response | Promise<Response>): jest.Mock {
+  const endpoint = jest.fn(async (_url: string, _init?: RequestInit) => answer());
+  global.fetch = endpoint as unknown as typeof fetch;
+  return endpoint;
+}
+
+/** The form fields of the one request Keycloak received. */
+function sentForm(endpoint: jest.Mock): Record<string, string> {
+  const [, init] = endpoint.mock.calls[0] as [string, RequestInit];
+  return Object.fromEntries(new URLSearchParams(String(init.body)));
+}
+
+function signOut() {
+  return POST(new NextRequest('https://admin.yildizskylab.com/api/auth/logout'));
+}
+
 describe('OAuth logout route', () => {
-  afterEach(saveEnv('AUTH_COOKIE_SECURE'));
+  const realFetch = global.fetch;
+
+  afterEach(
+    saveEnv('AUTH_COOKIE_SECURE', 'OAUTH2_ISSUER', 'OAUTH2_CLIENT_ID', 'OAUTH2_CLIENT_SECRET'),
+  );
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    process.env.OAUTH2_ISSUER = ISSUER;
+    process.env.OAUTH2_CLIENT_ID = 'superadmin';
+    process.env.OAUTH2_CLIENT_SECRET = 'client-secret';
+    fakeKeycloak(() => new Response(null, { status: 204 }));
+  });
+
+  afterEach(() => {
+    global.fetch = realFetch;
+    jest.restoreAllMocks();
   });
 
   it('expires the __Host- session cookies and the legacy unprefixed ones', async () => {
@@ -58,5 +92,134 @@ describe('OAuth logout route', () => {
     for (const name of jar.sentNames()) {
       expect(jar.sent(name)).toEqual(expiredCookie({ secure: false }));
     }
+  });
+
+  it('ends the Keycloak session with the refresh token before it clears the cookies', async () => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    const jar = fakeCookieStore({
+      '__Host-auth_token': 'access-1',
+      '__Host-refresh_token': 'refresh-1',
+    });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    let clearedBeforeKeycloak: string[] | null = null;
+    const endpoint = fakeKeycloak(() => {
+      clearedBeforeKeycloak = jar.sentNames();
+      return new Response(null, { status: 204 });
+    });
+
+    const response = await signOut();
+
+    expect(response.status).toBe(200);
+    expect(endpoint).toHaveBeenCalledTimes(1);
+    expect(endpoint.mock.calls[0][0]).toBe(LOGOUT_ENDPOINT);
+    expect(endpoint.mock.calls[0][1]).toMatchObject({ method: 'POST' });
+    expect(sentForm(endpoint)).toEqual({
+      client_id: 'superadmin',
+      client_secret: 'client-secret',
+      refresh_token: 'refresh-1',
+    });
+    expect(clearedBeforeKeycloak).toEqual([]);
+    expect(jar.sentNames()).toEqual(EVERY_SECURE_SESSION_COOKIE);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('leaves out the client secret for a public client', async () => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    delete process.env.OAUTH2_CLIENT_SECRET;
+    const jar = fakeCookieStore({ '__Host-refresh_token': 'refresh-1' });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    const endpoint = fakeKeycloak(() => new Response(null, { status: 204 }));
+
+    await signOut();
+
+    expect(sentForm(endpoint)).toEqual({ client_id: 'superadmin', refresh_token: 'refresh-1' });
+  });
+
+  it('signs out in the browser without calling Keycloak when there is no refresh token', async () => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    const jar = fakeCookieStore({ '__Host-auth_token': 'access-1', refresh_token: 'planted' });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    const endpoint = fakeKeycloak(() => new Response(null, { status: 204 }));
+
+    const response = await signOut();
+
+    expect(response.status).toBe(200);
+    expect(endpoint).not.toHaveBeenCalled();
+    expect(jar.sentNames()).toEqual(EVERY_SECURE_SESSION_COOKIE);
+  });
+
+  it('treats a session Keycloak already ended as signed out, without an error', async () => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    const jar = fakeCookieStore({ '__Host-refresh_token': 'expired-refresh' });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    fakeKeycloak(() =>
+      Response.json(
+        { error: 'invalid_grant', error_description: 'Session not active' },
+        { status: 400 },
+      ),
+    );
+
+    const response = await signOut();
+
+    expect(response.status).toBe(200);
+    expect(jar.sentNames()).toEqual(EVERY_SECURE_SESSION_COOKIE);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('clears the cookies and logs only the status and error code when Keycloak refuses', async () => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    const jar = fakeCookieStore({ '__Host-refresh_token': 'refresh-1' });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    fakeKeycloak(() =>
+      Response.json(
+        { error: 'unauthorized_client', error_description: 'refresh-1 for ayse@example.com' },
+        { status: 401 },
+      ),
+    );
+
+    const response = await signOut();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+    expect(jar.sentNames()).toEqual(EVERY_SECURE_SESSION_COOKIE);
+    expect(console.error).toHaveBeenCalledWith(
+      'Logout: Keycloak session not ended:',
+      'Keycloak logout failed: 401 unauthorized_client',
+    );
+    const logged = JSON.stringify((console.error as jest.Mock).mock.calls);
+    expect(logged).not.toContain('refresh-1');
+    expect(logged).not.toContain('example.com');
+  });
+
+  it('clears the cookies when Keycloak cannot be reached', async () => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    const jar = fakeCookieStore({ '__Host-refresh_token': 'refresh-1' });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    fakeKeycloak(() => {
+      throw new TypeError('fetch failed');
+    });
+
+    const response = await signOut();
+
+    expect(response.status).toBe(200);
+    expect(jar.sentNames()).toEqual(EVERY_SECURE_SESSION_COOKIE);
+    expect(console.error).toHaveBeenCalledWith(
+      'Logout: Keycloak session not ended:',
+      'fetch failed',
+    );
+  });
+
+  it('clears the cookies without calling Keycloak when the issuer is not configured', async () => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    delete process.env.OAUTH2_ISSUER;
+    const jar = fakeCookieStore({ '__Host-refresh_token': 'refresh-1' });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    const endpoint = fakeKeycloak(() => new Response(null, { status: 204 }));
+
+    const response = await signOut();
+
+    expect(response.status).toBe(200);
+    expect(endpoint).not.toHaveBeenCalled();
+    expect(jar.sentNames()).toEqual(EVERY_SECURE_SESSION_COOKIE);
   });
 });
