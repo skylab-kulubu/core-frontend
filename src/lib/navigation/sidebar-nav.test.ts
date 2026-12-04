@@ -25,6 +25,7 @@ const CORE_PRIVILEGED: SidebarNavigationContext = {
   subjectRequestsVisible: true,
   mapRegionsVisible: true,
   managementTermsVisible: true,
+  newsVisible: true,
 };
 
 /** Each block of the sidebar as [its title, its links]; the day's work has no title. */
@@ -38,10 +39,10 @@ function shape(user: UserDto, context: SidebarNavigationContext = {}) {
 describe('buildSidebarNavigation', () => {
   it('puts the day’s work on top, Kulüp yönetimi under it and Ayarlar at the foot (ADMIN)', () => {
     expect(shape(person(['/ADMIN']), CORE_PRIVILEGED)).toEqual([
-      [null, ['Özet', 'Etkinlikler', 'Sertifika şablonları', 'Kısa link']],
+      [null, ['Özet', 'Etkinlikler', 'Haberler ve duyurular', 'Sertifika şablonları', 'Kısa link']],
       [
         'Kulüp yönetimi',
-        ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Duyurular', 'Sezonlar', 'KVKK başvuruları'],
+        ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Sezonlar', 'KVKK başvuruları'],
       ],
       ['Ayarlar', ['Uygulamalar', "SkyApp'ten geçiş", 'Harita bölgeleri']],
     ]);
@@ -342,5 +343,42 @@ describe('searchPages', () => {
     );
     expect(urls?.label).toBe('Kısa link');
     expect(urls?.keywords).toMatch(/\burl\b/);
+  });
+});
+
+describe('Haberler ve duyurular', () => {
+  const leader = person(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+
+  it('shows the one item once core says the person has News to do, whoever they are', () => {
+    for (const someone of [leader, person(['/UYELER/YK']), person(['/UYELER/ARGE/WEBLAB'])]) {
+      expect(filterSidebarNavForUser(someone, { newsVisible: true }).map((l) => l.href)).toContain(
+        '/news',
+      );
+      expect(filterSidebarNavForUser(someone).map((l) => l.href)).not.toContain('/news');
+    }
+  });
+
+  it('keeps it current on Duyurular, which the sidebar does not draw but Ctrl+K finds', () => {
+    const [daily] = buildSidebarNavigation(leader, { newsVisible: true });
+    const item = daily.links.find((link) => link.href === '/news');
+    expect(item).toEqual({
+      href: '/news',
+      label: 'Haberler ve duyurular',
+      also: ['/announcements'],
+    });
+    expect(daily.links.map((link) => link.href)).not.toContain('/announcements');
+    expect(searchPages(leader, { newsVisible: true })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ href: '/news', label: 'Haberler ve duyurular' }),
+        expect.objectContaining({ href: '/announcements', label: 'Duyurular' }),
+      ]),
+    );
+  });
+
+  it('puts it after Etkinlikler in the day’s work, not under Kulüp yönetimi', () => {
+    expect(shape(person(['/UYELER/YK']), { ...CORE_PRIVILEGED })[0]).toEqual([
+      null,
+      ['Özet', 'Etkinlikler', 'Haberler ve duyurular', 'Sertifika şablonları', 'Kısa link'],
+    ]);
   });
 });

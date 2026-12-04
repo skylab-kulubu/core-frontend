@@ -1,7 +1,5 @@
-import { filterSidebarNavForUser } from '@/lib/navigation/sidebar-nav';
 import { cmsBaseUrl, newsApi, newsProblemMessage } from '@/lib/api/cms';
 import { ProblemError } from '@/lib/api/core';
-import type { UserDto } from '@/types/api';
 
 function jsonRes(body: unknown, status = 200): Response {
   const text = status === 204 ? '' : JSON.stringify(body);
@@ -12,50 +10,6 @@ function jsonRes(body: unknown, status = 200): Response {
     json: async () => body,
   } as Response;
 }
-
-const privileged: UserDto = {
-  id: '1',
-  username: 'yk',
-  email: 'yk@example.com',
-  firstName: 'Y',
-  lastName: 'K',
-  roles: [],
-  groups: ['/UYELER/YK'],
-};
-
-const member: UserDto = {
-  id: '2',
-  username: 'm',
-  email: 'm@example.com',
-  firstName: 'M',
-  lastName: 'M',
-  roles: [],
-  groups: ['/UYELER/ARGE/WEBLAB'],
-};
-
-const leader: UserDto = {
-  id: '3',
-  username: 'lead',
-  email: 'lead@example.com',
-  firstName: 'L',
-  lastName: 'E',
-  roles: [],
-  groups: ['/UYELER/ARGE/WEBLAB/LIDERLER'],
-};
-
-describe('News nav is Privileged only', () => {
-  it('Privileged sees Duyurular', () => {
-    expect(filterSidebarNavForUser(privileged).map((l) => l.href)).toContain('/announcements');
-  });
-
-  it('member does not see Duyurular', () => {
-    expect(filterSidebarNavForUser(member).map((l) => l.href)).not.toContain('/announcements');
-  });
-
-  it('Leader does not see Duyurular', () => {
-    expect(filterSidebarNavForUser(leader).map((l) => l.href)).not.toContain('/announcements');
-  });
-});
 
 describe('News writes go to CMS, not core', () => {
   const cmsHost = 'https://cms.test.example';
