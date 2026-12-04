@@ -38,8 +38,9 @@ export function uploadErrorMessage(
         : 'Dosya çok büyük.';
     case 'media_type_not_allowed': {
       const types = Array.isArray(fields.allowedTypes) ? fields.allowedTypes.join(' ') : '';
-      return types.includes('video/mp4')
-        ? 'Yalnız MP4 yüklenebilir.'
+      if (types.includes('video/mp4')) return 'Yalnız MP4 yüklenebilir.';
+      return types === 'application/pdf'
+        ? 'Yalnız PDF yüklenebilir.'
         : 'Yalnız PDF ya da ZIP yüklenebilir.';
     }
     case 'upload_size_mismatch':

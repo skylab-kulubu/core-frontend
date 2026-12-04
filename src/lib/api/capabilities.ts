@@ -1,4 +1,5 @@
 import { coreFetch } from './core';
+import type { NewsCapabilities } from './news';
 import type { WorkspaceCapabilities } from './workspaces';
 
 /** A site whose CMS the person may edit: its Keycloak client, name and address (no trailing slash). */
@@ -66,6 +67,12 @@ export type Capabilities = {
    * with their role there, and whether they read the club overview. An older core leaves it out.
    */
   workspace?: WorkspaceCapabilities;
+  /**
+   * News (NEWS_WORKFLOW): the switch, the Teams whose News the person writes and leads, whether
+   * they approve, manage and read every News, and the surfaces they may target. An older core
+   * leaves it out.
+   */
+  news?: NewsCapabilities;
 };
 
 export const capabilitiesApi = {
