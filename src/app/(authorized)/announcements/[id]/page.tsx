@@ -1,11 +1,10 @@
-import { redirect } from 'next/navigation';
+'use client';
 
-/** An announcement opens in its editor; the editor's trail leads here. */
-export default async function AnnouncementRedirect({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  redirect(`/announcements/${id}/edit`);
+import { useParams } from 'next/navigation';
+import { NewsEditorPage } from '@/components/news/NewsEditorPage';
+
+/** A duyuru in core; an old address naming it by its slug opens it too. */
+export default function AnnouncementPage() {
+  const { id } = useParams<{ id: string }>();
+  return <NewsEditorPage kind="duyuru" id={decodeURIComponent(id)} />;
 }

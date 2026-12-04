@@ -1,0 +1,117 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { EmptyState, Forbidden } from '@/components/chrome/PageState';
+import { PageSkeleton } from '@/components/chrome/PageSkeleton';
+import { StateCard } from '@/components/chrome/StateCard';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
+import { NewsEditor } from '@/components/news/NewsEditor';
+import { readNewsRows } from '@/components/news/NewsList';
+import { useAuth } from '@/context/AuthContext';
+import { ProblemError } from '@/lib/api/core';
+import { newsApi, type NewsKind, type NewsView } from '@/lib/api/news';
+import { useCapabilities } from '@/lib/capabilities-context';
+import {
+  KIND_NEW,
+  KIND_UNTITLED,
+  canCreateNews,
+  listViewsFor,
+  newsBase,
+  newsCapabilities,
+  newsProblemMessage,
+  showsNews,
+} from '@/lib/news-ui';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A haber's or a duyuru's page: a new one (`id` left out) or core's record. An old address
+ * that names the record by its slug (the announcement editor's, before core) opens it too.
+ */
+export function NewsEditorPage({ kind, id }: { kind: NewsKind; id?: string }) {
+  const router = useRouter();
+  // The router for the reads below, which must not start again when it is drawn anew
+  const routerRef = useRef(router);
+  routerRef.current = router;
+  const { user } = useAuth();
+  const capabilities = useCapabilities();
+  const news = newsCapabilities(capabilities);
+  const base = newsBase(kind);
+  const [recordId, setRecordId] = useState<string | undefined>(id);
+  const [view, setView] = useState<NewsView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  // Bumped after a transition, so the editor opens anew from what core holds
+  const [round, setRound] = useState(0);
+  const [flash, setFlash] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!recordId || !news) return;
+    setError(null);
+    try {
+      if (!UUID.test(recordId)) {
+        // An old address: the slug of a record core imported
+        const rows = await readNewsRows(listViewsFor(news), kind);
+        const found = rows.find((row) => row.slug === recordId);
+        if (found) routerRef.current.replace(`${base}/${found.id}`);
+        else setMissing(true);
+        return;
+      }
+      const next = await newsApi.get(recordId);
+      if (next.kind !== kind) {
+        routerRef.current.replace(`${newsBase(next.kind)}/${next.id}`);
+        return;
+      }
+      setView(next);
+      setRound((value) => value + 1);
+    } catch (err) {
+      if (err instanceof ProblemError && err.status === 404) setMissing(true);
+      else setError(newsProblemMessage(err, 'Kayıt yüklenemedi'));
+    }
+  }, [recordId, news, kind, base]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const latest = view ? (view.draft ?? view.pending ?? view.live) : null;
+  const title = view ? latest?.title || KIND_UNTITLED[kind] : KIND_NEW[kind];
+  useChromeCrumbName(`${base}/${recordId ?? 'new'}`, view ? title : null);
+
+  if (capabilities.status === 'loading') return <PageSkeleton variant="detail" />;
+  if (capabilities.status === 'ready' && capabilities.data.news?.mode !== 'on') {
+    return <StateCard title="Haber ve duyuru yazımı kapalı" />;
+  }
+  if (!news || !showsNews(news)) return <Forbidden pageTitle={title} />;
+  if (!recordId && !canCreateNews(news)) return <Forbidden pageTitle={title} />;
+  if (missing) return <EmptyState kind="failed" title="Kayıt bulunamadı" />;
+  if (error) return <EmptyState kind="failed" title={error} onRetry={() => void load()} />;
+  if (recordId && !view) return <PageSkeleton variant="detail" />;
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title={title} />
+      <NewsEditor
+        key={`${recordId ?? 'new'}-${round}`}
+        kind={kind}
+        view={view}
+        news={news}
+        userId={user?.id}
+        flash={flash}
+        onCreated={(created) => {
+          setView(created);
+          // The record exists now: its own address, without opening the page again
+          window.history.replaceState(null, '', `${base}/${created.id}`);
+        }}
+        onChanged={setView}
+        onReload={(message) => {
+          setFlash(message ?? null);
+          if (!recordId && view) setRecordId(view.id);
+          else void load();
+        }}
+      />
+    </div>
+  );
+}

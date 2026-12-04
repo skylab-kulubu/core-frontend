@@ -15,6 +15,8 @@ export type Media = {
   status?: MediaStatus;
   /** When a pending or detached Media is purged unless something links it. */
   expiresAt?: string;
+  /** A raster image's sizes (`card` 400 px, `page` 1200 px), each with its address. */
+  sizes?: Partial<Record<'card' | 'page', { url: string; width?: number; height?: number }>>;
   createdAt: string;
   updatedAt: string;
 };

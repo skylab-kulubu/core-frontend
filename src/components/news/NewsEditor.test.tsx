@@ -1,0 +1,471 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import React from 'react';
+import NewAnnouncementPage from '@/app/(authorized)/announcements/new/page';
+import NewsRecordPage from '@/app/(authorized)/news/[id]/page';
+import NewNewsPage from '@/app/(authorized)/news/new/page';
+import { AUTOSAVE_DELAY_MS } from '@/components/news/NewsEditor';
+import { ProblemError } from '@/lib/api/core';
+import { mediaApi } from '@/lib/api/media';
+import { newsApi, type NewsCapabilities, type NewsVersion, type NewsView } from '@/lib/api/news';
+import type { CapabilitiesState } from '@/lib/capabilities-context';
+
+const ID = '11111111-2222-3333-4444-555555555555';
+const replace = jest.fn();
+let params: { id: string } = { id: ID };
+let capabilities: CapabilitiesState;
+let userId = 'leader';
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ replace, push: jest.fn() }),
+  useParams: () => params,
+  usePathname: () => `/news/${params.id}`,
+  useSearchParams: () => new URLSearchParams(),
+}));
+jest.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({ user: { id: userId, groups: [], roles: [] } }),
+}));
+jest.mock('@/lib/capabilities-context', () => ({
+  useCapabilities: () => capabilities,
+}));
+jest.mock('@/lib/api/news', () => ({
+  ...jest.requireActual('@/lib/api/news'),
+  newsApi: {
+    list: jest.fn(),
+    get: jest.fn(),
+    create: jest.fn(),
+    patchDraft: jest.fn(),
+    preview: jest.fn(),
+    submit: jest.fn(),
+    withdraw: jest.fn(),
+    forward: jest.fn(),
+    leaderReturn: jest.fn(),
+    leaderReject: jest.fn(),
+    approve: jest.fn(),
+    return: jest.fn(),
+    reject: jest.fn(),
+    unpublish: jest.fn(),
+    trash: jest.fn(),
+  },
+}));
+jest.mock('@/lib/api/media', () => ({
+  mediaApi: { upload: jest.fn(), get: jest.fn(), list: jest.fn() },
+}));
+jest.mock('@/components/news/use-news-options', () => ({
+  useNewsOptions: () => ({
+    events: [
+      {
+        id: 'e1',
+        name: 'Hackathon',
+        status: 'published',
+        seasonId: 's1',
+        formUrl: 'https://forms.example/hackathon',
+        startDate: '2026-12-10T09:00:00Z',
+      },
+    ],
+    seasons: [{ id: 's1', name: '2026-2027' }],
+    teams: [{ id: 'g-web', code: 'WEBLAB', label: 'WEBLAB' }],
+  }),
+}));
+// Tiptap has its own test; here the body is a plain box writing HTML
+jest.mock('@/components/news/RichTextEditor', () => ({
+  RichTextEditor: ({
+    label,
+    value,
+    onChange,
+  }: {
+    label: string;
+    value: string;
+    onChange: (html: string) => void;
+  }) => (
+    <textarea
+      aria-label={label}
+      value={value}
+      onChange={(event) => {
+        const text = event.target.value.replace(/<\/?p>/g, '');
+        onChange(text ? `<p>${text}</p>` : '');
+      }}
+    />
+  ),
+  RichTextView: ({ html }: { html: string }) => <div data-testid="preview-body">{html}</div>,
+}));
+
+const AIRLAB = {
+  id: 'g-airlab',
+  code: 'AIRLAB',
+  path: '/UYELER/ARGE/AIRLAB',
+  displayName: { tr: 'Yapay Zekâ' },
+};
+const SURFACES = [
+  { key: 'ana-site', name: 'Ana site' },
+  { key: 'uygulama', name: 'SkyApp' },
+];
+
+function caps(over: Partial<NewsCapabilities> = {}): CapabilitiesState {
+  return {
+    status: 'ready',
+    data: {
+      news: {
+        mode: 'on',
+        writableTeams: [{ ...AIRLAB, basis: 'leader' }],
+        reviewTeams: [AIRLAB],
+        canApprove: false,
+        canManage: false,
+        canReadAll: false,
+        surfaces: SURFACES,
+        ...over,
+      },
+    },
+  };
+}
+
+function version(over: Partial<NewsVersion> = {}): NewsVersion {
+  return {
+    id: 'v1',
+    newsId: ID,
+    number: 1,
+    state: 'draft',
+    createdAt: '2026-12-01T10:00:00Z',
+    updatedAt: '2026-12-01T10:00:00Z',
+    title: 'Hackathon sonuçları',
+    summary: 'Kazananlar belli oldu',
+    body: '<p>Metin</p>',
+    bodyImages: [],
+    cover: null,
+    gallery: [],
+    attachments: [],
+    links: [],
+    cta: null,
+    eventId: null,
+    seasonId: null,
+    formUrl: null,
+    relatedTeamIds: [],
+    tags: [],
+    surfaces: ['ana-site'],
+    publishAt: null,
+    expiresAt: null,
+    featuredUntil: null,
+    seo: null,
+    credits: '',
+    changeNote: '',
+    ...over,
+  };
+}
+
+function record(over: Partial<NewsView> = {}): NewsView {
+  return {
+    id: ID,
+    kind: 'haber',
+    ownerTeamId: AIRLAB.id,
+    ownerTeam: AIRLAB,
+    slug: null,
+    source: 'panel',
+    createdAt: '2026-12-01T10:00:00Z',
+    updatedAt: '2026-12-01T10:00:00Z',
+    revision: 4,
+    draft: version(),
+    pending: null,
+    live: null,
+    inscribed: { state: 'none' },
+    state: 'draft',
+    publication: 'none',
+    can: { read: true, write: true, submit: true, trash: true },
+    ...over,
+  };
+}
+
+async function rest() {
+  await act(async () => {
+    jest.advanceTimersByTime(AUTOSAVE_DELAY_MS + 50);
+  });
+}
+
+function typist() {
+  return userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+}
+
+beforeAll(() => {
+  // jsdom has no PointerEvent; base-ui's checkbox makes one on a click
+  if (!('PointerEvent' in window)) {
+    Object.defineProperty(window, 'PointerEvent', { value: MouseEvent, configurable: true });
+  }
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useFakeTimers();
+  params = { id: ID };
+  userId = 'leader';
+  capabilities = caps();
+  (newsApi.get as jest.Mock).mockResolvedValue(record());
+  (newsApi.patchDraft as jest.Mock).mockImplementation(async (_id, revision) =>
+    record({ revision: revision + 1 }),
+  );
+  (mediaApi.get as jest.Mock).mockRejectedValue(new Error('not needed'));
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('A new haber', () => {
+  it('a member: the first save creates the draft for their Team, then it goes to the Leaders', async () => {
+    const user = typist();
+    capabilities = caps({ writableTeams: [{ ...AIRLAB, basis: 'member' }], reviewTeams: [] });
+    const created = record({ revision: 1, draft: version({ surfaces: ['ana-site', 'uygulama'] }) });
+    (newsApi.create as jest.Mock).mockResolvedValue(created);
+    (newsApi.submit as jest.Mock).mockResolvedValue(record({ revision: 2 }));
+    render(<NewNewsPage />);
+    expect(screen.getByText('Başlık yazınca kaydedilir.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Başlık'), 'Hackathon sonuçları');
+    await user.type(screen.getByLabelText('Özet'), 'Kazananlar belli oldu');
+    await user.type(screen.getByLabelText('İçerik'), 'Metin');
+    await rest();
+    await waitFor(() => expect(newsApi.create).toHaveBeenCalledTimes(1));
+    const body = (newsApi.create as jest.Mock).mock.calls[0][0];
+    expect(body).toMatchObject({
+      kind: 'haber',
+      ownerTeamId: AIRLAB.id,
+      title: 'Hackathon sonuçları',
+      summary: 'Kazananlar belli oldu',
+      body: '<p>Metin</p>',
+    });
+    // The surfaces are core's default; the form shows what core chose
+    expect(body).not.toHaveProperty('surfaces');
+    expect(await screen.findByRole('checkbox', { name: 'SkyApp' })).toBeChecked();
+    // The record has its own address now, without opening the page again
+    expect(window.location.pathname).toBe(`/news/${ID}`);
+    await user.click(screen.getByRole('button', { name: 'Lidere sun' }));
+    await waitFor(() => expect(newsApi.submit).toHaveBeenCalledWith(ID, 1));
+    expect(newsApi.patchDraft).not.toHaveBeenCalled();
+    expect(await screen.findByText('Lidere sunuldu')).toBeInTheDocument();
+  });
+
+  it('a duyuru leaves its end to core and offers the club to YK', async () => {
+    capabilities = caps({ canManage: true, canApprove: true, canReadAll: true });
+    render(<NewAnnouncementPage />);
+    expect(screen.getByRole('heading', { name: 'Yeni duyuru' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'SKY LAB (kulüp)' })).toBeInTheDocument();
+    expect(screen.getByText('Boşsa yayından 30 gün sonra.')).toBeInTheDocument();
+    // featuredUntil is YK's
+    expect(screen.getByText('Öne çıkarma bitişi')).toBeInTheDocument();
+  });
+
+  it('keeps out one who writes for no Team', () => {
+    capabilities = caps({ writableTeams: [], reviewTeams: [], canReadAll: true });
+    render(<NewNewsPage />);
+    expect(screen.queryByLabelText('Başlık')).not.toBeInTheDocument();
+  });
+});
+
+describe('A Leader’s draft', () => {
+  it('saves only what changed, naming the revision it read, then goes to YK', async () => {
+    const user = typist();
+    (newsApi.submit as jest.Mock).mockResolvedValue(record({ revision: 6 }));
+    render(<NewsRecordPage />);
+    const summary = await screen.findByLabelText('Özet');
+    // Opening it changes nothing: nothing is written
+    await rest();
+    expect(newsApi.patchDraft).not.toHaveBeenCalled();
+    await user.clear(summary);
+    await user.type(summary, 'Yeni özet');
+    await user.click(screen.getByRole('checkbox', { name: 'SkyApp' }));
+    await rest();
+    await waitFor(() =>
+      expect(newsApi.patchDraft).toHaveBeenCalledWith(ID, 4, {
+        summary: 'Yeni özet',
+        surfaces: ['ana-site', 'uygulama'],
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Onaya sun' }));
+    await waitFor(() => expect(newsApi.submit).toHaveBeenCalledWith(ID, 5));
+    expect(await screen.findByText('Onaya sunuldu')).toBeInTheDocument();
+  });
+
+  it('only offers the surfaces core lets the person target', async () => {
+    render(<NewsRecordPage />);
+    await screen.findByLabelText('Özet');
+    const surfaces = screen.getByRole('group', { name: 'Yayın yeri' });
+    expect(
+      within(surfaces)
+        .getAllByRole('checkbox')
+        .map((box) => box.getAttribute('aria-label') ?? box.textContent),
+    ).toHaveLength(2);
+    expect(within(surfaces).queryByText('ARTLAB')).not.toBeInTheDocument();
+  });
+
+  it('stops at a change made elsewhere (412) and opens the record again on Yenile', async () => {
+    const user = typist();
+    (newsApi.patchDraft as jest.Mock).mockRejectedValueOnce(
+      new ProblemError(412, 'Precondition Failed', { code: 'news_version_conflict' }),
+    );
+    render(<NewsRecordPage />);
+    await user.type(await screen.findByLabelText('Başlık'), '!');
+    await rest();
+    // Said in the notice and beside the save state
+    expect(
+      await screen.findAllByText('Bu kayıt başka bir yerde değişti. Yenileyip devam et.'),
+    ).not.toHaveLength(0);
+    // No later save goes over the other change
+    await user.type(screen.getByLabelText('Başlık'), '?');
+    await rest();
+    expect(newsApi.patchDraft).toHaveBeenCalledTimes(1);
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({ revision: 9, draft: version({ title: 'Başka biri yazdı' }) }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Yenile' }));
+    expect(await screen.findByDisplayValue('Başka biri yazdı')).toBeInTheDocument();
+  });
+
+  it('says what keeps the draft from being sent, and core’s refusal in Turkish', async () => {
+    const user = typist();
+    (newsApi.get as jest.Mock).mockResolvedValue(record({ draft: version({ summary: '' }) }));
+    render(<NewsRecordPage />);
+    await screen.findByLabelText('Özet');
+    await user.click(screen.getByRole('button', { name: 'Onaya sun' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Özet yaz.');
+    expect(newsApi.submit).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Özet'), 'Var');
+    (newsApi.submit as jest.Mock).mockRejectedValueOnce(
+      new ProblemError(422, 'Unprocessable', {
+        code: 'news_alt_required',
+        fields: { field: 'cover.alt' },
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Onaya sun' }));
+    expect(await screen.findByText('Kapak görselinin açıklamasını yaz.')).toBeInTheDocument();
+  });
+
+  it('a published record asks for a change note and takes it off the sites on request', async () => {
+    const user = typist();
+    const live = version({ id: 'v1', state: 'live' });
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({
+        draft: null,
+        live,
+        state: 'live',
+        publication: 'live',
+        can: { read: true, write: true, unpublish: true, restrict: true },
+      }),
+    );
+    (newsApi.unpublish as jest.Mock).mockResolvedValue(record());
+    render(<NewsRecordPage />);
+    expect(await screen.findByLabelText('Değişiklik notu')).toBeInTheDocument();
+    expect(screen.getByText('Yayında')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Yayından kaldır' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Sitelerden ve uygulamadan kalkar.');
+    await user.click(within(dialog).getByRole('button', { name: 'Yayından kaldır' }));
+    await waitFor(() => expect(newsApi.unpublish).toHaveBeenCalledWith(ID, undefined));
+  });
+});
+
+describe('YK’s decision', () => {
+  const waiting = () =>
+    record({
+      draft: null,
+      pending: version({
+        id: 'v2',
+        number: 2,
+        state: 'in_review',
+        submittedBy: 'yk',
+        submittedAt: '2026-12-03T10:00:00Z',
+      }),
+      state: 'in_review',
+      pendingState: 'in_review',
+      can: { read: true, write: true, decide: true, withdraw: true, approve: true },
+    });
+
+  it('approves the version waiting, its own included, naming it', async () => {
+    const user = typist();
+    userId = 'yk';
+    capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
+    (newsApi.get as jest.Mock).mockResolvedValue(waiting());
+    (newsApi.approve as jest.Mock).mockResolvedValue(record());
+    render(<NewsRecordPage />);
+    const panel = await screen.findByRole('region', { name: 'Karar' });
+    expect(panel).toHaveTextContent('Kendi onayın olarak kaydedilecek.');
+    await user.click(within(panel).getByRole('button', { name: 'Onayla' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Onaylanınca hemen yayımlanır.');
+    await user.click(within(dialog).getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(newsApi.approve).toHaveBeenCalledWith(ID, { versionId: 'v2' }));
+  });
+
+  it('asks for a reason to return, and reloads when the version changed meanwhile', async () => {
+    const user = typist();
+    capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
+    (newsApi.get as jest.Mock).mockResolvedValue(waiting());
+    (newsApi.return as jest.Mock).mockRejectedValueOnce(
+      new ProblemError(409, 'Conflict', { code: 'news_version_changed' }),
+    );
+    render(<NewsRecordPage />);
+    const panel = await screen.findByRole('region', { name: 'Karar' });
+    await user.click(within(panel).getByRole('button', { name: 'Geri gönder' }));
+    let dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Geri gönder' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Gerekçe yaz.');
+    expect(newsApi.return).not.toHaveBeenCalled();
+    dialog = screen.getByRole('alertdialog');
+    await user.type(within(dialog).getByLabelText('Gerekçe'), 'Görseli değiştir');
+    await user.click(within(dialog).getByRole('button', { name: 'Geri gönder' }));
+    await waitFor(() => expect(newsApi.return).toHaveBeenCalledWith(ID, 'v2', 'Görseli değiştir'));
+    expect(
+      await screen.findByText('Bekleyen sürüm değişti. Güncel hâli yüklendi; yeniden bak.'),
+    ).toBeInTheDocument();
+    expect(newsApi.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('a Leader forwards a member’s version to YK', async () => {
+    const user = typist();
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({
+        draft: null,
+        pending: version({ id: 'v3', state: 'leader_review', submittedBy: 'member' }),
+        pendingState: 'leader_review',
+        can: { read: true, write: true, forward: true, leaderReview: true },
+      }),
+    );
+    (newsApi.forward as jest.Mock).mockResolvedValue(record());
+    render(<NewsRecordPage />);
+    const panel = await screen.findByRole('region', { name: 'Karar' });
+    expect(panel).toHaveTextContent('Ön onayını bekliyor');
+    await user.click(within(panel).getByRole('button', { name: "YK'ya ilet" }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: "YK'ya ilet" }));
+    await waitFor(() => expect(newsApi.forward).toHaveBeenCalledWith(ID, 'v3', undefined));
+  });
+
+  it('DK reads the record and decides nothing', async () => {
+    capabilities = caps({ writableTeams: [], reviewTeams: [], canReadAll: true });
+    (newsApi.get as jest.Mock).mockResolvedValue(record({ can: { read: true } }));
+    render(<NewsRecordPage />);
+    expect(await screen.findByRole('article', { name: 'Önizleme' })).toHaveTextContent(
+      'Hackathon sonuçları',
+    );
+    expect(screen.queryByLabelText('Başlık')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Karar' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Old addresses', () => {
+  it('opens an imported record by its slug under its own id', async () => {
+    params = { id: 'bahar-senligi' };
+    capabilities = caps({ canReadAll: true, canManage: true });
+    (newsApi.list as jest.Mock).mockResolvedValue({
+      items: [
+        { id: ID, kind: 'haber', slug: 'bahar-senligi', title: 'Bahar şenliği', updatedAt: '' },
+      ],
+      nextCursor: null,
+    });
+    render(<NewsRecordPage />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(`/news/${ID}`));
+    expect(newsApi.get).not.toHaveBeenCalled();
+  });
+
+  it('sends a duyuru opened under Haberler to its own tab', async () => {
+    (newsApi.get as jest.Mock).mockResolvedValue(record({ kind: 'duyuru' }));
+    render(<NewsRecordPage />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(`/announcements/${ID}`));
+  });
+});

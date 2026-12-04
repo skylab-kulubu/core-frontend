@@ -1,0 +1,1217 @@
+'use client';
+
+import {
+  Button,
+  Card,
+  Checkbox,
+  MultiSelect,
+  Notice,
+  SaveStatus,
+  Section,
+  type SaveState,
+} from '@skylab-kulubu/skylcn-ui';
+import {
+  ArchiveX,
+  Check,
+  CornerUpLeft,
+  Eye,
+  PenLine,
+  RotateCw,
+  Send,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Field } from '@/components/chrome/Field';
+import { FieldLabel } from '@/components/chrome/FieldLabel';
+import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Select } from '@/components/chrome/Select';
+import { StatusChip } from '@/components/chrome/StatusChip';
+import { TextArea } from '@/components/chrome/TextArea';
+import { DatePicker } from '@/components/forms/DatePicker';
+import {
+  NewsAttachmentsField,
+  NewsCoverField,
+  NewsGalleryField,
+  uploadBodyImage,
+  useMediaInfo,
+} from '@/components/news/NewsMediaFields';
+import { NewsLinksField } from '@/components/news/NewsLinksField';
+import { NewsPreview, type NewsPreviewData } from '@/components/news/NewsPreview';
+import { RichTextEditor } from '@/components/news/RichTextEditor';
+import { useNewsOptions } from '@/components/news/use-news-options';
+import {
+  newsApi,
+  type NewsCapabilities,
+  type NewsKind,
+  type NewsVersion,
+  type NewsView,
+  type NewsWarning,
+} from '@/lib/api/news';
+import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
+import {
+  NEWS_LIMITS,
+  bodyToHtml,
+  createBody,
+  formFromVersion,
+  galleryWithoutAlt,
+  newsMergePatch,
+  parseTags,
+  payloadFromForm,
+  submitBlockers,
+  type NewsForm,
+  type NewsPayload,
+} from '@/lib/news-form';
+import {
+  KIND_LABEL,
+  NEWS_STATUS,
+  isStaleNews,
+  newsProblemMessage,
+  teamLabel,
+  viewStatuses,
+} from '@/lib/news-ui';
+import { useConfirm } from '@/lib/ui/use-confirm';
+import { useNotify } from '@/lib/ui/use-notify';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { useUnsavedChanges } from '@/lib/ui/use-unsaved-changes';
+
+/** How long typing rests before the draft is saved. */
+export const AUTOSAVE_DELAY_MS = 1500;
+
+const DAY = new Intl.DateTimeFormat('tr-TR', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Europe/Istanbul',
+});
+
+function when(raw?: string | null): string {
+  if (!raw) return '';
+  const at = new Date(raw);
+  return Number.isNaN(at.getTime()) ? '' : DAY.format(at);
+}
+
+/** A time as the date fields hold it, and back as core keeps it (to the minute). */
+const sameAsField = (iso: string | null | undefined) => toRfc3339(toDatetimeLocal(iso)) ?? null;
+
+/** The version the editor opens: the draft, else the one waiting, else the live one. */
+function shownVersion(view: NewsView | null): NewsVersion | null {
+  return view ? (view.draft ?? view.pending ?? view.live) : null;
+}
+
+function initialForm(view: NewsView | null): NewsForm {
+  const form = formFromVersion(shownVersion(view));
+  return { ...form, body: bodyToHtml(form.body) };
+}
+
+/** Every Media id the form names, for their addresses and names. */
+function mediaIds(form: NewsForm): string[] {
+  return [
+    ...(form.cover ? [form.cover.mediaId] : []),
+    ...form.gallery.map((row) => row.mediaId),
+    ...form.attachments.map((row) => row.mediaId),
+    ...form.bodyImages.map((row) => row.id),
+  ];
+}
+
+/** A refusal for a decision without the note it needs. */
+const NOTE_MISSING = new Error('note');
+
+/** A note the decision asks for, kept in a ref by the question that shows it. */
+function NoteField({
+  label,
+  onChange,
+  required,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+}) {
+  const id = useId();
+  return (
+    <label htmlFor={id} className="block space-y-1">
+      <FieldLabel>{required ? label : `${label} (isteğe bağlı)`}</FieldLabel>
+      <TextArea
+        id={id}
+        rows={3}
+        maxLength={NEWS_LIMITS.changeNote}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
+  );
+}
+
+function SideSection({
+  title,
+  children,
+  collapsible,
+}: {
+  title: string;
+  children: ReactNode;
+  collapsible?: boolean;
+}) {
+  return (
+    <Card className="p-4">
+      <Section title={title} level={2} collapsible={collapsible} defaultOpen={!collapsible}>
+        <div className="space-y-3 pt-3">{children}</div>
+      </Section>
+    </Card>
+  );
+}
+
+function Labelled({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <FieldLabel>{label}</FieldLabel>
+      {children}
+      {hint ? <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>{hint}</p> : null}
+    </div>
+  );
+}
+
+/** A field with its name above it and how much of its room is used beside the name. */
+function Counted({
+  label,
+  id,
+  value,
+  max,
+  children,
+}: {
+  label: string;
+  id: string;
+  value: string;
+  max: number;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id}>
+          <FieldLabel>{label}</FieldLabel>
+        </label>
+        <span aria-hidden className={`text-subtle-foreground tabular-nums ${TEXT_SECONDARY}`}>
+          {value.length}/{max}
+        </span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A haber's or a duyuru's editor, written into core's draft (docs/news-workflow.md): the
+ * title, the summary and the body with its pictures in the middle; where it goes out, the
+ * cover, what it links to and its search texts on the right; the save state and the way to
+ * send it on in a bar that stays at the bottom. What is typed is saved as the draft a moment
+ * later (PATCH with If-Match; the first save creates the record); a draft reaches no site
+ * before YK approves it. Whoever decides sees the version waiting and decides it here.
+ */
+export function NewsEditor({
+  kind,
+  view,
+  news,
+  userId,
+  flash,
+  onCreated,
+  onChanged,
+  onReload,
+}: {
+  kind: NewsKind;
+  /** The record as core answered it; null for a new one. */
+  view: NewsView | null;
+  news: NewsCapabilities;
+  userId?: string;
+  /** A line from the previous round, such as a decision that came too late. */
+  flash?: string | null;
+  onCreated: (view: NewsView) => void;
+  onChanged: (view: NewsView) => void;
+  /** Reads the record again and opens the editor anew, with a line to show. */
+  onReload: (flash?: string) => void;
+}) {
+  const notify = useNotify();
+  const ids = useId();
+  const [confirm, confirmDialog] = useConfirm();
+  const [form, setForm] = useState<NewsForm>(() => initialForm(view));
+  const [tagsText, setTagsText] = useState(form.tags.join(', '));
+  const [ownerTeamId, setOwnerTeamId] = useState<string>(
+    () => view?.ownerTeamId ?? news.writableTeams[0]?.id ?? '',
+  );
+  const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<NewsWarning[]>([]);
+  const [stopped, setStopped] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [acting, setActing] = useState(false);
+  const [preview, setPreview] = useState<{
+    which: 'latest' | 'pending';
+    data: NewsPreviewData | null;
+    error?: string;
+  } | null>(null);
+  const featured = news.canApprove;
+  const options = useNewsOptions(news);
+  const { info, add } = useMediaInfo(mediaIds(form));
+
+  const idRef = useRef<string | null>(view?.id ?? null);
+  const revisionRef = useRef<number>(view?.revision ?? 0);
+  const formRef = useRef(form);
+  formRef.current = form;
+  const ownerRef = useRef(ownerTeamId);
+  ownerRef.current = ownerTeamId;
+  const savedRef = useRef<NewsPayload>(payloadFromForm(form, { featured }));
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+
+  const can = view?.can ?? {};
+  const editable = view ? can.write === true : true;
+  const published = Boolean(view?.live);
+  const payload = useMemo(() => payloadFromForm(form, { featured }), [form, featured]);
+  const unsaved =
+    editable &&
+    !stopped &&
+    (Object.keys(newsMergePatch(savedRef.current, payload)).length > 0 || saveState === 'saving');
+  const leaving = useUnsavedChanges(unsaved && Boolean(payload.title));
+
+  /** Saves what changed; whether nothing is left unsaved. */
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    const next = payloadFromForm(formRef.current, { featured });
+    if (!next.title)
+      return !idRef.current ? false : !Object.keys(newsMergePatch(savedRef.current, next)).length;
+    if (!idRef.current) {
+      setSaveState('saving');
+      setSaveError(null);
+      try {
+        const created = await newsApi.create(
+          createBody(next, kind, ownerRef.current || null) as Parameters<typeof newsApi.create>[0],
+        );
+        idRef.current = created.id;
+        revisionRef.current = created.revision;
+        // What was left out is core's default now: the surfaces, a duyuru's end
+        const draft = created.draft;
+        const adopted: NewsPayload = {
+          ...next,
+          surfaces: next.surfaces.length ? next.surfaces : [...(draft?.surfaces ?? [])],
+          expiresAt: next.expiresAt ?? sameAsField(draft?.expiresAt),
+        };
+        savedRef.current = adopted;
+        setForm((current) => ({
+          ...current,
+          surfaces: current.surfaces.length ? current.surfaces : [...(draft?.surfaces ?? [])],
+          expiresAt: current.expiresAt || toDatetimeLocal(draft?.expiresAt),
+        }));
+        setWarnings(created.warnings ?? []);
+        setSaveState('saved');
+        onCreated(created);
+        return true;
+      } catch (err) {
+        setSaveState('error');
+        setSaveError(newsProblemMessage(err, 'Taslak kaydedilemedi'));
+        return false;
+      }
+    }
+    const patch = newsMergePatch(savedRef.current, next);
+    if (!Object.keys(patch).length) return true;
+    setSaveState('saving');
+    setSaveError(null);
+    try {
+      const answer = await newsApi.patchDraft(idRef.current, revisionRef.current, patch);
+      revisionRef.current = answer.revision;
+      savedRef.current = next;
+      setWarnings(answer.warnings ?? []);
+      setSaveState('saved');
+      onChanged(answer);
+      return true;
+    } catch (err) {
+      const message = newsProblemMessage(err, 'Taslak kaydedilemedi');
+      setSaveState('error');
+      setSaveError(message);
+      if (isStaleNews(err)) setStopped(message);
+      return false;
+    }
+  }, [featured, kind, onChanged, onCreated]);
+
+  /** Saves now, after any save on its way: one at a time, each with the revision before it. */
+  const persist = useCallback((): Promise<boolean> => {
+    const run = saving.current.then(saveNow);
+    saving.current = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }, [saveNow]);
+
+  useEffect(() => {
+    if (!editable || stopped || acting || !payload.title) return undefined;
+    if (idRef.current && !Object.keys(newsMergePatch(savedRef.current, payload)).length) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => void persist(), AUTOSAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [payload, ownerTeamId, editable, stopped, acting, persist]);
+
+  function update(change: Partial<NewsForm>) {
+    setForm((current) => ({ ...current, ...change }));
+    setActionError(null);
+  }
+
+  /** Runs a transition after the last change is saved; the editor opens anew on success. */
+  async function transition(
+    run: (id: string, revision: number) => Promise<NewsView>,
+    done: string,
+    fallback: string,
+  ) {
+    setActionError(null);
+    setActing(true);
+    try {
+      const saved = await persist();
+      const id = idRef.current;
+      if (!id || !saved) throw new Error('unsaved');
+      const answer = await run(id, revisionRef.current);
+      revisionRef.current = answer.revision;
+      leaving.allowLeave();
+      notify.success(done);
+      onReload();
+    } catch (err) {
+      if (isStaleNews(err)) {
+        onReload(newsProblemMessage(err, fallback));
+        return;
+      }
+      setActionError(
+        err instanceof Error && err.message === 'unsaved'
+          ? idRef.current
+            ? 'Son değişiklik kaydedilemedi; düzeltip yeniden dene.'
+            : 'Önce başlık yaz; taslak kaydedilsin.'
+          : newsProblemMessage(err, fallback),
+      );
+    } finally {
+      setActing(false);
+    }
+  }
+
+  const ownerBasis = news.writableTeams.find(
+    (team) => team.id === (view?.ownerTeamId ?? ownerTeamId),
+  )?.basis;
+  const toLeader = ownerBasis === 'member' && !news.canManage;
+  const submitLabel = toLeader ? 'Lidere sun' : 'Onaya sun';
+  const blockers = submitBlockers(form, { kind, published });
+
+  function submit() {
+    if (stopped) return;
+    if (blockers.length) {
+      setActionError(blockers.join(' '));
+      return;
+    }
+    void transition(
+      (id, revision) => newsApi.submit(id, revision),
+      toLeader ? 'Lidere sunuldu' : 'Onaya sunuldu',
+      'Gönderilemedi',
+    );
+  }
+
+  /** A decision on the version waiting: a note asked for (required to return or reject). */
+  function decide(
+    action: 'approve' | 'forward' | 'return' | 'reject',
+    { leader }: { leader: boolean },
+  ) {
+    const pending = view?.pending;
+    if (!view || !pending) return;
+    const note = { value: '' };
+    const title = pending.title || KIND_LABEL[kind];
+    const self = pending.submittedBy !== undefined && pending.submittedBy === userId;
+    const at = pending.approvedPublishAt ?? pending.publishAt;
+    const questions = {
+      approve: {
+        title: `"${title}" onaylansın mı?`,
+        description: [
+          at && new Date(at) > new Date()
+            ? `${when(at)} tarihinde yayımlanır.`
+            : 'Onaylanınca hemen yayımlanır.',
+          self ? 'Kendi onayın olarak kaydedilecek.' : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        actionLabel: 'Onayla',
+        done: 'Onaylandı',
+        required: false,
+      },
+      forward: {
+        title: `"${title}" YK'ya iletilsin mi?`,
+        description: 'YK onayından sonra yayımlanır.',
+        actionLabel: "YK'ya ilet",
+        done: "YK'ya iletildi",
+        required: false,
+      },
+      return: {
+        title: `"${title}" geri gönderilsin mi?`,
+        description: 'Yazar notu görür, düzeltip yeniden gönderir.',
+        actionLabel: 'Geri gönder',
+        done: 'Geri gönderildi',
+        required: true,
+      },
+      reject: {
+        title: `"${title}" reddedilsin mi?`,
+        description: 'Yazar gerekçeyi görür.',
+        actionLabel: 'Reddet',
+        done: 'Reddedildi',
+        required: true,
+      },
+    }[action];
+    confirm({
+      title: questions.title,
+      description: questions.description,
+      content: (
+        <NoteField
+          label={questions.required ? 'Gerekçe' : 'Not'}
+          required={questions.required}
+          onChange={(value) => {
+            note.value = value;
+          }}
+        />
+      ),
+      actionLabel: questions.actionLabel,
+      destructive: action === 'reject',
+      onConfirm: async () => {
+        const text = note.value.trim();
+        if (questions.required && !text) throw NOTE_MISSING;
+        try {
+          if (action === 'approve') {
+            await newsApi.approve(view.id, {
+              versionId: pending.id,
+              ...(text ? { note: text } : {}),
+            });
+          } else if (action === 'forward') {
+            await newsApi.forward(view.id, pending.id, text || undefined);
+          } else if (leader) {
+            await (action === 'return' ? newsApi.leaderReturn : newsApi.leaderReject)(
+              view.id,
+              pending.id,
+              text,
+            );
+          } else {
+            await (action === 'return' ? newsApi.return : newsApi.reject)(
+              view.id,
+              pending.id,
+              text,
+            );
+          }
+        } catch (err) {
+          if (isStaleNews(err)) {
+            onReload(newsProblemMessage(err, 'Karar kaydedilemedi'));
+            return;
+          }
+          throw err;
+        }
+        leaving.allowLeave();
+        notify.success(questions.done);
+        onReload();
+      },
+      failure: (err) =>
+        err === NOTE_MISSING ? 'Gerekçe yaz.' : newsProblemMessage(err, 'Karar kaydedilemedi'),
+    });
+  }
+
+  function askWithdraw() {
+    if (!view) return;
+    confirm({
+      title: 'Gönderim geri çekilsin mi?',
+      description: 'Sürüm taslağa döner; yeniden gönderebilirsin.',
+      actionLabel: 'Geri çek',
+      destructive: false,
+      onConfirm: async () => {
+        await newsApi.withdraw(view.id);
+        leaving.allowLeave();
+        notify.success('Geri çekildi');
+        onReload();
+      },
+      failure: (err) => newsProblemMessage(err, 'Geri çekilemedi'),
+    });
+  }
+
+  function askUnpublish() {
+    if (!view) return;
+    const note = { value: '' };
+    confirm({
+      title: `"${view.live?.title ?? KIND_LABEL[kind]}" yayından kaldırılsın mı?`,
+      description: 'Sitelerden ve uygulamadan kalkar. Yeniden yayımlamak onaydan geçer.',
+      content: <NoteField label="Not" onChange={(value) => (note.value = value)} />,
+      actionLabel: 'Yayından kaldır',
+      onConfirm: async () => {
+        await newsApi.unpublish(view.id, note.value.trim() || undefined);
+        leaving.allowLeave();
+        notify.success('Yayından kaldırıldı');
+        onReload();
+      },
+      failure: (err) => newsProblemMessage(err, 'Kaldırılamadı'),
+    });
+  }
+
+  function askTrash() {
+    if (!view) return;
+    confirm({
+      title: `"${shownVersion(view)?.title || KIND_LABEL[kind]}" çöpe atılsın mı?`,
+      description: 'Çöpteki kayıt 30 gün sonra silinir.',
+      actionLabel: 'Çöpe at',
+      onConfirm: async () => {
+        await newsApi.trash(view.id, revisionRef.current);
+        leaving.allowLeave();
+        notify.success('Çöpe atıldı');
+        onReload();
+      },
+      failure: (err) => newsProblemMessage(err, 'Çöpe atılamadı'),
+    });
+  }
+
+  async function openPreview(which: 'latest' | 'pending') {
+    setPreview({ which, data: null });
+    try {
+      if (which === 'latest' && editable && idRef.current) await persist();
+      const id = idRef.current;
+      if (!id) {
+        setPreview({
+          which,
+          data: {
+            title: payload.title,
+            summary: payload.summary,
+            body: payload.body,
+            cover: payload.cover,
+            gallery: payload.gallery,
+            attachments: payload.attachments,
+            links: payload.links,
+            cta: payload.cta,
+            author: teamLabel(ownerTeam),
+            publishAt: payload.publishAt,
+            expiresAt: payload.expiresAt,
+          },
+        });
+        return;
+      }
+      setPreview({ which, data: await newsApi.preview(id, which) });
+    } catch (err) {
+      setPreview({ which, data: null, error: newsProblemMessage(err, 'Önizleme açılamadı') });
+    }
+  }
+
+  const ownerTeam =
+    view?.ownerTeam ?? news.writableTeams.find((team) => team.id === ownerTeamId) ?? null;
+  const statuses = view ? viewStatuses(view) : (['draft'] as const);
+  const pending = view?.pending ?? null;
+  const decides = Boolean(pending && (can.decide || can.forward));
+  const leaderDecision = Boolean(can.forward && pending?.state === 'leader_review');
+  const missingAlt = galleryWithoutAlt(form);
+  const selectedSurfaces = form.surfaces;
+  const surfaceChoices = [
+    ...news.surfaces,
+    ...selectedSurfaces
+      .filter((key) => !news.surfaces.some((surface) => surface.key === key))
+      .map((key) => ({ key, name: key })),
+  ];
+  const chosenEvent = options.events.find((event) => event.id === form.eventId);
+  const teamItems = [
+    ...options.teams
+      .filter((team) => team.id !== (view?.ownerTeamId ?? ownerTeamId))
+      .map((team) => ({ value: team.id, label: team.label })),
+    ...form.relatedTeamIds
+      .filter((id) => !options.teams.some((team) => team.id === id))
+      .map((id) => ({ value: id, label: 'Başka ekip' })),
+  ];
+  const lastDecided = view?.lastDecided;
+
+  const notices = (
+    <>
+      {flash ? <Notice tone="warning" title={flash} /> : null}
+      {stopped ? (
+        <Notice
+          tone="danger"
+          title={stopped}
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className={BUTTON_TEXT}
+              onClick={() => {
+                leaving.allowLeave();
+                onReload();
+              }}
+            >
+              <RotateCw aria-hidden />
+              Yenile
+            </Button>
+          }
+        />
+      ) : null}
+      {lastDecided && (lastDecided.state === 'returned' || lastDecided.state === 'rejected') ? (
+        <Notice
+          tone="warning"
+          title={lastDecided.state === 'returned' ? 'Geri gönderildi' : 'Reddedildi'}
+        >
+          {lastDecided.decisionNote ? (
+            <p className={TEXT_SECONDARY}>{lastDecided.decisionNote}</p>
+          ) : null}
+        </Notice>
+      ) : null}
+      {view?.inscribed?.failingSince ? (
+        <Notice tone="warning" title="Yayın bekliyor">
+          <p className={TEXT_SECONDARY}>
+            {when(view.inscribed.failingSince)} tarihinden beri sitelere yazılamıyor; yeniden
+            deneniyor.
+          </p>
+        </Notice>
+      ) : null}
+      {view?.draft && pending && editable ? (
+        <Notice tone="info" title="Onaydaki sürüm duruyor">
+          <p className={TEXT_SECONDARY}>Bu taslağı gönderirsen onun yerine geçer.</p>
+        </Notice>
+      ) : null}
+    </>
+  );
+
+  const decisionPanel =
+    decides && pending ? (
+      <Card className="flex flex-wrap items-center gap-3 p-3" role="region" aria-label="Karar">
+        <div className="min-w-48 flex-1 space-y-0.5">
+          <p className="text-foreground text-sm font-medium">
+            {leaderDecision ? 'Ön onayını bekliyor' : 'Onayını bekliyor'}
+            {pending.submittedAt ? ` · ${when(pending.submittedAt)}` : ''}
+          </p>
+          {pending.changeNote ? (
+            <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
+              Değişiklik notu: {pending.changeNote}
+            </p>
+          ) : null}
+          {!leaderDecision && pending.submittedBy && pending.submittedBy === userId ? (
+            <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
+              Kendi onayın olarak kaydedilecek.
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={BUTTON_TEXT}
+            onClick={() => void openPreview('pending')}
+          >
+            <Eye aria-hidden />
+            Bekleyen sürüm
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={BUTTON_TEXT}
+            onClick={() => decide('return', { leader: leaderDecision })}
+          >
+            <CornerUpLeft aria-hidden />
+            Geri gönder
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={BUTTON_TEXT}
+            onClick={() => decide('reject', { leader: leaderDecision })}
+          >
+            <X aria-hidden />
+            Reddet
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            className={BUTTON_TEXT}
+            onClick={() =>
+              decide(leaderDecision ? 'forward' : 'approve', { leader: leaderDecision })
+            }
+          >
+            {leaderDecision ? <Send aria-hidden /> : <Check aria-hidden />}
+            {leaderDecision ? "YK'ya ilet" : 'Onayla'}
+          </Button>
+        </div>
+      </Card>
+    ) : null;
+
+  const commands =
+    view && (can.withdraw || can.unpublish || can.trash) ? (
+      <CommandBar label={`${KIND_LABEL[kind]} komutları`}>
+        {can.withdraw ? <Command icon={Undo2} label="Geri çek" onClick={askWithdraw} /> : null}
+        {can.unpublish ? (
+          <Command icon={ArchiveX} label="Yayından kaldır" onClick={askUnpublish} />
+        ) : null}
+        {can.trash ? <Command icon={Trash2} label="Çöpe at" onClick={askTrash} /> : null}
+      </CommandBar>
+    ) : null;
+
+  const statusRow = (
+    <div className="flex flex-wrap items-center gap-2">
+      {statuses.map((status) => (
+        <StatusChip
+          key={status}
+          kind={NEWS_STATUS[status].chip}
+          label={NEWS_STATUS[status].label}
+        />
+      ))}
+      <span className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
+        {KIND_LABEL[kind]} · {teamLabel(ownerTeam)}
+      </span>
+    </div>
+  );
+
+  const previewPane = preview ? (
+    preview.error ? (
+      <p role="alert" className={`text-destructive ${TEXT_SECONDARY}`}>
+        {preview.error}
+      </p>
+    ) : preview.data ? (
+      <NewsPreview kind={kind} data={preview.data} info={info} />
+    ) : (
+      <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>Önizleme hazırlanıyor…</p>
+    )
+  ) : null;
+
+  // Who may not write this record reads it, and decides it if it is theirs to decide
+  if (!editable) {
+    return (
+      <div className="flex flex-col gap-4">
+        {commands}
+        {statusRow}
+        {notices}
+        {decisionPanel}
+        {previewPane ?? <ReadOnlyPreview view={view} kind={kind} info={info} />}
+        {confirmDialog}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {commands}
+      {statusRow}
+      {notices}
+      {decisionPanel}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-4">
+          {previewPane ?? (
+            <>
+              <Counted
+                label="Başlık"
+                id={`${ids}-title`}
+                value={form.title}
+                max={NEWS_LIMITS.title}
+              >
+                <Field
+                  id={`${ids}-title`}
+                  value={form.title}
+                  maxLength={NEWS_LIMITS.title}
+                  onChange={(event) => update({ title: event.target.value })}
+                  className="text-base font-semibold"
+                />
+              </Counted>
+              <Counted
+                label="Özet"
+                id={`${ids}-summary`}
+                value={form.summary}
+                max={NEWS_LIMITS.summary}
+              >
+                <TextArea
+                  id={`${ids}-summary`}
+                  rows={2}
+                  value={form.summary}
+                  maxLength={NEWS_LIMITS.summary}
+                  onChange={(event) => update({ summary: event.target.value })}
+                />
+              </Counted>
+              <div className="space-y-1">
+                <FieldLabel>İçerik</FieldLabel>
+                <RichTextEditor
+                  label="İçerik"
+                  value={form.body}
+                  onChange={(body) => update({ body })}
+                  uploadImage={(file) => uploadBodyImage(file, add)}
+                  onImageAdded={(image) =>
+                    setForm((current) => ({
+                      ...current,
+                      bodyImages: [
+                        ...current.bodyImages.filter((row) => row.id !== image.id),
+                        image,
+                      ],
+                    }))
+                  }
+                />
+              </div>
+              <Section title="Galeri" level={2}>
+                <div className="space-y-2 pt-3">
+                  <NewsGalleryField
+                    value={form.gallery}
+                    onChange={(gallery) => update({ gallery })}
+                    info={info}
+                    onUploaded={add}
+                  />
+                  {missingAlt ? (
+                    <p className={`text-warning ${TEXT_SECONDARY}`}>
+                      {missingAlt} fotoğrafın açıklaması yok.
+                    </p>
+                  ) : null}
+                </div>
+              </Section>
+              <Section title="Dosyalar" level={2}>
+                <div className="pt-3">
+                  <NewsAttachmentsField
+                    value={form.attachments}
+                    onChange={(attachments) => update({ attachments })}
+                    info={info}
+                    onUploaded={add}
+                  />
+                </div>
+              </Section>
+              <Section title="Bağlantılar" level={2}>
+                <div className="space-y-3 pt-3">
+                  <NewsLinksField value={form.links} onChange={(links) => update({ links })} />
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                    <Labelled label="Düğme yazısı">
+                      <Field
+                        value={form.ctaLabel}
+                        maxLength={NEWS_LIMITS.ctaLabel}
+                        placeholder="Başvur"
+                        onChange={(event) => update({ ctaLabel: event.target.value })}
+                      />
+                    </Labelled>
+                    <Labelled label="Düğme adresi">
+                      <Field
+                        value={form.ctaHref}
+                        inputMode="url"
+                        placeholder="https://…"
+                        onChange={(event) => update({ ctaHref: event.target.value })}
+                      />
+                    </Labelled>
+                  </div>
+                </div>
+              </Section>
+              {published ? (
+                <label className="block space-y-1">
+                  <FieldLabel>Değişiklik notu</FieldLabel>
+                  <TextArea
+                    aria-label="Değişiklik notu"
+                    rows={2}
+                    value={form.changeNote}
+                    maxLength={NEWS_LIMITS.changeNote}
+                    onChange={(event) => update({ changeNote: event.target.value })}
+                  />
+                  <span className={`text-subtle-foreground block ${TEXT_SECONDARY}`}>
+                    Gönderince yeniden onaya gider; o zamana kadar yayındaki hâli kalır.
+                  </span>
+                </label>
+              ) : null}
+            </>
+          )}
+        </div>
+        <div className="flex h-fit flex-col gap-4">
+          <SideSection title="Yayın">
+            {view ? null : (
+              <Labelled label="Ekip">
+                <Select
+                  aria-label="Ekip"
+                  value={ownerTeamId}
+                  onChange={(event) => setOwnerTeamId(event.target.value)}
+                >
+                  {news.writableTeams.map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {teamLabel(team)}
+                    </option>
+                  ))}
+                  {news.canManage ? <option value="">SKY LAB (kulüp)</option> : null}
+                </Select>
+              </Labelled>
+            )}
+            <fieldset className="space-y-1.5">
+              <legend className="text-muted-foreground mb-1 text-[13px]/5 font-medium">
+                Yayın yeri
+              </legend>
+              {surfaceChoices.map((surface) => (
+                <label
+                  key={surface.key}
+                  className="text-secondary-foreground flex items-center gap-2 text-sm"
+                >
+                  <Checkbox
+                    checked={selectedSurfaces.includes(surface.key)}
+                    onCheckedChange={(checked) =>
+                      update({
+                        surfaces: checked
+                          ? [...selectedSurfaces, surface.key]
+                          : selectedSurfaces.filter((key) => key !== surface.key),
+                      })
+                    }
+                  />
+                  {surface.name}
+                </label>
+              ))}
+              {!view && !selectedSurfaces.length ? (
+                <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
+                  Seçmezsen ekibin siteleri, ana site ve SkyApp seçilir.
+                </p>
+              ) : null}
+            </fieldset>
+            <DatePicker
+              label="Yayın zamanı"
+              value={form.publishAt}
+              onChange={(publishAt) => update({ publishAt })}
+            />
+            <p className={`text-subtle-foreground -mt-2 ${TEXT_SECONDARY}`}>
+              Boşsa onaylanınca yayımlanır.
+            </p>
+            <DatePicker
+              label={kind === 'duyuru' ? 'Bitiş' : 'Bitiş (isteğe bağlı)'}
+              value={form.expiresAt}
+              onChange={(expiresAt) => update({ expiresAt })}
+            />
+            {kind === 'duyuru' && !view ? (
+              <p className={`text-subtle-foreground -mt-2 ${TEXT_SECONDARY}`}>
+                Boşsa yayından 30 gün sonra.
+              </p>
+            ) : null}
+            {featured ? (
+              <DatePicker
+                label="Öne çıkarma bitişi"
+                value={form.featuredUntil}
+                onChange={(featuredUntil) => update({ featuredUntil })}
+              />
+            ) : null}
+          </SideSection>
+          <SideSection title="Kapak">
+            <NewsCoverField
+              value={form.cover}
+              onChange={(cover) => update({ cover })}
+              info={info}
+              onUploaded={add}
+            />
+          </SideSection>
+          <SideSection title="Bağlar">
+            <Labelled label="Etkinlik">
+              <Select
+                aria-label="Etkinlik"
+                value={form.eventId}
+                onChange={(event) => {
+                  const eventId = event.target.value;
+                  const chosen = options.events.find((row) => row.id === eventId);
+                  update({
+                    eventId,
+                    // The Event's Season, when none is chosen yet
+                    seasonId: form.seasonId || chosen?.seasonId || '',
+                  });
+                }}
+              >
+                <option value="">Yok</option>
+                {form.eventId && !chosenEvent ? (
+                  <option value={form.eventId}>Seçili etkinlik</option>
+                ) : null}
+                {options.events.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                    {row.startDate ? ` · ${when(row.startDate)}` : ''}
+                  </option>
+                ))}
+              </Select>
+            </Labelled>
+            <Labelled label="Sezon">
+              <Select
+                aria-label="Sezon"
+                value={form.seasonId}
+                onChange={(event) => update({ seasonId: event.target.value })}
+              >
+                <option value="">Yok</option>
+                {form.seasonId && !options.seasons.some((row) => row.id === form.seasonId) ? (
+                  <option value={form.seasonId}>Seçili sezon</option>
+                ) : null}
+                {options.seasons.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                  </option>
+                ))}
+              </Select>
+            </Labelled>
+            <Labelled label="Form bağlantısı">
+              <Field
+                aria-label="Form bağlantısı"
+                value={form.formUrl}
+                inputMode="url"
+                placeholder="https://…"
+                onChange={(event) => update({ formUrl: event.target.value })}
+              />
+              {chosenEvent?.formUrl && chosenEvent.formUrl !== form.formUrl ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className={BUTTON_TEXT}
+                  onClick={() => update({ formUrl: chosenEvent.formUrl ?? '' })}
+                >
+                  Etkinliğin formunu kullan
+                </Button>
+              ) : null}
+            </Labelled>
+            <Labelled label="İlgili ekipler">
+              <MultiSelect
+                aria-label="İlgili ekipler"
+                items={teamItems}
+                value={form.relatedTeamIds}
+                placeholder="Ekip seç"
+                emptyText="Ekip yok"
+                onValueChange={(relatedTeamIds) =>
+                  update({ relatedTeamIds: relatedTeamIds.slice(0, NEWS_LIMITS.relatedTeams) })
+                }
+              />
+            </Labelled>
+            <Labelled label="Etiketler" hint={`Virgülle ayır; en çok ${NEWS_LIMITS.tags}.`}>
+              <Field
+                aria-label="Etiketler"
+                value={tagsText}
+                onChange={(event) => {
+                  setTagsText(event.target.value);
+                  update({ tags: parseTags(event.target.value).slice(0, NEWS_LIMITS.tags) });
+                }}
+              />
+            </Labelled>
+          </SideSection>
+          <SideSection title="Arama ve paylaşım" collapsible>
+            <Labelled label="Arama başlığı" hint="Boşsa başlık kullanılır.">
+              <Field
+                aria-label="Arama başlığı"
+                value={form.metaTitle}
+                maxLength={NEWS_LIMITS.metaTitle}
+                onChange={(event) => update({ metaTitle: event.target.value })}
+              />
+            </Labelled>
+            <Labelled label="Arama açıklaması" hint="Boşsa özet kullanılır.">
+              <TextArea
+                aria-label="Arama açıklaması"
+                rows={2}
+                value={form.metaDescription}
+                maxLength={NEWS_LIMITS.metaDescription}
+                onChange={(event) => update({ metaDescription: event.target.value })}
+              />
+            </Labelled>
+            <Labelled label="Künye" hint="Ör. Fotoğraflar: Ad Soyad">
+              <Field
+                aria-label="Künye"
+                value={form.credits}
+                maxLength={NEWS_LIMITS.credits}
+                onChange={(event) => update({ credits: event.target.value })}
+              />
+            </Labelled>
+          </SideSection>
+        </div>
+      </div>
+      <div
+        role="region"
+        aria-label="Kaydetme ve gönderme"
+        className="border-border-subtle bg-background/95 sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-end gap-2 border-t px-1 py-2 backdrop-blur"
+      >
+        <div className="mr-auto flex min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <SaveStatus state={saveState} error={saveError ?? undefined} />
+            {!payload.title && !view ? (
+              <span className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
+                Başlık yazınca kaydedilir.
+              </span>
+            ) : null}
+          </div>
+          {warnings.map((warning) => (
+            <span key={warning.code} className={`text-warning ${TEXT_SECONDARY}`}>
+              {warningText(warning)}
+            </span>
+          ))}
+          {actionError ? (
+            <span role="alert" className={`text-destructive ${TEXT_SECONDARY}`}>
+              {actionError}
+            </span>
+          ) : null}
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className={BUTTON_TEXT}
+          aria-pressed={preview?.which === 'latest'}
+          onClick={() => (preview ? setPreview(null) : void openPreview('latest'))}
+        >
+          {preview ? <PenLine aria-hidden /> : <Eye aria-hidden />}
+          {preview ? 'Düzenle' : 'Önizle'}
+        </Button>
+        {!view || can.submit || !view.draft ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            className={BUTTON_TEXT}
+            disabled={acting || Boolean(stopped) || (view ? !can.submit && !unsaved : false)}
+            title={blockers.length ? blockers.join(' ') : undefined}
+            onClick={submit}
+          >
+            <Send aria-hidden />
+            {acting ? 'Gönderiliyor…' : submitLabel}
+          </Button>
+        ) : null}
+      </div>
+      {confirmDialog}
+      {leaving.dialog}
+    </div>
+  );
+}
+
+/** A write's warning in the editor's words. */
+function warningText(warning: NewsWarning): string {
+  switch (warning.code) {
+    case 'news_body_images_removed':
+      return 'İçerikteki bazı görseller kaldırıldı: açıklaması olmayan ya da bu kayda yüklenmemiş görsel gösterilmez.';
+    case 'news_alt_missing':
+      return `${warning.count ?? ''} fotoğrafın açıklaması yok.`.trim();
+    case 'news_alt_is_file_name':
+      return 'Bir görselin açıklaması yalnız dosya adı; ne gösterdiğini yaz.';
+    case 'news_file_scanning':
+      return 'Dosyalar taranıyor; tarama bitince yayına girer.';
+    case 'news_media_left_out':
+      return 'Artık kullanılamayan görsel ya da dosyalar taslaktan çıkarıldı.';
+    default:
+      return warning.detail ?? '';
+  }
+}
+
+/** The record as its readers would get it, for who reads it without writing it. */
+function ReadOnlyPreview({
+  view,
+  kind,
+  info,
+}: {
+  view: NewsView | null;
+  kind: NewsKind;
+  info: ReturnType<typeof useMediaInfo>['info'];
+}) {
+  const version = shownVersion(view);
+  if (!version) return null;
+  return (
+    <NewsPreview
+      kind={kind}
+      info={info}
+      data={{
+        title: version.title,
+        summary: version.summary,
+        body: bodyToHtml(version.body),
+        cover: version.cover,
+        gallery: version.gallery,
+        attachments: version.attachments,
+        links: version.links,
+        cta: version.cta,
+        author: teamLabel(view?.ownerTeam),
+        publishAt: version.publishAt,
+        expiresAt: version.expiresAt,
+      }}
+    />
+  );
+}
