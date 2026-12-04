@@ -47,15 +47,22 @@ export function NewsEditorPage({ kind, id }: { kind: NewsKind; id?: string }) {
   const [round, setRound] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
 
+  // core's answer is read again on return and every few minutes: a new answer must not
+  // read the record again and open the editor anew over what is being typed
+  const newsRef = useRef(news);
+  newsRef.current = news;
+  const ready = news !== null;
+
   const load = useCallback(async () => {
-    if (!recordId || !news) return;
+    const caps = newsRef.current;
+    if (!recordId || !caps) return;
     setError(null);
     try {
       if (!UUID.test(recordId)) {
-        // An old address: the slug of a record core imported
-        const rows = await readNewsRows(listViewsFor(news), kind);
+        // An old address: the slug of a record core imported, a haber's or a duyuru's
+        const rows = await readNewsRows(listViewsFor(caps));
         const found = rows.find((row) => row.slug === recordId);
-        if (found) routerRef.current.replace(`${base}/${found.id}`);
+        if (found) routerRef.current.replace(`${newsBase(found.kind)}/${found.id}`);
         else setMissing(true);
         return;
       }
@@ -70,7 +77,8 @@ export function NewsEditorPage({ kind, id }: { kind: NewsKind; id?: string }) {
       if (err instanceof ProblemError && err.status === 404) setMissing(true);
       else setError(newsProblemMessage(err, 'Kayıt yüklenemedi'));
     }
-  }, [recordId, news, kind, base]);
+    // `ready` starts the first read once core answered; later answers do not read again
+  }, [recordId, kind, ready]);
 
   useEffect(() => {
     void load();

@@ -82,10 +82,15 @@ export type NewsVersion = NewsContent & {
   decidedAt?: string;
   decisionNote?: string;
   selfApproved?: boolean;
+  /** How the version may go out: YK's approval, or a narrowing of the live one; none before. */
+  approval?: 'approved' | 'restricted';
+  /** YK's terms (core `Version.Terms`): what readers get, in place of what the version asked. */
   approvedSurfaces?: string[];
   approvedPublishAt?: string;
   approvedFeaturedUntil?: string;
   publishedAt?: string;
+  /** The scheduler ended its featuring. */
+  featuredEndedAt?: string;
 };
 
 /** What core's `can` says the caller may do with the News now: a hint for the buttons. */

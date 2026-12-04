@@ -214,7 +214,9 @@ describe('A new haber', () => {
     capabilities = caps({ writableTeams: [{ ...AIRLAB, basis: 'member' }], reviewTeams: [] });
     const created = record({ revision: 1, draft: version({ surfaces: ['ana-site', 'uygulama'] }) });
     (newsApi.create as jest.Mock).mockResolvedValue(created);
-    (newsApi.submit as jest.Mock).mockResolvedValue(record({ revision: 2 }));
+    (newsApi.submit as jest.Mock).mockResolvedValue(
+      record({ revision: 2, draft: null, pending: version({ state: 'leader_review' }) }),
+    );
     render(<NewNewsPage />);
     expect(screen.getByText('Başlık yazınca kaydedilir.')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Başlık'), 'Hackathon sonuçları');
@@ -245,6 +247,8 @@ describe('A new haber', () => {
     capabilities = caps({ canManage: true, canApprove: true, canReadAll: true });
     render(<NewAnnouncementPage />);
     expect(screen.getByRole('heading', { name: 'Yeni duyuru' })).toBeInTheDocument();
+    // A new record is the club's for YK, the Team's for its Leader
+    expect(screen.getByRole('combobox', { name: 'Ekip' })).toHaveValue('');
     expect(screen.getByRole('option', { name: 'SKY LAB (kulüp)' })).toBeInTheDocument();
     expect(screen.getByText('Boşsa yayından 30 gün sonra.')).toBeInTheDocument();
     // featuredUntil is YK's
@@ -261,7 +265,9 @@ describe('A new haber', () => {
 describe('A Leader’s draft', () => {
   it('saves only what changed, naming the revision it read, then goes to YK', async () => {
     const user = typist();
-    (newsApi.submit as jest.Mock).mockResolvedValue(record({ revision: 6 }));
+    (newsApi.submit as jest.Mock).mockResolvedValue(
+      record({ revision: 6, draft: null, pending: version({ state: 'in_review' }) }),
+    );
     render(<NewsRecordPage />);
     const summary = await screen.findByLabelText('Özet');
     // Opening it changes nothing: nothing is written
@@ -392,6 +398,60 @@ describe('YK’s decision', () => {
     await waitFor(() => expect(newsApi.approve).toHaveBeenCalledWith(ID, { versionId: 'v2' }));
   });
 
+  it('approves with YK’s terms: fewer surfaces, a featuring, as the approval’s body', async () => {
+    const user = typist();
+    capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
+    const ask = waiting();
+    (newsApi.get as jest.Mock).mockResolvedValue({
+      ...ask,
+      pending: { ...ask.pending, surfaces: ['ana-site', 'uygulama'] },
+    });
+    (newsApi.approve as jest.Mock).mockResolvedValue(record());
+    render(<NewsRecordPage />);
+    const panel = await screen.findByRole('region', { name: 'Karar' });
+    await user.click(within(panel).getByRole('button', { name: 'Onayla' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'SkyApp' }));
+    await user.type(within(dialog).getByLabelText('Öne çıkarma bitişi'), '10.12.2026 18:00');
+    await user.click(within(dialog).getByRole('button', { name: 'Onayla' }));
+    await waitFor(() =>
+      expect(newsApi.approve).toHaveBeenCalledWith(ID, {
+        versionId: 'v2',
+        surfaces: ['ana-site'],
+        featuredUntil: new Date('2026-12-10T18:00').toISOString(),
+      }),
+    );
+  });
+
+  it('keeps an approval on some surface', async () => {
+    const user = typist();
+    capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
+    (newsApi.get as jest.Mock).mockResolvedValue(waiting());
+    render(<NewsRecordPage />);
+    const panel = await screen.findByRole('region', { name: 'Karar' });
+    await user.click(within(panel).getByRole('button', { name: 'Onayla' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Ana site' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Onayla' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'En az bir yayın yeri bırak.',
+    );
+    expect(newsApi.approve).not.toHaveBeenCalled();
+  });
+
+  it('locks the form while the version waits for the approver: it is read, and nothing is written', async () => {
+    capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
+    (newsApi.get as jest.Mock).mockResolvedValue(waiting());
+    render(<NewsRecordPage />);
+    expect(await screen.findByRole('article', { name: 'Önizleme' })).toHaveTextContent(
+      'Hackathon sonuçları',
+    );
+    expect(screen.queryByLabelText('Başlık')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Onaya sun' })).not.toBeInTheDocument();
+    await rest();
+    expect(newsApi.patchDraft).not.toHaveBeenCalled();
+  });
+
   it('asks for a reason to return, and reloads when the version changed meanwhile', async () => {
     const user = typist();
     capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
@@ -463,9 +523,140 @@ describe('Old addresses', () => {
     expect(newsApi.get).not.toHaveBeenCalled();
   });
 
+  it('finds an old slug among both kinds, a duyuru under its own tab', async () => {
+    params = { id: 'kayitlar-acildi' };
+    capabilities = caps({ canReadAll: true, canManage: true });
+    (newsApi.list as jest.Mock).mockResolvedValue({
+      items: [{ id: ID, kind: 'duyuru', slug: 'kayitlar-acildi', title: 'Kayıt', updatedAt: '' }],
+      nextCursor: null,
+    });
+    render(<NewsRecordPage />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(`/announcements/${ID}`));
+    expect(newsApi.list).toHaveBeenCalledWith(expect.not.objectContaining({ kind: 'haber' }));
+  });
+
   it('sends a duyuru opened under Haberler to its own tab', async () => {
     (newsApi.get as jest.Mock).mockResolvedValue(record({ kind: 'duyuru' }));
     render(<NewsRecordPage />);
     await waitFor(() => expect(replace).toHaveBeenCalledWith(`/announcements/${ID}`));
+  });
+});
+
+describe('Writes', () => {
+  it('opening a published record writes nothing; it shows YK’s terms and no old change note', async () => {
+    const live = version({
+      state: 'live',
+      approval: 'approved',
+      surfaces: ['ana-site', 'uygulama'],
+      approvedSurfaces: ['ana-site'],
+      changeNote: 'Tarih düzeltildi',
+    });
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({
+        draft: null,
+        live,
+        state: 'live',
+        publication: 'live',
+        can: { read: true, write: true },
+      }),
+    );
+    render(<NewsRecordPage />);
+    expect(await screen.findByLabelText('Değişiklik notu')).toHaveValue('');
+    expect(screen.getByRole('checkbox', { name: 'Ana site' })).toBeChecked();
+    // YK took SkyApp off at the approval: an edit does not put it back
+    expect(screen.getByRole('checkbox', { name: 'SkyApp' })).not.toBeChecked();
+    await rest();
+    await rest();
+    expect(newsApi.patchDraft).not.toHaveBeenCalled();
+    expect(newsApi.create).not.toHaveBeenCalled();
+  });
+
+  it('waits for the save on its way, then saves what came after with the revision it answered', async () => {
+    const user = typist();
+    let answer: (view: NewsView) => void = () => undefined;
+    (newsApi.patchDraft as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise<NewsView>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    render(<NewsRecordPage />);
+    const title = await screen.findByLabelText('Başlık');
+    await user.type(title, '!');
+    await rest();
+    expect(newsApi.patchDraft).toHaveBeenCalledTimes(1);
+    await user.type(title, '?');
+    await rest();
+    // The second write waits: it would name a revision the first one is about to replace
+    expect(newsApi.patchDraft).toHaveBeenCalledTimes(1);
+    await act(async () => answer(record({ revision: 5 })));
+    await rest();
+    await waitFor(() => expect(newsApi.patchDraft).toHaveBeenCalledTimes(2));
+    expect((newsApi.patchDraft as jest.Mock).mock.calls[1]).toEqual([
+      ID,
+      5,
+      { title: 'Hackathon sonuçları!?' },
+    ]);
+  });
+
+  it('throws away a record only after the save on its way, naming the revision that save answered', async () => {
+    const user = typist();
+    let answer: (view: NewsView) => void = () => undefined;
+    (newsApi.patchDraft as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise<NewsView>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    (newsApi.trash as jest.Mock).mockResolvedValue(record());
+    render(<NewsRecordPage />);
+    await user.type(await screen.findByLabelText('Başlık'), '!');
+    await rest();
+    await user.click(screen.getByRole('button', { name: 'Çöpe at' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Çöpe at' }));
+    expect(newsApi.trash).not.toHaveBeenCalled();
+    await act(async () => answer(record({ revision: 5 })));
+    await waitFor(() => expect(newsApi.trash).toHaveBeenCalledWith(ID, 5));
+  });
+
+  it('says a narrowing of the live record went out at once', async () => {
+    const user = typist();
+    const live = version({ id: 'v1', state: 'live', approval: 'approved' });
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({
+        draft: version({
+          id: 'v2',
+          number: 2,
+          changeNote: 'SkyApp çıkarıldı',
+          surfaces: ['ana-site'],
+        }),
+        live,
+        publication: 'live',
+        can: { read: true, write: true, submit: true, restrict: true },
+      }),
+    );
+    (newsApi.submit as jest.Mock).mockResolvedValue(
+      record({
+        draft: null,
+        pending: null,
+        live: version({ id: 'v2', state: 'live', approval: 'restricted' }),
+      }),
+    );
+    render(<NewsRecordPage />);
+    expect(await screen.findByText(/onaysız hemen yayına girer/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Onaya sun' }));
+    expect(await screen.findByText('Yayına girdi')).toBeInTheDocument();
+  });
+
+  it('does not open the editor anew when core’s answer is read again', async () => {
+    const user = typist();
+    const { rerender } = render(<NewsRecordPage />);
+    await user.type(await screen.findByLabelText('Özet'), ' yazılıyor');
+    // The same answer, read again on return to the tab: a new object
+    capabilities = caps();
+    rerender(<NewsRecordPage />);
+    expect(screen.getByLabelText('Özet')).toHaveValue('Kazananlar belli oldu yazılıyor');
+    expect(newsApi.get).toHaveBeenCalledTimes(1);
   });
 });

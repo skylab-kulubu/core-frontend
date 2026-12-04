@@ -24,7 +24,7 @@ export type MediaPurpose =
 export type MediaRole = 'event_cover' | 'event_gallery' | 'certificate_asset';
 
 /** Whether a record uses a Media, as core's Media JSON says (media redesign ticket 02). */
-export type MediaStatus = 'pending' | 'attached' | 'detached';
+export type MediaStatus = 'pending' | 'attached' | 'detached' | 'scanning' | 'rejected';
 
 type MediaPurposeInfo = {
   /** The Turkish label superadmin shows for the purpose. */

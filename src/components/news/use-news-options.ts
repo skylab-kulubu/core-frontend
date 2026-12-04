@@ -19,29 +19,30 @@ export type NewsOptions = {
 };
 
 /**
- * The Teams a related Team is picked from: those the person writes for and leads, and for
- * who reads the directory (YK, DK) every public Team, its id read from the Groups.
+ * The Teams a related Team is picked from: every public Team (core takes any Team as related).
+ * core's public list names each Team's id once it carries one; until then YK and DK read the
+ * ids from the Groups, and anyone else has the Teams they write for and lead.
  */
 export async function relatedTeamOptions(news: NewsCapabilities): Promise<NewsTeamOption[]> {
   const byId = new Map<string, NewsTeamOption>();
   for (const team of [...(news.writableTeams ?? []), ...(news.reviewTeams ?? [])]) {
     byId.set(team.id, { id: team.id, code: team.code, label: teamLabel(team) });
   }
-  if (news.canManage || news.canReadAll) {
-    const [teams, groups] = await Promise.all([
-      teamsApi.list().catch(() => []),
-      identityApi.listGroups().catch(() => []),
-    ]);
-    const idOf = new Map(groups.map((group) => [group.path, group.id]));
-    for (const team of teams) {
-      const id = idOf.get(team.path);
-      if (id && !byId.has(id)) {
-        byId.set(id, {
-          id,
-          code: team.team,
-          label: teamLabel({ code: team.team, displayName: team.displayName }),
-        });
-      }
+  const teams = await teamsApi.list().catch(() => []);
+  const named = teams.some((team) => team.id);
+  const groups =
+    !named && (news.canManage || news.canReadAll)
+      ? await identityApi.listGroups().catch(() => [])
+      : [];
+  const idOf = new Map(groups.map((group) => [group.path, group.id]));
+  for (const team of teams) {
+    const id = team.id ?? idOf.get(team.path);
+    if (id && !byId.has(id)) {
+      byId.set(id, {
+        id,
+        code: team.team,
+        label: teamLabel({ code: team.team, displayName: team.displayName }),
+      });
     }
   }
   return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label, 'tr'));

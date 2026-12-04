@@ -45,6 +45,7 @@ import {
   newsApi,
   type NewsCapabilities,
   type NewsKind,
+  type NewsSurface,
   type NewsVersion,
   type NewsView,
   type NewsWarning,
@@ -52,6 +53,8 @@ import {
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import {
   NEWS_LIMITS,
+  approvalBody,
+  approvalTermsOf,
   bodyToHtml,
   createBody,
   formFromVersion,
@@ -60,6 +63,7 @@ import {
   parseTags,
   payloadFromForm,
   submitBlockers,
+  type ApprovalTerms,
   type NewsForm,
   type NewsPayload,
 } from '@/lib/news-form';
@@ -121,6 +125,86 @@ function isOwn(version: NewsVersion, userId: string | undefined): boolean {
 
 /** A refusal for a decision without the note it needs. */
 const NOTE_MISSING = new Error('note');
+/** An approval that would leave the record on no surface. */
+const SURFACE_MISSING = new Error('surface');
+
+/**
+ * What a submission did, as core answered it: a change of the live record that only narrows it
+ * went live at once (the restrictive change); anything else waits for the Leaders or YK.
+ */
+export function submitted(answer: NewsView, before: NewsView | null): string {
+  if (!answer.pending && answer.live && answer.live.id !== before?.live?.id) return 'Yayına girdi';
+  return answer.pending?.state === 'leader_review' ? 'Lidere sunuldu' : 'Onaya sunuldu';
+}
+
+/**
+ * YK's terms in the approval: the surfaces asked for (narrowed, never widened), the time and the
+ * featuring; what changed goes with the approval, what did not stays as written.
+ */
+function ApprovalFields({
+  asked,
+  surfaces,
+  featuring,
+  onChange,
+}: {
+  asked: ApprovalTerms;
+  surfaces: readonly NewsSurface[];
+  featuring: boolean;
+  onChange: (terms: ApprovalTerms) => void;
+}) {
+  const [terms, setTerms] = useState<ApprovalTerms>(asked);
+  const set = (change: Partial<ApprovalTerms>) => {
+    const next = { ...terms, ...change };
+    setTerms(next);
+    onChange(next);
+  };
+  const at = terms.publishAt ? new Date(terms.publishAt) : null;
+  const nameOf = (key: string) => surfaces.find((surface) => surface.key === key)?.name ?? key;
+  return (
+    <div className="space-y-3">
+      <fieldset className="space-y-1.5">
+        <legend className="text-muted-foreground mb-1 text-[13px]/5 font-medium">Yayın yeri</legend>
+        {asked.surfaces.map((key) => (
+          <label key={key} className="text-secondary-foreground flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={terms.surfaces.includes(key)}
+              onCheckedChange={(checked) =>
+                set({
+                  surfaces: checked
+                    ? asked.surfaces.filter((k) => k === key || terms.surfaces.includes(k))
+                    : terms.surfaces.filter((k) => k !== key),
+                })
+              }
+            />
+            {nameOf(key)}
+          </label>
+        ))}
+      </fieldset>
+      <DatePicker
+        label="Yayın zamanı"
+        value={terms.publishAt}
+        onChange={(publishAt) => set({ publishAt })}
+      />
+      <p className={`text-subtle-foreground -mt-2 ${TEXT_SECONDARY}`}>
+        {at && at > new Date()
+          ? `${when(at.toISOString())} tarihinde yayımlanır.`
+          : 'Onaylanınca hemen yayımlanır.'}
+      </p>
+      {featuring ? (
+        <>
+          <DatePicker
+            label="Öne çıkarma bitişi"
+            value={terms.featuredUntil}
+            onChange={(featuredUntil) => set({ featuredUntil })}
+          />
+          <p className={`text-subtle-foreground -mt-2 ${TEXT_SECONDARY}`}>
+            Boşsa öne çıkmaz. En çok 30 gün; aynı anda en çok 5 kayıt.
+          </p>
+        </>
+      ) : null}
+    </div>
+  );
+}
 
 /** A note the decision asks for, kept in a ref by the question that shows it. */
 function NoteField({
@@ -238,8 +322,9 @@ export function NewsEditor({
   const [confirm, confirmDialog] = useConfirm();
   const [form, setForm] = useState<NewsForm>(() => initialForm(view));
   const [tagsText, setTagsText] = useState(form.tags.join(', '));
-  const [ownerTeamId, setOwnerTeamId] = useState<string>(
-    () => view?.ownerTeamId ?? news.writableTeams[0]?.id ?? '',
+  // A new record is the club's for YK and ADMIN (news:manage), else the first Team written for
+  const [ownerTeamId, setOwnerTeamId] = useState<string>(() =>
+    view ? (view.ownerTeamId ?? '') : news.canManage ? '' : (news.writableTeams[0]?.id ?? ''),
   );
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -266,7 +351,10 @@ export function NewsEditor({
   const saving = useRef<Promise<unknown>>(Promise.resolve());
 
   const can = view?.can ?? {};
-  const editable = view ? can.write === true : true;
+  // Who decides the version waiting reads it and decides: an edit of theirs would start a new
+  // draft beside it, and the approval would send out what they never saw
+  const decides = Boolean(view?.pending && (can.decide || can.forward));
+  const editable = (view ? can.write === true : true) && !decides;
   const published = Boolean(view?.live);
   const payload = useMemo(() => payloadFromForm(form, { featured }), [form, featured]);
   const unsaved =
@@ -343,6 +431,20 @@ export function NewsEditor({
     return run;
   }, [saveNow]);
 
+  /**
+   * Stops the autosave and waits for the one on its way, before an action on the record: its
+   * answer carries the revision the action names, and no later write lands after it.
+   */
+  const quietly = useCallback(async <T,>(run: () => Promise<T>): Promise<T> => {
+    setActing(true);
+    try {
+      await saving.current;
+      return await run();
+    } finally {
+      setActing(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!editable || stopped || acting || !payload.title) return undefined;
     if (idRef.current && !Object.keys(newsMergePatch(savedRef.current, payload)).length) {
@@ -360,7 +462,7 @@ export function NewsEditor({
   /** Runs a transition after the last change is saved; the editor opens anew on success. */
   async function transition(
     run: (id: string, revision: number) => Promise<NewsView>,
-    done: string,
+    done: (answer: NewsView) => string,
     fallback: string,
   ) {
     setActionError(null);
@@ -372,7 +474,7 @@ export function NewsEditor({
       const answer = await run(id, revisionRef.current);
       revisionRef.current = answer.revision;
       leaving.allowLeave();
-      notify.success(done);
+      notify.success(done(answer));
       onReload();
     } catch (err) {
       if (isStaleNews(err)) {
@@ -406,7 +508,7 @@ export function NewsEditor({
     }
     void transition(
       (id, revision) => newsApi.submit(id, revision),
-      toLeader ? 'Lidere sunuldu' : 'Onaya sunuldu',
+      (answer) => submitted(answer, view),
       'Gönderilemedi',
     );
   }
@@ -421,18 +523,12 @@ export function NewsEditor({
     const note = { value: '' };
     const title = pending.title || KIND_LABEL[kind];
     const self = isOwn(pending, userId);
-    const at = pending.approvedPublishAt ?? pending.publishAt;
+    const asked = approvalTermsOf(pending);
+    const terms: ApprovalTerms = { ...asked, surfaces: [...asked.surfaces] };
     const questions = {
       approve: {
         title: `"${title}" onaylansın mı?`,
-        description: [
-          at && new Date(at) > new Date()
-            ? `${when(at)} tarihinde yayımlanır.`
-            : 'Onaylanınca hemen yayımlanır.',
-          self ? 'Kendi onayın olarak kaydedilecek.' : '',
-        ]
-          .filter(Boolean)
-          .join(' '),
+        description: self ? 'Kendi onayın olarak kaydedilecek.' : '',
         actionLabel: 'Onayla',
         done: 'Onaylandı',
         required: false,
@@ -463,40 +559,54 @@ export function NewsEditor({
       title: questions.title,
       description: questions.description,
       content: (
-        <NoteField
-          label={questions.required ? 'Gerekçe' : 'Not'}
-          required={questions.required}
-          onChange={(value) => {
-            note.value = value;
-          }}
-        />
+        <div className="space-y-3">
+          {action === 'approve' ? (
+            <ApprovalFields
+              asked={asked}
+              surfaces={news.surfaces}
+              featuring={news.canApprove}
+              onChange={(next) => Object.assign(terms, next)}
+            />
+          ) : null}
+          <NoteField
+            label={questions.required ? 'Gerekçe' : 'Not'}
+            required={questions.required}
+            onChange={(value) => {
+              note.value = value;
+            }}
+          />
+        </div>
       ),
       actionLabel: questions.actionLabel,
       destructive: action === 'reject',
       onConfirm: async () => {
         const text = note.value.trim();
         if (questions.required && !text) throw NOTE_MISSING;
+        if (action === 'approve' && !terms.surfaces.length) throw SURFACE_MISSING;
         try {
-          if (action === 'approve') {
-            await newsApi.approve(view.id, {
-              versionId: pending.id,
-              ...(text ? { note: text } : {}),
-            });
-          } else if (action === 'forward') {
-            await newsApi.forward(view.id, pending.id, text || undefined);
-          } else if (leader) {
-            await (action === 'return' ? newsApi.leaderReturn : newsApi.leaderReject)(
-              view.id,
-              pending.id,
-              text,
-            );
-          } else {
-            await (action === 'return' ? newsApi.return : newsApi.reject)(
-              view.id,
-              pending.id,
-              text,
-            );
-          }
+          await quietly(async () => {
+            if (action === 'approve') {
+              await newsApi.approve(view.id, {
+                versionId: pending.id,
+                ...approvalBody(asked, terms),
+                ...(text ? { note: text } : {}),
+              });
+            } else if (action === 'forward') {
+              await newsApi.forward(view.id, pending.id, text || undefined);
+            } else if (leader) {
+              await (action === 'return' ? newsApi.leaderReturn : newsApi.leaderReject)(
+                view.id,
+                pending.id,
+                text,
+              );
+            } else {
+              await (action === 'return' ? newsApi.return : newsApi.reject)(
+                view.id,
+                pending.id,
+                text,
+              );
+            }
+          });
         } catch (err) {
           if (isStaleNews(err)) {
             onReload(newsProblemMessage(err, 'Karar kaydedilemedi'));
@@ -509,7 +619,11 @@ export function NewsEditor({
         onReload();
       },
       failure: (err) =>
-        err === NOTE_MISSING ? 'Gerekçe yaz.' : newsProblemMessage(err, 'Karar kaydedilemedi'),
+        err === NOTE_MISSING
+          ? 'Gerekçe yaz.'
+          : err === SURFACE_MISSING
+            ? 'En az bir yayın yeri bırak.'
+            : newsProblemMessage(err, 'Karar kaydedilemedi'),
     });
   }
 
@@ -521,7 +635,7 @@ export function NewsEditor({
       actionLabel: 'Geri çek',
       destructive: false,
       onConfirm: async () => {
-        await newsApi.withdraw(view.id);
+        await quietly(() => newsApi.withdraw(view.id));
         leaving.allowLeave();
         notify.success('Geri çekildi');
         onReload();
@@ -539,7 +653,7 @@ export function NewsEditor({
       content: <NoteField label="Not" onChange={(value) => (note.value = value)} />,
       actionLabel: 'Yayından kaldır',
       onConfirm: async () => {
-        await newsApi.unpublish(view.id, note.value.trim() || undefined);
+        await quietly(() => newsApi.unpublish(view.id, note.value.trim() || undefined));
         leaving.allowLeave();
         notify.success('Yayından kaldırıldı');
         onReload();
@@ -555,7 +669,7 @@ export function NewsEditor({
       description: 'Çöpteki kayıt 30 gün sonra silinir.',
       actionLabel: 'Çöpe at',
       onConfirm: async () => {
-        await newsApi.trash(view.id, revisionRef.current);
+        await quietly(() => newsApi.trash(view.id, revisionRef.current));
         leaving.allowLeave();
         notify.success('Çöpe atıldı');
         onReload();
@@ -598,7 +712,6 @@ export function NewsEditor({
     view?.ownerTeam ?? news.writableTeams.find((team) => team.id === ownerTeamId) ?? null;
   const statuses = view ? viewStatuses(view) : (['draft'] as const);
   const pending = view?.pending ?? null;
-  const decides = Boolean(pending && (can.decide || can.forward));
   const leaderDecision = Boolean(can.forward && pending?.state === 'leader_review');
   const missingAlt = galleryWithoutAlt(form);
   const selectedSurfaces = form.surfaces;
@@ -781,7 +894,14 @@ export function NewsEditor({
         {statusRow}
         {notices}
         {decisionPanel}
-        {previewPane ?? <ReadOnlyPreview view={view} kind={kind} info={info} />}
+        {previewPane ?? (
+          <ReadOnlyPreview
+            view={view}
+            version={decides ? (view?.pending ?? null) : shownVersion(view)}
+            kind={kind}
+            info={info}
+          />
+        )}
         {confirmDialog}
       </div>
     );
@@ -902,7 +1022,10 @@ export function NewsEditor({
                     onChange={(event) => update({ changeNote: event.target.value })}
                   />
                   <span className={`text-subtle-foreground block ${TEXT_SECONDARY}`}>
-                    Gönderince yeniden onaya gider; o zamana kadar yayındaki hâli kalır.
+                    Gönderince onaya gider; o zamana kadar yayındaki hâli kalır.
+                    {can.restrict
+                      ? ' Yalnız daraltan değişiklik (yayın yeri çıkarmak, bitişi öne almak, görsel ya da dosya kaldırmak) onaysız hemen yayına girer.'
+                      : ''}
                   </span>
                 </label>
               ) : null}
@@ -1183,14 +1306,15 @@ function warningText(warning: NewsWarning): string {
 /** The record as its readers would get it, for who reads it without writing it. */
 function ReadOnlyPreview({
   view,
+  version,
   kind,
   info,
 }: {
   view: NewsView | null;
+  version: NewsVersion | null;
   kind: NewsKind;
   info: ReturnType<typeof useMediaInfo>['info'];
 }) {
-  const version = shownVersion(view);
   if (!version) return null;
   return (
     <NewsPreview

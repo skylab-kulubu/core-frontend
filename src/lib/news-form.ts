@@ -1,4 +1,5 @@
 import type {
+  NewsApproveBody,
   NewsAttachment,
   NewsContent,
   NewsCover,
@@ -91,7 +92,31 @@ export const EMPTY_NEWS_FORM: NewsForm = {
 };
 
 /**
- * The editor's fields for a version (the draft, else the one waiting, else the live one).
+ * What a version shows its readers (core `Version.Terms`): an approved or restricting one has
+ * YK's terms in place of what it asked: its surfaces (YK may have narrowed them), its time (as
+ * approved, else when it went live) and its featuring (none once it ended).
+ */
+export function versionTerms(
+  version: NewsVersion,
+): Pick<NewsVersion, 'surfaces' | 'publishAt' | 'featuredUntil'> {
+  if (!version.approval) {
+    return {
+      surfaces: version.surfaces,
+      publishAt: version.publishAt,
+      featuredUntil: version.featuredUntil,
+    };
+  }
+  return {
+    surfaces: version.approvedSurfaces ?? version.surfaces,
+    publishAt: version.approvedPublishAt ?? version.publishedAt ?? null,
+    featuredUntil: version.featuredEndedAt ? null : (version.approvedFeaturedUntil ?? null),
+  };
+}
+
+/**
+ * The editor's fields for a version (the draft, else the one waiting, else the live one), as
+ * core starts a new draft from it: with YK's terms, and without its change note (that one
+ * said what changed then; core leaves it behind).
  * `imageUrls` are the addresses of the version's images that core's answer names by id
  * only: a body image whose address is unknown is kept by id (core drops it if the body
  * no longer shows it).
@@ -101,6 +126,7 @@ export function formFromVersion(
   imageUrls: ReadonlyMap<string, string> = new Map(),
 ): NewsForm {
   if (!version) return { ...EMPTY_NEWS_FORM };
+  const terms = versionTerms(version);
   return {
     title: version.title ?? '',
     summary: version.summary ?? '',
@@ -124,14 +150,14 @@ export function formFromVersion(
     formUrl: version.formUrl ?? '',
     relatedTeamIds: [...(version.relatedTeamIds ?? [])],
     tags: [...(version.tags ?? [])],
-    surfaces: [...(version.surfaces ?? [])],
-    publishAt: toDatetimeLocal(version.publishAt),
+    surfaces: [...(terms.surfaces ?? [])],
+    publishAt: toDatetimeLocal(terms.publishAt),
     expiresAt: toDatetimeLocal(version.expiresAt),
-    featuredUntil: toDatetimeLocal(version.featuredUntil),
+    featuredUntil: toDatetimeLocal(terms.featuredUntil),
     metaTitle: version.seo?.metaTitle ?? '',
     metaDescription: version.seo?.metaDescription ?? '',
     credits: version.credits ?? '',
-    changeNote: version.changeNote ?? '',
+    changeNote: version.state === 'draft' ? (version.changeNote ?? '') : '',
   };
 }
 
@@ -360,4 +386,35 @@ export function galleryWithoutAlt(form: NewsForm): number {
 export function fileLabel(name: string): string {
   const base = name.replace(/\.[a-z0-9]{1,5}$/i, '').trim();
   return (base || name).slice(0, NEWS_LIMITS.label);
+}
+
+/** YK's terms at approval, as the dialog's fields hold them (times as the date fields show them). */
+export type ApprovalTerms = { surfaces: string[]; publishAt: string; featuredUntil: string };
+
+/** What the version waiting asked for: the terms the approval starts from. */
+export function approvalTermsOf(version: NewsVersion): ApprovalTerms {
+  return {
+    surfaces: [...(version.surfaces ?? [])],
+    publishAt: toDatetimeLocal(version.publishAt),
+    featuredUntil: toDatetimeLocal(version.featuredUntil),
+  };
+}
+
+/**
+ * The approval's terms core takes (docs/news-workflow.md "YK's approval"): only those YK changed.
+ * The surfaces when narrowed (never added: the dialog offers only those asked); the time and the
+ * featuring when changed, `null` to clear (at once, not featured); left out, as written.
+ */
+export function approvalBody(
+  asked: ApprovalTerms,
+  terms: ApprovalTerms,
+): Pick<NewsApproveBody, 'surfaces' | 'publishAt' | 'featuredUntil'> {
+  const body: Pick<NewsApproveBody, 'surfaces' | 'publishAt' | 'featuredUntil'> = {};
+  const surfaces = asked.surfaces.filter((key) => terms.surfaces.includes(key));
+  if (surfaces.length !== asked.surfaces.length) body.surfaces = surfaces;
+  if (terms.publishAt !== asked.publishAt) body.publishAt = toRfc3339(terms.publishAt) ?? null;
+  if (terms.featuredUntil !== asked.featuredUntil) {
+    body.featuredUntil = toRfc3339(terms.featuredUntil) ?? null;
+  }
+  return body;
 }

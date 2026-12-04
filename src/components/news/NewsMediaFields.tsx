@@ -13,7 +13,11 @@ import { publicMediaUrl } from '@/lib/event-media';
 import { NEWS_LIMITS, fileLabel, type NewsBodyImage } from '@/lib/news-form';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { directUpload } from '@/lib/uploads/direct-upload';
-import { formatBytes } from '@/lib/uploads/messages';
+import { formatBytes, scanResultMessage } from '@/lib/uploads/messages';
+
+/** How often a file still being scanned is read again, and for how long at most. */
+export const SCAN_POLL_MS = 5000;
+const SCAN_POLL_LIMIT = 60;
 
 const IMAGE_TYPES = 'image/jpeg,image/png,image/webp,image/gif';
 
@@ -351,6 +355,29 @@ export function NewsAttachmentsField({
   const latest = useRef(value);
   latest.current = value;
   const room = NEWS_LIMITS.attachments - value.length;
+  // A file opens only once the malware scan finds it clean: read it again until it ends
+  const scanning = value
+    .map((row) => row.mediaId)
+    .filter((id) => info.get(id)?.status === 'scanning')
+    .join(',');
+  const polls = useRef(0);
+  useEffect(() => {
+    if (!scanning) return undefined;
+    const timer = window.setInterval(() => {
+      polls.current += 1;
+      if (polls.current > SCAN_POLL_LIMIT) {
+        window.clearInterval(timer);
+        return;
+      }
+      for (const id of scanning.split(',')) {
+        mediaApi
+          .get(id)
+          .then(onUploaded)
+          .catch(() => undefined);
+      }
+    }, SCAN_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [scanning, onUploaded]);
 
   async function upload(files: File[]) {
     const chosen = files.slice(0, room);
@@ -381,7 +408,7 @@ export function NewsAttachmentsField({
         <ul className="space-y-2">
           {value.map((row, index) => {
             const media = info.get(row.mediaId);
-            const scanning = (media?.status as string | undefined) === 'scanning';
+            const status = media?.status;
             return (
               <li
                 key={`${row.mediaId}-${index}`}
@@ -409,8 +436,14 @@ export function NewsAttachmentsField({
                         .join(' · ')}
                     </span>
                   ) : null}
+                  {status === 'rejected' ? (
+                    <span role="alert" className={`text-destructive ${TEXT_SECONDARY}`}>
+                      {scanResultMessage(media?.scanResult)}
+                    </span>
+                  ) : null}
                 </div>
-                {scanning ? <StatusChip kind="pending" label="Taranıyor" /> : null}
+                {status === 'scanning' ? <StatusChip kind="pending" label="Taranıyor" /> : null}
+                {status === 'rejected' ? <StatusChip kind="cancelled" label="Reddedildi" /> : null}
                 <Button
                   type="button"
                   size="sm"

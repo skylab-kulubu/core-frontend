@@ -61,8 +61,8 @@ function shortDate(raw?: string | null): string {
   return Number.isNaN(at.getTime()) ? '—' : DAY.format(at);
 }
 
-/** Every row of the kind core gives this person in `views`, the latest change first. */
-export async function readNewsRows(views: NewsListView[], kind: NewsKind): Promise<NewsSummary[]> {
+/** Every row (of the kind, when given) core gives this person in `views`, the latest change first. */
+export async function readNewsRows(views: NewsListView[], kind?: NewsKind): Promise<NewsSummary[]> {
   const byId = new Map<string, NewsSummary>();
   for (const view of views) {
     let cursor: string | undefined;

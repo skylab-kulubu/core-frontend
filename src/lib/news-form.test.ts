@@ -1,6 +1,9 @@
 import type { NewsVersion } from '@/lib/api/news';
 import {
   EMPTY_NEWS_FORM,
+  approvalBody,
+  approvalTermsOf,
+  versionTerms,
   bodyHasContent,
   bodyImageSources,
   bodyToHtml,
@@ -220,5 +223,60 @@ describe('text helpers', () => {
   it('labels a file by its name without the extension', () => {
     expect(fileLabel('Etkinlik programı.pdf')).toBe('Etkinlik programı');
     expect(fileLabel('.pdf')).toBe('.pdf');
+  });
+});
+
+describe('YK’s terms', () => {
+  it('opens an approved version with what readers get: the surfaces, the time and the featuring YK set', () => {
+    const approved = version({
+      state: 'live',
+      approval: 'approved',
+      surfaces: ['ana-site', 'uygulama', 'artlab'],
+      approvedSurfaces: ['ana-site'],
+      publishAt: '2026-12-08T09:00:00Z',
+      approvedPublishAt: undefined,
+      publishedAt: '2026-12-05T10:00:00Z',
+      featuredUntil: null,
+      approvedFeaturedUntil: '2026-12-12T10:00:00Z',
+    });
+    expect(versionTerms(approved)).toEqual({
+      surfaces: ['ana-site'],
+      publishAt: '2026-12-05T10:00:00Z',
+      featuredUntil: '2026-12-12T10:00:00Z',
+    });
+    expect(
+      versionTerms({ ...approved, featuredEndedAt: '2026-12-12T10:00:00Z' }).featuredUntil,
+    ).toBeNull();
+    // A version not approved shows what it asked
+    expect(versionTerms(version()).surfaces).toEqual(['ana-site', 'uygulama']);
+    expect(formFromVersion(approved).surfaces).toEqual(['ana-site']);
+  });
+
+  it('leaves the change note of a version that went on behind: core does', () => {
+    expect(
+      formFromVersion(version({ state: 'live', changeNote: 'Tarih düzeltildi' })).changeNote,
+    ).toBe('');
+    expect(formFromVersion(version({ state: 'in_review', changeNote: 'x' })).changeNote).toBe('');
+    expect(formFromVersion(version({ changeNote: 'Yazılıyor' })).changeNote).toBe('Yazılıyor');
+  });
+
+  it('sends with an approval only the terms YK changed', () => {
+    const asked = approvalTermsOf(
+      version({ surfaces: ['ana-site', 'uygulama'], featuredUntil: null }),
+    );
+    expect(approvalBody(asked, asked)).toEqual({});
+    expect(
+      approvalBody(asked, { ...asked, surfaces: ['uygulama'], featuredUntil: '2026-12-10T18:00' }),
+    ).toEqual({
+      surfaces: ['uygulama'],
+      featuredUntil: new Date('2026-12-10T18:00').toISOString(),
+    });
+    // Never a surface it did not ask for; a time cleared is null (at once)
+    const timed = approvalTermsOf(version({ publishAt: '2026-12-08T09:00:00Z' }));
+    expect(
+      approvalBody(timed, { ...timed, surfaces: [...timed.surfaces, 'artlab'], publishAt: '' }),
+    ).toEqual({
+      publishAt: null,
+    });
   });
 });
