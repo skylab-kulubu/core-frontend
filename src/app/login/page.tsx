@@ -8,6 +8,7 @@ import {
 } from '@skylab-kulubu/skylcn-ui';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { performClientLogout } from '@/lib/auth/client-logout';
 import { accountCenterUrl } from '@/lib/club-switcher';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { loginErrorMessage } from './login-errors';
@@ -109,6 +110,19 @@ function LoginContent() {
           message={loginErrorMessage(error)}
           action="Tekrar giriş yap"
           onAction={startLogin}
+        />
+      </LoginShell>
+    );
+  }
+
+  if (logout === 'failed') {
+    return (
+      <LoginShell>
+        <LoginState
+          title="Çıkış yapılamadı"
+          message="Oturum açık kaldı. Yeniden dene."
+          action="Yeniden dene"
+          onAction={() => void performClientLogout()}
         />
       </LoginShell>
     );

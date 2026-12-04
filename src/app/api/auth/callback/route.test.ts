@@ -149,11 +149,13 @@ describe('GET /api/auth/callback', () => {
       'OAuth callback: token exchange failed:',
       'status 400, invalid_grant',
     );
-    const callbackLog = (console.error as jest.Mock).mock.calls
-      .filter(([first]) => String(first).startsWith('OAuth callback'))
-      .flat()
-      .join(' ');
-    expect(callbackLog).not.toMatch(/Code not valid|ali@|code-1/);
+    expect(console.error).toHaveBeenCalledWith('Token exchange failed:', {
+      status: 400,
+      error: 'invalid_grant',
+    });
+    expect(JSON.stringify((console.error as jest.Mock).mock.calls)).not.toMatch(
+      /Code not valid|ali@|code-1/,
+    );
   });
 
   it("passes Keycloak's error on by the page's own code, and any other text as an unknown one", async () => {
