@@ -24,4 +24,23 @@ describe('performClientLogout', () => {
     expect(window.sessionStorage.getItem('auth_user')).toBeNull();
     expect(navigate).toHaveBeenCalledWith('/login?logout=1');
   });
+
+  it.each([
+    [
+      'the server refuses it',
+      () => jest.fn().mockResolvedValue({ ok: false, status: 403 } as Response),
+    ],
+    [
+      'the server cannot be reached',
+      () => jest.fn().mockRejectedValue(new TypeError('fetch failed')),
+    ],
+  ])('says the sign-out failed when %s', async (_name, makeRequest) => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const navigate = jest.fn();
+
+    await performClientLogout({ request: makeRequest(), navigate });
+
+    expect(navigate).toHaveBeenCalledWith('/login?logout=failed');
+    expect(navigate).not.toHaveBeenCalledWith('/login?logout=1');
+  });
 });

@@ -16,10 +16,10 @@ import { loginErrorCode } from '@/app/login/login-errors';
  */
 function tokenExchangeFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
-  const status = message.match(/^Token exchange failed: (\d{3})\b/)?.[1];
-  if (!status) return error instanceof Error ? error.name : 'unknown';
-  const code = message.match(/"error"\s*:\s*"([a-z_]{1,64})"/)?.[1];
-  return code ? `status ${status}, ${code}` : `status ${status}`;
+  const match = message.match(/^Token exchange failed: (\d{3}) ([a-z_]{1,64})$/);
+  if (!match) return error instanceof Error ? error.name : 'unknown';
+  const [, status, code] = match;
+  return code === 'unknown' ? `status ${status}` : `status ${status}, ${code}`;
 }
 
 export async function GET(request: NextRequest) {
