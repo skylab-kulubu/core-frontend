@@ -110,6 +110,25 @@ describe('Kapı', () => {
     );
   });
 
+  it('opens Kapı to who only reads the tickets (DK): the counts, no scanning, QR or settings', async () => {
+    signInAs(['/UYELER/DK']);
+    const { capabilitiesApi } = jest.requireMock('@/lib/api/capabilities');
+    const reads = { can: { 'ticket.read': true } };
+    (capabilitiesApi.get as jest.Mock).mockResolvedValueOnce({
+      can: {},
+      teams: [],
+      otherTeams: reads,
+      noOwnerTeam: reads,
+    });
+    await renderEventTab(<EventCheckinPage />, '/events/e1/checkin');
+    expect(await screen.findByRole('region', { name: 'Günlük giriş' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Kim kaç kişi kaydetti' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Taramayı aç' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Oturum QR' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Kapı düzeni' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Kapı görevlileri' })).not.toBeInTheDocument();
+  });
+
   it('shows no entry card to whom core refuses it', async () => {
     signInAs(['/UYELER/YK']);
     (ticketsApi.venueEntriesSummary as jest.Mock).mockRejectedValue(
