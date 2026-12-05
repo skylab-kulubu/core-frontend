@@ -11,7 +11,8 @@ import { DangerSection, SettingsPage, SettingsSection } from '@/components/chrom
 import { Switch } from '@/components/chrome/Switch';
 import { TextArea } from '@/components/chrome/TextArea';
 import { useGroupWorkspace } from '@/components/identity/group/GroupWorkspace';
-import { identityApi, type Group } from '@/lib/api/identity';
+import { identityApi, type Group, type TeamSettings } from '@/lib/api/identity';
+import { useCapabilities } from '@/lib/capabilities-context';
 import {
   coreProblemMessage,
   groupDeleteProblemMessage,
@@ -20,6 +21,7 @@ import {
 import {
   GROUP_TEXTS,
   GROUP_TOGGLES,
+  TEAM_SETTING_SECTION,
   buildGroupAttrs,
   competitionManagers,
   extraGroupAttrs,
@@ -27,7 +29,9 @@ import {
   isRetiredGroupAttr,
   isTeamSettingAttr,
   isToggleOn,
+  newsMemberAuthoring,
   type CompetitionManagers,
+  type NewsMemberAuthoring,
 } from '@/lib/group-attrs';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
@@ -36,6 +40,10 @@ import { useNotify } from '@/lib/ui/use-notify';
 /** What all members may do once the Team's Competitions are theirs too (core docs/competitions.md "Who"). */
 const MEMBERS_MANAGE_COMPETITIONS =
   'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler ve puan girer. Arşivleyemez.';
+
+/** What all members may do once the Team's News are theirs to write too (core docs/news-workflow.md "Who"). */
+const MEMBERS_WRITE_NEWS =
+  "Tüm üyeler bu ekip adına haber ve duyuru taslağı yazar. Üyelerin yazdığı haberler önce liderlere, sonra YK'ya gider.";
 
 /** Why a reader who does not manage the Team sees its settings read-only (core: Manages or Privileged). */
 const SETTINGS_READ_ONLY =
@@ -59,6 +67,7 @@ type Form = {
   /** The attributes no field above holds, as typed (Gelişmiş). */
   extra: Extra[];
   competition: CompetitionManagers;
+  news: NewsMemberAuthoring;
 };
 
 /** The attributes only core's own routes write: kept as they are on a save. */
@@ -83,6 +92,7 @@ function formOf(group: Group): Form {
       .filter(([key]) => !isTeamSettingAttr(key) && !isRetiredGroupAttr(key))
       .map(([key, value]) => ({ key, value })),
     competition: competitionManagers(group.attributes),
+    news: newsMemberAuthoring(group.attributes),
   };
 }
 
@@ -90,7 +100,8 @@ function formOf(group: Group): Form {
 function extraProblem(rows: readonly Extra[]): string | null {
   const keys = rows.map((row) => row.key.trim()).filter(Boolean);
   for (const key of keys) {
-    if (isTeamSettingAttr(key)) return `${key}: bu ayar Yarışmalar bölümünde.`;
+    if (isTeamSettingAttr(key))
+      return `${key}: bu ayar ${TEAM_SETTING_SECTION[key as keyof typeof TEAM_SETTING_SECTION]} bölümünde.`;
     if (isRetiredGroupAttr(key)) return `${key}: bu ayar kaldırıldı.`;
     if (isKnownGroupAttr(key)) return `${key}: bu alan yukarıdaki bölümlerde.`;
   }
@@ -114,6 +125,9 @@ export function GroupSettings() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(false);
+  const capabilities = useCapabilities();
+  // Haber yazabilenler only while core's News workflow is on: core takes it only then
+  const newsOn = capabilities.status === 'ready' && capabilities.data.news?.mode === 'on';
 
   useEffect(() => {
     setForm(saved);
@@ -129,7 +143,9 @@ export function GroupSettings() {
     JSON.stringify([form.toggles, form.texts, form.extra]) !==
       JSON.stringify([saved.toggles, saved.texts, saved.extra]);
   const competitionDirty = form.competition !== saved.competition;
-  const dirty = (canWrite && profileDirty) || (settingsWrite && competitionDirty);
+  const newsDirty = newsOn && form.news !== saved.news;
+  const settingsDirty = competitionDirty || newsDirty;
+  const dirty = (canWrite && profileDirty) || (settingsWrite && settingsDirty);
 
   async function write() {
     setSaving(true);
@@ -154,8 +170,12 @@ export function GroupSettings() {
           throw new SaveRefused(groupWriteProblemMessage(err, 'save', 'Kaydedilemedi'));
         }
       }
-      if (settingsWrite && competitionDirty) {
-        await identityApi.setTeamSettings(id, { competitionManagers: form.competition });
+      if (settingsWrite && settingsDirty) {
+        // Only what changed: a field left out keeps its value
+        const settings: Partial<TeamSettings> = {};
+        if (competitionDirty) settings.competitionManagers = form.competition;
+        if (newsDirty) settings.newsMemberAuthoring = form.news;
+        await identityApi.setTeamSettings(id, settings);
       }
       notify.success('Ayarlar kaydedildi');
       await reload();
@@ -175,11 +195,23 @@ export function GroupSettings() {
       setError(problem);
       return;
     }
-    if (settingsWrite && competitionDirty && form.competition === 'members') {
+    const widensCompetition = competitionDirty && form.competition === 'members';
+    const widensNews = newsDirty && form.news === 'members';
+    if (settingsWrite && (widensCompetition || widensNews)) {
       // Widening asks first; core writes it only on the confirmed answer
       confirm({
-        title: `${group.name} ekibinin yarışmalarını tüm üyeler yönetsin mi?`,
-        description: MEMBERS_MANAGE_COMPETITIONS,
+        title:
+          widensCompetition && widensNews
+            ? `${group.name} ekibinde yarışmalar ve haberler tüm üyelere açılsın mı?`
+            : widensNews
+              ? `${group.name} ekibinin haberlerini tüm üyeler yazsın mı?`
+              : `${group.name} ekibinin yarışmalarını tüm üyeler yönetsin mi?`,
+        description: [
+          widensCompetition ? MEMBERS_MANAGE_COMPETITIONS : null,
+          widensNews ? MEMBERS_WRITE_NEWS : null,
+        ]
+          .filter(Boolean)
+          .join(' '),
         actionLabel: 'Tüm üyelere aç',
         destructive: false,
         onConfirm: write,
@@ -277,6 +309,31 @@ export function GroupSettings() {
             >
               <Radio value="leaders" label="Liderler ve koordinatörler (varsayılan)" />
               <Radio value="members" label="Tüm üyeler" description={MEMBERS_MANAGE_COMPETITIONS} />
+            </RadioGroup>
+          </div>
+        </SettingsSection>
+      ) : null}
+      {isTeam && newsOn ? (
+        <SettingsSection title="Haberler">
+          {settingsKnown && !settingsWrite ? (
+            <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
+              {managedGroups.status === 'failed' ? SETTINGS_UNKNOWN : SETTINGS_READ_ONLY}
+            </p>
+          ) : null}
+          <div className="space-y-2">
+            <span id="news-authors" className={`${TEXT_SECONDARY} font-medium`}>
+              Haber yazabilenler
+            </span>
+            <RadioGroup
+              aria-labelledby="news-authors"
+              value={form.news}
+              disabled={!settingsWrite || saving}
+              onValueChange={(value: unknown) =>
+                set({ news: value === 'members' ? 'members' : 'leaders' })
+              }
+            >
+              <Radio value="leaders" label="Liderler ve koordinatörler (varsayılan)" />
+              <Radio value="members" label="Tüm üyeler" description={MEMBERS_WRITE_NEWS} />
             </RadioGroup>
           </div>
         </SettingsSection>

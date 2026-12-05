@@ -46,6 +46,10 @@ jest.mock('@/lib/api/news', () => ({
     reject: jest.fn(),
     unpublish: jest.fn(),
     trash: jest.fn(),
+    restrict: jest.fn(),
+    archive: jest.fn(),
+    unarchive: jest.fn(),
+    diff: jest.fn(),
   },
 }));
 jest.mock('@/lib/api/media', () => ({
@@ -688,5 +692,138 @@ describe('Writes', () => {
     expect((newsApi.patchDraft as jest.Mock).mock.calls[0][2]).toEqual({
       title: 'Hackathon sonuçları!',
     });
+  });
+});
+
+describe('Narrowing, the archive and the change against the live version (ticket 15)', () => {
+  const liveRecord = (over: Partial<NewsView> = {}) =>
+    record({
+      draft: null,
+      live: version({
+        id: 'v1',
+        state: 'live',
+        approval: 'approved',
+        surfaces: ['ana-site', 'uygulama'],
+        approvedSurfaces: ['ana-site', 'uygulama'],
+        expiresAt: '2026-12-20T10:00:00Z',
+      }),
+      state: 'live',
+      publication: 'live',
+      can: { read: true, write: true, unpublish: true, restrict: true },
+      ...over,
+    });
+
+  it('a Leader narrows the live record at once: one surface off', async () => {
+    const user = typist();
+    (newsApi.get as jest.Mock).mockResolvedValue(liveRecord());
+    (newsApi.restrict as jest.Mock).mockResolvedValue(liveRecord());
+    render(<NewsRecordPage />);
+    await user.click(await screen.findByRole('button', { name: 'Kısıtla' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('onay beklemeden yayına girer');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'SkyApp' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Kısıtla' }));
+    await waitFor(() =>
+      expect(newsApi.restrict).toHaveBeenCalledWith(ID, { surfaces: ['ana-site'] }),
+    );
+    expect(await screen.findByText('Kısıtlandı')).toBeInTheDocument();
+  });
+
+  it('asks for a change, and keeps the record on some surface', async () => {
+    const user = typist();
+    (newsApi.get as jest.Mock).mockResolvedValue(liveRecord());
+    render(<NewsRecordPage />);
+    await user.click(await screen.findByRole('button', { name: 'Kısıtla' }));
+    let dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Kısıtla' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Bir değişiklik seç.');
+    dialog = screen.getByRole('alertdialog');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'SkyApp' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Ana site' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Kısıtla' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'En az bir yayın yeri bırak; tamamen kaldırmak için Yayından kaldır.',
+    );
+    expect(newsApi.restrict).not.toHaveBeenCalled();
+  });
+
+  it('offers no narrowing to who may not, nor on a record off the sites', async () => {
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      liveRecord({ publication: 'expired', can: { read: true, write: true, restrict: true } }),
+    );
+    render(<NewsRecordPage />);
+    await screen.findByLabelText('Değişiklik notu');
+    expect(screen.queryByRole('button', { name: 'Kısıtla' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yayından kaldır' })).not.toBeInTheDocument();
+  });
+
+  it('YK archives a record, and brings an archived one back', async () => {
+    const user = typist();
+    capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      liveRecord({ can: { read: true, write: true, archive: true, restrict: true } }),
+    );
+    (newsApi.archive as jest.Mock).mockResolvedValue(liveRecord());
+    const view = render(<NewsRecordPage />);
+    await user.click(await screen.findByRole('button', { name: 'Arşivle' }));
+    let dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Arşivle' }));
+    await waitFor(() => expect(newsApi.archive).toHaveBeenCalledWith(ID, undefined));
+    view.unmount();
+
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      liveRecord({
+        publication: 'archived',
+        archivedAt: '2026-12-05T10:00:00Z',
+        can: { read: true, unarchive: true },
+      }),
+    );
+    (newsApi.unarchive as jest.Mock).mockResolvedValue(liveRecord());
+    render(<NewsRecordPage />);
+    expect(screen.queryByRole('button', { name: 'Arşivle' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Arşivden çıkar' }));
+    dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('YK onaylar');
+    await user.click(within(dialog).getByRole('button', { name: 'Arşivden çıkar' }));
+    await waitFor(() => expect(newsApi.unarchive).toHaveBeenCalledWith(ID, undefined));
+  });
+
+  it('names who sent the version and who forwarded it, and shows its change against the live one', async () => {
+    const user = typist();
+    capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      liveRecord({
+        pending: version({
+          id: 'v2',
+          number: 2,
+          state: 'in_review',
+          title: 'Hackathon sonuçları (güncel)',
+          submittedBy: 'member',
+          submittedAt: '2026-12-03T10:00:00Z',
+          leaderReviewedBy: 'leader',
+          leaderReviewedAt: '2026-12-03T12:00:00Z',
+        }),
+        pendingState: 'in_review',
+        can: { read: true, write: true, decide: true, approve: true },
+        people: { member: { displayName: 'Ece Üye' }, leader: { displayName: 'Lale Lider' } },
+      }),
+    );
+    (newsApi.diff as jest.Mock).mockResolvedValue({
+      from: 1,
+      to: 2,
+      changes: [
+        { field: 'title', from: 'Hackathon sonuçları', to: 'Hackathon sonuçları (güncel)' },
+      ],
+      classification: { restrictive: [], expansive: ['title'] },
+    });
+    render(<NewsRecordPage />);
+    const panel = await screen.findByRole('region', { name: 'Karar' });
+    expect(panel).toHaveTextContent('Gönderen: Ece Üye · Ön onay: Lale Lider');
+    await user.click(within(panel).getByRole('button', { name: 'Yayındakiyle farkı' }));
+    await waitFor(() => expect(newsApi.diff).toHaveBeenCalledWith(ID, 1, 2));
+    const table = await within(panel).findByRole('table');
+    expect(table).toHaveTextContent('Başlık');
+    expect(table).toHaveTextContent('Hackathon sonuçları (güncel)');
+    expect(panel).toHaveTextContent('YK onayı gerektiren değişiklik: Başlık.');
   });
 });

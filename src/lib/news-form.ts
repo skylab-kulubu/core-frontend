@@ -1,5 +1,6 @@
 import type {
   NewsApproveBody,
+  NewsRestrictBody,
   NewsAttachment,
   NewsContent,
   NewsCover,
@@ -417,4 +418,47 @@ export function approvalBody(
     body.featuredUntil = toRfc3339(terms.featuredUntil) ?? null;
   }
   return body;
+}
+
+/** What a narrowing of the live News may change (spec §7.3): fewer surfaces, an earlier end, no featuring. */
+export type RestrictTerms = { surfaces: string[]; expiresAt: string; endFeatured: boolean };
+
+/** The live version's terms as readers get them: YK's surfaces, its end. */
+export function restrictTermsOf(live: NewsVersion): RestrictTerms {
+  return {
+    surfaces: [...(live.approvedSurfaces ?? live.surfaces ?? [])],
+    expiresAt: toDatetimeLocal(live.expiresAt),
+    endFeatured: false,
+  };
+}
+
+/** Whether the live version is featured now (YK's term, not ended by the scheduler). */
+export function isFeaturedNow(live: NewsVersion, now = new Date()): boolean {
+  const until = live.approvedFeaturedUntil ?? live.featuredUntil;
+  if (!until || live.featuredEndedAt) return false;
+  const at = Date.parse(until);
+  return !Number.isNaN(at) && at > now.getTime();
+}
+
+/**
+ * The narrowing core takes (POST …/restrict): only what changed; null when nothing did. A
+ * surface can only go (the dialog offers those it is on), the end only come earlier (core
+ * refuses a later one: news_not_restrictive).
+ */
+export function restrictBody(
+  current: RestrictTerms,
+  chosen: RestrictTerms,
+  note = '',
+): NewsRestrictBody | null {
+  const body: NewsRestrictBody = {};
+  const surfaces = current.surfaces.filter((key) => chosen.surfaces.includes(key));
+  if (surfaces.length !== current.surfaces.length) body.surfaces = surfaces;
+  if (chosen.expiresAt && chosen.expiresAt !== current.expiresAt) {
+    const at = toRfc3339(chosen.expiresAt);
+    if (at) body.expiresAt = at;
+  }
+  if (chosen.endFeatured) body.endFeatured = true;
+  if (!Object.keys(body).length) return null;
+  const text = note.trim();
+  return text ? { ...body, note: text } : body;
 }

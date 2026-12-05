@@ -65,4 +65,39 @@ describe('newsApi', () => {
     await newsApi.list({ view: 'team', kind: 'duyuru', limit: 100, cursor: 'c2' });
     expect(new URL(sent[0].url).search).toBe('?view=team&kind=duyuru&limit=100&cursor=c2');
   });
+
+  it('reaches the history, the narrowing, the archive and the consistency check at core’s routes', async () => {
+    const sent: Sent[] = [];
+    answering(view, sent);
+    await newsApi.restoreVersion('n1', 2, 7);
+    await newsApi.restrict('n1', { surfaces: ['ana-site'], note: 'yanlış' });
+    await newsApi.archive('n1');
+    await newsApi.unarchive('n1', 'geri');
+    await newsApi.versions('n1');
+    await newsApi.diff('n1', 1, 2);
+    await newsApi.events('n1');
+    await newsApi.consistencyReport();
+    await newsApi.runConsistencyCheck(true);
+    expect(
+      sent.map((s) => [
+        s.method,
+        new URL(s.url).pathname + new URL(s.url).search,
+        s.headers.get('If-Match'),
+      ]),
+    ).toEqual([
+      ['POST', '/v1/news/n1/versions/2/restore', '"7"'],
+      ['POST', '/v1/news/n1/restrict', null],
+      ['POST', '/v1/news/n1/archive', null],
+      ['POST', '/v1/news/n1/unarchive', null],
+      ['GET', '/v1/news/n1/versions', null],
+      ['GET', '/v1/news/n1/diff?from=1&to=2', null],
+      ['GET', '/v1/news/n1/events', null],
+      ['GET', '/v1/news/consistency-check', null],
+      ['POST', '/v1/news/consistency-check', null],
+    ]);
+    expect(JSON.parse(sent[1].body)).toEqual({ surfaces: ['ana-site'], note: 'yanlış' });
+    expect(JSON.parse(sent[2].body)).toEqual({});
+    expect(JSON.parse(sent[3].body)).toEqual({ note: 'geri' });
+    expect(JSON.parse(sent[8].body)).toEqual({ reapply: true });
+  });
 });
