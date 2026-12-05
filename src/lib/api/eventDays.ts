@@ -19,7 +19,6 @@ export type EventDayBody = {
 export const eventDaysApi = {
   listByEvent: (eventId: string) =>
     coreFetch<EventDay[]>(`/v1/events/${encodeURIComponent(eventId)}/days`),
-  get: (id: string) => coreFetch<EventDay>(`/v1/event-days/${encodeURIComponent(id)}`),
   create: (body: EventDayBody) =>
     coreFetch<EventDay>('/v1/event-days', { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, body: Omit<EventDayBody, 'eventId'>) =>

@@ -100,7 +100,6 @@ export function sessionQrFileName(id: string, title?: string): string {
 }
 
 export const sessionsApi = {
-  get: (id: string) => coreFetch<EventSession>(`/v1/sessions/${encodeURIComponent(id)}`),
   create: (body: SessionBody) =>
     coreFetch<EventSession>('/v1/sessions', { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, body: SessionBody) =>

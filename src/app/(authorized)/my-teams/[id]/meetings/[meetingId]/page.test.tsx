@@ -24,6 +24,7 @@ jest.mock('@/lib/api/workspaces', () => ({
   workspacesApi: {
     getMeeting: jest.fn(),
     attendance: jest.fn(),
+    attendanceChanges: jest.fn(),
     code: jest.fn(),
     mark: jest.fn(),
     openAttendance: jest.fn(),
@@ -187,6 +188,50 @@ it('shows DK the list and no way to write', async () => {
   expect(screen.queryByRole('button', { name: /eylemler$/ })).not.toBeInTheDocument();
   expect(screen.queryByText('482 913')).not.toBeInTheDocument();
   expect(api.code).not.toHaveBeenCalled();
+});
+
+it('shows DK who changed which line, newest first, read when opened', async () => {
+  const user = userEvent.setup();
+  workspace('reader', false);
+  api.getMeeting.mockResolvedValue(meeting({ can: { manage: false, self: false } }));
+  api.attendance.mockResolvedValue(ROWS);
+  api.attendanceChanges.mockResolvedValue([
+    {
+      userId: 'u2',
+      oldStatus: null,
+      newStatus: 'absent',
+      changedBy: 'u1',
+      basis: 'leader',
+      changedAt: '2026-12-01T15:05:00Z',
+    },
+    {
+      userId: 'u2',
+      oldStatus: 'absent',
+      newStatus: 'late',
+      changedBy: 'yk-1',
+      basis: 'privileged',
+      changedAt: '2026-12-01T15:20:00Z',
+    },
+  ]);
+  render(<MeetingPage />);
+  const section = await screen.findByRole('region', { name: 'Yoklama değişiklikleri' });
+  expect(api.attendanceChanges).not.toHaveBeenCalled();
+  await user.click(within(section).getByRole('button', { name: 'Göster' }));
+  const items = await within(section).findAllByRole('listitem');
+  expect(api.attendanceChanges).toHaveBeenCalledWith('airlab', 'm1');
+  expect(items[0]).toHaveTextContent('Nil Erdem: Yok → Geç');
+  expect(items[0]).toHaveTextContent('Yönetim · 1 Ara 18:20');
+  expect(items[1]).toHaveTextContent('Nil Erdem: Yok');
+  expect(items[1]).toHaveTextContent('Kutay Doğan (Lider) · 1 Ara 18:05');
+});
+
+it('gives a member no change history', async () => {
+  workspace('member', false);
+  api.getMeeting.mockResolvedValue(meeting({ can: { manage: false, self: true } }));
+  api.attendance.mockResolvedValue({ ...ROWS, rows: null, mine: null });
+  render(<MeetingPage />);
+  await screen.findByRole('group', { name: 'Yoklama sayıları' });
+  expect(screen.queryByRole('region', { name: 'Yoklama değişiklikleri' })).not.toBeInTheDocument();
 });
 
 it('shows a member the counts and their own line, nobody else’s', async () => {

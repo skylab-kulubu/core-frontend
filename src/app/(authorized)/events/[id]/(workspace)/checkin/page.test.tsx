@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import EventCheckinPage from '@/app/(authorized)/events/[id]/(workspace)/checkin/page';
+import { ProblemError } from '@/lib/api/core';
 import { eventsApi } from '@/lib/api/events';
 import { identityApi } from '@/lib/api/identity';
 import { ticketsApi } from '@/lib/api/tickets';
@@ -81,6 +82,42 @@ describe('Kapı', () => {
     // Who wrote what at the door, for who reads the event's tickets
     const stats = await screen.findByRole('region', { name: 'Kim kaç kişi kaydetti' });
     expect(await within(stats).findByText('Elif Kaya')).toBeInTheDocument();
+  });
+
+  it('shows who came in each day and how, a day of the Event by its name', async () => {
+    signInAs(['/UYELER/DK']);
+    (ticketsApi.venueEntriesSummary as jest.Mock).mockResolvedValue({
+      days: [
+        {
+          date: '2026-12-12',
+          eventDayId: 'd1',
+          total: 41,
+          bySource: { scan: 30, desk: 4, attendance: 2, walk_in: 5 },
+        },
+        {
+          date: '2026-12-13',
+          total: 12,
+          bySource: { scan: 12, desk: 0, attendance: 0, walk_in: 0 },
+        },
+      ],
+    });
+    await renderEventTab(<EventCheckinPage />, '/events/e1/checkin');
+    const card = await screen.findByRole('region', { name: 'Günlük giriş' });
+    expect(await within(card).findByText('Gün 1')).toBeInTheDocument();
+    expect(within(card).getByText('13 Aralık Pazar')).toBeInTheDocument();
+    expect(within(card).getByRole('group', { name: 'Giriş sayıları' })).toHaveTextContent(
+      'Giriş53',
+    );
+  });
+
+  it('shows no entry card to whom core refuses it', async () => {
+    signInAs(['/UYELER/YK']);
+    (ticketsApi.venueEntriesSummary as jest.Mock).mockRejectedValue(
+      new ProblemError(403, 'Forbidden'),
+    );
+    await renderEventTab(<EventCheckinPage />, '/events/e1/checkin');
+    await screen.findByRole('region', { name: 'Kim kaç kişi kaydetti' });
+    expect(screen.queryByRole('region', { name: 'Günlük giriş' })).not.toBeInTheDocument();
   });
 
   it('saves the door staff by their card’s Kaydet, sending only them', async () => {

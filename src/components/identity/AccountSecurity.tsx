@@ -22,6 +22,9 @@ import {
 } from '@/lib/user-account';
 import { EmailChangeDialog } from './AccountDialogs';
 
+/** Null in the sandbox image, which has no account center of its own (club-switcher.ts). */
+const accountUrl = accountCenterUrl();
+
 /** A titled block inside the card. */
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -173,8 +176,8 @@ export function AccountSecurity({
       {reason ? (
         <p className={`text-muted-foreground ${TEXT_SECONDARY}`}>
           {reason}{' '}
-          {account.can.reason === 'own_account' ? (
-            <a href={accountCenterUrl()} className="text-skylab-300 hover:underline">
+          {account.can.reason === 'own_account' && accountUrl ? (
+            <a href={accountUrl} className="text-skylab-300 hover:underline">
               Hesap merkezi
             </a>
           ) : null}

@@ -42,6 +42,8 @@ type UserCardViewProps = {
   account?: ReactNode;
   /** The Oturum geçmişi tab; no tab without it. */
   history?: ReactNode;
+  /** The Biletler tab (the person's Tickets); no tab without it. */
+  tickets?: ReactNode;
 };
 
 /** One subject of the person card: a titled card with its own actions. */
@@ -273,6 +275,7 @@ export function UserCardView(props: UserCardViewProps) {
     notices,
     account,
     history,
+    tickets,
     profileError,
   } = props;
   const [editing, setEditing] = useState(false);
@@ -281,7 +284,8 @@ export function UserCardView(props: UserCardViewProps) {
   const tabs = PERSON_TABS.filter(
     (entry) =>
       (entry.id !== 'hesap' || account !== undefined) &&
-      (entry.id !== 'girisler' || history !== undefined),
+      (entry.id !== 'girisler' || history !== undefined) &&
+      (entry.id !== 'biletler' || tickets !== undefined),
   );
   const open = tabs.some((entry) => entry.id === tab) ? tab : 'genel';
   const save = onSaveProfile
@@ -412,6 +416,7 @@ export function UserCardView(props: UserCardViewProps) {
           </CardSection>
         </div>
       ) : null}
+      {open === 'biletler' ? tickets : null}
       {open === 'hesap' ? account : null}
       {open === 'girisler' ? history : null}
     </div>

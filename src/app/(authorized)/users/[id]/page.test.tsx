@@ -4,6 +4,7 @@ import React from 'react';
 import UserDetailPage from '@/app/(authorized)/users/[id]/page';
 import { ProblemError } from '@/lib/api/core';
 import { capabilitiesApi } from '@/lib/api/capabilities';
+import { ticketsApi } from '@/lib/api/tickets';
 import { identityApi } from '@/lib/api/identity';
 import { userAccountApi } from '@/lib/api/user-account';
 import { useAuth } from '@/context/AuthContext';
@@ -67,6 +68,11 @@ jest.mock('@/lib/api/user-account', () => ({
   },
 }));
 
+jest.mock('@/lib/api/tickets', () => ({
+  ...jest.requireActual('@/lib/api/tickets'),
+  ticketsApi: { search: jest.fn().mockResolvedValue([]) },
+}));
+
 jest.mock('@/lib/api/identity', () => ({
   identityApi: {
     getUser: jest.fn(),
@@ -108,6 +114,40 @@ describe('User detail page', () => {
     expect(screen.getByText('Gruptan gelen rol yok')).toBeInTheDocument();
     expect(screen.queryByText(/^Kişiye verilmiş rol:/)).not.toBeInTheDocument();
     expect(screen.queryByText('Beklenmeyen bir hata oluştu')).not.toBeInTheDocument();
+  });
+
+  it('opens the person’s Tickets for who reads Tickets, and hides the tab from anyone else', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: DK_CAN,
+      otherTeams: { can: { 'ticket.read': true } },
+    });
+    (useAuth as jest.Mock).mockReturnValue({
+      user: {
+        id: 'dk',
+        username: 'dk',
+        email: 'dk@example.com',
+        roles: [],
+        groups: ['/UYELER/DK'],
+      },
+    });
+    (identityApi.getUser as jest.Mock).mockResolvedValue({
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      email: 'ada@example.com',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+    });
+    mockTab = 'biletler';
+    const { unmount } = render(<UserDetailPage />);
+    expect(await screen.findByText('Okuyabildiğin etkinliklerde bileti yok.')).toBeInTheDocument();
+    expect(ticketsApi.search).toHaveBeenCalledWith({
+      userId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    });
+    expect(ticketsApi.search).toHaveBeenCalledWith({ email: 'ada@example.com' });
+    unmount();
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: READER_CAN });
+    render(<UserDetailPage />);
+    await screen.findByRole('heading', { name: 'Ada Lovelace' });
+    expect(screen.queryByRole('link', { name: 'Biletler' })).toBeNull();
   });
 
   it('keeps users:read cards read-only', async () => {

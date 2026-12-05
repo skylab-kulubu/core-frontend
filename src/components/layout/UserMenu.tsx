@@ -26,6 +26,9 @@ import type { SidebarNavLink } from '@/lib/navigation/sidebar-nav';
 import { profilePictureSrc } from '@/lib/profile-picture';
 import type { UserDto } from '@/types/api';
 
+/** Null in the sandbox image, which has no account center of its own (club-switcher.ts). */
+const accountUrl = accountCenterUrl();
+
 /*
  * The account button, the same in every SKY LAB product's top bar (Microsoft 365 / Google
  * style, 2026-11-23): a 32 px avatar (photo or initials on a coloured ground); on desktop the
@@ -95,9 +98,11 @@ export function UserMenu({
           </div>
         </div>
         <MenuSeparator />
-        <MenuLinkItem href={accountCenterUrl()} icon={UserRound}>
-          Hesap merkezi
-        </MenuLinkItem>
+        {accountUrl ? (
+          <MenuLinkItem href={accountUrl} icon={UserRound}>
+            Hesap merkezi
+          </MenuLinkItem>
+        ) : null}
         <MenuSub>
           <MenuSubTrigger icon={Palette}>Tema</MenuSubTrigger>
           <MenuSubContent>

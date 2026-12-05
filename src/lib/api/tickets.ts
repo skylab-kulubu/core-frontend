@@ -37,6 +37,16 @@ export type DoorEvent = {
 export type EntryMode = 'per_session' | 'venue';
 
 /** A ticket's entry into the venue on a day, as the event's door shows it (no ticket id, no e-mail). */
+/** One venue day of `GET /v1/events/{id}/entries/summary`: who came in, by how. */
+export type VenueEntryDay = {
+  /** YYYY-MM-DD, the venue day in Istanbul. */
+  date: string;
+  eventDayId?: string;
+  total: number;
+  /** `attendance`: came in without a scan at the door that day (a session's attendance). */
+  bySource: { scan: number; desk: number; attendance: number; walk_in: number };
+};
+
 export type VenueEntry = {
   id: string;
   kind: 'entry';
@@ -175,7 +185,7 @@ export type Ticket = {
   checkIns?: CheckIn[];
   createdAt: string;
   updatedAt: string;
-  event?: { id?: string; name?: string };
+  event?: { id?: string; name?: string; startDate?: string };
   /** core docs/ticket-cancellation.md: only an active Ticket passes the door. Absent before core #405. */
   status?: TicketStatus;
   cancelledAt?: string;
@@ -289,18 +299,22 @@ export const ticketsApi = {
     coreFetch<Ticket[]>(
       `/v1/events/${encodeURIComponent(eventId)}/tickets${status ? `?status=${status}` : ''}`,
     ),
-  list: (query: { email?: string; userId?: string }) => {
-    const params = new URLSearchParams();
-    if (query.email?.trim()) params.set('email', query.email.trim());
-    if (query.userId?.trim()) params.set('userId', query.userId.trim());
-    const qs = params.toString();
-    return coreFetch<Ticket[]>(`/v1/tickets${qs ? `?${qs}` : ''}`);
+  /**
+   * A person's active Tickets on every Event the reader may read (core docs/ticket-search.md):
+   * `userId` the account's, `email` the address's (the account's and those written as a guest);
+   * both together their intersection. The address goes in the body, never in the address bar.
+   */
+  search: (query: { email?: string; userId?: string }) => {
+    const body: { email?: string; userId?: string } = {};
+    if (query.email?.trim()) body.email = query.email.trim();
+    if (query.userId?.trim()) body.userId = query.userId.trim();
+    return coreFetch<Ticket[]>('/v1/tickets/search', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      cache: 'no-store',
+    });
   },
   get: (id: string) => coreFetch<Ticket>(`/v1/tickets/${encodeURIComponent(id)}`),
-  byUserEvent: (userId: string, eventId: string) =>
-    coreFetch<Ticket>(
-      `/v1/tickets/user/${encodeURIComponent(userId)}/event/${encodeURIComponent(eventId)}`,
-    ),
   applyForOther: (eventId: string, userId: string) =>
     coreFetch<Ticket>(
       `/v1/events/${encodeURIComponent(eventId)}/applications/users/${encodeURIComponent(userId)}`,
@@ -436,6 +450,12 @@ export const ticketsApi = {
     coreFetch<void>(
       `/v1/events/${encodeURIComponent(eventId)}/entries/${encodeURIComponent(entryId)}`,
       { method: 'DELETE' },
+    ),
+  /** The venue entries day by day, by source (core docs/venue-entry.md); DK reads it too. */
+  venueEntriesSummary: (eventId: string) =>
+    coreFetch<{ days: VenueEntryDay[] }>(
+      `/v1/events/${encodeURIComponent(eventId)}/entries/summary`,
+      { cache: 'no-store' },
     ),
   /** Live: the venue day's entries, newest first (core picks the day the event is on now). */
   venueEntries: (eventId: string) =>

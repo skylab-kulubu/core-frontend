@@ -14,6 +14,7 @@ import {
   EventSettingsCard,
 } from '@/components/scheduling/settings/EventSettingsCard';
 import { SessionQrDrawer, sessionForQr } from '@/components/scheduling/SessionQrDrawer';
+import { VenueEntrySummaryCard } from '@/components/scheduling/VenueEntrySummaryCard';
 import type { EventSession } from '@/lib/api/sessions';
 import { EVENT_CARDS, eventDoorHref } from '@/lib/event-workspace';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -21,10 +22,11 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 /**
  * Kapı: the way into the scanning page (which stays at /door, full screen, for the door staff's
  * saved links), the session QR, for who edits the event the door's layout and its staff, and who
- * wrote what at the door (every door staff for who reads the tickets, one's own for the door staff).
+ * wrote what at the door (every door staff for who reads the tickets, one's own for the door staff),
+ * and how many came into the venue each day.
  */
 export default function EventCheckinPage() {
-  const { event, sessions, canDesk, canMutate, canTickets, editor } = useEventWorkspace();
+  const { event, days, sessions, canDesk, canMutate, canTickets, editor } = useEventWorkspace();
   const editsDoorStaff = useEditsDoorStaff();
   const [qrSession, setQrSession] = useState<EventSession | null>(null);
   const qrTarget = sessionForQr(sessions);
@@ -79,6 +81,7 @@ export default function EventCheckinPage() {
       {canTickets || canDesk ? (
         <DoorStaffStatsCard eventId={event.id} eventName={event.name} canExport={canTickets} />
       ) : null}
+      {canTickets || canDesk ? <VenueEntrySummaryCard eventId={event.id} days={days} /> : null}
       <SessionQrDrawer
         session={qrSession}
         sessions={sessions}
