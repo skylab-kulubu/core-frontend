@@ -36,7 +36,6 @@ export type DoorEvent = {
 /** The door's mode (core docs/venue-entry.md); `null` on an event is automatic. */
 export type EntryMode = 'per_session' | 'venue';
 
-/** A ticket's entry into the venue on a day, as the event's door shows it (no ticket id, no e-mail). */
 /** One venue day of `GET /v1/events/{id}/entries/summary`: who came in, by how. */
 export type VenueEntryDay = {
   /** YYYY-MM-DD, the venue day in Istanbul. */
@@ -47,6 +46,7 @@ export type VenueEntryDay = {
   bySource: { scan: number; desk: number; attendance: number; walk_in: number };
 };
 
+/** A ticket's entry into the venue on a day, as the event's door shows it (no ticket id, no e-mail). */
 export type VenueEntry = {
   id: string;
   kind: 'entry';

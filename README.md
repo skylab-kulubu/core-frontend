@@ -1,8 +1,8 @@
 ## SKY LAB yönetim paneli (core-frontend)
 
-Next.js 16.0.1 (App Router, Turbopack) ile geliştirilmiş Skylab yönetim paneli.
+Next.js 16 (App Router) ile geliştirilmiş SKY LAB yönetim paneli.
 
-- Next sürüm: 16.0.1
+- Next sürüm: `package.json`'daki (16.4)
 - Paket yöneticisi: pnpm
 - UI: Tailwind CSS (yalnızca Tailwind renkleri; ihtiyaç olursa `tailwind.config.*` ile eklenir)
 - Adres: `https://admin.yildizskylab.com` (production), `https://sandbox-admin.yildizskylab.com` (sandbox)

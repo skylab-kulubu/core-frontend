@@ -31,11 +31,12 @@ export default function EventCheckinPage() {
   const [qrSession, setQrSession] = useState<EventSession | null>(null);
   const qrTarget = sessionForQr(sessions);
 
-  if (!canDesk && !canMutate) return <Forbidden />;
+  // Who only reads the tickets (DK) gets the counts alone: no scanning, no QR, no settings
+  if (!canDesk && !canMutate && !canTickets) return <Forbidden />;
 
   return (
     <div className="flex max-w-3xl min-w-0 flex-col gap-4">
-      {canDesk || qrTarget ? (
+      {canDesk || (qrTarget && canMutate) ? (
         <EventCardFrame id="tarama" title="Tarama">
           <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
             Bilet okutma, kapıda kayıt ve misafir QR’ı tarama sayfasında.
