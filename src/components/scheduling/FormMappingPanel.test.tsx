@@ -318,6 +318,36 @@ describe('FormMappingPanel', () => {
     ).toBeInTheDocument();
   });
 
+  it('offers no gathering to who adds attendees but may not edit the Event', async () => {
+    api.mapping!.mockResolvedValue({
+      firstName: null,
+      lastName: null,
+      fullName: 'q1',
+      email: 'q3',
+    });
+    render(<FormMappingPanel eventId={EVENT} formId={FORM} canSend canCollect={false} />);
+    expect(
+      await screen.findByRole('button', { name: 'Yanıtlara bilet gönder' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Yanıtları yeniden topla' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('says an ended Event gathers no answers', async () => {
+    const user = userEvent.setup();
+    api.mapping!.mockResolvedValue({
+      firstName: null,
+      lastName: null,
+      fullName: 'q1',
+      email: 'q3',
+    });
+    api.collect!.mockRejectedValue(new ProblemError(409, 'Conflict', { code: 'event_ended' }));
+    render(<FormMappingPanel eventId={EVENT} formId={FORM} canSend />);
+    await user.click(await screen.findByRole('button', { name: 'Yanıtları yeniden topla' }));
+    expect(await screen.findByText('Etkinlik bitti; yanıtlar toplanmaz.')).toBeInTheDocument();
+  });
+
   it('offers no gathering before the first mapping, nor to who may not add attendees', async () => {
     const { unmount } = render(<FormMappingPanel eventId={EVENT} formId={FORM} canSend />);
     await screen.findByRole('button', { name: 'Eşlemeyi kaydet' });

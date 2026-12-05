@@ -425,6 +425,7 @@ export function CompetitionBoard({
   // The archived competitions, for who may restore them
   const [archived, setArchived] = useState<Competition[]>([]);
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const [archivedError, setArchivedError] = useState<string | null>(null);
   const reason = useRef('');
 
   const loadArchived = useCallback(async () => {
@@ -726,7 +727,7 @@ export function CompetitionBoard({
       {!failed && competitions.length === 0 ? (
         <EmptyState
           kind="first-use"
-          title="Henüz yarışma yok"
+          title={archived.length ? 'Güncel yarışma yok' : 'Henüz yarışma yok'}
           action={
             canManage ? (
               <Button variant="primary" size="sm" onClick={() => setForm('new')}>
@@ -946,6 +947,11 @@ export function CompetitionBoard({
               {archivedOpen ? 'Gizle' : 'Göster'}
             </button>
           </div>
+          {archivedError ? (
+            <p role="alert" className="text-destructive text-sm">
+              {archivedError}
+            </p>
+          ) : null}
           {archivedOpen ? (
             <ul className="border-border-subtle divide-border-subtle divide-y rounded-lg border">
               {archived.map((row) => (
@@ -960,13 +966,16 @@ export function CompetitionBoard({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() =>
+                    onClick={() => {
+                      setArchivedError(null);
                       void restore(row)
                         .then(() => notify.success(`"${row.name}" geri alındı`))
                         .catch((err) =>
-                          setFailed(coreProblemMessage(err, 'Yarışma geri alınamadı')),
-                        )
-                    }
+                          setArchivedError(
+                            `${row.name}: ${coreProblemMessage(err, 'Yarışma geri alınamadı')}`,
+                          ),
+                        );
+                    }}
                   >
                     <ArchiveRestore aria-hidden />
                     Geri al

@@ -63,6 +63,7 @@ export default function EventRegistrationSettingsPage() {
               returnTo={typeof window !== 'undefined' ? window.location.href : ''}
               formInUse={editor.inUse}
               canSendTickets={canSendTickets}
+              canCollect={canMutate}
             />
             {/* A cancelled event takes no one; an older core sends no switch */}
             {eventStatusOf(event) !== 'cancelled' &&

@@ -8,6 +8,8 @@ import { StatusChip } from '@/components/chrome/StatusChip';
 import { personLabel } from '@/components/identity/PersonPick';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
 import { useEventWorkspace } from '@/components/scheduling/EventWorkspace';
+import { useAuth } from '@/context/AuthContext';
+import { canManageCompetitors } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { eventTabHref } from '@/lib/event-workspace';
 import { listStatus } from '@/lib/list-status';
@@ -20,11 +22,18 @@ import { eventDecision } from '@/lib/use-app-can';
 export default function EventCompetitionPage() {
   const { event, competitors, personById, canCompetitors } = useEventWorkspace();
   const capabilities = useCapabilities();
+  const { user } = useAuth();
   // core's competition.manage for the Owner team; the competitor right when it cannot be read
   const canManage = eventDecision(capabilities, event, 'competition.manage', canCompetitors);
   // Archiving is the organizers' (ADMIN, YK, the Leaders, a Co-organizer person), never the
-  // members' team setting: core's competition.archive, the same group rule standing in
-  const canArchive = eventDecision(capabilities, event, 'competition.archive', canCompetitors);
+  // members' team setting: core's competition.archive; when it cannot be read, the group rule
+  // for the organizers alone (not the Event's competition.manage, which the setting widens)
+  const canArchive = eventDecision(
+    capabilities,
+    event,
+    'competition.archive',
+    canManageCompetitors(user?.groups ?? [], event.ownerTeam),
+  );
   const [legacy, setLegacy] = useState(false);
 
   return (

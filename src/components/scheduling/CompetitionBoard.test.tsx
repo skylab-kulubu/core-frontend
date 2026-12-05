@@ -248,7 +248,7 @@ describe('CompetitionBoard', () => {
     );
     await user.click(within(dialog).getByRole('button', { name: 'Arşivle' }));
     expect(api.archive).toHaveBeenCalledWith('c1');
-    expect(await screen.findByText('Henüz yarışma yok')).toBeInTheDocument();
+    expect(await screen.findByText('Güncel yarışma yok')).toBeInTheDocument();
     const archive = screen.getByRole('region', { name: 'Arşivdeki yarışmalar' });
     await user.click(within(archive).getByRole('button', { name: 'Göster' }));
     api.restore.mockResolvedValue(competition);
@@ -259,6 +259,22 @@ describe('CompetitionBoard', () => {
     expect(api.restore).toHaveBeenCalledWith('c1');
     expect(await screen.findByRole('heading', { name: 'Kod yarışı' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Arşivdeki yarışmalar' })).not.toBeInTheDocument();
+  });
+
+  it('says there is no current one while one waits in the archive, and why a restore failed', async () => {
+    api.listByEvent.mockImplementation(async (_event, lifecycle) =>
+      lifecycle === 'inactive' ? [competition] : [],
+    );
+    api.restore.mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage canArchive />);
+    expect(await screen.findByText('Güncel yarışma yok')).toBeInTheDocument();
+    const archive = screen.getByRole('region', { name: 'Arşivdeki yarışmalar' });
+    await user.click(within(archive).getByRole('button', { name: 'Göster' }));
+    await user.click(within(archive).getByRole('button', { name: 'Geri al' }));
+    expect(await within(archive).findByRole('alert')).toHaveTextContent(/^Kod yarışı: /);
+    // The list itself still reads: no failed state over the page
+    expect(screen.getByText('Güncel yarışma yok')).toBeInTheDocument();
   });
 
   it('neither archives nor reads the archive for who may not archive', async () => {

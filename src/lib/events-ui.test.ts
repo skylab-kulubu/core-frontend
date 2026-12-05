@@ -1,5 +1,10 @@
 import {
+  canBindCertificateTemplates,
   canCheckInForTeam,
+  canEditCertificateTemplateForTeam,
+  canIssueCertificates,
+  canReadCertificates,
+  canRevokeCertificates,
   canManageCompetitors,
   canModerateUrls,
   canUseUrls,
@@ -86,6 +91,12 @@ describe('event write policy', () => {
     expect(canManageCompetitors(['/UYELER/DK'], 'WEBLAB')).toBe(false);
     expect(canCheckInForTeam(['/UYELER/DK'], 'WEBLAB')).toBe(false);
     expect(canListEventTickets(['/UYELER/DK'], 'WEBLAB')).toBe(true);
+    expect(canIssueCertificates(['/UYELER/DK'], [], 'WEBLAB')).toBe(false);
+    expect(canRevokeCertificates(['/UYELER/DK'], [], 'WEBLAB')).toBe(false);
+    expect(canBindCertificateTemplates(['/UYELER/DK'], [], 'WEBLAB')).toBe(false);
+    expect(canEditCertificateTemplateForTeam(['/UYELER/DK'], [], '')).toBe(false);
+    expect(canReadCertificates(['/UYELER/DK'], [], 'WEBLAB')).toBe(true);
+    expect(canIssueCertificates(['/UYELER/YK'], [], 'WEBLAB')).toBe(true);
   });
   it('Leader lists tickets for owner team only', () => {
     expect(canCheckInForTeam(['/UYELER/ARGE/WEBLAB/LIDERLER'], 'WEBLAB')).toBe(true);

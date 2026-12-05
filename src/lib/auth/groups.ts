@@ -167,7 +167,8 @@ export function canIssueCertificates(
   roles: readonly string[],
   ownerTeam: string,
 ): boolean {
-  if (isPrivileged(groups) || ownerLevels(groups, ownerTeam).includes('LEADER')) return true;
+  // DK reads certificates, it does not issue them
+  if (isAdminOrYk(groups) || ownerLevels(groups, ownerTeam).includes('LEADER')) return true;
   return ownerLevels(groups, ownerTeam).length > 0 && roles.includes('certificate:issue');
 }
 
@@ -201,7 +202,8 @@ function canUseCertificateRoleForTeam(
   ownerTeam: string,
   role: string,
 ): boolean {
-  if (isPrivileged(groups) || ownerLevels(groups, ownerTeam).includes('LEADER')) return true;
+  // A write (bind, revoke, edit a template): ADMIN and YK, not DK
+  if (isAdminOrYk(groups) || ownerLevels(groups, ownerTeam).includes('LEADER')) return true;
   return ownerLevels(groups, ownerTeam).length > 0 && roles.includes(role);
 }
 
@@ -233,6 +235,6 @@ export function canEditCertificateTemplateForTeam(
   roles: readonly string[],
   ownerTeam: string,
 ): boolean {
-  if (!ownerTeam) return isPrivileged(groups);
+  if (!ownerTeam) return isAdminOrYk(groups);
   return canUseCertificateRoleForTeam(groups, roles, ownerTeam, 'certificate:template:manage');
 }

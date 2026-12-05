@@ -83,11 +83,14 @@ export function FormMappingPanel({
   eventId,
   formId,
   canSend = false,
+  canCollect = canSend,
 }: {
   eventId: string;
   formId: string;
   /** Who may edit the Event or add attendees to it (core: Update || Assign). */
   canSend?: boolean;
+  /** Who may edit the Event (core's backfill: Update alone); `canSend` when left out. */
+  canCollect?: boolean;
 }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [mapping, setMapping] = useState<FormMapping>(EMPTY_MAPPING);
@@ -233,7 +236,14 @@ export function FormMappingPanel({
           : 'Bu formun yanıtları zaten toplanıyor.',
       );
     } catch (err) {
-      setError(formMappingProblem(err, 'Yanıtlar toplanamadı.'));
+      const code = err instanceof ProblemError ? err.code : undefined;
+      setError(
+        code === 'event_ended'
+          ? 'Etkinlik bitti; yanıtlar toplanmaz.'
+          : code === 'event_cancelled'
+            ? 'Etkinlik iptal edildi; yanıtlar toplanmaz.'
+            : formMappingProblem(err, 'Yanıtlar toplanamadı.'),
+      );
     } finally {
       setCollecting(false);
     }
@@ -311,7 +321,7 @@ export function FormMappingPanel({
               {saving ? 'Kaydediliyor…' : 'Eşlemeyi kaydet'}
             </SaveButton>
             {sendButton}
-            {canSend && load.saved ? (
+            {canCollect && load.saved ? (
               <SaveButton
                 type="button"
                 variant="outline"
