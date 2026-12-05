@@ -9,6 +9,38 @@ function oauthEndpoint(path: string): string {
   return issuer ? `${issuer}/protocol/openid-connect/${path}` : '';
 }
 
+/**
+ * The OAuth `error` code of a Keycloak error body (RFC 6749 5.2), or `unknown`. Only this and the
+ * HTTP status reach the log or an error message: the description may name the person, and the
+ * body of a failed request is never echoed.
+ */
+function oauthErrorCode(body: string): string {
+  try {
+    const error = (JSON.parse(body) as { error?: unknown }).error;
+    return typeof error === 'string' && /^[a-z_]{1,64}$/.test(error) ? error : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * The panel's public origin (`https://admin.yildizskylab.com`): APP_URL, else the origin of
+ * OAUTH2_REDIRECT_URI, else `null`. Behind the proxy the request's own URL says where Next listens
+ * (HOSTNAME/PORT, 0.0.0.0:3000), not the address the browser used, so checks that need the
+ * browser's origin compare with this.
+ */
+export function panelOrigin(): string | null {
+  for (const value of [process.env.APP_URL, process.env.OAUTH2_REDIRECT_URI]) {
+    if (!value) continue;
+    try {
+      return new URL(value).origin;
+    } catch {
+      // not a URL: try the next one
+    }
+  }
+  return null;
+}
+
 export function oauthClientId(): string {
   return process.env.OAUTH2_CLIENT_ID || '';
 }
@@ -87,16 +119,9 @@ export async function exchangeCodeForToken(
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    console.error('Token exchange failed:', {
-      status: response.status,
-      statusText: response.statusText,
-      body: errorText,
-      clientId,
-      redirectUri,
-      hasClientSecret: !!clientSecret,
-    });
-    throw new Error(`Token exchange failed: ${response.status} - ${errorText}`);
+    const code = oauthErrorCode(await response.text().catch(() => ''));
+    console.error('Token exchange failed:', { status: response.status, error: code });
+    throw new Error(`Token exchange failed: ${response.status} ${code}`);
   }
 
   const data = await response.json();
@@ -113,14 +138,6 @@ export async function exchangeCodeForToken(
  * unreachable, a 5xx) says nothing about the session and must not end it.
  */
 export class RefreshTokenRejectedError extends Error {}
-
-function isInvalidGrant(body: string): boolean {
-  try {
-    return (JSON.parse(body) as { error?: unknown }).error === 'invalid_grant';
-  } catch {
-    return false;
-  }
-}
 
 export async function refreshAccessToken(
   refreshToken: string,
@@ -148,14 +165,10 @@ export async function refreshAccessToken(
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    console.error('Token refresh failed:', {
-      status: response.status,
-      statusText: response.statusText,
-      body: errorText,
-    });
-    const message = `Token refresh failed: ${response.status} - ${errorText}`;
-    if (isInvalidGrant(errorText)) throw new RefreshTokenRejectedError(message);
+    const code = oauthErrorCode(await response.text().catch(() => ''));
+    console.error('Token refresh failed:', { status: response.status, error: code });
+    const message = `Token refresh failed: ${response.status} ${code}`;
+    if (code === 'invalid_grant') throw new RefreshTokenRejectedError(message);
     throw new Error(message);
   }
 
@@ -165,4 +178,44 @@ export async function refreshAccessToken(
     refresh_token: data.refresh_token || refreshToken,
     id_token: data.id_token,
   };
+}
+
+/** How long sign-out waits for Keycloak before it clears the cookies anyway. */
+const END_SESSION_TIMEOUT_MS = 5000;
+
+/**
+ * Ends the admin's Keycloak session from the server: the refresh token names the session, and the
+ * client authenticates the same way it does at the token endpoint. Afterwards every token of that
+ * session is dead, so a refresh token the browser still holds (or gets back from a response that
+ * was in flight) can no longer renew it, and the next sign-in asks for the password again.
+ *
+ * A refresh token Keycloak no longer knows (`invalid_grant`: the session already ended) counts as
+ * done. Any other failure throws an error that names only the HTTP status and OAuth error code.
+ */
+export async function endKeycloakSession(refreshToken: string): Promise<void> {
+  const clientId = oauthClientId();
+  const clientSecret = oauthClientSecret();
+  const logoutUrl = oauthEndpoint('logout');
+  if (!clientId || !logoutUrl) {
+    throw new Error('OAuth2 configuration is incomplete');
+  }
+  const bodyParams = new URLSearchParams({
+    client_id: clientId,
+    refresh_token: refreshToken,
+  });
+  if (clientSecret) {
+    bodyParams.append('client_secret', clientSecret);
+  }
+
+  const response = await fetch(logoutUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: bodyParams,
+    signal: AbortSignal.timeout(END_SESSION_TIMEOUT_MS),
+  });
+  if (response.ok) return;
+
+  const code = oauthErrorCode(await response.text().catch(() => ''));
+  if (code === 'invalid_grant') return;
+  throw new Error(`Keycloak logout failed: ${response.status} ${code}`);
 }
