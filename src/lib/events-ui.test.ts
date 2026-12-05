@@ -3,6 +3,7 @@ import {
   canCheckInForTeam,
   canEditCertificateTemplateForTeam,
   canIssueCertificates,
+  canManageCertificateTemplates,
   canReadCertificates,
   canRevokeCertificates,
   canManageCompetitors,
@@ -97,6 +98,7 @@ describe('event write policy', () => {
     expect(canEditCertificateTemplateForTeam(['/UYELER/DK'], [], '')).toBe(false);
     expect(canReadCertificates(['/UYELER/DK'], [], 'WEBLAB')).toBe(true);
     expect(canIssueCertificates(['/UYELER/YK'], [], 'WEBLAB')).toBe(true);
+    expect(canManageCertificateTemplates(['/UYELER/DK'], [])).toBe(false);
   });
   it('Leader lists tickets for owner team only', () => {
     expect(canCheckInForTeam(['/UYELER/ARGE/WEBLAB/LIDERLER'], 'WEBLAB')).toBe(true);

@@ -227,7 +227,8 @@ export function canManageCertificateTemplates(
   groups: readonly string[],
   roles: readonly string[],
 ): boolean {
-  return isPrivileged(groups) || isLeader(groups) || roles.includes('certificate:template:manage');
+  // A write (a new template): ADMIN and YK, not DK
+  return isAdminOrYk(groups) || isLeader(groups) || roles.includes('certificate:template:manage');
 }
 
 export function canEditCertificateTemplateForTeam(
