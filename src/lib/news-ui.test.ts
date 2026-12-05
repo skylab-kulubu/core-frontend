@@ -13,6 +13,7 @@ import {
   queueViewsFor,
   showsHealth,
   showsQueue,
+  surfaceNamer,
   todoViewsFor,
   waitedText,
   waitingSince,
@@ -305,5 +306,15 @@ describe('ticket 15: the queue, the statuses with publication, the history', () 
     expect(diffValueText('expiresAt', '2026-12-20T10:00:00Z')).toMatch(/20 Ara 2026/);
     expect(eventTone('approved')).toBe('success');
     expect(eventTone('rejected')).toBe('danger');
+  });
+});
+
+describe('surface names', () => {
+  it('names a surface the person may not target by its known name', () => {
+    const name = surfaceNamer([{ key: 'ana-site', name: 'Ana site (core)' }]);
+    expect(name('ana-site')).toBe('Ana site (core)');
+    expect(name('skydays')).toBe('SkyDays');
+    expect(name('yeni-site')).toBe('yeni-site');
+    expect(surfaceNamer(undefined)('artlab')).toBe('ARTLAB');
   });
 });

@@ -624,3 +624,25 @@ export function todoViewsFor(news: NewsCapabilities | null | undefined): NewsLis
   if (news.canApprove) return ['queue', 'review'];
   return (news.reviewTeams?.length ?? 0) > 0 ? ['review'] : [];
 }
+
+/**
+ * The surfaces' names (core config/news-surfaces.json) for one the person may not target and
+ * so is not in their capabilities: DK reading, a Leader on a record YK widened.
+ */
+const SURFACE_NAMES: Record<string, string> = {
+  'ana-site': 'Ana site',
+  uygulama: 'SkyApp',
+  artlab: 'ARTLAB',
+  yildizjam: 'YıldızJam',
+  skydays: 'SkyDays',
+  arge: 'AR-GE',
+  gecekodu: 'GeceKodu',
+};
+
+/** A surface's name: core's from the capabilities, else the known name, else its key. */
+export function surfaceNamer(
+  surfaces: ReadonlyArray<{ key: string; name: string }> | null | undefined,
+): (key: string) => string {
+  return (key) =>
+    surfaces?.find((surface) => surface.key === key)?.name ?? SURFACE_NAMES[key] ?? key;
+}

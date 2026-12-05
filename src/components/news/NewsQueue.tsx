@@ -28,6 +28,7 @@ import {
   queueKindOf,
   queueViewsFor,
   showsQueue,
+  surfaceNamer,
   teamLabel,
   waitedText,
   waitingSince,
@@ -152,8 +153,7 @@ export function NewsQueue() {
   // Both kinds of wait only where both are read: YK, ADMIN and DK
   const bothKinds = Boolean(news && (news.canApprove || news.canReadAll));
   const readOnly = Boolean(news && !decidesSome(news));
-  const surfaceName = (key: string) =>
-    news?.surfaces.find((surface) => surface.key === key)?.name ?? key;
+  const surfaceName = surfaceNamer(news?.surfaces);
 
   const columns: DataListColumn<NewsSummary>[] = [
     {

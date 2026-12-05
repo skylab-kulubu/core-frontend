@@ -36,6 +36,7 @@ import {
   newsBase,
   newsProblemMessage,
   personName,
+  surfaceNamer,
 } from '@/lib/news-ui';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -179,8 +180,7 @@ export function NewsHistory({
     void load();
   }, [load]);
 
-  const surfaceName = (key: string) =>
-    news.surfaces.find((surface) => surface.key === key)?.name ?? key;
+  const surfaceName = surfaceNamer(news?.surfaces);
   const restorable = view.can.write === true && !view.archivedAt && !view.trashedAt;
   const base = newsBase(kind);
 

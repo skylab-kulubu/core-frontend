@@ -83,6 +83,7 @@ import {
   isStaleNews,
   newsProblemMessage,
   personName,
+  surfaceNamer,
   teamLabel,
   viewStatuses,
 } from '@/lib/news-ui';
@@ -187,7 +188,7 @@ function ApprovalFields({
     onChange(next);
   };
   const at = terms.publishAt ? new Date(terms.publishAt) : null;
-  const nameOf = (key: string) => surfaces.find((surface) => surface.key === key)?.name ?? key;
+  const nameOf = surfaceNamer(surfaces);
   return (
     <div className="space-y-3">
       <fieldset className="space-y-1.5">
@@ -279,7 +280,7 @@ function RestrictFields({
     setTerms(next);
     onChange(next);
   };
-  const nameOf = (key: string) => surfaces.find((surface) => surface.key === key)?.name ?? key;
+  const nameOf = surfaceNamer(surfaces);
   return (
     <div className="space-y-3">
       <fieldset className="space-y-1.5">
@@ -1089,9 +1090,7 @@ export function NewsEditor({
               newsId={view.id}
               from={view.live.number}
               to={pending.number}
-              surfaceName={(key) =>
-                news.surfaces.find((surface) => surface.key === key)?.name ?? key
-              }
+              surfaceName={surfaceNamer(news.surfaces)}
             />
           </div>
         ) : null}
@@ -1521,7 +1520,9 @@ export function NewsEditor({
             <span className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
               {view?.publication === 'live'
                 ? 'Bir değişiklik yapınca onaya gönderebilirsin.'
-                : 'Yeniden yayımlamak için değişiklik notu yaz, sonra onaya sun.'}
+                : view?.publication === 'expired'
+                  ? 'Yeniden yayımlamak için bitişi ileri al, değişiklik notu yaz, sonra onaya sun.'
+                  : 'Yeniden yayımlamak için değişiklik notu yaz, sonra onaya sun.'}
             </span>
           ) : null}
         </div>
