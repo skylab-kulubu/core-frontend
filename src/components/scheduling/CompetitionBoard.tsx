@@ -9,12 +9,23 @@ import {
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { Ban, History, Pencil, Plus, RefreshCw, Trophy, UserPlus } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Ban,
+  History,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trophy,
+  Undo2,
+  UserPlus,
+} from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
-import { SummaryStrip } from '@/components/chrome/ListPage';
+import { RowMenu, SummaryStrip } from '@/components/chrome/ListPage';
 import { Command, CommandBar, CommandMenu } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
@@ -38,7 +49,7 @@ import {
   type LeaderboardRow,
 } from '@/lib/api/competitions';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { useConfirm } from '@/lib/ui/use-confirm';
+import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -81,6 +92,20 @@ function scoreProblem(err: unknown): string {
       return 'Bu arada başka biri puanı değiştirdi; tablo yenilendi.';
   }
   return coreProblemMessage(err, 'Puan yazılamadı');
+}
+
+/** Thrown by a question asked without its reason: said as it is. */
+const REASON_REQUIRED = 'Neden gerekli';
+
+/** Why a revocation was refused, with the codes the panel can say better. */
+function revokeProblem(err: unknown): string {
+  if (err instanceof Error && err.message === REASON_REQUIRED) return `${REASON_REQUIRED}.`;
+  if (err instanceof ProblemError) {
+    if (err.code === 'own_entrant') return 'Kendi puanını geri alamazsın; başka bir yönetici alır.';
+    if (err.code === 'competition_status') return 'Yarışmanın durumu buna izin vermiyor.';
+    if (err.status === 409) return 'Bu puan zaten geri alınmış; tablo yenilendi.';
+  }
+  return coreProblemMessage(err, 'Puan geri alınamadı');
 }
 
 /** One row's score cell: typed in place; changing a written score asks why. */
@@ -375,7 +400,16 @@ function CompetitionForm({
  * status steps, its table (ranks, scores typed in place, a correction asking why), a bar of the
  * leaders and the score history.
  */
-export function CompetitionBoard({ eventId, canManage }: { eventId: string; canManage: boolean }) {
+export function CompetitionBoard({
+  eventId,
+  canManage,
+  canArchive = false,
+}: {
+  eventId: string;
+  canManage: boolean;
+  /** Archives and restores: core's competition.archive (not the members' team setting). */
+  canArchive?: boolean;
+}) {
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
   const [competitions, setCompetitions] = useState<Competition[] | null>(null);
@@ -388,7 +422,24 @@ export function CompetitionBoard({ eventId, canManage }: { eventId: string; canM
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState<'new' | 'edit' | null>(null);
   const [history, setHistory] = useState(false);
+  // The archived competitions, for who may restore them
+  const [archived, setArchived] = useState<Competition[]>([]);
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const reason = useRef('');
+
+  const loadArchived = useCallback(async () => {
+    if (!canArchive) return;
+    try {
+      setArchived(await competitionsApi.listByEvent(eventId, 'inactive'));
+    } catch {
+      // The current ones still show; the archive is read again on the next change
+      setArchived([]);
+    }
+  }, [eventId, canArchive]);
+
+  useEffect(() => {
+    void loadArchived();
+  }, [loadArchived]);
 
   const load = useCallback(async () => {
     try {
@@ -545,6 +596,64 @@ export function CompetitionBoard({ eventId, canManage }: { eventId: string; canM
     });
   }
 
+  async function restore(row: Competition) {
+    const back = await competitionsApi.restore(row.id);
+    setArchived((list) => list.filter((item) => item.id !== row.id));
+    await load();
+    pick(back.id);
+  }
+
+  function askArchive() {
+    if (!current) return;
+    const target = current;
+    confirm({
+      title: `"${target.name}" arşivlensin mi?`,
+      description: `Yarışma listeden kalkar; durumu, katılımcıları ve puanları korunur. ${UNDO_HINT}`,
+      actionLabel: 'Arşivle',
+      failure: 'Yarışma arşivlenemedi',
+      onConfirm: async () => {
+        await competitionsApi.archive(target.id);
+        setOpenId(null);
+        writeOpen(null);
+        notify.undoable('Yarışma arşivlendi', () => restore(target), 'Yarışma geri alındı');
+        await Promise.all([load(), loadArchived()]);
+      },
+    });
+  }
+
+  function askRevoke(row: LeaderboardRow) {
+    if (!current || !row.entryId) return;
+    const entryId = row.entryId;
+    reason.current = '';
+    confirm({
+      title: `${row.displayName}: ${formatPoints(row.score)} puan geri alınsın mı?`,
+      description: 'Yerine puan yazılmaz; satır puan geçmişinde nedeniyle kalır.',
+      content: (
+        <label className="block space-y-1">
+          <FieldLabel>Neden</FieldLabel>
+          <Field
+            autoFocus
+            maxLength={1000}
+            onChange={(change) => {
+              reason.current = change.target.value;
+            }}
+          />
+        </label>
+      ),
+      actionLabel: 'Puanı geri al',
+      failure: revokeProblem,
+      onConfirm: async () => {
+        if (!reason.current.trim()) throw new Error(REASON_REQUIRED);
+        try {
+          await competitionsApi.revoke(current.id, entryId, reason.current.trim());
+        } finally {
+          await loadBoard();
+        }
+        notify.success(`${row.displayName}: puan geri alındı`);
+      },
+    });
+  }
+
   const rows = board?.rows ?? [];
   const scored = rows.filter((row) => row.score !== null);
   const leaders = scored
@@ -592,6 +701,23 @@ export function CompetitionBoard({ eventId, canManage }: { eventId: string; canM
       interactive: editable,
       cell: (row) => <ScoreCell row={row} editable={editable} onSave={save} />,
     },
+    ...(editable
+      ? [
+          {
+            id: 'menu',
+            width: '2.5rem',
+            interactive: true,
+            cell: (row: LeaderboardRow) =>
+              row.entryId ? (
+                <RowMenu rowName={row.displayName}>
+                  <MenuItem icon={Undo2} destructive onClick={() => askRevoke(row)}>
+                    Puanı geri al…
+                  </MenuItem>
+                </RowMenu>
+              ) : null,
+          } satisfies DataListColumn<LeaderboardRow>,
+        ]
+      : []),
   ];
 
   return (
@@ -664,19 +790,30 @@ export function CompetitionBoard({ eventId, canManage }: { eventId: string; canM
                 label={history ? 'Geçmişi gizle' : 'Geçmiş'}
                 onClick={() => setHistory((shown) => !shown)}
               />
-              {canManage ? (
+              {canManage || canArchive ? (
                 <CommandMenu
                   items={[
-                    <MenuItem key="edit" icon={Pencil} onClick={() => setForm('edit')}>
-                      Düzenle
-                    </MenuItem>,
-                    <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
-                      Yarışma ekle
-                    </MenuItem>,
-                    ...(current.status !== 'cancelled'
+                    ...(canManage
+                      ? [
+                          <MenuItem key="edit" icon={Pencil} onClick={() => setForm('edit')}>
+                            Düzenle
+                          </MenuItem>,
+                          <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
+                            Yarışma ekle
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...(canManage && current.status !== 'cancelled'
                       ? [
                           <MenuItem key="cancel" icon={Ban} onClick={askCancel}>
                             İptal et…
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...(canArchive
+                      ? [
+                          <MenuItem key="archive" icon={Archive} onClick={askArchive}>
+                            Arşivle…
                           </MenuItem>,
                         ]
                       : []),
@@ -791,6 +928,55 @@ export function CompetitionBoard({ eventId, canManage }: { eventId: string; canM
       ) : competitions.length === 0 ? null : (
         <CommandBar label="Yarışma komutları">{add}</CommandBar>
       )}
+      {canArchive && archived.length ? (
+        <section aria-label="Arşivdeki yarışmalar" className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-foreground text-sm font-semibold">
+              Arşivdeki yarışmalar
+              <span className="text-subtle-foreground ml-1 font-normal tabular-nums">
+                {archived.length}
+              </span>
+            </h3>
+            <button
+              type="button"
+              className="text-skylab-300 text-[13px]/5 hover:underline"
+              aria-expanded={archivedOpen}
+              onClick={() => setArchivedOpen((open) => !open)}
+            >
+              {archivedOpen ? 'Gizle' : 'Göster'}
+            </button>
+          </div>
+          {archivedOpen ? (
+            <ul className="border-border-subtle divide-border-subtle divide-y rounded-lg border">
+              {archived.map((row) => (
+                <li key={row.id} className="flex min-h-11 items-center gap-3 px-3 py-2">
+                  <span className="text-foreground min-w-0 flex-1 truncate text-sm">
+                    {row.name}
+                  </span>
+                  <StatusChip
+                    kind={STATUS_KIND[row.status]}
+                    label={COMPETITION_STATUS_LABELS[row.status]}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      void restore(row)
+                        .then(() => notify.success(`"${row.name}" geri alındı`))
+                        .catch((err) =>
+                          setFailed(coreProblemMessage(err, 'Yarışma geri alınamadı')),
+                        )
+                    }
+                  >
+                    <ArchiveRestore aria-hidden />
+                    Geri al
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
       <CompetitionForm
         open={form !== null}
         initial={form === 'edit' ? current : null}

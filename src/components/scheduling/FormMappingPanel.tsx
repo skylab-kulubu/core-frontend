@@ -96,6 +96,7 @@ export function FormMappingPanel({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [collecting, setCollecting] = useState(false);
   const [job, setJob] = useState<RespondentTicketJob | null>(null);
   const [readFailed, setReadFailed] = useState(0);
   const [askBind, dialog] = useBindQuestion();
@@ -220,6 +221,24 @@ export function FormMappingPanel({
     }
   }
 
+  async function collect() {
+    setCollecting(true);
+    setError(null);
+    setNote(null);
+    try {
+      const { queued } = await formRespondentsApi.collect(eventId, formId);
+      setNote(
+        queued
+          ? 'Yanıtlar yeniden toplanıyor; biletsiz olanlar Katılımcılar › Bileti yok listesine gelir.'
+          : 'Bu formun yanıtları zaten toplanıyor.',
+      );
+    } catch (err) {
+      setError(formMappingProblem(err, 'Yanıtlar toplanamadı.'));
+    } finally {
+      setCollecting(false);
+    }
+  }
+
   if (load.state === 'hidden') return null;
 
   const issue = load.state === 'ready' ? mappingIssue(mapping) : null;
@@ -292,6 +311,16 @@ export function FormMappingPanel({
               {saving ? 'Kaydediliyor…' : 'Eşlemeyi kaydet'}
             </SaveButton>
             {sendButton}
+            {canSend && load.saved ? (
+              <SaveButton
+                type="button"
+                variant="outline"
+                disabled={collecting}
+                onClick={() => void collect()}
+              >
+                {collecting ? 'İstendi…' : 'Yanıtları yeniden topla'}
+              </SaveButton>
+            ) : null}
           </div>
         </>
       ) : null}

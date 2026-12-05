@@ -15,6 +15,7 @@ jest.mock('@/lib/api/form-respondents', () => ({
     previewTickets: jest.fn(),
     sendTickets: jest.fn(),
     ticketJob: jest.fn(),
+    collect: jest.fn(),
     list: jest.fn(),
   },
 }));
@@ -291,6 +292,50 @@ describe('FormMappingPanel', () => {
     render(<FormMappingPanel eventId={EVENT} formId={FORM} canSend />);
     expect(await screen.findByText('Bu forma erişimin yok.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Yanıtlara bilet gönder' })).toBeInTheDocument();
+  });
+
+  it("gathers a saved form's answers again, and says why when core waits", async () => {
+    const user = userEvent.setup();
+    api.mapping!.mockResolvedValue({
+      firstName: null,
+      lastName: null,
+      fullName: 'q1',
+      email: 'q3',
+    });
+    api.collect!.mockResolvedValueOnce({ queued: true });
+    render(<FormMappingPanel eventId={EVENT} formId={FORM} canSend />);
+    await user.click(await screen.findByRole('button', { name: 'Yanıtları yeniden topla' }));
+    expect(api.collect).toHaveBeenCalledWith(EVENT, FORM);
+    expect(await screen.findByText(/^Yanıtlar yeniden toplanıyor/)).toBeInTheDocument();
+    api.collect!.mockRejectedValueOnce(
+      new ProblemError(429, 'Too Many Requests', { code: 'backfill_cooldown' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Yanıtları yeniden topla' }));
+    expect(
+      await screen.findByText(
+        'Bu formun yanıtları az önce toplandı; 15 dakika sonra yeniden dene.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('offers no gathering before the first mapping, nor to who may not add attendees', async () => {
+    const { unmount } = render(<FormMappingPanel eventId={EVENT} formId={FORM} canSend />);
+    await screen.findByRole('button', { name: 'Eşlemeyi kaydet' });
+    expect(
+      screen.queryByRole('button', { name: 'Yanıtları yeniden topla' }),
+    ).not.toBeInTheDocument();
+    unmount();
+    api.mapping!.mockResolvedValue({
+      firstName: null,
+      lastName: null,
+      fullName: 'q1',
+      email: 'q3',
+    });
+    render(<FormMappingPanel eventId={EVENT} formId={FORM} />);
+    await screen.findByRole('button', { name: 'Eşlemeyi kaydet' });
+    expect(
+      screen.queryByRole('button', { name: 'Yanıtları yeniden topla' }),
+    ).not.toBeInTheDocument();
   });
 
   it('keeps "Eşleme kaydedildi." when the counts cannot be read', async () => {

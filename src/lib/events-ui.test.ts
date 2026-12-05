@@ -79,6 +79,14 @@ describe('event write policy', () => {
     expect(canManageCompetitors(['/UYELER/ARGE/WEBLAB/LIDERLER'], 'SKYSEC')).toBe(false);
     expect(canManageCompetitors(['/UYELER/YK'], 'WEBLAB')).toBe(true);
   });
+  it('DK reads but the group rule gives it no write', () => {
+    expect(canWriteEvent(['/UYELER/DK'], 'WEBLAB', 'update')).toBe(false);
+    expect(canWriteEvent(['/DK'], '', 'create')).toBe(false);
+    expect(canWriteSeason(['/UYELER/DK'])).toBe(false);
+    expect(canManageCompetitors(['/UYELER/DK'], 'WEBLAB')).toBe(false);
+    expect(canCheckInForTeam(['/UYELER/DK'], 'WEBLAB')).toBe(false);
+    expect(canListEventTickets(['/UYELER/DK'], 'WEBLAB')).toBe(true);
+  });
   it('Leader lists tickets for owner team only', () => {
     expect(canCheckInForTeam(['/UYELER/ARGE/WEBLAB/LIDERLER'], 'WEBLAB')).toBe(true);
     expect(canCheckInForTeam(['/UYELER/ARGE/WEBLAB'], 'WEBLAB')).toBe(false);

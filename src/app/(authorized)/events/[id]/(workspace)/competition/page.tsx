@@ -22,11 +22,14 @@ export default function EventCompetitionPage() {
   const capabilities = useCapabilities();
   // core's competition.manage for the Owner team; the competitor right when it cannot be read
   const canManage = eventDecision(capabilities, event, 'competition.manage', canCompetitors);
+  // Archiving is the organizers' (ADMIN, YK, the Leaders, a Co-organizer person), never the
+  // members' team setting: core's competition.archive, the same group rule standing in
+  const canArchive = eventDecision(capabilities, event, 'competition.archive', canCompetitors);
   const [legacy, setLegacy] = useState(false);
 
   return (
     <div className="space-y-6">
-      <CompetitionBoard eventId={event.id} canManage={canManage} />
+      <CompetitionBoard eventId={event.id} canManage={canManage} canArchive={canArchive} />
       {competitors.length ? (
         <section aria-label="Eski yarışmacı kayıtları" className="space-y-2">
           <SectionHeading

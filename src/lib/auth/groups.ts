@@ -86,24 +86,29 @@ export function ownerLevels(groups: readonly string[], owner: string): Array<'LE
 
 export type EventWriteAction = 'create' | 'update' | 'delete';
 
+/**
+ * The group rule for writing an Event, standing in only when core's capabilities cannot be read:
+ * ADMIN and YK, the Owner team's Leaders (and GECEKODU's members). DK reads, it writes nothing.
+ */
 export function canWriteEvent(
   groups: readonly string[],
   ownerTeam: string,
   action: EventWriteAction,
 ): boolean {
-  if (isPrivileged(groups)) return true;
+  if (isAdminOrYk(groups)) return true;
   const levels = ownerLevels(groups, ownerTeam);
   const needed: Array<'LEADER' | 'MEMBER'> =
     ownerTeam === 'GECEKODU' && action !== 'delete' ? ['LEADER', 'MEMBER'] : ['LEADER'];
   return levels.some((level) => needed.includes(level));
 }
 
+/** ADMIN and YK write Seasons; DK reads them. */
 export function canWriteSeason(groups: readonly string[]): boolean {
-  return isPrivileged(groups);
+  return isAdminOrYk(groups);
 }
 
 export function canCheckInForTeam(groups: readonly string[], ownerTeam: string): boolean {
-  if (isPrivileged(groups)) return true;
+  if (isAdminOrYk(groups)) return true;
   return ownerLevels(groups, ownerTeam).includes('LEADER');
 }
 
@@ -117,7 +122,7 @@ export function canCheckInForEvent(
 }
 
 export function canManageCompetitors(groups: readonly string[], ownerTeam: string): boolean {
-  if (isPrivileged(groups)) return true;
+  if (isAdminOrYk(groups)) return true;
   return ownerLevels(groups, ownerTeam).includes('LEADER');
 }
 
