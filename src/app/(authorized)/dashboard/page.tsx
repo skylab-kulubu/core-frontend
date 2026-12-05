@@ -12,7 +12,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { useChromeNavigation } from '@/components/layout/use-navigation-context';
 import { useAuth } from '@/context/AuthContext';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
-import { newsApi, type NewsSummary } from '@/lib/api/news';
+import { newsApi, type NewsListView, type NewsSummary } from '@/lib/api/news';
 import { canSeeSchedulingNav, isPrivileged } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { homeView } from '@/lib/dashboard/home';
@@ -87,11 +87,23 @@ function useNewsTodo(enabled: boolean): NewsTodoRow[] {
       return;
     }
     let cancelled = false;
-    Promise.all(views.split(',').map((view) => newsApi.list({ view: view as 'queue', limit: 100 })))
-      .then((pages) => {
+    // Each queue page by page (100 a page, at most five): the count is the whole queue's
+    const read = async (view: NewsListView) => {
+      const rows: NewsSummary[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 5; page += 1) {
+        const answer = await newsApi.list({ view, limit: 100, cursor });
+        rows.push(...(answer.items ?? []));
+        if (!answer.nextCursor) break;
+        cursor = answer.nextCursor;
+      }
+      return rows;
+    };
+    Promise.all(views.split(',').map((view) => read(view as NewsListView)))
+      .then((lists) => {
         if (cancelled) return;
         const byId = new Map<string, NewsSummary>();
-        for (const page of pages) for (const row of page.items ?? []) byId.set(row.id, row);
+        for (const list of lists) for (const row of list) byId.set(row.id, row);
         setRows(newsTodoRows([...byId.values()], new Date()));
       })
       .catch(() => {

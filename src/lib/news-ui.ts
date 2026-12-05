@@ -309,6 +309,10 @@ const CODE_MESSAGES: Record<string, string> = {
   news_not_restrictive: 'Bu değişiklik onay gerektiriyor.',
   news_email_not_requested: 'Bu sürüm e-posta istemiyor.',
   directory_unavailable: 'Ekip bilgisi okunamadı. Biraz sonra tekrar dene.',
+  news_not_manager: 'Tutarlılık denetimini YK çalıştırır.',
+  news_publisher_off: 'Yayıncı kurulu değil; karşılaştırılacak bir şey yok.',
+  news_inscribed_unavailable:
+    'Siteler sonuna kadar okunamadı; denetim yarıda kaldı. Biraz sonra tekrar dene.',
 };
 
 /**

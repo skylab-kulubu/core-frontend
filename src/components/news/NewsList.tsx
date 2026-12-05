@@ -229,11 +229,7 @@ export function NewsList({ kind }: { kind: NewsKind }) {
               />
             ) : null}
             {row.failingSince ? (
-              <StatusChip
-                kind={NEWS_STATUS.failing.chip}
-                label={NEWS_STATUS.failing.label}
-                className="hidden sm:inline-flex"
-              />
+              <StatusChip kind={NEWS_STATUS.failing.chip} label={NEWS_STATUS.failing.label} />
             ) : null}
             <StatusChip kind={status.chip} label={status.label} />
           </span>

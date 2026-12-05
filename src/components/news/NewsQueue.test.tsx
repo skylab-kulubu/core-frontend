@@ -155,7 +155,9 @@ describe('Onay bekleyenler', () => {
     expect(screen.getByText('Lale Lider')).toBeInTheDocument();
     expect(screen.getByText('Ana site, SkyApp · e-posta')).toBeInTheDocument();
     // 50 hours since the Leader forwarded it: past the 48-hour reminder
-    expect(screen.getByText('2 gün')).toHaveAttribute('title', '48 saati geçti');
+    expect(screen.getByText('2 gün')).toContainElement(
+      screen.getByRole('img', { name: '48 saati geçti' }),
+    );
     expect(screen.getByText('YK onayı')).toBeInTheDocument();
     expect(screen.getByText('Lider ön onayı')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^YK onayında/ })).toBeInTheDocument();

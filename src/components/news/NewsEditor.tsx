@@ -55,6 +55,7 @@ import {
   type NewsView,
   type NewsWarning,
 } from '@/lib/api/news';
+import { ProblemError } from '@/lib/api/core';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import {
   NEWS_LIMITS,
@@ -141,6 +142,18 @@ const SURFACE_MISSING = new Error('surface');
 const UNSAVED = new Error('unsaved');
 /** A narrowing that changes nothing. */
 const NOTHING_TO_RESTRICT = new Error('nothing');
+
+/** core's answers that mean the record is not where the page saw it: open it anew. */
+const MOVED_ON = new Set([
+  'news_not_published',
+  'news_archived',
+  'news_not_archived',
+  'news_trashed',
+]);
+
+function movedOn(err: unknown): boolean {
+  return isStaleNews(err) || (err instanceof ProblemError && MOVED_ON.has(err.code ?? ''));
+}
 const UNSAVED_TEXT = 'Son değişiklik kaydedilemedi; düzeltip yeniden dene.';
 
 /**
@@ -587,6 +600,11 @@ export function NewsEditor({
   )?.basis;
   const toLeader = ownerBasis === 'member' && !news.canManage;
   const submitLabel = toLeader ? 'Lidere sun' : 'Onaya sun';
+  // A record with no draft (a published one, or one taken off the sites) sends nothing until
+  // something is changed: the button waits, and says why where it can be read on a phone too
+  const submitWaits = Boolean(
+    view && !view.draft && !view.pending && view.live && !can.submit && !unsaved && !stopped,
+  );
   const blockers = submitBlockers(form, { kind, published });
 
   function submit() {
@@ -743,15 +761,35 @@ export function NewsEditor({
       content: <NoteField label="Not" onChange={(value) => (note.value = value)} />,
       actionLabel: 'Yayından kaldır',
       onConfirm: async () => {
-        await quietly(() => newsApi.unpublish(view.id, note.value.trim() || undefined), {
-          save: true,
-        });
+        const done = await onRecord(
+          () =>
+            quietly(() => newsApi.unpublish(view.id, note.value.trim() || undefined), {
+              save: true,
+            }),
+          'Kaldırılamadı',
+        );
+        if (!done) return;
         leaving.allowLeave();
         notify.success('Yayından kaldırıldı');
         onReload();
       },
       failure: (err) => (err === UNSAVED ? UNSAVED_TEXT : newsProblemMessage(err, 'Kaldırılamadı')),
     });
+  }
+
+  /** Runs an action on the record; when the record moved on meanwhile, opens it anew and says so. */
+  async function onRecord(run: () => Promise<unknown>, fallback: string): Promise<boolean> {
+    try {
+      await run();
+      return true;
+    } catch (err) {
+      if (err !== UNSAVED && movedOn(err)) {
+        leaving.allowLeave();
+        onReload(newsProblemMessage(err, fallback));
+        return false;
+      }
+      throw err;
+    }
   }
 
   function askRestrict() {
@@ -780,7 +818,11 @@ export function NewsEditor({
         if (!chosen.surfaces.length) throw SURFACE_MISSING;
         const body = restrictBody(current, chosen, note.value);
         if (!body) throw NOTHING_TO_RESTRICT;
-        await quietly(() => newsApi.restrict(view.id, body), { save: true });
+        const done = await onRecord(
+          () => quietly(() => newsApi.restrict(view.id, body), { save: true }),
+          'Kısıtlanamadı',
+        );
+        if (!done) return;
         leaving.allowLeave();
         notify.success('Kısıtlandı');
         onReload();
@@ -810,9 +852,14 @@ export function NewsEditor({
       destructive: !restore,
       onConfirm: async () => {
         const text = note.value.trim() || undefined;
-        await quietly(() =>
-          restore ? newsApi.unarchive(view.id, text) : newsApi.archive(view.id, text),
+        const done = await onRecord(
+          () =>
+            quietly(() =>
+              restore ? newsApi.unarchive(view.id, text) : newsApi.archive(view.id, text),
+            ),
+          restore ? 'Arşivden çıkarılamadı' : 'Arşivlenemedi',
         );
+        if (!done) return;
         leaving.allowLeave();
         notify.success(restore ? 'Arşivden çıkarıldı' : 'Arşivlendi');
         onReload();
@@ -880,6 +927,16 @@ export function NewsEditor({
     ...selectedSurfaces
       .filter((key) => !news.surfaces.some((surface) => surface.key === key))
       .map((key) => ({ key, name: key })),
+  ];
+  // The Teams a new record is written for: those the person writes for; YK and ADMIN
+  // (news:manage) every Team besides (core's createAccess)
+  const ownerChoices = [
+    ...news.writableTeams.map((team) => ({ id: team.id, label: teamLabel(team) })),
+    ...(news.canManage
+      ? options.teams
+          .filter((team) => !news.writableTeams.some((own) => own.id === team.id))
+          .map((team) => ({ id: team.id, label: team.label }))
+      : []),
   ];
   const chosenEvent = options.events.find((event) => event.id === form.eventId);
   const teamItems = [
@@ -1228,8 +1285,10 @@ export function NewsEditor({
                     onChange={(event) => update({ changeNote: event.target.value })}
                   />
                   <span className={`text-subtle-foreground block ${TEXT_SECONDARY}`}>
-                    Gönderince onaya gider; o zamana kadar yayındaki hâli kalır.
-                    {can.restrict
+                    {view?.publication === 'live'
+                      ? 'Gönderince onaya gider; o zamana kadar yayındaki hâli kalır.'
+                      : 'Sitelerde değil. Gönderince onaya gider; onaylanınca yeniden yayımlanır.'}
+                    {can.restrict && view?.publication === 'live'
                       ? ' Yalnız daraltan değişiklik (yayın yeri çıkarmak, bitişi öne almak, görsel ya da dosya kaldırmak) onaysız hemen yayına girer.'
                       : ''}
                   </span>
@@ -1247,12 +1306,12 @@ export function NewsEditor({
                   value={ownerTeamId}
                   onChange={(event) => setOwnerTeamId(event.target.value)}
                 >
-                  {news.writableTeams.map((team) => (
+                  {news.canManage ? <option value="">SKY LAB (kulüp)</option> : null}
+                  {ownerChoices.map((team) => (
                     <option key={team.id} value={team.id}>
-                      {teamLabel(team)}
+                      {team.label}
                     </option>
                   ))}
-                  {news.canManage ? <option value="">SKY LAB (kulüp)</option> : null}
                 </Select>
               </Labelled>
             )}
@@ -1456,6 +1515,13 @@ export function NewsEditor({
           {actionError ? (
             <span role="alert" className={`text-destructive ${TEXT_SECONDARY}`}>
               {actionError}
+            </span>
+          ) : null}
+          {submitWaits ? (
+            <span className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
+              {view?.publication === 'live'
+                ? 'Bir değişiklik yapınca onaya gönderebilirsin.'
+                : 'Yeniden yayımlamak için değişiklik notu yaz, sonra onaya sun.'}
             </span>
           ) : null}
         </div>

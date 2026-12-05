@@ -43,6 +43,9 @@ function when(raw?: string | null): string {
   return Number.isNaN(at.getTime()) ? '—' : WHEN.format(at);
 }
 
+/** The differences core's check writes again on its own (consistency.go selfMending). */
+const SELF_MENDING = new Set(['stale', 'not_written']);
+
 /** The report's state: none run yet, no publisher configured, or the latest. */
 type ReportState =
   | { kind: 'loading' }
@@ -167,8 +170,12 @@ export function NewsHealth() {
     });
   }
 
+  // What the check mends itself (core's selfMending: its own state written again) is no
+  // difference for a person to look at
   const differences =
-    report.kind === 'ok' ? report.report.differences.filter((row) => row.kind !== 'stale') : [];
+    report.kind === 'ok'
+      ? report.report.differences.filter((row) => !SELF_MENDING.has(row.kind))
+      : [];
 
   return (
     <div className="flex flex-col gap-4">

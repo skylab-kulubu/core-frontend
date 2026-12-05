@@ -434,7 +434,8 @@ export function restrictTermsOf(live: NewsVersion): RestrictTerms {
 
 /** Whether the live version is featured now (YK's term, not ended by the scheduler). */
 export function isFeaturedNow(live: NewsVersion, now = new Date()): boolean {
-  const until = live.approvedFeaturedUntil ?? live.featuredUntil;
+  // YK's term replaces the version's own once approved (core Version.Terms): none is none
+  const until = live.approval ? live.approvedFeaturedUntil : live.featuredUntil;
   if (!until || live.featuredEndedAt) return false;
   const at = Date.parse(until);
   return !Number.isNaN(at) && at > now.getTime();

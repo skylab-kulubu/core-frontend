@@ -109,8 +109,12 @@ export function NewsEditorPage({
   if (capabilities.status === 'ready' && capabilities.data.news?.mode !== 'on') {
     return <StateCard title="Haber ve duyuru yazımı kapalı" />;
   }
-  if (!news || !showsNews(news)) return <Forbidden pageTitle={title} />;
-  if (!recordId && !canCreateNews(news)) return <Forbidden pageTitle={title} />;
+  if (!news) return <Forbidden pageTitle={title} />;
+  // A record is core's to show or not (a member's own draft stays theirs to read after the
+  // Team keeps News to its Leaders again); a new one needs someone who writes
+  if (!recordId && (!showsNews(news) || !canCreateNews(news))) {
+    return <Forbidden pageTitle={title} />;
+  }
   if (missing) return <EmptyState kind="failed" title="Kayıt bulunamadı" />;
   if (error) return <EmptyState kind="failed" title={error} onRetry={() => void load()} />;
   if (recordId && !view) return <PageSkeleton variant="detail" />;
@@ -132,7 +136,16 @@ export function NewsEditorPage({
       <div className="space-y-4">
         <PageHeader title={title} />
         {tabs}
-        <NewsHistory view={view} kind={kind} news={news} />
+        <NewsHistory
+          view={view}
+          kind={kind}
+          news={news}
+          flash={flash}
+          onReload={(message) => {
+            setFlash(message ?? null);
+            void load();
+          }}
+        />
       </div>
     );
   }

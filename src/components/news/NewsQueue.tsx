@@ -1,7 +1,7 @@
 'use client';
 
 import { DataListTitle, Notice, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { ListPage } from '@/components/chrome/ListPage';
@@ -219,9 +219,15 @@ export function NewsQueue() {
         return (
           <span className="flex flex-wrap items-center justify-end gap-1">
             <span
-              className={`text-[13px]/5 ${late ? 'text-warning font-medium' : 'text-secondary-foreground'}`}
-              title={late ? '48 saati geçti' : undefined}
+              className={`inline-flex items-center gap-1 text-[13px]/5 ${late ? 'text-warning font-medium' : 'text-secondary-foreground'}`}
             >
+              {late ? (
+                <TriangleAlert
+                  className="size-3.5 shrink-0"
+                  role="img"
+                  aria-label="48 saati geçti"
+                />
+              ) : null}
               {waitedText(since, now)}
             </span>
             {kind ? <StatusChip kind="pending" label={WAITS_FOR[kind]} /> : null}

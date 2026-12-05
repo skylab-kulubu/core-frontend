@@ -317,7 +317,16 @@ describe('narrowing the live record (ticket 15)', () => {
 
   it('knows a featuring that still runs', () => {
     const now = new Date('2026-12-05T10:00:00Z');
-    expect(isFeaturedNow(live({ approvedFeaturedUntil: '2026-12-06T10:00:00Z' }), now)).toBe(true);
+    expect(
+      isFeaturedNow(
+        live({ approval: 'approved', approvedFeaturedUntil: '2026-12-06T10:00:00Z' }),
+        now,
+      ),
+    ).toBe(true);
+    // YK took the featuring off at the approval: the version's own wish is not a featuring
+    expect(
+      isFeaturedNow(live({ approval: 'approved', featuredUntil: '2026-12-06T10:00:00Z' }), now),
+    ).toBe(false);
     expect(
       isFeaturedNow(
         live({
@@ -327,7 +336,12 @@ describe('narrowing the live record (ticket 15)', () => {
         now,
       ),
     ).toBe(false);
-    expect(isFeaturedNow(live({ approvedFeaturedUntil: '2026-12-04T10:00:00Z' }), now)).toBe(false);
+    expect(
+      isFeaturedNow(
+        live({ approval: 'approved', approvedFeaturedUntil: '2026-12-04T10:00:00Z' }),
+        now,
+      ),
+    ).toBe(false);
     expect(isFeaturedNow(live(), now)).toBe(false);
   });
 });

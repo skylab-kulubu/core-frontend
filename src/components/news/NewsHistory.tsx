@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Timeline, type TimelineItem } from '@skylab-kulubu/skylcn-ui';
+import { Button, Notice, Timeline, type TimelineItem } from '@skylab-kulubu/skylcn-ui';
 import {
   ArchiveRestore,
   ArchiveX,
@@ -32,6 +32,7 @@ import {
   NEWS_EVENT_LABEL,
   VERSION_STATE,
   eventTone,
+  isStaleNews,
   newsBase,
   newsProblemMessage,
   personName,
@@ -140,10 +141,16 @@ export function NewsHistory({
   view,
   kind,
   news,
+  flash,
+  onReload,
 }: {
   view: NewsView;
   kind: NewsKind;
   news: NewsCapabilities;
+  /** A line from the reload before, such as a restore that met a newer record. */
+  flash?: string | null;
+  /** Reads the record again (its revision moved on), with a line to show. */
+  onReload: (flash?: string) => void;
 }) {
   const router = useRouter();
   const notify = useNotify();
@@ -186,7 +193,16 @@ export function NewsHistory({
       actionLabel: 'Taslak aç',
       destructive: Boolean(view.draft),
       onConfirm: async () => {
-        await newsApi.restoreVersion(view.id, version.number, view.revision);
+        try {
+          await newsApi.restoreVersion(view.id, version.number, view.revision);
+        } catch (err) {
+          // Written elsewhere since this page read it: read it again, then ask again
+          if (isStaleNews(err)) {
+            onReload(newsProblemMessage(err, 'Taslak açılamadı'));
+            return;
+          }
+          throw err;
+        }
         notify.success(`Sürüm ${version.number} taslak olarak açıldı`);
         router.push(`${base}/${view.id}`);
       },
@@ -208,6 +224,11 @@ export function NewsHistory({
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      {flash ? (
+        <div className="lg:col-span-2">
+          <Notice tone="warning" title={flash} />
+        </div>
+      ) : null}
       <ObjectCard title="Sürümler">
         {versions === null ? (
           <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>Yükleniyor…</p>

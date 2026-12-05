@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import AnnouncementHistoryPage from '@/app/(authorized)/announcements/[id]/history/page';
 import NewsHistoryPage from '@/app/(authorized)/news/[id]/history/page';
+import { ProblemError } from '@/lib/api/core';
 import { newsApi, type NewsCapabilities, type NewsVersion, type NewsView } from '@/lib/api/news';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
 
@@ -296,5 +297,22 @@ describe('Geçmiş', () => {
   it('sends a haber opened under Duyurular to its own history', async () => {
     render(<AnnouncementHistoryPage />);
     await waitFor(() => expect(replace).toHaveBeenCalledWith(`/news/${ID}/history`));
+  });
+
+  it('reads the record again when it changed before the restore, and says so', async () => {
+    const user = userEvent.setup();
+    (newsApi.restoreVersion as jest.Mock).mockRejectedValue(
+      new ProblemError(412, 'Precondition Failed', { code: 'news_version_conflict' }),
+    );
+    render(<NewsHistoryPage />);
+    const restore = await screen.findAllByRole('button', { name: 'Bu sürümden taslak' });
+    await user.click(restore[0]);
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Taslak aç' }));
+    expect(
+      await screen.findByText('Bu kayıt başka bir yerde değişti. Yenileyip devam et.'),
+    ).toBeInTheDocument();
+    expect(newsApi.get).toHaveBeenCalledTimes(2);
+    expect(push).not.toHaveBeenCalled();
   });
 });

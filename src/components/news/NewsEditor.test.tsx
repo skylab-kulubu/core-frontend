@@ -827,3 +827,75 @@ describe('Narrowing, the archive and the change against the live version (ticket
     expect(panel).toHaveTextContent('YK onayı gerektiren değişiklik: Başlık.');
   });
 });
+
+describe('Review fixes (ticket 15)', () => {
+  it('YK writes a new record for any Team, not only the club', async () => {
+    const user = typist();
+    capabilities = caps({
+      writableTeams: [],
+      reviewTeams: [],
+      canManage: true,
+      canApprove: true,
+      canReadAll: true,
+    });
+    (newsApi.create as jest.Mock).mockResolvedValue(record({ revision: 1 }));
+    render(<NewNewsPage />);
+    const team = screen.getByRole('combobox', { name: 'Ekip' });
+    expect(within(team).getByRole('option', { name: 'SKY LAB (kulüp)' })).toBeInTheDocument();
+    await user.selectOptions(team, 'WEBLAB');
+    await user.type(screen.getByLabelText('Başlık'), 'Web atölyesi');
+    await rest();
+    await waitFor(() => expect(newsApi.create).toHaveBeenCalledTimes(1));
+    expect((newsApi.create as jest.Mock).mock.calls[0][0]).toMatchObject({ ownerTeamId: 'g-web' });
+  });
+
+  it('says how to publish again a record taken off the sites', async () => {
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({
+        draft: null,
+        live: version({ state: 'live', approval: 'approved' }),
+        state: 'live',
+        publication: 'unpublished',
+        unpublishedAt: '2026-12-04T10:00:00Z',
+        can: { read: true, write: true },
+      }),
+    );
+    render(<NewsRecordPage />);
+    expect(
+      await screen.findByText('Yeniden yayımlamak için değişiklik notu yaz, sonra onaya sun.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Sitelerde değil\. Gönderince onaya gider/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Onaya sun' })).toBeDisabled();
+  });
+
+  it('a member reads their own record after the Team keeps News to its Leaders again', async () => {
+    capabilities = caps({ writableTeams: [], reviewTeams: [] });
+    (newsApi.get as jest.Mock).mockResolvedValue(record({ can: { read: true } }));
+    render(<NewsRecordPage />);
+    expect(await screen.findByRole('article', { name: 'Önizleme' })).toHaveTextContent(
+      'Hackathon sonuçları',
+    );
+  });
+
+  it('opens the record anew when it was taken off meanwhile', async () => {
+    const user = typist();
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({
+        draft: null,
+        live: version({ state: 'live', approval: 'approved' }),
+        state: 'live',
+        publication: 'live',
+        can: { read: true, write: true, unpublish: true },
+      }),
+    );
+    (newsApi.unpublish as jest.Mock).mockRejectedValue(
+      new ProblemError(409, 'Conflict', { code: 'news_not_published' }),
+    );
+    render(<NewsRecordPage />);
+    await user.click(await screen.findByRole('button', { name: 'Yayından kaldır' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Yayından kaldır' }));
+    expect(await screen.findByText('Kayıt yayında değil.')).toBeInTheDocument();
+    expect(newsApi.get).toHaveBeenCalledTimes(2);
+  });
+});
