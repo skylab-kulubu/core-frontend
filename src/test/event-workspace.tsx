@@ -71,6 +71,7 @@ export const ticketsModule = {
     renewLink: jest.fn(),
     cancel: jest.fn(),
     restore: jest.fn(),
+    venueEntriesSummary: jest.fn(),
   },
 };
 export const identityModule = { identityApi: { listUsers: jest.fn(), getUser: jest.fn() } };
@@ -154,6 +155,7 @@ export function primeEventWorkspace() {
   eventDaysModule.eventDaysApi.listSessions.mockResolvedValue([workspaceSession]);
   ticketsModule.ticketsApi.listByEvent.mockResolvedValue([]);
   ticketsModule.ticketsApi.listDoorEvents.mockResolvedValue([]);
+  ticketsModule.ticketsApi.venueEntriesSummary.mockResolvedValue({ days: [] });
   ticketsModule.ticketsApi.searchDoorAttendees.mockResolvedValue([]);
   identityModule.identityApi.listUsers.mockResolvedValue([]);
   competitorsModule.competitorsApi.listByEvent.mockResolvedValue([]);

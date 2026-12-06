@@ -2,6 +2,7 @@
 export const PERSON_TABS = [
   { id: 'genel', label: 'Genel' },
   { id: 'gruplar', label: 'Gruplar ve yetkiler' },
+  { id: 'biletler', label: 'Biletler' },
   { id: 'hesap', label: 'Hesap ve güvenlik' },
   { id: 'girisler', label: 'Oturum geçmişi' },
 ] as const;

@@ -299,7 +299,6 @@ export const identityApi = {
     }),
   createUser: (body: { email: string; firstName: string; lastName: string }) =>
     coreFetch<Person>('/v1/users', { method: 'POST', body: JSON.stringify(body) }),
-  deleteUser: (id: string) => coreFetch<void>(`/v1/users/${id}`, { method: 'DELETE' }),
   logoutUser: (id: string) => coreFetch<void>(`/v1/users/${id}/logout`, { method: 'POST' }),
   removeExtraRole: (id: string, role: ClientRole) =>
     coreFetch<void>(

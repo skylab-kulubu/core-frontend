@@ -9,6 +9,7 @@ import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { useAccountCommands } from '@/components/identity/AccountCommands';
 import { AccountHistory, AccountSecurity } from '@/components/identity/AccountSecurity';
+import { PersonTickets } from '@/components/identity/PersonTickets';
 import { CardSection, UserCardView } from '@/components/identity/UserCardView';
 import { useMemberAdd } from '@/components/identity/use-member-add';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
@@ -24,7 +25,7 @@ import { coreProblemMessage } from '@/lib/core-problems';
 import { isPrivileged } from '@/lib/auth/groups';
 import { personTabFrom, personTabHref } from '@/lib/person-tabs';
 import { pickerMatch } from '@/lib/picker';
-import { useAppCan } from '@/lib/use-app-can';
+import { useAnyTeamCan, useAppCan } from '@/lib/use-app-can';
 import { useAuth } from '@/context/AuthContext';
 import { appName, appRoleName } from '@/lib/role-labels';
 import { useConfirm } from '@/lib/ui/use-confirm';
@@ -43,6 +44,9 @@ export default function UserDetailPage() {
   const canAddGroup = can('group.write');
   // The Keycloak account (core docs/user-accounts.md): whoever reads the full card
   const canReadAccount = can('user.readFull');
+  // The person's Tickets: whoever reads Tickets in some team scope (ADMIN, YK, DK, a Leader);
+  // core answers only the Events the reader may read
+  const canReadTickets = useAnyTeamCan()('ticket.read');
   const [card, setCard] = useState<UserCard | null>(null);
   const [account, setAccount] = useState<UserAccount | null>(null);
   const [accountError, setAccountError] = useState<string | null>(null);
@@ -145,10 +149,12 @@ export default function UserDetailPage() {
   const name = personName;
   const cardId = card.id;
   // The account tabs show for whoever reads the full card, as the account section did
-  const tab = personTabFrom(
-    search?.get('tab'),
-    canReadAccount ? ['genel', 'gruplar', 'hesap', 'girisler'] : ['genel', 'gruplar'],
-  );
+  const tab = personTabFrom(search?.get('tab'), [
+    'genel',
+    'gruplar',
+    ...(canReadTickets ? (['biletler'] as const) : []),
+    ...(canReadAccount ? (['hesap', 'girisler'] as const) : []),
+  ]);
   // The status, the lock and the account commands: only for whoever reads the full card
   const activeAccount = canReadAccount && account?.status === 'active' ? account : null;
   const accountPending = (title: string) =>
@@ -259,6 +265,7 @@ export default function UserDetailPage() {
             accountPending('Hesap ve güvenlik')
           )
         }
+        tickets={canReadTickets ? <PersonTickets userId={cardId} email={card.email} /> : undefined}
         history={
           !canReadAccount ? undefined : account ? (
             <AccountHistory account={account} />

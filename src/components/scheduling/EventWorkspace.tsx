@@ -849,7 +849,8 @@ export function EventWorkspace({
     competition: showsCompetitionTab(can.canCompetitors || privileged, competitors.length),
     door: can.canDesk,
     // Kapı: its layout and staff for who edits the event, its scanning and QR for the door
-    checkin: can.canDesk || can.canMutate,
+    // Its counts (who wrote what, the entries day by day) for who reads the tickets too (DK)
+    checkin: can.canDesk || can.canMutate || can.canTickets,
     certificates: can.canCertificates,
     content: files > 0 || (can.canMutate && openTab === 'content'),
     raffles: (can.canMutate || can.canAssign) && ((raffleCount ?? 0) > 0 || openTab === 'raffles'),

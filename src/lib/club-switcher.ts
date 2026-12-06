@@ -37,7 +37,15 @@ export function clubSwitcherLinks(current: ClubConsole): ClubSwitcherLink[] {
   return clubConsoles().filter((app) => app.id !== current);
 }
 
-/** The account center, where a person edits their own profile and sign-in. */
-export function accountCenterUrl(): string {
-  return process.env.NEXT_PUBLIC_ACCOUNT_URL ?? 'https://my.yildizskylab.com';
+/**
+ * The account center, where a person edits their own profile and sign-in; null where there is
+ * none. The image is built with NEXT_PUBLIC_ACCOUNT_URL (production: my.yildizskylab.com); the
+ * sandbox image is built with it empty, since the sandbox has no account center of its own and
+ * production's signs in against the production realm. A local run without the variable links
+ * to production's.
+ */
+export function accountCenterUrl(): string | null {
+  const configured = process.env.NEXT_PUBLIC_ACCOUNT_URL;
+  if (configured === undefined) return 'https://my.yildizskylab.com';
+  return configured.trim() || null;
 }

@@ -35,27 +35,6 @@ export type ShortUrlBody = {
   alias?: string;
 };
 
-export type ShortUrlHit = {
-  id: string;
-  urlId: string;
-  alias: string;
-  createdAt: string;
-  ip: string;
-  userAgent: string;
-  referer: string;
-  /** The hit's UTM tags; a channel suffix (/ig, /wa…) or a QR scan fills source. */
-  utm?: ShortUrlUtm;
-  userId?: string;
-};
-
-export type ShortUrlUtm = {
-  source?: string;
-  medium?: string;
-  campaign?: string;
-  term?: string;
-  content?: string;
-};
-
 export const SHORT_ORIGIN = (process.env.NEXT_PUBLIC_SHORT_ORIGIN || 'https://skyl.app').replace(
   /\/+$/,
   '',
@@ -75,24 +54,6 @@ export function shortQrUrl(alias: string, opts?: { size?: number }): string {
 
 export function shortQrFileName(alias: string): string {
   return `skylapp-${alias}.png`;
-}
-
-export function hitUserLabel(hit: Pick<ShortUrlHit, 'userId'>): string {
-  if (hit.userId?.trim()) return hit.userId;
-  return '—';
-}
-
-/** The hit's utm source (instagram, qr…), or undefined when it carried none. */
-export function hitSource(hit: Pick<ShortUrlHit, 'utm'>): string | undefined {
-  return hit.utm?.source?.trim() || undefined;
-}
-
-export function hitWhen(hit: Pick<ShortUrlHit, 'createdAt'>): string {
-  return hit.createdAt;
-}
-
-export function asHitList(rows: ShortUrlHit[] | null | undefined): ShortUrlHit[] {
-  return Array.isArray(rows) ? rows : [];
 }
 
 /** A count under one name: a referring site or a device. */
@@ -129,7 +90,6 @@ export const urlsApi = {
     coreFetch<ShortUrl[]>(`/v1/urls/all${sourceQuery(kind)}`),
   availability: (alias: string) =>
     coreFetch<AliasAvailability>(`/v1/urls/availability?alias=${encodeURIComponent(alias)}`),
-  listHits: (id: string) => coreFetch<ShortUrlHit[]>(`/v1/urls/${encodeURIComponent(id)}/hits`),
   stats: (id: string, days = 30) =>
     coreFetch<ShortUrlStats>(`/v1/urls/${encodeURIComponent(id)}/stats?days=${days}`),
   create: (body: ShortUrlBody) =>

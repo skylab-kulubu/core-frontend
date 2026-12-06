@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import { AbsenceNotice } from '@/components/workspace/AbsenceNotice';
+import { AttendanceChanges } from '@/components/workspace/AttendanceChanges';
 import {
   AttendanceScreen,
   CodeBlock,
@@ -110,7 +111,8 @@ function stateLine(meeting: Meeting, manages: boolean): { text: string; tone: st
  * One meeting: when, where, for whom and its agenda; its attendance. Its managers open the
  * attendance (from 15 minutes before), show the code (and the projector's screen), follow the
  * list live, write any line Var / Geç / Mazeretli / Yok and close it. A member sees the counts
- * and their own line, checks in or says they will not come. DK reads, writes nothing.
+ * and their own line, checks in or says they will not come. DK reads, writes nothing. Managers
+ * and DK read who changed which line, and when (Yoklama değişiklikleri).
  */
 export default function MeetingPage() {
   const params = useParams<{ meetingId: string }>();
@@ -499,6 +501,10 @@ export default function MeetingPage() {
             </p>
           ) : null}
         </section>
+      ) : null}
+
+      {list.rows && meeting.status !== 'cancelled' ? (
+        <AttendanceChanges teamId={teamId} meetingId={meetingId} rows={list.rows} version={list} />
       ) : null}
 
       {screen && open ? (

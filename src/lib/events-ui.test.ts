@@ -509,46 +509,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
     );
   });
 
-  it('short URL hits are a resource array and keep empty userId', async () => {
-    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 't' });
-      if (url.includes('/v1/urls/u1/hits')) {
-        return jsonRes([
-          {
-            id: 'h1',
-            urlId: 'u1',
-            alias: 'club',
-            createdAt: '2026-09-19T08:00:00Z',
-            ip: '203.0.113.10',
-            userAgent: 'Mozilla/5.0',
-            referer: 'https://instagram.com/',
-            userId: '',
-          },
-        ]);
-      }
-      return jsonRes({ title: 'Forbidden' }, 403);
-    }) as typeof fetch;
-    const rows = await urlsApi.listHits('u1');
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      id: 'h1',
-      urlId: 'u1',
-      alias: 'club',
-      createdAt: '2026-09-19T08:00:00Z',
-      ip: '203.0.113.10',
-      userAgent: 'Mozilla/5.0',
-      referer: 'https://instagram.com/',
-      userId: '',
-    });
-    expect(rows[0]).not.toHaveProperty('time');
-    expect(rows[0]).not.toHaveProperty('user');
-    expect(rows[0]).not.toHaveProperty('success');
-    const urls = (global.fetch as jest.Mock).mock.calls.map((call) => String(call[0]));
-    expect(urls.some((url) => url.includes('/v1/urls/u1/hits'))).toBe(true);
-    expect(urls.some((url) => url.includes('/api/urls') || url.includes('/api/go'))).toBe(false);
-  });
-
   it('problem+json becomes ProblemError', async () => {
     global.fetch = jest.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
