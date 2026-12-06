@@ -5,6 +5,8 @@ export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/users': 'Kullanıcılar',
   '/groups': 'Gruplar',
   '/apps': 'Uygulamalar',
+  '/news': 'Haberler',
+  '/news/new': 'Yeni haber',
   '/announcements': 'Duyurular',
   '/announcements/new': 'Yeni duyuru',
   '/events': 'Etkinlikler',

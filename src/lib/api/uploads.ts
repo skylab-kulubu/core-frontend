@@ -2,8 +2,11 @@ import { coreFetch } from './core';
 import type { CoreEvent } from './events';
 import type { Media } from './media';
 
-/** The purposes an Event takes through direct upload (core media lifecycle, "Direct upload"). */
-export type DirectUploadPurpose = 'video' | 'club_file';
+/**
+ * The purposes sent through direct upload (core media lifecycle, "Direct upload"): an Event's
+ * videos and files, and a News's attachments (`news_file`, PDF, scanned).
+ */
+export type DirectUploadPurpose = 'video' | 'club_file' | 'news_file';
 
 export type UploadPart = { partNumber: number; size: number; url: string };
 export type UploadedPart = { partNumber: number; size: number; etag: string };
