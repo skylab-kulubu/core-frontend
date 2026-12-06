@@ -55,6 +55,24 @@ describe('useTemplateBackgrounds', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:kucuk-resim');
   });
 
+  it('keeps no picture core drew after the page closed', async () => {
+    (mediaApi.get as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
+    let draw: (blob: Blob) => void = () => undefined;
+    (certificatesApi.assetPreview as jest.Mock).mockReturnValue(
+      new Promise((resolve) => {
+        draw = resolve;
+      }),
+    );
+    const { unmount } = renderHook(() => useTemplateBackgrounds([layout('ozel')]));
+    await waitFor(() => expect(certificatesApi.assetPreview).toHaveBeenCalled());
+    unmount();
+    draw(new Blob(['png'], { type: 'image/png' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const made = (URL.createObjectURL as jest.Mock).mock.results.map((result) => result.value);
+    made.forEach((url) => expect(URL.revokeObjectURL).toHaveBeenCalledWith(url));
+  });
+
   it('shows the page colour when core serves the private Media to no one here', async () => {
     (mediaApi.get as jest.Mock).mockResolvedValue({ id: 'ozel', type: 'image/png', url: '' });
     (certificatesApi.assetPreview as jest.Mock).mockRejectedValue(

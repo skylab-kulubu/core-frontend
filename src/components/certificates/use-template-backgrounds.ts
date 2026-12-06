@@ -36,7 +36,8 @@ export function useTemplateBackgrounds(
     const wanted = key.split(',');
     const drawn = async (id: string): Promise<TemplateBackground> => {
       const blob = await certificatesApi.assetPreview(id, THUMB_PX).catch(() => null);
-      if (!blob) return null;
+      // Drawn after the page closed (or the list changed): no address to free later
+      if (!blob || cancelled) return null;
       const url = URL.createObjectURL(blob);
       objectUrls.current.push(url);
       return { url, type: blob.type };

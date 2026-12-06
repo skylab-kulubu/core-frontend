@@ -391,10 +391,14 @@ export function CertificateTemplateEditor({
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
-  /** A blob (a file sent, a private asset core drew) as an object URL, freed with the editor. */
+  /**
+   * A blob (a file sent, a private asset core drew) as an object URL, freed with
+   * the editor; at once when the editor closed while it was awaited.
+   */
   function keptObjectUrl(blob: Blob) {
     const url = URL.createObjectURL(blob);
-    previewUrls.current.push(url);
+    if (mounted.current) previewUrls.current.push(url);
+    else URL.revokeObjectURL(url);
     return url;
   }
   /** A private asset as core's asset route draws it; undefined when core does not. */
@@ -750,11 +754,14 @@ export function CertificateTemplateEditor({
         // A private Media (a certificate_asset, a text conversion's PDF) has no
         // address, and the Media route may not serve it to every editor: the asset
         // route draws it for who may edit the template and says what it is
-        const privateLayers = next.layout.elements.flatMap((element) =>
-          element.mediaId && !urls[element.mediaId] ? [element.mediaId] : [],
+        // (once each: copied layers share a picture)
+        const privateLayers = new Set(
+          next.layout.elements.flatMap((element) =>
+            element.mediaId && !urls[element.mediaId] ? [element.mediaId] : [],
+          ),
         );
         await Promise.all(
-          privateLayers.map(async (id) => {
+          [...privateLayers].map(async (id) => {
             const url = await assetObjectUrl(id);
             if (url) urls[id] = url;
           }),
@@ -1308,8 +1315,8 @@ export function CertificateTemplateEditor({
               >
                 <li>1 · Bağlantıyı ekle</li>
                 <li>2 · {sourceName}&apos;dan PNG, JPG, SVG ya da PDF indir</li>
-                <li className={backgroundUrl ? 'text-success' : undefined}>
-                  3 · Dosyayı yükle{backgroundUrl ? ' ✓' : ''}
+                <li className={backgroundUrl || backgroundId ? 'text-success' : undefined}>
+                  3 · Dosyayı yükle{backgroundUrl || backgroundId ? ' ✓' : ''}
                 </li>
               </ol>
               <div className="flex flex-wrap items-end gap-3">

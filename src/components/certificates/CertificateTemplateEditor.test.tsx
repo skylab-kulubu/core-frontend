@@ -1464,6 +1464,65 @@ describe('CertificateTemplateEditor', () => {
       expect(screen.queryByText(/Şablon yüklenemedi/)).toBeNull();
     });
 
+    it('asks core once for a picture two layers share', async () => {
+      withPrivatePictures();
+      const template = await (certificatesApi.template as jest.Mock)();
+      const logo = template.draftLayout.elements.find((el: { id: string }) => el.id === 'logo');
+      template.draftLayout.elements.push({ ...logo, id: 'logo-kopya', x: 900 });
+      (certificatesApi.template as jest.Mock).mockResolvedValue(template);
+      render(<CertificateTemplateEditor templateId="tpl-ozel" />);
+
+      await screen.findByDisplayValue('Özel görselli şablon');
+      await waitFor(() =>
+        expect(document.querySelectorAll('img[src="blob:logo"]')).toHaveLength(2),
+      );
+      expect(
+        (certificatesApi.assetPreview as jest.Mock).mock.calls.filter(([id]) => id === 'logo-ozel'),
+      ).toHaveLength(1);
+    });
+
+    it('ticks the upload step for a saved private PDF, which has no address', async () => {
+      const draft = emptyCertificateDraft();
+      (certificatesApi.template as jest.Mock).mockResolvedValue({
+        id: 'tpl-canva',
+        name: 'Canva şablonu',
+        ownerTeam: '',
+        sourceKind: 'canva',
+        sourceRef: '',
+        sourceEditUrl: '',
+        draftLayout: { ...draft.layout, backgroundMediaId: 'bg-pdf' },
+        system: true,
+      });
+      (mediaApi.get as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
+      render(<CertificateTemplateEditor templateId="tpl-canva" />);
+
+      await screen.findByDisplayValue('Canva şablonu');
+      await waitFor(() => expect(backgroundImage()).toHaveAttribute('src', 'blob:pdf-onizleme'));
+      expect(screen.getByText('3 · Dosyayı yükle ✓')).toBeInTheDocument();
+    });
+
+    it('frees the file it would draw when the editor closes before the upload ends', async () => {
+      const user = userEvent.setup();
+      let finish: (media: object) => void = () => undefined;
+      (mediaApi.upload as jest.Mock).mockReturnValue(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      (URL.createObjectURL as jest.Mock).mockReturnValue('blob:gec-kalan');
+      const { unmount } = render(<CertificateTemplateEditor templateId="system-default" />);
+
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      await user.upload(
+        screen.getByLabelText('Arka plan görseli yükle'),
+        new File(['png'], 'arka-plan.png', { type: 'image/png' }),
+      );
+      unmount();
+      finish(PRIVATE_PNG);
+
+      await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:gec-kalan'));
+    });
+
     it('uploads an image layer as certificate_asset and draws the file it sent', async () => {
       const user = userEvent.setup();
       (mediaApi.upload as jest.Mock).mockResolvedValue({ ...PRIVATE_PNG, id: 'logo-yeni' });
