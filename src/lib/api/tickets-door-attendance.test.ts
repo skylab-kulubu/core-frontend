@@ -1,4 +1,4 @@
-import { CORE_API_URL } from '@/lib/api/core';
+import { BFF_CORE_PATH } from '@/lib/api/core';
 import { ticketsApi } from '@/lib/api/tickets';
 
 function jsonRes(body: unknown, status = 200): Response {
@@ -10,12 +10,11 @@ function jsonRes(body: unknown, status = 200): Response {
   } as Response;
 }
 
-/** Each call to core with its body, the token round left out. */
+/** Each call to core (through the panel's server) with its body. */
 function recordCalls() {
   const calls: { url: string; body?: string }[] = [];
   global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url.includes('/api/auth/token')) return jsonRes({ token: 'tok' });
     calls.push({ url, body: typeof init?.body === 'string' ? init.body : undefined });
     return jsonRes({ total: 0, items: [] }, 201);
   }) as typeof fetch;
@@ -27,7 +26,7 @@ describe('ticketsApi at a session’s door', () => {
     const calls = recordCalls();
     await ticketsApi.doorActivity('s1');
     expect(calls.map((call) => call.url)).toEqual([
-      `${CORE_API_URL}/v1/sessions/s1/check-ins?kind=check_in`,
+      `${BFF_CORE_PATH}/v1/sessions/s1/check-ins?kind=check_in`,
     ]);
   });
 
@@ -36,9 +35,9 @@ describe('ticketsApi at a session’s door', () => {
     await ticketsApi.scanCheckIn('s1', 'tk-1');
     await ticketsApi.scanCheckIn('s1', 'tk-2', { checkIn: true });
     expect(calls).toEqual([
-      { url: `${CORE_API_URL}/v1/sessions/s1/check-in/scan`, body: '{"token":"tk-1"}' },
+      { url: `${BFF_CORE_PATH}/v1/sessions/s1/check-in/scan`, body: '{"token":"tk-1"}' },
       {
-        url: `${CORE_API_URL}/v1/sessions/s1/check-in/scan`,
+        url: `${BFF_CORE_PATH}/v1/sessions/s1/check-in/scan`,
         body: '{"token":"tk-2","checkIn":true}',
       },
     ]);

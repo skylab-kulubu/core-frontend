@@ -1,4 +1,4 @@
-import { bearer, CORE_API_URL, ProblemError } from '@/lib/api/core';
+import { BFF_FORMS_PATH, bffFetch, ProblemError } from '@/lib/api/core';
 
 export const FORM_STATUS_CLOSED = 1;
 export const FORM_STATUS_OPEN = 2;
@@ -22,13 +22,15 @@ type SkyformsForm = {
   requiresManualReview: boolean;
 };
 
+/**
+ * A Forms call as the signed-in person, through the panel's server (`/api/bff/forms`, ADR-0058),
+ * which passes on only the shapes below (src/lib/bff/upstreams.ts).
+ */
 async function formsFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = await bearer();
   const headers: Record<string, string> = {};
   if (typeof init.body === 'string') headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (init.headers) Object.assign(headers, init.headers as Record<string, string>);
-  const res = await fetch(`${CORE_API_URL}${path}`, { ...init, credentials: 'include', headers });
+  const res = await bffFetch(`${BFF_FORMS_PATH}${path}`, init, headers);
   const text = await res.text();
   let body: FormsEnvelope<T> | null = null;
   try {
@@ -137,7 +139,8 @@ export async function listMyForms(
   });
   const search = query.search?.trim();
   if (search) params.set('Search', search);
-  const page = await formsFetch<Partial<MyFormsPage> | null>(`/api/admin/forms/?${params}`);
+  // Without the trailing slash here: the panel's server adds it (upstreams.ts)
+  const page = await formsFetch<Partial<MyFormsPage> | null>(`/api/admin/forms?${params}`);
   return {
     items: page?.items ?? [],
     totalCount: page?.totalCount ?? 0,
