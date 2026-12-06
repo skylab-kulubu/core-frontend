@@ -5,6 +5,10 @@ export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/users': 'Kullanıcılar',
   '/groups': 'Gruplar',
   '/apps': 'Uygulamalar',
+  '/news': 'Haberler',
+  '/news/new': 'Yeni haber',
+  '/news/queue': 'Onay bekleyenler',
+  '/news/health': 'Yayın durumu',
   '/announcements': 'Duyurular',
   '/announcements/new': 'Yeni duyuru',
   '/events': 'Etkinlikler',
@@ -61,6 +65,7 @@ function formatSegment(part: string): string {
     audit: 'Denetim kaydı',
     meetings: 'Toplantılar',
     tasks: 'Görevler',
+    history: 'Geçmiş',
   };
   if (known[part]) return known[part];
   return part.replace(/[-_]/g, ' ').replace(/^\S/u, (ch) => ch.toLocaleUpperCase('tr-TR'));

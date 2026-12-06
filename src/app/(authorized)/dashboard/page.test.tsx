@@ -11,6 +11,7 @@ import {
 } from '@/components/layout/use-navigation-context';
 import { useAuth } from '@/context/AuthContext';
 import { capabilitiesApi } from '@/lib/api/capabilities';
+import { newsApi } from '@/lib/api/news';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
 import { ProblemError } from '@/lib/api/core';
 import { ticketsApi } from '@/lib/api/tickets';
@@ -22,6 +23,7 @@ jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('@/lib/api/dashboard', () => ({ dashboardApi: { summary: jest.fn() } }));
 jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listDoorEvents: jest.fn() } }));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
+jest.mock('@/lib/api/news', () => ({ newsApi: { list: jest.fn() } }));
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
@@ -88,6 +90,8 @@ function renderInChrome(navigation: SidebarNavigationContext) {
 }
 
 beforeEach(() => {
+  // The page's own read of core's capabilities (the News queue lines) outside the chrome
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({});
   jest.useFakeTimers({
     now: new Date('2026-11-22T12:00:00Z'),
     doNotFake: ['setTimeout', 'queueMicrotask', 'nextTick'],
@@ -343,4 +347,51 @@ it('shows core’s problem when the summary cannot be read', async () => {
   render(<DashboardPage />);
   expect(await screen.findByText('Özet yüklenemedi')).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: /^Bu hafta/ })).not.toBeInTheDocument();
+});
+
+it('puts the News waiting on YK first in the strip, each to its view of the queue', async () => {
+  signIn(['/YK']);
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+    news: {
+      mode: 'on',
+      writableTeams: [],
+      reviewTeams: [],
+      canApprove: true,
+      canManage: true,
+      canReadAll: true,
+      surfaces: [],
+    },
+  });
+  (newsApi.list as jest.Mock).mockImplementation(async ({ view }: { view: string }) => ({
+    items:
+      view === 'queue'
+        ? [
+            {
+              id: 'n1',
+              state: 'in_review',
+              pendingState: 'in_review',
+              pending: { state: 'in_review', submittedAt: '2026-11-19T10:00:00Z' },
+            },
+          ]
+        : [{ id: 'n2', state: 'leader_review', pendingState: 'leader_review' }],
+    nextCursor: null,
+  }));
+  (dashboardApi.summary as jest.Mock).mockResolvedValue({
+    ...base,
+    home: {
+      ...charts,
+      todo: { drafts: [], incomplete: [], failedCertificates: [], subjectRequests: null },
+      week: { from: '2026-11-21T21:00:00Z', to: '2026-11-28T21:00:00Z', events: [], sessions: [] },
+      compare: null,
+    },
+  } satisfies DashboardSummary);
+  render(<DashboardPage />);
+  const approvals = await screen.findByRole('link', {
+    name: /1 haber ve duyuru onayını bekliyor/,
+  });
+  expect(approvals).toHaveAttribute('href', '/news/queue?view=approval');
+  expect(screen.getByText('1 tanesi 48 saati geçti')).toBeInTheDocument();
+  expect(
+    screen.getByRole('link', { name: /1 haber ve duyuru ön onayını bekliyor/ }),
+  ).toHaveAttribute('href', '/news/queue?view=review');
 });
