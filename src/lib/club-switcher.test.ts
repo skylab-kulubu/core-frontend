@@ -1,60 +1,41 @@
-import { accountCenterUrl, clubSwitcherLinks } from './club-switcher';
+import { accountCenterUrl, clubConsoleLinks } from './club-switcher';
 
-describe('clubSwitcherLinks', () => {
+describe('clubConsoleLinks', () => {
   const original = { ...process.env };
 
   afterEach(() => {
     process.env = { ...original };
   });
 
-  it('from admin lists Forms and Mail and never Place', () => {
-    expect(clubSwitcherLinks('admin')).toEqual([
-      {
-        id: 'forms',
-        label: 'Forms',
-        href: 'https://forms.yildizskylab.com/admin',
-      },
-      {
-        id: 'mail',
-        label: 'Notify',
-        href: 'https://notify.yildizskylab.com',
-      },
-    ]);
-  });
-
-  it('from forms lists Yönetim and Mail', () => {
-    expect(clubSwitcherLinks('forms')).toEqual([
+  it('lists Yönetim, Forms and Notify, as core names them, and never Place', () => {
+    expect(clubConsoleLinks()).toEqual([
       {
         id: 'admin',
-        label: 'Yönetim',
-        href: 'https://admin.yildizskylab.com',
-      },
-      {
-        id: 'mail',
-        label: 'Notify',
-        href: 'https://notify.yildizskylab.com',
-      },
-    ]);
-  });
-
-  it('from mail lists Yönetim and Forms', () => {
-    expect(clubSwitcherLinks('mail')).toEqual([
-      {
-        id: 'admin',
-        label: 'Yönetim',
-        href: 'https://admin.yildizskylab.com',
+        name: 'Yönetim',
+        description: 'Üyeler ve etkinlikler',
+        icon: 'shield-check',
+        url: 'https://admin.yildizskylab.com',
       },
       {
         id: 'forms',
-        label: 'Forms',
-        href: 'https://forms.yildizskylab.com/admin',
+        name: 'Forms',
+        description: 'Formlar ve başvurular',
+        icon: 'clipboard-list',
+        url: 'https://forms.yildizskylab.com/admin',
+      },
+      {
+        id: 'notify',
+        name: 'Notify',
+        description: 'E-posta ve bildirim gönderimi',
+        icon: 'send',
+        url: 'https://notify.yildizskylab.com',
       },
     ]);
   });
 
-  it('defaults Mail when the public env is empty at build', () => {
+  it('defaults Notify when the public env is empty at build', () => {
     process.env.NEXT_PUBLIC_MAIL_URL = '';
-    expect(clubSwitcherLinks('admin').find((link) => link.id === 'mail')?.href).toBe(
+    expect(clubConsoleLinks().find((link) => link.id === 'notify')?.url).toBe(
       'https://notify.yildizskylab.com',
     );
   });
@@ -64,17 +45,10 @@ describe('clubSwitcherLinks', () => {
     process.env.NEXT_PUBLIC_FORMS_ADMIN_URL = 'https://forms.example.test/admin';
     process.env.NEXT_PUBLIC_MAIL_URL = 'https://mail.example.test';
 
-    expect(clubSwitcherLinks('admin')).toEqual([
-      {
-        id: 'forms',
-        label: 'Forms',
-        href: 'https://forms.example.test/admin',
-      },
-      {
-        id: 'mail',
-        label: 'Notify',
-        href: 'https://mail.example.test',
-      },
+    expect(clubConsoleLinks().map((link) => [link.id, link.url])).toEqual([
+      ['admin', 'https://admin.example.test'],
+      ['forms', 'https://forms.example.test/admin'],
+      ['notify', 'https://mail.example.test'],
     ]);
   });
 });
