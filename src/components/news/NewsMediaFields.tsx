@@ -81,7 +81,7 @@ export async function uploadBodyImage(
 }
 
 /** The picture whole on a quiet ground; a placeholder while it has none. */
-function Thumb({ src, className }: { src: string; className?: string }) {
+export function Thumb({ src, className }: { src: string; className?: string }) {
   return (
     <span
       className={cn(

@@ -12,6 +12,7 @@ import { StateCard } from '@/components/chrome/StateCard';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { readNewsList } from '@/components/news/NewsList';
 import { NewsTabs } from '@/components/news/NewsTabs';
+import { useSurfaceRegister } from '@/components/news/use-surface-register';
 import type { NewsCapabilities, NewsPeople, NewsSummary } from '@/lib/api/news';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { matchesQuery, paginateRows } from '@/lib/list-query';
@@ -69,6 +70,7 @@ function decidesSome(news: NewsCapabilities): boolean {
 export function NewsQueue() {
   const capabilities = useCapabilities();
   const news = newsCapabilities(capabilities);
+  const register = useSurfaceRegister();
   const visible = showsQueue(news);
   const [rows, setRows] = useState<NewsSummary[] | null>(null);
   const [people, setPeople] = useState<NewsPeople>({});
@@ -153,7 +155,7 @@ export function NewsQueue() {
   // Both kinds of wait only where both are read: YK, ADMIN and DK
   const bothKinds = Boolean(news && (news.canApprove || news.canReadAll));
   const readOnly = Boolean(news && !decidesSome(news));
-  const surfaceName = surfaceNamer(news?.surfaces);
+  const surfaceName = surfaceNamer(news?.surfaces, register);
 
   const columns: DataListColumn<NewsSummary>[] = [
     {
