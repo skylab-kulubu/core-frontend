@@ -1,10 +1,14 @@
 import { AppShell } from '@skylab-kulubu/skylcn-ui';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
+import { shellApi } from '@/lib/api/shell';
 import type { SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
+import { forgetShellApps, readShellApps } from '@/lib/use-shell-apps';
 import type { UserDto } from '@/types/api';
+
+jest.mock('@/lib/api/shell', () => ({ shellApi: { get: jest.fn() } }));
 
 let currentPathname = '/dashboard';
 let currentSearch = '';
@@ -33,6 +37,54 @@ const CORE_YK: SidebarNavigationContext = {
   newsVisible: true,
 };
 
+/** core's GET /v1/users/me/shell apps, as the catalogue (config/shell-apps.json) names them. */
+const APP = {
+  admin: {
+    id: 'admin',
+    name: 'Yönetim',
+    description: 'Üyeler ve etkinlikler',
+    icon: 'shield-check',
+    url: 'https://admin.yildizskylab.com',
+  },
+  forms: {
+    id: 'forms',
+    name: 'Forms',
+    description: 'Formlar ve başvurular',
+    icon: 'clipboard-list',
+    url: 'https://forms.yildizskylab.com/admin',
+  },
+  notify: {
+    id: 'notify',
+    name: 'Notify',
+    description: 'E-posta ve bildirim gönderimi',
+    icon: 'send',
+    url: 'https://notify.yildizskylab.com',
+  },
+  mail: {
+    id: 'mail',
+    name: 'Mail',
+    description: 'Kulüp e-postası',
+    icon: 'mail',
+    url: 'https://mail.yildizskylab.com',
+  },
+  account: {
+    id: 'account',
+    name: 'Hesap merkezi',
+    description: 'Profil, giriş ve güvenlik',
+    icon: 'circle-user',
+    url: 'https://my.yildizskylab.com',
+  },
+};
+
+const getShell = shellApi.get as jest.Mock;
+
+/** Lets core's answer reach the sidebar. */
+async function coreAnswered() {
+  await act(async () => {
+    await readShellApps(user.id);
+  });
+}
+
 function renderSidebar(
   navigationContext: SidebarNavigationContext = CORE_YK,
   { collapsed = false }: { collapsed?: boolean } = {},
@@ -54,6 +106,9 @@ describe('AdminSidebar', () => {
     currentPathname = '/dashboard';
     currentSearch = '';
     window.localStorage.clear();
+    forgetShellApps();
+    // An older core without the launcher route
+    getShell.mockRejectedValue(new Error('HTTP 404'));
   });
 
   it('shows the destinations the person’s groups allow', () => {
@@ -64,13 +119,74 @@ describe('AdminSidebar', () => {
   });
 
   it('switches to the other club consoles from the brand', async () => {
+    getShell.mockResolvedValue({
+      apps: [APP.admin, APP.forms, APP.notify, APP.mail, APP.account],
+      profilePicture: null,
+    });
     const pointer = userEvent.setup();
     renderSidebar();
+    await coreAnswered();
     await pointer.click(screen.getByRole('button', { name: 'Kulüp konsolları' }));
-    expect(await screen.findByRole('menuitem', { name: /Forms/ })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /Forms/ })).toHaveAttribute(
+      'href',
+      'https://forms.yildizskylab.com/admin',
+    );
     expect(screen.getByRole('menuitem', { name: /Notify/ })).toHaveTextContent(
       'E-posta ve bildirim gönderimi',
     );
+    expect(screen.getByRole('menuitem', { name: /Mail/ })).toHaveAttribute(
+      'href',
+      'https://mail.yildizskylab.com',
+    );
+    expect(screen.getByRole('menuitem', { name: /Hesap merkezi/ })).toHaveAttribute(
+      'href',
+      'https://my.yildizskylab.com',
+    );
+    // The panel itself is ticked, not linked
+    expect(screen.getByRole('menuitem', { name: /Yönetim/ })).not.toHaveAttribute('href');
+    expect(getShell).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists only the apps core says the person opens, the panel added where core left it out', async () => {
+    getShell.mockResolvedValue({ apps: [APP.mail, APP.account], profilePicture: null });
+    const pointer = userEvent.setup();
+    renderSidebar();
+    await coreAnswered();
+    await pointer.click(screen.getByRole('button', { name: 'Kulüp konsolları' }));
+    const rows = await screen.findAllByRole('menuitem');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Yönetim'),
+      expect.stringContaining('Mail'),
+      expect.stringContaining('Hesap merkezi'),
+    ]);
+    expect(screen.queryByRole('menuitem', { name: /Forms/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Notify/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the three consoles of before when core does not answer', async () => {
+    getShell.mockRejectedValue(new Error('HTTP 503'));
+    const pointer = userEvent.setup();
+    renderSidebar();
+    await coreAnswered();
+    await pointer.click(screen.getByRole('button', { name: 'Kulüp konsolları' }));
+    const rows = await screen.findAllByRole('menuitem');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Yönetim'),
+      expect.stringContaining('Forms'),
+      expect.stringContaining('Notify'),
+    ]);
+    expect(screen.getByRole('menuitem', { name: /Notify/ })).toHaveAttribute(
+      'href',
+      'https://notify.yildizskylab.com',
+    );
+  });
+
+  it('draws a plain brand when the panel is the only app left', async () => {
+    getShell.mockResolvedValue({ apps: [], profilePicture: null });
+    renderSidebar();
+    await coreAnswered();
+    expect(screen.queryByRole('button', { name: 'Kulüp konsolları' })).not.toBeInTheDocument();
+    expect(screen.getByText('Yönetim')).toBeInTheDocument();
   });
 
   describe('playground link', () => {
@@ -96,6 +212,20 @@ describe('AdminSidebar', () => {
       renderSidebar();
       await pointer.click(screen.getByRole('button', { name: 'Kulüp konsolları' }));
       expect(await screen.findByRole('menuitem', { name: /Playground/ })).toBeInTheDocument();
+    });
+
+    it('keeps the switcher for the panel and the playground when core lists no other app', async () => {
+      process.env.NEXT_PUBLIC_INCLUDE_PLAYGROUND = 'true';
+      getShell.mockResolvedValue({ apps: [], profilePicture: null });
+      const pointer = userEvent.setup();
+      renderSidebar();
+      await coreAnswered();
+      await pointer.click(screen.getByRole('button', { name: 'Kulüp konsolları' }));
+      const rows = await screen.findAllByRole('menuitem');
+      expect(rows.map((row) => row.textContent)).toEqual([
+        expect.stringContaining('Yönetim'),
+        expect.stringContaining('Playground'),
+      ]);
     });
   });
 
