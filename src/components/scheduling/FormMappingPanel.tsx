@@ -83,11 +83,14 @@ export function FormMappingPanel({
   eventId,
   formId,
   canSend = false,
+  canCollect = canSend,
 }: {
   eventId: string;
   formId: string;
   /** Who may edit the Event or add attendees to it (core: Update || Assign). */
   canSend?: boolean;
+  /** Who may edit the Event (core's backfill: Update alone); `canSend` when left out. */
+  canCollect?: boolean;
 }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [mapping, setMapping] = useState<FormMapping>(EMPTY_MAPPING);
@@ -96,6 +99,7 @@ export function FormMappingPanel({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [collecting, setCollecting] = useState(false);
   const [job, setJob] = useState<RespondentTicketJob | null>(null);
   const [readFailed, setReadFailed] = useState(0);
   const [askBind, dialog] = useBindQuestion();
@@ -220,6 +224,31 @@ export function FormMappingPanel({
     }
   }
 
+  async function collect() {
+    setCollecting(true);
+    setError(null);
+    setNote(null);
+    try {
+      const { queued } = await formRespondentsApi.collect(eventId, formId);
+      setNote(
+        queued
+          ? 'Yanıtlar yeniden toplanıyor; biletsiz olanlar Katılımcılar › Bileti yok listesine gelir.'
+          : 'Bu formun yanıtları zaten toplanıyor.',
+      );
+    } catch (err) {
+      const code = err instanceof ProblemError ? err.code : undefined;
+      setError(
+        code === 'event_ended'
+          ? 'Etkinlik bitti; yanıtlar toplanmaz.'
+          : code === 'event_cancelled'
+            ? 'Etkinlik iptal edildi; yanıtlar toplanmaz.'
+            : formMappingProblem(err, 'Yanıtlar toplanamadı.'),
+      );
+    } finally {
+      setCollecting(false);
+    }
+  }
+
   if (load.state === 'hidden') return null;
 
   const issue = load.state === 'ready' ? mappingIssue(mapping) : null;
@@ -292,6 +321,16 @@ export function FormMappingPanel({
               {saving ? 'Kaydediliyor…' : 'Eşlemeyi kaydet'}
             </SaveButton>
             {sendButton}
+            {canCollect && load.saved ? (
+              <SaveButton
+                type="button"
+                variant="outline"
+                disabled={collecting}
+                onClick={() => void collect()}
+              >
+                {collecting ? 'İstendi…' : 'Yanıtları yeniden topla'}
+              </SaveButton>
+            ) : null}
           </div>
         </>
       ) : null}

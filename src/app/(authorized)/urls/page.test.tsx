@@ -53,7 +53,6 @@ jest.mock('@/lib/api/urls', () => {
     urlsApi: {
       listMine: jest.fn(),
       listAll: jest.fn(),
-      listHits: jest.fn(),
       stats: jest.fn(),
       availability: jest.fn(),
       create: jest.fn(),
@@ -263,7 +262,6 @@ describe('Kısa link side panel', () => {
     expect(await within(panel).findByText('5 tıklama · 2 QR')).toBeInTheDocument();
     expect(within(panel).getByText('Instagram')).toBeInTheDocument();
     expect(within(panel).getByText('Doğrudan')).toBeInTheDocument();
-    expect(urlsApi.listHits).not.toHaveBeenCalled();
   });
 
   it('says in the panel when the summary cannot be read', async () => {

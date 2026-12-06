@@ -1,11 +1,11 @@
-## Skylab SuperAdmin
+## SKY LAB yönetim paneli (core-frontend)
 
-Next.js 16.0.1 (App Router, Turbopack) ile geliştirilmiş Skylab yönetim paneli.
+Next.js 16 (App Router) ile geliştirilmiş SKY LAB yönetim paneli.
 
-- Next sürüm: 16.0.1
+- Next sürüm: `package.json`'daki (16.4)
 - Paket yöneticisi: pnpm
 - UI: Tailwind CSS (yalnızca Tailwind renkleri; ihtiyaç olursa `tailwind.config.*` ile eklenir)
-- Domain (prod): `https://admin-skylab.vercel.app`
+- Adres: `https://admin.yildizskylab.com` (production), `https://sandbox-admin.yildizskylab.com` (sandbox)
 - Not: Responsivity şu an kapsam dışı (gereksinim)
 
 ## İçindekiler
@@ -17,7 +17,7 @@ Next.js 16.0.1 (App Router, Turbopack) ile geliştirilmiş Skylab yönetim panel
 - Geliştirme Notları (Next 16 değişiklikleri, dynamic routes)
 - Kimlik Doğrulama ve Akış
 - API Katmanı
-- Dağıtım (Vercel) ve Domain
+- Dağıtım ve Domain
 
 ## Proje Mimari Özeti
 
@@ -128,12 +128,9 @@ APP_URL=http://localhost:3000
 
 ## Dağıtım ve Domain
 
-- Platform: Vercel
-- Prod domain: `https://admin-skylab.vercel.app`
-- Vercel ortam değişkenlerini `.env.local` ile eşleyin (Project Settings → Environment Variables).
-- Build Command: `pnpm build`
-- Install Command: `pnpm install`
-- Output: Next.js (otomatik)
+- İmaj: `.github/workflows/ghcr.yml` GHCR'a derler (`Dockerfile`); sandbox ve production imajı ayrı `NEXT_PUBLIC_*` değerleriyle derlenir (adresler iş akışında). Dokploy imajı çeker.
+- Adresler: production `https://admin.yildizskylab.com`, sandbox `https://sandbox-admin.yildizskylab.com`.
+- `NEXT_PUBLIC_*` değerleri derlemede gömülür; Dokploy'da çalışırken değiştirilemez. Hesap merkezi bağlantısı `NEXT_PUBLIC_ACCOUNT_URL` ile gelir; sandbox imajında boştur (sandbox'ta hesap merkezi yok), bağlantı gösterilmez.
 
 ## Kod Standartları
 

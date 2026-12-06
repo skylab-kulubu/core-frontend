@@ -1,4 +1,3 @@
-import { asHitList, hitUserLabel, hitWhen } from '@/lib/api/urls';
 import {
   checkInSuccessLine,
   defaultDoorSessionId,
@@ -89,32 +88,6 @@ describe('checkInSuccessLine', () => {
         now: new Date(2026, 8, 19, 10, 0, 0),
       }),
     ).toBe('Grace Hopper · Açılış · Bugün, 09:04');
-  });
-});
-
-describe('hitWhen', () => {
-  it('uses the canonical createdAt field', () => {
-    expect(hitWhen({ createdAt: '2026-09-19T08:05:00.000Z' })).toBe('2026-09-19T08:05:00.000Z');
-  });
-});
-
-describe('asHitList', () => {
-  it('turns a null hits body into an empty list', () => {
-    expect(asHitList(null)).toEqual([]);
-    expect(asHitList(undefined)).toEqual([]);
-  });
-});
-
-describe('hitUserLabel', () => {
-  it('treats empty userId as a public click', () => {
-    expect(hitUserLabel({ userId: '' })).toBe('—');
-    expect(hitUserLabel({})).toBe('—');
-  });
-
-  it('shows the userId when the hop already carried one', () => {
-    expect(hitUserLabel({ userId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' })).toBe(
-      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-    );
   });
 });
 

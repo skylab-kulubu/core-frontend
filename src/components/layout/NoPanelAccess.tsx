@@ -8,6 +8,9 @@ import { accountCenterUrl } from '@/lib/club-switcher';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 import type { UserDto } from '@/types/api';
 
+/** Null in the sandbox image, which has no account center of its own (club-switcher.ts). */
+const accountUrl = accountCenterUrl();
+
 /**
  * Where the panel opens for someone it gives no page (K9-B): one answer in place of an
  * empty Özet, as Notify's "Erişimin yok" (the 403 scene's B, a locked door and a chat with
@@ -37,9 +40,11 @@ export function NoPanelAccess({ user }: { user: UserDto | null }) {
         </>
       }
     >
-      <Button className={BUTTON_TEXT} variant="primary" render={<a href={accountCenterUrl()} />}>
-        Hesap merkezi
-      </Button>
+      {accountUrl ? (
+        <Button className={BUTTON_TEXT} variant="primary" render={<a href={accountUrl} />}>
+          Hesap merkezi
+        </Button>
+      ) : null}
       <Button className={BUTTON_TEXT} variant="ghost" onClick={() => void performClientLogout()}>
         Çıkış yap
       </Button>

@@ -1,4 +1,4 @@
-import { clubSwitcherLinks } from './club-switcher';
+import { accountCenterUrl, clubSwitcherLinks } from './club-switcher';
 
 describe('clubSwitcherLinks', () => {
   const original = { ...process.env };
@@ -76,5 +76,23 @@ describe('clubSwitcherLinks', () => {
         href: 'https://mail.example.test',
       },
     ]);
+  });
+});
+
+describe('accountCenterUrl', () => {
+  const saved = process.env.NEXT_PUBLIC_ACCOUNT_URL;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.NEXT_PUBLIC_ACCOUNT_URL;
+    else process.env.NEXT_PUBLIC_ACCOUNT_URL = saved;
+  });
+
+  it('is the build’s address, production’s for a local run, none for the sandbox image', () => {
+    process.env.NEXT_PUBLIC_ACCOUNT_URL = 'https://my.yildizskylab.com';
+    expect(accountCenterUrl()).toBe('https://my.yildizskylab.com');
+    delete process.env.NEXT_PUBLIC_ACCOUNT_URL;
+    expect(accountCenterUrl()).toBe('https://my.yildizskylab.com');
+    // The sandbox image is built with it empty: no link to production's account center
+    process.env.NEXT_PUBLIC_ACCOUNT_URL = '';
+    expect(accountCenterUrl()).toBeNull();
   });
 });

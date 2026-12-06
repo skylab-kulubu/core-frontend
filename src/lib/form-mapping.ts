@@ -223,6 +223,10 @@ export function formMappingProblem(err: unknown, fallback: string): string {
         return 'Etkinlik bitti; bilet yazılmaz.';
       case 'ticket_job_not_found':
         return 'Gönderim bulunamadı.';
+      case 'backfill_cooldown':
+        return 'Bu formun yanıtları az önce toplandı; 15 dakika sonra yeniden dene.';
+      case 'form_in_use':
+        return 'Bu form başka bir güncel etkinlikte kullanılıyor.';
     }
   }
   return coreProblemMessage(err, fallback);
