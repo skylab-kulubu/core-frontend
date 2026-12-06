@@ -423,7 +423,8 @@ export function EventRegistrationFormFields({
   onLeaveToSkyforms,
   formInUse,
   canSendTickets,
-}: EventFieldsProps & SkyformsTrip & { canSendTickets?: boolean }) {
+  canCollect,
+}: EventFieldsProps & SkyformsTrip & { canSendTickets?: boolean; canCollect?: boolean }) {
   const slots = value.formSlots?.length ? value.formSlots : [emptyApplySlot()];
   return (
     <>
@@ -437,6 +438,7 @@ export function EventRegistrationFormFields({
         onLeaveToSkyforms={onLeaveToSkyforms}
         inUse={formInUse}
         canSendTickets={canSendTickets}
+        canCollect={canCollect}
         onChange={(formSlots) => patch({ formSlots, ...persistableFormFields(formSlots) })}
       />
       {/* An older core sends none: not offered */}

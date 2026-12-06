@@ -42,6 +42,7 @@ export const eventDaysModule = {
     listByEvent: jest.fn(),
     listSessions: jest.fn(),
     create: jest.fn(),
+    update: jest.fn(),
     delete: jest.fn(),
     restore: jest.fn(),
   },

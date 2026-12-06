@@ -49,6 +49,8 @@ export function canListEventTickets(
   roles: readonly string[] = [],
 ): boolean {
   return (
+    // DK reads every Event's Tickets, as ADMIN and YK do
+    isPrivileged(groups) ||
     canWriteEvent(groups, ownerTeam, 'update') ||
     (ownerLevels(groups, ownerTeam).length > 0 && roles.includes('certificate:issue'))
   );
