@@ -1633,3 +1633,135 @@ describe('Group Üyeler: role, term end and when added (Paket 2)', () => {
     );
   });
 });
+
+describe('Group detail: who writes the Team’s News (içerik platformu 15)', () => {
+  beforeAll(() => {
+    if (typeof window.PointerEvent === 'undefined') {
+      Object.defineProperty(window, 'PointerEvent', { value: MouseEvent, configurable: true });
+    }
+  });
+
+  const newsOn = {
+    mode: 'on',
+    writableTeams: [],
+    reviewTeams: [],
+    canApprove: false,
+    canManage: false,
+    canReadAll: false,
+    surfaces: [],
+  };
+  const weblab = (attributes?: Record<string, string>) => ({
+    id: 'g1',
+    name: 'WEBLAB',
+    path: '/UYELER/ARGE/WEBLAB',
+    attributes,
+  });
+  const leads = (news: Record<string, unknown> | null = newsOn) => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 'lead', groups: ['/UYELER/ARGE/WEBLAB/LIDERLER'] },
+    });
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: { 'group.write': false },
+      managedTeams: [{ id: 'g1', path: '/UYELER/ARGE/WEBLAB', code: 'WEBLAB' }],
+      ...(news ? { news } : {}),
+    });
+    (identityApi.managedGroups as jest.Mock).mockResolvedValue([
+      {
+        id: 'g1',
+        code: 'WEBLAB',
+        path: '/UYELER/ARGE/WEBLAB',
+        can: { 'members.write': true, 'team.settings': true },
+      },
+    ]);
+  };
+  const authors = () => screen.findByRole('radiogroup', { name: 'Haber yazabilenler' });
+
+  beforeEach(() => {
+    section = 'settings';
+    jest.clearAllMocks();
+    (identityApi.members as jest.Mock).mockResolvedValue([]);
+    (identityApi.groupRoles as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    (identityApi.setTeamSettings as jest.Mock).mockResolvedValue({
+      competitionManagers: 'leaders',
+      newsMemberAuthoring: 'members',
+    });
+  });
+
+  it('reads the Leaders by default and all members only on members', async () => {
+    leads();
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab());
+    const view = render(<GroupPage />);
+    const group = await authors();
+    expect(within(group).getByRole('radio', { name: /Liderler ve koordinatörler/ })).toBeChecked();
+    view.unmount();
+
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(
+      weblab({ team_news_member_authoring: 'members' }),
+    );
+    render(<GroupPage />);
+    expect(within(await authors()).getByRole('radio', { name: /Tüm üyeler/ })).toBeChecked();
+    // A Team setting, not an extra attribute
+    expect(screen.queryByText('team_news_member_authoring')).toBeNull();
+  });
+
+  it('is not offered while core’s News workflow is off', async () => {
+    leads(null);
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab());
+    render(<GroupPage />);
+    await screen.findByRole('radiogroup', { name: 'Yarışmaları kim yönetir' });
+    expect(screen.queryByRole('radiogroup', { name: 'Haber yazabilenler' })).toBeNull();
+  });
+
+  it('asks on Kaydet before letting all members write, and sends only the News setting', async () => {
+    leads();
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab());
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await user.click(within(await authors()).getByRole('radio', { name: /Tüm üyeler/ }));
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'WEBLAB ekibinin haberlerini tüm üyeler yazsın mı?',
+    });
+    expect(dialog).toHaveTextContent("önce liderlere, sonra YK'ya gider");
+    await user.click(within(dialog).getByRole('button', { name: 'Tüm üyelere aç' }));
+    await waitFor(() =>
+      expect(identityApi.setTeamSettings).toHaveBeenCalledWith('g1', {
+        newsMemberAuthoring: 'members',
+      }),
+    );
+    expect(await screen.findByText('Ayarlar kaydedildi')).toBeInTheDocument();
+  });
+
+  it('narrows to the Leaders without asking', async () => {
+    leads();
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(
+      weblab({ team_news_member_authoring: 'members' }),
+    );
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await user.click(
+      within(await authors()).getByRole('radio', { name: /Liderler ve koordinatörler/ }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(identityApi.setTeamSettings).toHaveBeenCalledWith('g1', {
+        newsMemberAuthoring: 'leaders',
+      }),
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('shows the setting read-only to who does not manage the Team', async () => {
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: 'dk', groups: ['/DK'] } });
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: { 'group.write': false },
+      news: { ...newsOn, canReadAll: true },
+    });
+    (identityApi.managedGroups as jest.Mock).mockResolvedValue([]);
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab());
+    render(<GroupPage />);
+    const group = await authors();
+    for (const radio of within(group).getAllByRole('radio'))
+      expect(radio).toHaveAttribute('aria-disabled', 'true');
+  });
+});

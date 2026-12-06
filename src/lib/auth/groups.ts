@@ -86,24 +86,29 @@ export function ownerLevels(groups: readonly string[], owner: string): Array<'LE
 
 export type EventWriteAction = 'create' | 'update' | 'delete';
 
+/**
+ * The group rule for writing an Event, standing in only when core's capabilities cannot be read:
+ * ADMIN and YK, the Owner team's Leaders (and GECEKODU's members). DK reads, it writes nothing.
+ */
 export function canWriteEvent(
   groups: readonly string[],
   ownerTeam: string,
   action: EventWriteAction,
 ): boolean {
-  if (isPrivileged(groups)) return true;
+  if (isAdminOrYk(groups)) return true;
   const levels = ownerLevels(groups, ownerTeam);
   const needed: Array<'LEADER' | 'MEMBER'> =
     ownerTeam === 'GECEKODU' && action !== 'delete' ? ['LEADER', 'MEMBER'] : ['LEADER'];
   return levels.some((level) => needed.includes(level));
 }
 
+/** ADMIN and YK write Seasons; DK reads them. */
 export function canWriteSeason(groups: readonly string[]): boolean {
-  return isPrivileged(groups);
+  return isAdminOrYk(groups);
 }
 
 export function canCheckInForTeam(groups: readonly string[], ownerTeam: string): boolean {
-  if (isPrivileged(groups)) return true;
+  if (isAdminOrYk(groups)) return true;
   return ownerLevels(groups, ownerTeam).includes('LEADER');
 }
 
@@ -117,7 +122,7 @@ export function canCheckInForEvent(
 }
 
 export function canManageCompetitors(groups: readonly string[], ownerTeam: string): boolean {
-  if (isPrivileged(groups)) return true;
+  if (isAdminOrYk(groups)) return true;
   return ownerLevels(groups, ownerTeam).includes('LEADER');
 }
 
@@ -162,7 +167,8 @@ export function canIssueCertificates(
   roles: readonly string[],
   ownerTeam: string,
 ): boolean {
-  if (isPrivileged(groups) || ownerLevels(groups, ownerTeam).includes('LEADER')) return true;
+  // DK reads certificates, it does not issue them
+  if (isAdminOrYk(groups) || ownerLevels(groups, ownerTeam).includes('LEADER')) return true;
   return ownerLevels(groups, ownerTeam).length > 0 && roles.includes('certificate:issue');
 }
 
@@ -196,7 +202,8 @@ function canUseCertificateRoleForTeam(
   ownerTeam: string,
   role: string,
 ): boolean {
-  if (isPrivileged(groups) || ownerLevels(groups, ownerTeam).includes('LEADER')) return true;
+  // A write (bind, revoke, edit a template): ADMIN and YK, not DK
+  if (isAdminOrYk(groups) || ownerLevels(groups, ownerTeam).includes('LEADER')) return true;
   return ownerLevels(groups, ownerTeam).length > 0 && roles.includes(role);
 }
 
@@ -220,7 +227,8 @@ export function canManageCertificateTemplates(
   groups: readonly string[],
   roles: readonly string[],
 ): boolean {
-  return isPrivileged(groups) || isLeader(groups) || roles.includes('certificate:template:manage');
+  // A write (a new template): ADMIN and YK, not DK
+  return isAdminOrYk(groups) || isLeader(groups) || roles.includes('certificate:template:manage');
 }
 
 export function canEditCertificateTemplateForTeam(
@@ -228,6 +236,6 @@ export function canEditCertificateTemplateForTeam(
   roles: readonly string[],
   ownerTeam: string,
 ): boolean {
-  if (!ownerTeam) return isPrivileged(groups);
+  if (!ownerTeam) return isAdminOrYk(groups);
   return canUseCertificateRoleForTeam(groups, roles, ownerTeam, 'certificate:template:manage');
 }

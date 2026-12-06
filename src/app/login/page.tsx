@@ -13,6 +13,9 @@ import { accountCenterUrl } from '@/lib/club-switcher';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { loginErrorMessage } from './login-errors';
 
+/** Null in the sandbox image, which has no account center of its own (club-switcher.ts). */
+const accountUrl = accountCenterUrl();
+
 const LOGIN_START = '/api/auth/login';
 const STALE_AUTHENTICATION = 'stale_authentication';
 
@@ -61,9 +64,11 @@ function LoginState({
         <Button variant="primary" className="w-full" onClick={onAction}>
           {action}
         </Button>
-        <Button variant="ghost" className="w-full" render={<a href={accountCenterUrl()} />}>
-          Hesap merkezi
-        </Button>
+        {accountUrl ? (
+          <Button variant="ghost" className="w-full" render={<a href={accountUrl} />}>
+            Hesap merkezi
+          </Button>
+        ) : null}
       </div>
     </div>
   );
@@ -95,9 +100,11 @@ function LoginContent() {
   if (error === STALE_AUTHENTICATION) {
     return (
       <SessionExpiredScenePage variant="B" onAction={startLogin}>
-        <Button variant="ghost" render={<a href={accountCenterUrl()} />}>
-          Hesap merkezi
-        </Button>
+        {accountUrl ? (
+          <Button variant="ghost" render={<a href={accountUrl} />}>
+            Hesap merkezi
+          </Button>
+        ) : null}
       </SessionExpiredScenePage>
     );
   }

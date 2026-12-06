@@ -13,6 +13,9 @@ jest.mock('@/lib/api/competitions', () => ({
     update: jest.fn(),
     move: jest.fn(),
     cancel: jest.fn(),
+    archive: jest.fn(),
+    restore: jest.fn(),
+    revoke: jest.fn(),
     candidates: jest.fn(),
     addEntrants: jest.fn(),
     score: jest.fn(),
@@ -186,6 +189,102 @@ describe('CompetitionBoard', () => {
     expect(within(drawer).queryByText('Ken T')).not.toBeInTheDocument();
     await user.click(within(drawer).getByRole('button', { name: '1 kişiyi ekle' }));
     expect(api.addEntrants).toHaveBeenCalledWith('c1', ['t1']);
+  });
+
+  it('takes a written score back with its reason, writing none instead', async () => {
+    api.revoke.mockResolvedValue({
+      id: 'x1',
+      entrantId: 'n1',
+      points: 50,
+      recordedAt: '',
+      revokedAt: '2026-12-05T10:00:00Z',
+      revokeReason: 'Yanlış kişi',
+    });
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await user.click(await screen.findByRole('button', { name: 'Ada Lovelace: eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Puanı geri al…' }));
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Ada Lovelace: 50 puan geri alınsın mı?',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Puanı geri al' }));
+    expect(api.revoke).not.toHaveBeenCalled();
+    expect(within(dialog).getByText('Neden gerekli.')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Neden'), 'Yanlış kişi');
+    await user.click(within(dialog).getByRole('button', { name: 'Puanı geri al' }));
+    await waitFor(() => expect(api.revoke).toHaveBeenCalledWith('c1', 'x1', 'Yanlış kişi'));
+    expect(api.score).not.toHaveBeenCalled();
+    // The table is read again: the row has no live score left
+    await waitFor(() => expect(api.leaderboard).toHaveBeenCalledTimes(2));
+  });
+
+  it('offers no score menu to a row without a score, nor to who does not manage', async () => {
+    const { unmount } = render(<CompetitionBoard eventId="e1" canManage />);
+    await screen.findByRole('button', { name: 'Ada Lovelace: eylemler' });
+    expect(
+      screen.queryByRole('button', { name: 'Grace Hopper: eylemler' }),
+    ).not.toBeInTheDocument();
+    unmount();
+    render(<CompetitionBoard eventId="e1" canManage={false} />);
+    expect((await screen.findAllByText('Ada Lovelace')).length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole('button', { name: 'Ada Lovelace: eylemler' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('archives a competition for who may, and offers it back from the archive', async () => {
+    api.listByEvent.mockImplementation(async (_event, lifecycle) =>
+      lifecycle === 'inactive' ? [] : [competition],
+    );
+    api.archive.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage canArchive />);
+    await screen.findByRole('heading', { name: 'Kod yarışı' });
+    await user.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Arşivle…' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '"Kod yarışı" arşivlensin mi?' });
+    api.listByEvent.mockImplementation(async (_event, lifecycle) =>
+      lifecycle === 'inactive' ? [competition] : [],
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Arşivle' }));
+    expect(api.archive).toHaveBeenCalledWith('c1');
+    expect(await screen.findByText('Güncel yarışma yok')).toBeInTheDocument();
+    const archive = screen.getByRole('region', { name: 'Arşivdeki yarışmalar' });
+    await user.click(within(archive).getByRole('button', { name: 'Göster' }));
+    api.restore.mockResolvedValue(competition);
+    api.listByEvent.mockImplementation(async (_event, lifecycle) =>
+      lifecycle === 'inactive' ? [] : [competition],
+    );
+    await user.click(within(archive).getByRole('button', { name: 'Geri al' }));
+    expect(api.restore).toHaveBeenCalledWith('c1');
+    expect(await screen.findByRole('heading', { name: 'Kod yarışı' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Arşivdeki yarışmalar' })).not.toBeInTheDocument();
+  });
+
+  it('says there is no current one while one waits in the archive, and why a restore failed', async () => {
+    api.listByEvent.mockImplementation(async (_event, lifecycle) =>
+      lifecycle === 'inactive' ? [competition] : [],
+    );
+    api.restore.mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage canArchive />);
+    expect(await screen.findByText('Güncel yarışma yok')).toBeInTheDocument();
+    const archive = screen.getByRole('region', { name: 'Arşivdeki yarışmalar' });
+    await user.click(within(archive).getByRole('button', { name: 'Göster' }));
+    await user.click(within(archive).getByRole('button', { name: 'Geri al' }));
+    expect(await within(archive).findByRole('alert')).toHaveTextContent(/^Kod yarışı: /);
+    // The list itself still reads: no failed state over the page
+    expect(screen.getByText('Güncel yarışma yok')).toBeInTheDocument();
+  });
+
+  it('neither archives nor reads the archive for who may not archive', async () => {
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await screen.findByRole('heading', { name: 'Kod yarışı' });
+    await user.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
+    expect(await screen.findByRole('menuitem', { name: 'Düzenle' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Arşivle…' })).not.toBeInTheDocument();
+    expect(api.listByEvent).not.toHaveBeenCalledWith('e1', 'inactive');
   });
 
   it('moves the status with its own command', async () => {

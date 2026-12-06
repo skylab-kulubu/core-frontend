@@ -136,6 +136,13 @@ export const formRespondentsApi = {
       method: 'PUT',
       body: JSON.stringify(mapping),
     }),
+  /**
+   * Gathers the form's answers again into the Unticketed respondents (core docs/form-pulls.md
+   * "Backfill"): 202 `{queued: true}`, 200 `{queued: false}` while one waits; no Ticket is
+   * written. 429 `backfill_cooldown` within 15 minutes of the last ask.
+   */
+  collect: (eventId: string, formId: string) =>
+    coreFetch<{ queued: boolean }>(`${formPath(eventId, formId)}/backfill`, { method: 'POST' }),
   previewTickets: (eventId: string, selection: RespondentSelection) =>
     coreFetch<RespondentTicketPreview>(`${respondentsPath(eventId)}/tickets/preview`, {
       method: 'POST',

@@ -5,7 +5,7 @@ import IssuedCertificatesRedirect from '@/app/(authorized)/certificates/issued/p
 import EditCompetitorRedirect from '@/app/(authorized)/competitors/[id]/edit/page';
 import NewCompetitorRedirect from '@/app/(authorized)/competitors/new/page';
 import CompetitorsRedirect from '@/app/(authorized)/competitors/page';
-import AnnouncementRedirect from '@/app/(authorized)/announcements/[id]/page';
+import OldAnnouncementEditor from '@/app/(authorized)/announcements/[id]/edit/page';
 import MediaRedirect from '@/app/(authorized)/media/page';
 import QrPage from '@/app/(authorized)/qr/page';
 import { redirectTarget } from '@/test/server/redirect';
@@ -54,10 +54,10 @@ describe('removed global pages', () => {
     ).toBe('/events');
   });
 
-  it('opens an announcement in its editor, where its trail leads', async () => {
+  it('sends the old announcement editor to the record’s own page', async () => {
     expect(
-      await redirectTarget(() => AnnouncementRedirect({ params: Promise.resolve({ id: 'n1' }) })),
-    ).toBe('/announcements/n1/edit');
+      await redirectTarget(() => OldAnnouncementEditor({ params: Promise.resolve({ id: 'n1' }) })),
+    ).toBe('/announcements/n1');
   });
 });
 

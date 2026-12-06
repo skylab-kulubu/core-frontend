@@ -151,6 +151,7 @@ jobs:
             echo "mail_url=https://notify.yildizskylab.com" >> "$GITHUB_OUTPUT"
             echo "short_origin=https://skyl.app" >> "$GITHUB_OUTPUT"
             echo "github_activity_url=https://api.yildizskylab.com/v1/dashboard/github-activity" >> "$GITHUB_OUTPUT"
+            echo "account_url=https://my.yildizskylab.com" >> "$GITHUB_OUTPUT"
             echo "include_playground=false" >> "$GITHUB_OUTPUT"
           else
             echo "api_url=https://sandbox-api.yildizskylab.com" >> "$GITHUB_OUTPUT"
@@ -160,6 +161,8 @@ jobs:
             echo "mail_url=https://sandbox-notify.yildizskylab.com" >> "$GITHUB_OUTPUT"
             echo "short_origin=https://sandbox-api.yildizskylab.com/v1/go" >> "$GITHUB_OUTPUT"
             echo "github_activity_url=https://sandbox-api.yildizskylab.com/v1/dashboard/github-activity" >> "$GITHUB_OUTPUT"
+            # No account center in the sandbox: the panel shows no Hesap merkezi link
+            echo "account_url=" >> "$GITHUB_OUTPUT"
             echo "include_playground=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: docker/build-push-action@v6
@@ -176,6 +179,7 @@ jobs:
             NEXT_PUBLIC_MAIL_URL=${{ steps.environment.outputs.mail_url }}
             NEXT_PUBLIC_SHORT_ORIGIN=${{ steps.environment.outputs.short_origin }}
             NEXT_PUBLIC_GITHUB_ACTIVITY_URL=${{ steps.environment.outputs.github_activity_url }}
+            NEXT_PUBLIC_ACCOUNT_URL=${{ steps.environment.outputs.account_url }}
             NEXT_PUBLIC_INCLUDE_PLAYGROUND=${{ steps.environment.outputs.include_playground }}
             NEXT_DEPLOYMENT_ID=${{ github.sha }}
           # Layer cache per image (dependencies, the playground): a pull request reads main's.

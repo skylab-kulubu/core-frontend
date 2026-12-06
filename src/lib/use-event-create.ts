@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { canWriteEvent, isPrivileged } from '@/lib/auth/groups';
+import { canWriteEvent, isAdminOrYk } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { leaderTeamsOf, teamDecision } from '@/lib/use-app-can';
 
@@ -26,7 +26,8 @@ export function useEventCreate(groups: readonly string[]): {
   // One array while the names stay the same: pages read it in their effects
   const names = leaderTeamsOf(state, groups).join('\n');
   const leaderTeams = useMemo(() => (names ? names.split('\n') : []), [names]);
-  const privilegedWriter = isPrivileged(groups) && teamDecision(state, '', 'event.create', true);
+  // DK reads every Event and creates none: the group rule's writer is ADMIN or YK
+  const privilegedWriter = isAdminOrYk(groups) && teamDecision(state, '', 'event.create', true);
   const canCreate =
     privilegedWriter ||
     leaderTeams.some((team) =>

@@ -62,7 +62,6 @@ describe('filterSidebarNavForUser', () => {
       '/urls',
       '/users',
       '/groups',
-      '/announcements',
       '/seasons',
     ]);
     expect(filterSidebarNavForUser(user).map((l) => l.href)).not.toContain('/sessions');

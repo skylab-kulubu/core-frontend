@@ -119,6 +119,8 @@ export default function EventProgramPage() {
   } = useEventWorkspace();
   const editsDoorStaff = useEditsDoorStaff();
   const [dayOpen, setDayOpen] = useState(false);
+  // The day whose name and dates the drawer edits; null while it adds one
+  const [editingDayId, setEditingDayId] = useState<string | null>(null);
   const [sessionOpen, setSessionOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [qrSession, setQrSession] = useState<EventSession | null>(null);
@@ -254,6 +256,8 @@ export default function EventProgramPage() {
                   showLabel
                   onClick={() => {
                     setDayError(null);
+                    setEditingDayId(null);
+                    dayForm.reset({ name: '', startDate: '', endDate: '' });
                     setDayOpen(true);
                   }}
                 />
@@ -267,6 +271,8 @@ export default function EventProgramPage() {
                   onClick={() => {
                     if (days.length === 0) {
                       setDayError(null);
+                      setEditingDayId(null);
+                      dayForm.reset({ name: '', startDate: '', endDate: '' });
                       setDayOpen(true);
                       return;
                     }
@@ -311,30 +317,46 @@ export default function EventProgramPage() {
                   </p>
                 </div>
                 {canMutate ? (
-                  <ActionButton
-                    icon={Trash2}
-                    label="Günü sil"
-                    onClick={() =>
-                      confirmDay({
-                        title: `"${day.name}" günü silinsin mi?`,
-                        description: `Gün, oturumlarıyla birlikte programdan kalkar. ${UNDO_HINT}`,
-                        actionLabel: 'Günü sil',
-                        onConfirm: async () => {
-                          await eventDaysApi.delete(day.id);
-                          notify.undoable(
-                            'Gün silindi',
-                            async () => {
-                              await eventDaysApi.restore(day.id);
-                              void reload();
-                            },
-                            'Gün geri alındı',
-                          );
-                          await reload();
-                        },
-                        failure: 'Gün silinemedi',
-                      })
-                    }
-                  />
+                  <span className="flex shrink-0 items-center gap-1">
+                    <ActionButton
+                      icon={Pencil}
+                      label="Günü düzenle"
+                      onClick={() => {
+                        setDayError(null);
+                        setEditingDayId(day.id);
+                        dayForm.reset({
+                          name: day.name,
+                          startDate: toDatetimeLocal(day.startDate),
+                          endDate: toDatetimeLocal(day.endDate),
+                        });
+                        setDayOpen(true);
+                      }}
+                    />
+                    <ActionButton
+                      icon={Trash2}
+                      label="Günü sil"
+                      onClick={() =>
+                        confirmDay({
+                          title: `"${day.name}" günü silinsin mi?`,
+                          description: `Gün, oturumlarıyla birlikte programdan kalkar. ${UNDO_HINT}`,
+                          actionLabel: 'Günü sil',
+                          onConfirm: async () => {
+                            await eventDaysApi.delete(day.id);
+                            notify.undoable(
+                              'Gün silindi',
+                              async () => {
+                                await eventDaysApi.restore(day.id);
+                                void reload();
+                              },
+                              'Gün geri alındı',
+                            );
+                            await reload();
+                          },
+                          failure: 'Gün silinemedi',
+                        })
+                      }
+                    />
+                  </span>
                 ) : null}
               </div>
               <div className="border-border-subtle border-t">
@@ -488,8 +510,9 @@ export default function EventProgramPage() {
         onClose={() => {
           dayForm.reset();
           setDayOpen(false);
+          setEditingDayId(null);
         }}
-        title="Gün ekle"
+        title={editingDayId ? 'Günü düzenle' : 'Gün ekle'}
         dirty={dayForm.formState.isDirty}
       >
         <form
@@ -497,19 +520,27 @@ export default function EventProgramPage() {
           noValidate
           onSubmit={dayForm.handleSubmit(async (day) => {
             setDayError(null);
+            const body = {
+              name: day.name.trim(),
+              startDate: toRfc3339(day.startDate),
+              endDate: toRfc3339(day.endDate),
+            };
             try {
-              await eventDaysApi.create({
-                eventId: event.id,
-                name: day.name,
-                startDate: toRfc3339(day.startDate),
-                endDate: toRfc3339(day.endDate),
-              });
+              if (editingDayId) {
+                // core replaces the name and both dates: a date left empty is cleared
+                await eventDaysApi.update(editingDayId, body);
+              } else {
+                await eventDaysApi.create({ eventId: event.id, ...body });
+              }
               dayForm.reset();
               setDayOpen(false);
-              notify.success('Gün eklendi');
+              notify.success(editingDayId ? 'Gün kaydedildi' : 'Gün eklendi');
+              setEditingDayId(null);
               await reload();
             } catch (err) {
-              setDayError(coreProblemMessage(err, 'Gün eklenemedi'));
+              setDayError(
+                coreProblemMessage(err, editingDayId ? 'Gün kaydedilemedi' : 'Gün eklenemedi'),
+              );
             }
           })}
         >

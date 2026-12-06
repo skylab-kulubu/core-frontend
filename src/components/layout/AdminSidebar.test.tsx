@@ -24,12 +24,13 @@ const user: UserDto = {
   groups: ['/UYELER/YK'],
 };
 
-/** What core answers YK: the apps, the map regions, the KVKK register and the terms. */
+/** What core answers YK: the apps, the map regions, the KVKK register, the terms and News. */
 const CORE_YK: SidebarNavigationContext = {
   appsVisible: true,
   mapRegionsVisible: true,
   subjectRequestsVisible: true,
   managementTermsVisible: true,
+  newsVisible: true,
 };
 
 function renderSidebar(
@@ -111,14 +112,15 @@ describe('AdminSidebar', () => {
     // The sidebar's links, after the shell's skip link
     const links = screen.getAllByRole('link').map((link) => link.textContent);
     const first = links.indexOf('Özet');
-    expect(links.slice(first, first + 5)).toEqual([
+    expect(links.slice(first, first + 6)).toEqual([
       'Özet',
       'Etkinlikler',
+      'Haberler ve duyurular',
       'Sertifika şablonları',
       'Kısa link',
       'Kullanıcılar',
     ]);
-    for (const name of ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Duyurular', 'Sezonlar']) {
+    for (const name of ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Sezonlar']) {
       const link = screen.getByRole('link', { name });
       expect(title.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }

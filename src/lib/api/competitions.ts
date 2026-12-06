@@ -71,8 +71,11 @@ const competition = (id: string) => `/v1/competitions/${encodeURIComponent(id)}`
 export type CompetitionMove = 'open' | 'start' | 'close' | 'reopen';
 
 export const competitionsApi = {
-  listByEvent: (eventId: string) =>
-    coreFetch<Competition[]>(`/v1/events/${encodeURIComponent(eventId)}/competitions`),
+  /** `inactive`: the archived ones alone (who may archive restores them from there). */
+  listByEvent: (eventId: string, lifecycle?: 'inactive') =>
+    coreFetch<Competition[]>(
+      `/v1/events/${encodeURIComponent(eventId)}/competitions${lifecycle ? `?lifecycle=${lifecycle}` : ''}`,
+    ),
   create: (eventId: string, body: { name: string; description?: string }) =>
     coreFetch<Competition>(`/v1/events/${encodeURIComponent(eventId)}/competitions`, {
       method: 'POST',
@@ -87,7 +90,9 @@ export const competitionsApi = {
       method: 'POST',
       body: JSON.stringify({ reason }),
     }),
-  entrants: (id: string) => coreFetch<Entrant[]>(`${competition(id)}/entrants`),
+  /** Hidden from the reads, its status kept (204); restore brings it back (200, the competition). */
+  archive: (id: string) => coreFetch<void>(`${competition(id)}/archive`, { method: 'POST' }),
+  restore: (id: string) => coreFetch<Competition>(`${competition(id)}/restore`, { method: 'POST' }),
   candidates: (id: string, query = '') => {
     const params = new URLSearchParams();
     if (query.trim()) params.set('q', query.trim().slice(0, 100));
@@ -113,6 +118,7 @@ export const competitionsApi = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  /** Takes a live score back with its reason, nothing written instead; already revoked: 409. */
   revoke: (id: string, entryId: string, reason: string) =>
     coreFetch<CompetitionEntry>(
       `${competition(id)}/entries/${encodeURIComponent(entryId)}/revoke`,

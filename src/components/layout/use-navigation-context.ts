@@ -5,6 +5,7 @@ import { useCapabilities } from '@/lib/capabilities-context';
 import { ticketsApi } from '@/lib/api/tickets';
 import type { SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
 import { showsManagementTerms } from '@/lib/management-terms';
+import { newsCapabilities, showsHealth, showsNews, showsQueue } from '@/lib/news-ui';
 import { siteEditLinks } from '@/lib/site-edit-links';
 import { workspaceTeams } from '@/lib/team-workspace';
 import type { UserDto } from '@/types/api';
@@ -32,6 +33,11 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // Harita bölgeleri only once core says the person holds media:manage (ADMIN, YK)
   const mapRegionsVisible =
     capabilities.status === 'ready' && capabilities.data.can?.['media.delete'] === true;
+  // Haberler ve duyurular only once core says the switch is on and the person has News to do
+  const newsVisible = showsNews(newsCapabilities(capabilities));
+  // Onay bekleyenler and Yayın durumu: who decides or reads them (Ctrl+K)
+  const newsQueueVisible = showsQueue(newsCapabilities(capabilities));
+  const newsHealthVisible = showsHealth(newsCapabilities(capabilities));
   // Dönem devri only once core says the person reads Groups or leads a Team
   const managementTermsVisible = showsManagementTerms(capabilities);
   // Ekiplerim only once core names a Team the person leads (delegation on)
@@ -69,6 +75,9 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       managementTermsVisible,
       subjectRequestsVisible,
       mapRegionsVisible,
+      newsVisible,
+      newsQueueVisible,
+      newsHealthVisible,
       editSites,
       settled,
       failed,
@@ -81,6 +90,9 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       managementTermsVisible,
       subjectRequestsVisible,
       mapRegionsVisible,
+      newsVisible,
+      newsQueueVisible,
+      newsHealthVisible,
       editSites,
       settled,
       failed,

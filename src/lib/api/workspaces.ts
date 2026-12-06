@@ -172,6 +172,19 @@ export type AttendanceList = {
   mine: MyAttendance | null;
 };
 
+/**
+ * GET …/meetings/{id}/attendance/changes (managers and Privileged readers): each mark a manager
+ * wrote, oldest first. `oldStatus` null for a person's first row; `basis` `leader` or `privileged`.
+ */
+export type AttendanceChange = {
+  userId: string | null;
+  oldStatus: AttendanceStatus | null;
+  newStatus: AttendanceStatus;
+  changedBy: string | null;
+  basis: string;
+  changedAt: string;
+};
+
 /** GET …/meetings/{id}/code (managers): six digits, renewed every `slotSeconds`. */
 export type MeetingCode = {
   meetingId: string;
@@ -541,6 +554,8 @@ export const workspacesApi = {
     coreFetch<MeetingCode>(`${meeting(groupId, id)}/code`, live),
   attendance: (groupId: string, id: string) =>
     coreFetch<AttendanceList>(`${meeting(groupId, id)}/attendance`, live),
+  attendanceChanges: (groupId: string, id: string) =>
+    coreFetch<AttendanceChange[]>(`${meeting(groupId, id)}/attendance/changes`, live),
   mark: (groupId: string, id: string, userId: string, status: MarkStatus) =>
     coreFetch<unknown>(
       `${meeting(groupId, id)}/attendance/${encodeURIComponent(userId)}`,
