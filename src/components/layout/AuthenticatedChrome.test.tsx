@@ -18,6 +18,11 @@ jest.mock('@/lib/api/capabilities', () => ({
   capabilitiesApi: { get: jest.fn() },
 }));
 
+// An older core without the launcher route: the sidebar keeps its three consoles
+jest.mock('@/lib/api/shell', () => ({
+  shellApi: { get: jest.fn().mockRejectedValue(new Error('HTTP 404')) },
+}));
+
 jest.mock('@/lib/api/competitors', () => ({
   competitorsApi: { listByEvent: jest.fn() },
 }));

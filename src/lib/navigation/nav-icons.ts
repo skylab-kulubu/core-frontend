@@ -3,6 +3,7 @@ import {
   Award,
   CalendarDays,
   ChevronRight,
+  CircleUser,
   ClipboardCheck,
   ClipboardList,
   Clock,
@@ -20,6 +21,7 @@ import {
   Megaphone,
   Newspaper,
   QrCode,
+  Send,
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
@@ -73,19 +75,24 @@ const GROUP_ICON: Record<string, LucideIcon> = {
   settings: Settings2,
 };
 
-/** One line under each console's name in the switcher. */
+/** The line under the playground's name in the switcher (core's apps bring their own). */
 export const CONSOLE_DESCRIPTION: Record<string, string> = {
-  admin: 'Üyeler ve etkinlikler',
-  forms: 'Formlar ve başvurular',
-  mail: 'E-posta ve bildirim gönderimi',
   playground: 'Bileşen kütüphanesi',
 };
 
-export const CONSOLE_ICON: Record<string, LucideIcon> = {
-  admin: ShieldCheck,
-  forms: ClipboardList,
+/** The icon names of core's launcher apps (GET /v1/users/me/shell, lucide kebab-case). */
+const CONSOLE_ICON: Record<string, LucideIcon> = {
+  'shield-check': ShieldCheck,
+  'clipboard-list': ClipboardList,
+  send: Send,
   mail: Mail,
+  'circle-user': CircleUser,
 };
+
+/** The icon core names for an app; none for a name the panel does not know (skylcn-ui draws its initial). */
+export function consoleIcon(name: string | undefined): LucideIcon | undefined {
+  return name && Object.hasOwn(CONSOLE_ICON, name) ? CONSOLE_ICON[name] : undefined;
+}
 
 export function navIcon(href: string): LucideIcon {
   const [path] = href.split('#');

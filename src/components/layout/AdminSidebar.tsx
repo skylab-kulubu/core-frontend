@@ -9,23 +9,31 @@ import {
 } from '@skylab-kulubu/skylcn-ui';
 import { FlaskConical } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { clubConsoleLinks } from '@/lib/club-switcher';
+import type { ShellApp } from '@/lib/api/shell';
 import { isNavActive } from '@/lib/navigation/nav-active';
-import { CONSOLE_DESCRIPTION, CONSOLE_ICON, groupIcon, navIcon } from '@/lib/navigation/nav-icons';
+import { CONSOLE_DESCRIPTION, consoleIcon, groupIcon, navIcon } from '@/lib/navigation/nav-icons';
 import {
   buildSidebarNavigation,
   consoleName,
   type SidebarNavigationContext,
   type SidebarNavItem,
 } from '@/lib/navigation/sidebar-nav';
+import { launcherApps, SELF_APP_ID } from '@/lib/shell-apps';
+import { useShellApps } from '@/lib/use-shell-apps';
 import type { UserDto } from '@/types/api';
 
-function consoles() {
-  return [
-    ...clubConsoleLinks().map((app) => ({
-      ...app,
-      icon: CONSOLE_ICON[app.id],
-      description: CONSOLE_DESCRIPTION[app.id],
+/**
+ * The brand's switcher: the apps core lists for the person (null: the consoles of before, see
+ * shell-apps.ts), then the playground. None when only the panel is left: the brand is then plain.
+ */
+function consoles(apps: ShellApp[] | null) {
+  const rows = [
+    ...launcherApps(apps).map((app) => ({
+      id: app.id,
+      label: app.name,
+      href: app.url,
+      description: app.description,
+      icon: consoleIcon(app.icon),
     })),
     // The skylcn-ui playground, only when the image is built with it
     // (NEXT_PUBLIC_INCLUDE_PLAYGROUND=true, see the Dockerfile)
@@ -41,6 +49,7 @@ function consoles() {
         ]
       : []),
   ];
+  return rows.length > 1 ? rows : undefined;
 }
 
 /**
@@ -56,6 +65,7 @@ export function AdminSidebar({
   navigationContext: SidebarNavigationContext;
 }) {
   const pathname = usePathname();
+  const apps = useShellApps(user.id);
   const search = useSearchParams().toString();
   const sections = buildSidebarNavigation(user, navigationContext);
   const active = (link: SidebarNavItem) =>
@@ -77,8 +87,8 @@ export function AdminSidebar({
       <SidebarBrand
         eyebrow="SKY LAB"
         name={consoleName(user, navigationContext)}
-        consoles={consoles()}
-        current="admin"
+        consoles={consoles(apps)}
+        current={SELF_APP_ID}
       />
       <SidebarContent>
         {sections.map((section) =>
