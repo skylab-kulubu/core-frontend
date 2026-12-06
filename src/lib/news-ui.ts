@@ -299,9 +299,9 @@ const CODE_MESSAGES: Record<string, string> = {
   news_no_draft: 'Gönderilecek taslak yok.',
   news_no_change: 'Taslakta yayındaki hâlden farklı bir şey yok.',
   news_featured_limit: 'Aynı anda en çok 5 kayıt öne çıkar; 5’i de dolu.',
-  news_media_remove_not_allowed: "Görsel kaldırma YK'da.",
+  news_media_remove_not_allowed: 'Görseli yalnız YK ve yöneticiler kaldırabilir.',
   news_media_not_found: 'Bu görsel kayıtta yok. Güncel hâli yüklendi.',
-  news_media_removed: 'Bu görsel zaten kaldırılmış.',
+  news_media_removed: 'Bu görsel zaten kaldırılmış. Güncel hâli yüklendi.',
   news_not_published: 'Kayıt yayında değil.',
   news_archived: 'Kayıt arşivde.',
   news_not_archived: 'Kayıt arşivde değil.',
@@ -697,13 +697,32 @@ export function featuredCountText(
 /** An image a record names somewhere: its Media id and where it shows ("Kapak", "Galeri"). */
 export type RemovableImage = { id: string; places: string[] };
 
+/** Where an image a version links shows, by core's link role. */
+const IMAGE_PLACE: Record<string, string> = {
+  cover: 'Kapak',
+  gallery: 'Galeri',
+  body: 'İçerik',
+  og: 'Paylaşım görseli',
+};
+
 /**
- * The images "Görseli kaldır" may take off the record: every image the live, waiting and draft
- * versions name, each once, with the places it shows.
+ * The images "Görseli kaldır" may take off the record, each once with the places it shows: core's
+ * list of what every version links (an older version's too), else what the live, waiting and draft
+ * versions name.
  */
 export function removableImages(
-  view: Pick<NewsView, 'draft' | 'pending' | 'live'> | null | undefined,
+  view: Pick<NewsView, 'draft' | 'pending' | 'live' | 'media'> | null | undefined,
 ): RemovableImage[] {
+  if (view?.media) {
+    return view.media
+      .map((link) => ({
+        id: link.mediaId,
+        places: Object.keys(IMAGE_PLACE)
+          .filter((role) => link.roles.includes(role))
+          .map((role) => IMAGE_PLACE[role]),
+      }))
+      .filter((image) => image.places.length > 0);
+  }
   const byId = new Map<string, RemovableImage>();
   const add = (id: string | null | undefined, place: string) => {
     if (!id) return;

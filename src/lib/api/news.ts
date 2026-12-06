@@ -155,6 +155,11 @@ export type NewsView = {
   warnings?: NewsWarning[];
   /** Who the record names (its author, who submitted, reviewed and decided): newer core only. */
   people?: NewsPeople;
+  /**
+   * Every Media any version links, with its roles (`cover`, `gallery`, `body`, `og`,
+   * `attachment`): only for who may remove one (`can.removeMedia`).
+   */
+  media?: Array<{ mediaId: string; roles: string[] }>;
 };
 
 /** A News in a list (core `news.Summary`). */

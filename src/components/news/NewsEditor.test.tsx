@@ -959,6 +959,37 @@ describe('Görseli kaldır and the featuring count (core #582)', () => {
     expect(screen.queryByRole('button', { name: 'Görseli kaldır' })).not.toBeInTheDocument();
   });
 
+  it("lists an older version's image from core's list, and opens the record anew when it went meanwhile", async () => {
+    const user = typist();
+    capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({
+        draft: null,
+        live: version({ state: 'live', approval: 'approved' }),
+        state: 'live',
+        publication: 'live',
+        can: { read: true, write: true, removeMedia: true },
+        media: [
+          { mediaId: 'm-old', roles: ['gallery'] },
+          { mediaId: 'm-file', roles: ['attachment'] },
+        ],
+      }),
+    );
+    (newsApi.removeMedia as jest.Mock).mockRejectedValue(
+      new ProblemError(409, 'Conflict', { code: 'news_media_removed' }),
+    );
+    render(<NewsRecordPage />);
+    await user.click(await screen.findByRole('button', { name: 'Görseli kaldır' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(1);
+    await user.click(within(dialog).getByRole('radio', { name: 'Galeri' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Görseli kaldır' }));
+    expect(
+      await screen.findByText('Bu görsel zaten kaldırılmış. Güncel hâli yüklendi.'),
+    ).toBeInTheDocument();
+    expect(newsApi.get).toHaveBeenCalledTimes(2);
+  });
+
   it("YK's approval says how many of the five are featured, this record left out", async () => {
     const user = typist();
     capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });

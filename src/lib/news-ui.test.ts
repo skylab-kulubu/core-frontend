@@ -367,4 +367,22 @@ describe('removable images', () => {
     ]);
     expect(removableImages(null)).toEqual([]);
   });
+
+  it("takes core's list of what every version links, older ones too, images only", () => {
+    expect(
+      removableImages({
+        live: null,
+        pending: null,
+        draft: null,
+        media: [
+          { mediaId: 'c', roles: ['cover', 'og'] },
+          { mediaId: 'old', roles: ['gallery'] },
+          { mediaId: 'pdf', roles: ['attachment'] },
+        ],
+      }),
+    ).toEqual([
+      { id: 'c', places: ['Kapak', 'Paylaşım görseli'] },
+      { id: 'old', places: ['Galeri'] },
+    ]);
+  });
 });

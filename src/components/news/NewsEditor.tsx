@@ -156,6 +156,8 @@ const MOVED_ON = new Set([
   'news_archived',
   'news_not_archived',
   'news_trashed',
+  'news_media_not_found',
+  'news_media_removed',
 ]);
 
 function movedOn(err: unknown): boolean {
