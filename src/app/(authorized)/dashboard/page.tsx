@@ -12,10 +12,13 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { useChromeNavigation } from '@/components/layout/use-navigation-context';
 import { useAuth } from '@/context/AuthContext';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
+import { newsApi, type NewsListView, type NewsSummary } from '@/lib/api/news';
 import { canSeeSchedulingNav, isPrivileged } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { homeView } from '@/lib/dashboard/home';
 import { panelHome, panelHomeBeforeAnswers } from '@/lib/navigation/sidebar-nav';
+import { useCapabilities } from '@/lib/capabilities-context';
+import { newsCapabilities, newsTodoRows, todoViewsFor, type NewsTodoRow } from '@/lib/news-ui';
 
 // The charts and their library load on their own, after the strip
 const HomeCharts = dynamic(() => import('@/components/dashboard/HomeCharts'), {
@@ -71,6 +74,49 @@ function useHome(): Home {
 }
 
 /**
+ * The News decisions waiting on the person (YK's approvals, a Leader's reviews), for the
+ * strip: one read of each queue core gives them; none while the workflow is off or the read
+ * fails (the queue page says it then).
+ */
+function useNewsTodo(enabled: boolean): NewsTodoRow[] {
+  const views = todoViewsFor(newsCapabilities(useCapabilities())).join(',');
+  const [rows, setRows] = useState<NewsTodoRow[]>([]);
+  useEffect(() => {
+    if (!enabled || !views) {
+      setRows([]);
+      return;
+    }
+    let cancelled = false;
+    // Each queue page by page (100 a page, at most five): the count is the whole queue's
+    const read = async (view: NewsListView) => {
+      const rows: NewsSummary[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 5; page += 1) {
+        const answer = await newsApi.list({ view, limit: 100, cursor });
+        rows.push(...(answer.items ?? []));
+        if (!answer.nextCursor) break;
+        cursor = answer.nextCursor;
+      }
+      return rows;
+    };
+    Promise.all(views.split(',').map((view) => read(view as NewsListView)))
+      .then((lists) => {
+        if (cancelled) return;
+        const byId = new Map<string, NewsSummary>();
+        for (const list of lists) for (const row of list) byId.set(row.id, row);
+        setRows(newsTodoRows([...byId.values()], new Date()));
+      })
+      .catch(() => {
+        if (!cancelled) setRows([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, views]);
+  return rows;
+}
+
+/**
  * The home page: a thin strip of what waits on the reader and the week, then
  * the graphic summary. One request to core (GET /v1/dashboard/summary), scoped
  * by core to the reader's role and teams. Whom the menu offers no Özet lands on
@@ -114,7 +160,10 @@ export default function DashboardPage() {
     [state, groups, now],
   );
   const loading = state.kind === 'loading' || !now;
-  const todo = view?.todo ?? null;
+  const newsTodo = useNewsTodo(ownHome);
+  // The News decisions first: they drop after seven days without one
+  const todo =
+    view?.todo || newsTodo.length ? [...newsTodo, ...(view?.todo ?? [])] : (view?.todo ?? null);
   // Nothing waiting: one line, and the week takes the row
   const todoCard = loading ? Boolean(groups && isPrivileged(groups)) : Boolean(todo?.length);
 

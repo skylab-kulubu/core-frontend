@@ -51,6 +51,8 @@ type EventFormSlotsProps = {
   inUse?: FormInUse | null;
   /** Who may edit the Event or add attendees: the mapping offers to send its respondents Tickets. */
   canSendTickets?: boolean;
+  /** Who may edit the Event: the mapping offers to gather the form's answers again. */
+  canCollect?: boolean;
 };
 
 export function EventFormSlots({
@@ -66,6 +68,7 @@ export function EventFormSlots({
   onGateChange,
   inUse,
   canSendTickets = false,
+  canCollect = canSendTickets,
 }: EventFormSlotsProps) {
   const [customLabel, setCustomLabel] = useState('');
   const [pendingKey, setPendingKey] = useState<string | null>(null);
@@ -351,6 +354,7 @@ export function EventFormSlots({
               eventId={reservedEventId}
               formId={skyformsFormId(slot.url, origin) as string}
               canSend={canSendTickets}
+              canCollect={canCollect}
             />
           ) : null}
           {slot.alias ? (

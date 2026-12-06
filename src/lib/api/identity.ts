@@ -95,6 +95,11 @@ export type ManagedGroup = {
 export type TeamSettings = {
   /** Who manages its Events' Competitions: the Leaders (default) or all its members too. */
   competitionManagers: 'leaders' | 'members';
+  /**
+   * Who writes its News (Haber yazabilenler): the Leaders and coordinators (default) or all its
+   * members too, whose versions go to the Leaders first. Taken only while core's NEWS_WORKFLOW is on.
+   */
+  newsMemberAuthoring?: 'leaders' | 'members';
 };
 
 /** A Team's Leader group: Leaders (`LIDERLER`) or Coordinators (`KOORDINATORLER`). */

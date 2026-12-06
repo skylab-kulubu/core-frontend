@@ -845,7 +845,8 @@ export function EventWorkspace({
   const files = eventFileCount(event);
   const pages = {
     participants: can.canTickets,
-    competition: showsCompetitionTab(can.canCompetitors, competitors.length),
+    // ADMIN, YK and DK read the competitions of every Event; who manages them, its own
+    competition: showsCompetitionTab(can.canCompetitors || privileged, competitors.length),
     door: can.canDesk,
     // Kapı: its layout and staff for who edits the event, its scanning and QR for the door
     // Its counts (who wrote what, the entries day by day) for who reads the tickets too (DK)

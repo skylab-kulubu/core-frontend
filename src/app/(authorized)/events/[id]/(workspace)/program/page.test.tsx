@@ -163,6 +163,61 @@ describe('Event Program tab days and sessions', () => {
     );
   });
 
+  it('edits a day: its name and dates, in the same drawer', async () => {
+    const user = userEvent.setup();
+    signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+    (eventDaysApi.listByEvent as jest.Mock).mockResolvedValue([
+      {
+        id: 'd1',
+        eventId: 'e1',
+        name: 'Gün 1',
+        startDate: new Date(2026, 11, 12, 10, 0).toISOString(),
+      },
+    ]);
+    (eventDaysApi.update as jest.Mock).mockResolvedValue({ id: 'd1' });
+    await renderProgram();
+    await user.click(await screen.findByRole('button', { name: 'Günü düzenle' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Günü düzenle' });
+    const name = within(dialog).getByLabelText('Gün adı') as HTMLInputElement;
+    expect(name.value).toBe('Gün 1');
+    expect(within(dialog).getByLabelText('Başlangıç')).toHaveValue('12.12.2026 10:00');
+    await user.clear(name);
+    await user.type(name, 'Açılış günü');
+    await user.click(within(dialog).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(eventDaysApi.update).toHaveBeenCalledWith('d1', {
+        name: 'Açılış günü',
+        startDate: new Date(2026, 11, 12, 10, 0).toISOString(),
+        endDate: undefined,
+      }),
+    );
+    expect(eventDaysApi.create).not.toHaveBeenCalled();
+    expect(await screen.findByText('Gün kaydedildi')).toBeInTheDocument();
+  });
+
+  it('opens Gün ekle empty after a day was edited', async () => {
+    const user = userEvent.setup();
+    signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+    await renderProgram();
+    await user.click(await screen.findByRole('button', { name: 'Günü düzenle' }));
+    const edit = await screen.findByRole('dialog', { name: 'Günü düzenle' });
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Günü düzenle' })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Gün ekle' }));
+    const add = await screen.findByRole('dialog', { name: 'Gün ekle' });
+    expect((within(add).getByLabelText('Gün adı') as HTMLInputElement).value).toBe('');
+  });
+
+  it('gives a DK reader no day buttons', async () => {
+    signInAs(['/UYELER/DK']);
+    await renderProgram();
+    await screen.findByRole('list', { name: 'Gün 1 oturumları' });
+    expect(screen.queryByRole('button', { name: 'Günü düzenle' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Günü sil' })).not.toBeInTheDocument();
+  });
+
   it('shows a session save error inside the open drawer, not behind it', async () => {
     const user = userEvent.setup();
     signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);

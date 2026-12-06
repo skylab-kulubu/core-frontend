@@ -32,6 +32,15 @@ export type SidebarNavigationContext = Readonly<{
    * işlerim, and Ekibim for its members too.
    */
   workspaceVisible?: boolean;
+  /**
+   * core's `news` capabilities with the switch on: the person writes some Team's News, approves,
+   * manages or reads every one (Haberler ve duyurular).
+   */
+  newsVisible?: boolean;
+  /** Onay bekleyenler: a Leader, YK and ADMIN who decide, DK reading (news-ui showsQueue). */
+  newsQueueVisible?: boolean;
+  /** Yayın durumu: YK and ADMIN, DK reading (news-ui showsHealth). */
+  newsHealthVisible?: boolean;
   /** core's `group.read` or a led Team: the management membership terms (Dönem devri). */
   managementTermsVisible?: boolean;
   /** core's `subjectRequest.manage`: the KVKK md. 11 register (ADMIN and YK, never DK). */
@@ -104,6 +113,39 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: ({ context }) => context.workspaceVisible === true,
   },
   { href: '/events', label: 'Etkinlikler', visibleWhen: seesEvents },
+  // One item for both kinds, as the certificate pages: Haberler and Duyurular are its tabs,
+  // each with its own address that Ctrl+K finds. The day's work of the Leaders who write them
+  // as much as YK's, so not under Kulüp yönetimi
+  {
+    href: '/news',
+    label: 'Haberler ve duyurular',
+    keywords: 'haber haberler duyuru içerik',
+    visibleWhen: ({ context }) => context.newsVisible === true,
+  },
+  {
+    href: '/announcements',
+    label: 'Duyurular',
+    keywords: 'duyuru',
+    visibleWhen: ({ context }) => context.newsVisible === true,
+    inSidebar: () => false,
+    under: '/news',
+  },
+  {
+    href: '/news/queue',
+    label: 'Onay bekleyen haberler',
+    keywords: 'onay kuyruğu ön onay haber duyuru',
+    visibleWhen: ({ context }) => context.newsQueueVisible === true,
+    inSidebar: () => false,
+    under: '/news',
+  },
+  {
+    href: '/news/health',
+    label: 'Haber yayın durumu',
+    keywords: 'tutarlılık denetimi yayın bekliyor haber',
+    visibleWhen: ({ context }) => context.newsHealthVisible === true,
+    inSidebar: () => false,
+    under: '/news',
+  },
   // Whoever runs the events opens the door from the event; door staff have this one way in
   {
     href: '/qr',
@@ -172,12 +214,6 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: ({ context }) => context.managementTermsVisible === true,
     inSidebar: ({ privileged }) => privileged,
     under: '/my-teams',
-  },
-  {
-    href: '/announcements',
-    label: 'Duyurular',
-    section: 'club',
-    visibleWhen: ({ privileged }) => privileged,
   },
   {
     href: '/seasons',
@@ -291,6 +327,9 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   managementTermsVisible: true,
   subjectRequestsVisible: true,
   mapRegionsVisible: true,
+  newsVisible: true,
+  newsQueueVisible: true,
+  newsHealthVisible: true,
 };
 
 /**
