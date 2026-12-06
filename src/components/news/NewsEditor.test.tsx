@@ -50,6 +50,9 @@ jest.mock('@/lib/api/news', () => ({
     archive: jest.fn(),
     unarchive: jest.fn(),
     diff: jest.fn(),
+    removeMedia: jest.fn(),
+    featured: jest.fn(),
+    surfaces: jest.fn(),
   },
 }));
 jest.mock('@/lib/api/media', () => ({
@@ -897,5 +900,107 @@ describe('Review fixes (ticket 15)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Yayından kaldır' }));
     expect(await screen.findByText('Kayıt yayında değil.')).toBeInTheDocument();
     expect(newsApi.get).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Görseli kaldır and the featuring count (core #582)', () => {
+  const withImages = (can: NewsView['can']) =>
+    record({
+      draft: null,
+      live: version({
+        id: 'v1',
+        state: 'live',
+        approval: 'approved',
+        cover: { mediaId: 'm-cover', alt: 'Takım' },
+        gallery: [{ mediaId: 'm-photo', alt: 'Salon' }],
+        approvedSurfaces: ['ana-site'],
+      }),
+      state: 'live',
+      publication: 'live',
+      can,
+    });
+
+  it('YK takes an image off the record: it is chosen, the reason goes with it', async () => {
+    const user = typist();
+    capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      withImages({ read: true, write: true, restrict: true, removeMedia: true }),
+    );
+    (newsApi.removeMedia as jest.Mock).mockResolvedValue(record());
+    render(<NewsRecordPage />);
+    await user.click(await screen.findByRole('button', { name: 'Görseli kaldır' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('7 gün içinde silinir');
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(2);
+    await user.click(within(dialog).getByRole('button', { name: 'Görseli kaldır' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Kaldırılacak görseli seç.');
+    await user.click(within(dialog).getByRole('radio', { name: 'Galeri' }));
+    await user.type(within(dialog).getByLabelText('Gerekçe (isteğe bağlı)'), 'izin yok');
+    await user.click(within(dialog).getByRole('button', { name: 'Görseli kaldır' }));
+    await waitFor(() =>
+      expect(newsApi.removeMedia).toHaveBeenCalledWith(ID, 'm-photo', 'izin yok'),
+    );
+    expect(await screen.findByText('Görsel kaldırıldı')).toBeInTheDocument();
+  });
+
+  it('offers it to no one core does not let, nor on a record without images', async () => {
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      withImages({ read: true, write: true, restrict: true }),
+    );
+    const view = render(<NewsRecordPage />);
+    await screen.findByRole('button', { name: 'Kısıtla' });
+    expect(screen.queryByRole('button', { name: 'Görseli kaldır' })).not.toBeInTheDocument();
+    view.unmount();
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({ can: { read: true, removeMedia: true } }),
+    );
+    render(<NewsRecordPage />);
+    await screen.findAllByText('Hackathon sonuçları');
+    expect(screen.queryByRole('button', { name: 'Görseli kaldır' })).not.toBeInTheDocument();
+  });
+
+  it("YK's approval says how many of the five are featured, this record left out", async () => {
+    const user = typist();
+    capabilities = caps({ canApprove: true, canManage: true, canReadAll: true });
+    (newsApi.featured as jest.Mock).mockResolvedValue({
+      limit: 5,
+      items: [
+        {
+          id: 'a',
+          kind: 'haber',
+          title: 'A',
+          featuredUntil: '2026-12-10T10:00:00Z',
+          publication: 'live',
+        },
+        {
+          id: 'b',
+          kind: 'duyuru',
+          title: 'B',
+          featuredUntil: '2026-12-11T10:00:00Z',
+          publication: 'scheduled',
+        },
+        {
+          id: ID,
+          kind: 'haber',
+          title: 'Bu',
+          featuredUntil: '2026-12-12T10:00:00Z',
+          publication: 'live',
+        },
+      ],
+    });
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({
+        draft: null,
+        pending: version({ id: 'v2', number: 2, state: 'in_review' }),
+        state: 'in_review',
+        pendingState: 'in_review',
+        can: { read: true, write: true, decide: true, approve: true },
+      }),
+    );
+    render(<NewsRecordPage />);
+    const panel = await screen.findByRole('region', { name: 'Karar' });
+    await user.click(within(panel).getByRole('button', { name: 'Onayla' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(await within(dialog).findByText("Öne çıkan: 5'ten 2'si dolu.")).toBeInTheDocument();
   });
 });

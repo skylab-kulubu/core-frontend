@@ -4,6 +4,7 @@ import {
   canCreateNews,
   diffValueText,
   eventTone,
+  featuredCountText,
   hasDraftOverLive,
   isOverdue,
   newsTabsFor,
@@ -11,6 +12,7 @@ import {
   personName,
   queueKindOf,
   queueViewsFor,
+  removableImages,
   showsHealth,
   showsQueue,
   surfaceNamer,
@@ -310,11 +312,59 @@ describe('ticket 15: the queue, the statuses with publication, the history', () 
 });
 
 describe('surface names', () => {
-  it('names a surface the person may not target by its known name', () => {
-    const name = surfaceNamer([{ key: 'ana-site', name: 'Ana site (core)' }]);
+  it("names a surface from the capabilities, else from core's register, else by its key", () => {
+    const register = [
+      { key: 'ana-site', name: 'Ana site' },
+      { key: 'skydays', name: 'SkyDays' },
+    ];
+    const name = surfaceNamer([{ key: 'ana-site', name: 'Ana site (core)' }], register);
     expect(name('ana-site')).toBe('Ana site (core)');
     expect(name('skydays')).toBe('SkyDays');
     expect(name('yeni-site')).toBe('yeni-site');
-    expect(surfaceNamer(undefined)('artlab')).toBe('ARTLAB');
+    expect(surfaceNamer(undefined, [])('artlab')).toBe('artlab');
+    expect(surfaceNamer(undefined, register)('skydays')).toBe('SkyDays');
+  });
+});
+
+describe('featured count', () => {
+  const item = (id: string) => ({ id });
+  it("says how many of the five are taken, the record decided left out (5'ten 3'ü dolu)", () => {
+    expect(featuredCountText({ limit: 5, items: ['a', 'b', 'c'].map(item) })).toBe(
+      "Öne çıkan: 5'ten 3'ü dolu.",
+    );
+    expect(featuredCountText({ limit: 5, items: ['a', 'b', 'c'].map(item) }, 'a')).toBe(
+      "Öne çıkan: 5'ten 2'si dolu.",
+    );
+    expect(featuredCountText({ limit: 5, items: [item('a')] })).toBe("Öne çıkan: 5'ten 1'i dolu.");
+    expect(featuredCountText({ limit: 5, items: [] })).toBe(
+      'Öne çıkan kayıt yok (aynı anda en çok 5).',
+    );
+    expect(featuredCountText({ limit: 5, items: ['a', 'b', 'c', 'd', 'e'].map(item) })).toBe(
+      "Öne çıkan: 5'ten 5'i de dolu; önce birinin öne çıkarmasını bitir.",
+    );
+    expect(featuredCountText(null)).toBeNull();
+  });
+});
+
+describe('removable images', () => {
+  it('lists every image the versions name once, with where it shows', () => {
+    const version = (over: Partial<NewsView['live'] & object>) =>
+      ({ cover: null, gallery: null, bodyImages: null, seo: null, ...over }) as NewsView['live'];
+    const images = removableImages({
+      live: version({
+        cover: { mediaId: 'c', alt: 'Kapak' },
+        gallery: [{ mediaId: 'g1' }, { mediaId: 'c' }],
+        seo: { ogImageMediaId: 'c' },
+      }),
+      pending: version({ bodyImages: ['b'] }),
+      draft: version({ gallery: [{ mediaId: 'g2' }] }),
+    });
+    expect(images).toEqual([
+      { id: 'c', places: ['Kapak', 'Galeri', 'Paylaşım görseli'] },
+      { id: 'g1', places: ['Galeri'] },
+      { id: 'b', places: ['İçerik'] },
+      { id: 'g2', places: ['Galeri'] },
+    ]);
+    expect(removableImages(null)).toEqual([]);
   });
 });

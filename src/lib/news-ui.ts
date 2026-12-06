@@ -299,6 +299,9 @@ const CODE_MESSAGES: Record<string, string> = {
   news_no_draft: 'Gönderilecek taslak yok.',
   news_no_change: 'Taslakta yayındaki hâlden farklı bir şey yok.',
   news_featured_limit: 'Aynı anda en çok 5 kayıt öne çıkar; 5’i de dolu.',
+  news_media_remove_not_allowed: "Görsel kaldırma YK'da.",
+  news_media_not_found: 'Bu görsel kayıtta yok. Güncel hâli yüklendi.',
+  news_media_removed: 'Bu görsel zaten kaldırılmış.',
   news_not_published: 'Kayıt yayında değil.',
   news_archived: 'Kayıt arşivde.',
   news_not_archived: 'Kayıt arşivde değil.',
@@ -444,6 +447,7 @@ export const NEWS_EVENT_LABEL: Record<string, string> = {
   unarchived: 'Arşivden çıkarıldı',
   version_restored: 'Eski sürümden taslak açıldı',
   media_left_out: 'Kullanılamayan görsel ya da dosya çıkarıldı',
+  media_removed: 'Görsel kaldırıldı',
   synced: 'Sitelere yazıldı',
   sync_archived: 'Sitelerden kaldırıldı',
   sync_drift: 'Sitelerdeki kayıt başkası tarafından değiştirilmişti; düzeltildi',
@@ -475,6 +479,7 @@ export function eventTone(kind: string): 'neutral' | 'brand' | 'success' | 'warn
     case 'sync_drift':
     case 'unpublished':
     case 'restricted':
+    case 'media_removed':
       return 'warning';
     default:
       return 'neutral';
@@ -626,23 +631,92 @@ export function todoViewsFor(news: NewsCapabilities | null | undefined): NewsLis
 }
 
 /**
- * The surfaces' names (core config/news-surfaces.json) for one the person may not target and
- * so is not in their capabilities: DK reading, a Leader on a record YK widened.
+ * A surface's name: from the first list that has its key (the capabilities' surfaces, then core's
+ * whole register, GET /v1/news/surfaces), else its key.
  */
-const SURFACE_NAMES: Record<string, string> = {
-  'ana-site': 'Ana site',
-  uygulama: 'SkyApp',
-  artlab: 'ARTLAB',
-  yildizjam: 'YıldızJam',
-  skydays: 'SkyDays',
-  arge: 'AR-GE',
-  gecekodu: 'GeceKodu',
+export function surfaceNamer(
+  ...lists: Array<ReadonlyArray<{ key: string; name: string }> | null | undefined>
+): (key: string) => string {
+  return (key) => {
+    for (const list of lists) {
+      const name = list?.find((surface) => surface.key === key)?.name;
+      if (name) return name;
+    }
+    return key;
+  };
+}
+
+/** The numbers' possessive endings the featuring line needs ("3'ü", "5'i"). */
+const POSSESSIVE: Record<number, string> = {
+  0: 'ı',
+  1: 'i',
+  2: 'si',
+  3: 'ü',
+  4: 'ü',
+  5: 'i',
+  6: 'sı',
+  7: 'si',
+  8: 'i',
+  9: 'u',
+  10: 'u',
 };
 
-/** A surface's name: core's from the capabilities, else the known name, else its key. */
-export function surfaceNamer(
-  surfaces: ReadonlyArray<{ key: string; name: string }> | null | undefined,
-): (key: string) => string {
-  return (key) =>
-    surfaces?.find((surface) => surface.key === key)?.name ?? SURFACE_NAMES[key] ?? key;
+/** Their "from" endings ("5'ten"). */
+const ABLATIVE: Record<number, string> = {
+  1: 'den',
+  2: 'den',
+  3: 'ten',
+  4: 'ten',
+  5: 'ten',
+  6: 'dan',
+  7: 'den',
+  8: 'den',
+  9: 'dan',
+  10: 'dan',
+};
+
+/**
+ * The featuring limit as YK's decision reads it ("5'ten 3'ü dolu"): the other records featured
+ * now or approved to be, this one left out (its own featuring is what is being decided).
+ */
+export function featuredCountText(
+  list: { limit: number; items: ReadonlyArray<{ id: string }> } | null | undefined,
+  newsId?: string | null,
+): string | null {
+  if (!list || !list.limit) return null;
+  const taken = list.items.filter((item) => item.id !== newsId).length;
+  const ending = (n: number) => POSSESSIVE[n] ?? '';
+  const of = `${list.limit}'${ABLATIVE[list.limit] ?? 'den'}`;
+  if (!taken) return `Öne çıkan kayıt yok (aynı anda en çok ${list.limit}).`;
+  if (taken >= list.limit) {
+    return `Öne çıkan: ${of} ${list.limit}'${ending(list.limit)} de dolu; önce birinin öne çıkarmasını bitir.`;
+  }
+  return `Öne çıkan: ${of} ${taken}'${ending(taken)} dolu.`;
+}
+
+/** An image a record names somewhere: its Media id and where it shows ("Kapak", "Galeri"). */
+export type RemovableImage = { id: string; places: string[] };
+
+/**
+ * The images "Görseli kaldır" may take off the record: every image the live, waiting and draft
+ * versions name, each once, with the places it shows.
+ */
+export function removableImages(
+  view: Pick<NewsView, 'draft' | 'pending' | 'live'> | null | undefined,
+): RemovableImage[] {
+  const byId = new Map<string, RemovableImage>();
+  const add = (id: string | null | undefined, place: string) => {
+    if (!id) return;
+    const row = byId.get(id) ?? { id, places: [] };
+    if (!row.places.includes(place)) row.places.push(place);
+    byId.set(id, row);
+  };
+  for (const version of [view?.live, view?.pending, view?.draft]) {
+    if (!version) continue;
+    add(version.cover?.mediaId, 'Kapak');
+    for (const photo of version.gallery ?? []) add(photo.mediaId, 'Galeri');
+    for (const id of version.bodyImages ?? []) add(id, 'İçerik');
+    add(version.seo?.ogImageMediaId, 'Paylaşım görseli');
+  }
+  return [...byId.values()];
 }

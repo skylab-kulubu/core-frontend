@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { NewsDiff } from '@/components/news/NewsDiff';
+import { useSurfaceRegister } from '@/components/news/use-surface-register';
 import {
   newsApi,
   type NewsCapabilities,
@@ -156,6 +157,7 @@ export function NewsHistory({
   const router = useRouter();
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
+  const register = useSurfaceRegister();
   const [versions, setVersions] = useState<NewsVersionSummary[] | null>(null);
   const [events, setEvents] = useState<NewsEvent[] | null>(null);
   const [people, setPeople] = useState<NewsPeople>(view.people ?? {});
@@ -180,7 +182,7 @@ export function NewsHistory({
     void load();
   }, [load]);
 
-  const surfaceName = surfaceNamer(news?.surfaces);
+  const surfaceName = surfaceNamer(news?.surfaces, register);
   const restorable = view.can.write === true && !view.archivedAt && !view.trashedAt;
   const base = newsBase(kind);
 

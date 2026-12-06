@@ -117,7 +117,8 @@ export type NewsCan = Partial<
     | 'restrict'
     | 'unpublish'
     | 'archive'
-    | 'unarchive',
+    | 'unarchive'
+    | 'removeMedia',
     boolean
   >
 >;
@@ -218,6 +219,21 @@ export type NewsListParams = {
 
 /** A surface as core names it. */
 export type NewsSurface = { key: string; name: string; url?: string };
+
+/** GET /v1/news/surfaces: the whole register (config/news-surfaces.json), in its order. */
+export type NewsSurfaceList = { items: NewsSurface[] };
+
+/** A News the five-at-once featuring limit counts: featured now, or approved to be. */
+export type NewsFeatured = {
+  id: string;
+  kind: NewsKind;
+  title: string;
+  featuredUntil: string;
+  publication: 'live' | 'scheduled';
+};
+
+/** GET /v1/news/featured (YK, ADMIN, DK): `limit` is how many may be featured at once. */
+export type NewsFeaturedList = { limit: number; items: NewsFeatured[] };
 
 /** GET /v1/news/{id}/preview: the version as its readers would get it. */
 export type NewsPreview = {
@@ -434,6 +450,16 @@ export const newsApi = {
   /** A new draft from an old version (over the one there is); it goes to approval again. */
   restoreVersion: (id: string, number: number, revision: number) =>
     post<NewsView>(`${base(id)}/versions/${number}/restore`, {}, revision),
+  /**
+   * "Görseli kaldır" (YK, ADMIN): takes the image off every version and the sites at once, without
+   * approval; core deletes it within 7 days and it never comes back to this record.
+   */
+  removeMedia: (id: string, mediaId: string, note?: string) =>
+    post<NewsView>(`${base(id)}/media/${mediaId}/remove`, note ? { note } : {}),
+  /** The records the five-at-once featuring limit counts (YK, ADMIN, DK). */
+  featured: () => coreFetch<NewsFeaturedList>('/v1/news/featured', { cache: 'no-store' }),
+  /** Every surface by key and name, those the person may not target included. */
+  surfaces: () => coreFetch<NewsSurfaceList>('/v1/news/surfaces'),
   /** The latest consistency check's report (YK, DK). */
   consistencyReport: () =>
     coreFetch<NewsConsistencyReport>('/v1/news/consistency-check', { cache: 'no-store' }),
