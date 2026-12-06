@@ -1,15 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import type { CertificateLayout } from '@/lib/api/certificates';
+import { useEffect, useRef, useState } from 'react';
+import { certificatesApi, type CertificateLayout } from '@/lib/api/certificates';
 import { mediaApi } from '@/lib/api/media';
 import { publicMediaUrl } from '@/lib/event-media';
 
 export type TemplateBackground = { url: string; type?: string } | null;
 
+/** The long side a private background is drawn at for a card (a PDF's page as a PNG). */
+const THUMB_PX = 600;
+
 /**
  * The background picture of each layout, by its Media id, read once per id: a template's
- * card and a default's row draw it small. An unreadable Media is null (the page colour shows).
+ * card and a default's row draw it small. A private Media (a certificate_asset) has no
+ * address: core's asset route draws it for who may edit the template. An unreadable Media
+ * is null (the page colour shows).
  */
 export function useTemplateBackgrounds(
   layouts: ReadonlyArray<CertificateLayout | undefined>,
@@ -19,21 +24,29 @@ export function useTemplateBackgrounds(
   ];
   const key = ids.sort().join(',');
   const [found, setFound] = useState<Record<string, TemplateBackground>>({});
+  const objectUrls = useRef<string[]>([]);
+  useEffect(() => {
+    const urls = objectUrls.current;
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
 
   useEffect(() => {
     if (!key) return;
     let cancelled = false;
     const wanted = key.split(',');
+    const drawn = async (id: string): Promise<TemplateBackground> => {
+      const blob = await certificatesApi.assetPreview(id, THUMB_PX).catch(() => null);
+      if (!blob) return null;
+      const url = URL.createObjectURL(blob);
+      objectUrls.current.push(url);
+      return { url, type: blob.type };
+    };
     void Promise.all(
-      wanted.map((id) =>
-        mediaApi.get(id).then(
-          (media): [string, TemplateBackground] => [
-            id,
-            { url: publicMediaUrl(media.url), type: media.type },
-          ],
-          (): [string, TemplateBackground] => [id, null],
-        ),
-      ),
+      wanted.map(async (id): Promise<[string, TemplateBackground]> => {
+        const media = await mediaApi.get(id).catch(() => null);
+        if (media?.url) return [id, { url: publicMediaUrl(media.url), type: media.type }];
+        return [id, await drawn(id)];
+      }),
     ).then((rows) => {
       if (!cancelled) setFound((current) => ({ ...current, ...Object.fromEntries(rows) }));
     });

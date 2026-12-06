@@ -439,7 +439,7 @@ describe('CertificateTemplateEditor', () => {
     const pdf = new File(['%PDF-1.7 example'], 'sertifika.pdf', { type: 'application/pdf' });
     await user.upload(input, pdf);
 
-    expect(mediaApi.upload).toHaveBeenCalledWith(pdf);
+    expect(mediaApi.upload).toHaveBeenCalledWith(pdf, 'certificate_asset');
     expect(await screen.findByText('3 · Dosyayı yükle ✓')).toBeInTheDocument();
     expect(certificatesApi.assetInfo).toHaveBeenCalledWith('bg-pdf');
     // Canva's A4 portrait PDF under an A4 landscape page: the page turns to fit it (K1)
@@ -1284,5 +1284,205 @@ describe('CertificateTemplateEditor', () => {
 
     expect(screen.getByLabelText('WIDTH')).toHaveValue(92);
     expect(screen.getByLabelText('HEIGHT')).toHaveValue(92);
+  });
+
+  describe('template pictures as private certificate_asset Media', () => {
+    /** A private Media as core answers its upload: no address. */
+    const PRIVATE_PNG = {
+      id: 'bg-ozel',
+      name: 'arka-plan.png',
+      type: 'image/png',
+      url: '',
+      kind: 'IMAGE',
+      purpose: 'certificate_asset',
+    };
+
+    /** A saved template whose background and image layer are private Media. */
+    function withPrivatePictures() {
+      const draft = emptyCertificateDraft();
+      (certificatesApi.template as jest.Mock).mockResolvedValue({
+        id: 'tpl-ozel',
+        name: 'Özel görselli şablon',
+        ownerTeam: '',
+        sourceKind: 'upload',
+        sourceRef: '',
+        sourceEditUrl: '',
+        draftLayout: {
+          ...draft.layout,
+          backgroundMediaId: 'bg-ozel',
+          elements: [
+            ...draft.layout.elements,
+            {
+              id: 'logo',
+              kind: 'image',
+              mediaId: 'logo-ozel',
+              x: 40,
+              y: 40,
+              width: 120,
+              height: 120,
+              fit: 'contain',
+            },
+          ],
+        },
+        system: true,
+      });
+      // Core's Media route serves a private Media only to a Media manager
+      (mediaApi.get as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
+      (certificatesApi.assetInfo as jest.Mock).mockResolvedValue({
+        contentType: 'image/png',
+        widthPx: 1123,
+        heightPx: 794,
+        pages: 1,
+        textCount: 0,
+      });
+      (certificatesApi.assetPreview as jest.Mock).mockImplementation(
+        async (id: string) => new Blob([id], { type: 'image/png' }),
+      );
+      (URL.createObjectURL as jest.Mock).mockImplementation(
+        (blob: Blob) => `blob:${blob.size === 'bg-ozel'.length ? 'arka-plan' : 'logo'}`,
+      );
+      (backgroundNaturalSize as jest.Mock).mockResolvedValue({ width: 1123, height: 794 });
+    }
+
+    it('uploads a PNG background as certificate_asset and draws the file it sent', async () => {
+      const user = userEvent.setup();
+      (mediaApi.upload as jest.Mock).mockResolvedValue(PRIVATE_PNG);
+      (backgroundNaturalSize as jest.Mock).mockResolvedValue({ width: 1123, height: 794 });
+      (URL.createObjectURL as jest.Mock).mockReturnValue('blob:yuklenen-arka-plan');
+      render(<CertificateTemplateEditor templateId="system-default" />);
+
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      const png = new File(['png'], 'arka-plan.png', { type: 'image/png' });
+      await user.upload(screen.getByLabelText('Arka plan görseli yükle'), png);
+
+      expect(mediaApi.upload).toHaveBeenCalledWith(png, 'certificate_asset');
+      expect(URL.createObjectURL).toHaveBeenCalledWith(png);
+      await waitFor(() =>
+        expect(backgroundImage()).toHaveAttribute('src', 'blob:yuklenen-arka-plan'),
+      );
+      expect(backgroundNaturalSize).toHaveBeenCalledWith(
+        'blob:yuklenen-arka-plan',
+        'image/png',
+        png,
+      );
+      expect(await screen.findByText(/^Arka plan yüklendi\./)).toBeInTheDocument();
+    });
+
+    it('uploads a PDF background as certificate_asset', async () => {
+      const user = userEvent.setup();
+      (mediaApi.upload as jest.Mock).mockResolvedValue({ ...PDF_BACKGROUND, url: '' });
+      render(<CertificateTemplateEditor templateId="system-default" />);
+
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      const pdf = new File(['%PDF-1.7'], 'sertifika.pdf', { type: 'application/pdf' });
+      await user.upload(screen.getByLabelText('Arka plan görseli yükle'), pdf);
+
+      expect(mediaApi.upload).toHaveBeenCalledWith(pdf, 'certificate_asset');
+      await waitFor(() => expect(backgroundImage()).toHaveAttribute('src', 'blob:pdf-onizleme'));
+      expect(certificatesApi.assetPreview).toHaveBeenCalledWith('bg-pdf');
+    });
+
+    it('uploads an SVG background without a purpose, which certificate_asset does not take', async () => {
+      const user = userEvent.setup();
+      const svg = {
+        ...IMAGE_BACKGROUND,
+        id: 'bg-svg',
+        type: 'image/svg+xml',
+        url: 'https://cdn.example.test/files/cerceve.svg',
+      };
+      (mediaApi.upload as jest.Mock).mockResolvedValue(svg);
+      (backgroundNaturalSize as jest.Mock).mockResolvedValue({ width: 1123, height: 794 });
+      render(<CertificateTemplateEditor templateId="system-default" />);
+
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      const file = new File(['<svg/>'], 'cerceve.svg', { type: 'image/svg+xml' });
+      await user.upload(screen.getByLabelText('Arka plan görseli yükle'), file);
+
+      expect(mediaApi.upload).toHaveBeenCalledTimes(1);
+      expect((mediaApi.upload as jest.Mock).mock.calls[0]).toEqual([file]);
+      await waitFor(() => expect(backgroundImage()).toHaveAttribute('src', svg.url));
+    });
+
+    it('uploads without a purpose when core has private Media off', async () => {
+      const user = userEvent.setup();
+      (mediaApi.upload as jest.Mock)
+        .mockRejectedValueOnce(
+          new ProblemError(422, 'Unprocessable Entity', {
+            code: 'private_media_disabled',
+            fields: { purpose: 'certificate_asset' },
+          }),
+        )
+        .mockResolvedValueOnce(IMAGE_BACKGROUND);
+      (backgroundNaturalSize as jest.Mock).mockResolvedValue({ width: 1123, height: 794 });
+      render(<CertificateTemplateEditor templateId="system-default" />);
+
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      const png = new File(['png'], 'arka-plan.png', { type: 'image/png' });
+      await user.upload(screen.getByLabelText('Arka plan görseli yükle'), png);
+
+      await waitFor(() => expect(mediaApi.upload).toHaveBeenCalledTimes(2));
+      expect((mediaApi.upload as jest.Mock).mock.calls).toEqual([
+        [png, 'certificate_asset'],
+        [png],
+      ]);
+      await waitFor(() => expect(backgroundImage()).toHaveAttribute('src', IMAGE_BACKGROUND.url));
+      expect(screen.queryByText(/gizli dosya depolama/)).toBeNull();
+    });
+
+    it('says why core refused the picture, without a second upload', async () => {
+      const user = userEvent.setup();
+      (mediaApi.upload as jest.Mock).mockRejectedValue(
+        new ProblemError(403, 'Forbidden', {
+          code: 'purpose_forbidden',
+          fields: { purpose: 'certificate_asset' },
+        }),
+      );
+      render(<CertificateTemplateEditor templateId="system-default" />);
+
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      await user.upload(
+        screen.getByLabelText('Arka plan görseli yükle'),
+        new File(['png'], 'arka-plan.png', { type: 'image/png' }),
+      );
+
+      expect(await screen.findByText(/yüklemeye yetkin yok/)).toBeInTheDocument();
+      expect(mediaApi.upload).toHaveBeenCalledTimes(1);
+    });
+
+    it("draws a saved template's private background and image layer from core's asset route", async () => {
+      withPrivatePictures();
+      render(<CertificateTemplateEditor templateId="tpl-ozel" />);
+
+      await screen.findByDisplayValue('Özel görselli şablon');
+      await waitFor(() => expect(backgroundImage()).toHaveAttribute('src', 'blob:arka-plan'));
+      expect(certificatesApi.assetInfo).toHaveBeenCalledWith('bg-ozel');
+      expect(certificatesApi.assetPreview).toHaveBeenCalledWith('bg-ozel');
+      expect(certificatesApi.assetPreview).toHaveBeenCalledWith('logo-ozel');
+      await waitFor(() =>
+        expect(document.querySelector('img[src="blob:logo"]')).toBeInTheDocument(),
+      );
+      expect(screen.queryByText(/Şablon yüklenemedi/)).toBeNull();
+    });
+
+    it('uploads an image layer as certificate_asset and draws the file it sent', async () => {
+      const user = userEvent.setup();
+      (mediaApi.upload as jest.Mock).mockResolvedValue({ ...PRIVATE_PNG, id: 'logo-yeni' });
+      (URL.createObjectURL as jest.Mock).mockReturnValue('blob:yuklenen-logo');
+      render(<CertificateTemplateEditor templateId="system-default" />);
+
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      await user.click(
+        within(screen.getByRole('complementary', { name: 'Katman ekle' })).getByRole('button', {
+          name: 'Görsel',
+        }),
+      );
+      const png = new File(['png'], 'logo.png', { type: 'image/png' });
+      await user.upload(screen.getByLabelText('Görsel yükle'), png);
+
+      expect(mediaApi.upload).toHaveBeenCalledWith(png, 'certificate_asset');
+      await waitFor(() =>
+        expect(document.querySelector('img[src="blob:yuklenen-logo"]')).toBeInTheDocument(),
+      );
+    });
   });
 });

@@ -103,6 +103,29 @@ const SOURCE_LABELS: Record<CertificateTemplateDraft['sourceKind'], string> = {
 
 const BACKGROUND_FILE_TYPES = 'image/png,image/jpeg,image/webp,image/svg+xml,application/pdf,.pdf';
 
+/** The files core keeps as a private `certificate_asset` (PNG, JPEG, PDF; 20 MiB). */
+const CERTIFICATE_ASSET_TYPES = ['image/png', 'image/jpeg', 'application/pdf'];
+
+/**
+ * Uploads a template picture: a PNG, JPEG or PDF as a private
+ * `certificate_asset`, which has no address (core draws it on
+ * `/v1/certificate-assets/{id}/preview` for who may edit the template). An
+ * SVG or WebP, which that purpose does not take, goes up without a purpose
+ * (legacy) as before; so does any picture on a core with private Media off
+ * (`private_media_disabled`), which would otherwise take none.
+ */
+async function uploadTemplatePicture(file: File) {
+  if (!CERTIFICATE_ASSET_TYPES.includes(file.type)) return mediaApi.upload(file);
+  try {
+    return await mediaApi.upload(file, 'certificate_asset');
+  } catch (cause) {
+    if (cause instanceof ProblemError && cause.code === 'private_media_disabled') {
+      return mediaApi.upload(file);
+    }
+    throw cause;
+  }
+}
+
 /** The 3×3 position grid: object-position fractions and what each cell is called. */
 const POSITIONS = [
   [0, 0, 'Sol üst'],
@@ -368,6 +391,17 @@ export function CertificateTemplateEditor({
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
+  /** A blob (a file sent, a private asset core drew) as an object URL, freed with the editor. */
+  function keptObjectUrl(blob: Blob) {
+    const url = URL.createObjectURL(blob);
+    previewUrls.current.push(url);
+    return url;
+  }
+  /** A private asset as core's asset route draws it; undefined when core does not. */
+  async function assetObjectUrl(id: string) {
+    const blob = await certificatesApi.assetPreview(id).catch(() => undefined);
+    return blob && mounted.current ? keptObjectUrl(blob) : undefined;
+  }
   const [fitNote, setFitNote] = useState<FitNote>();
   const [textSheetOpen, setTextSheetOpen] = useState(false);
   // Layers a conversion's fields took the place of, given back by Orijinale dön (this session)
@@ -709,23 +743,39 @@ export function CertificateTemplateEditor({
         ].filter((id): id is string => Boolean(id));
         const media = await Promise.all(mediaIds.map((id) => mediaApi.get(id).catch(() => null)));
         if (cancelled) return;
-        const urls = Object.fromEntries(
-          media.filter((item) => item !== null).map((item) => [item.id, publicMediaUrl(item.url)]),
+        const urls: Record<string, string> = Object.fromEntries(
+          media.flatMap((item) => (item?.url ? [[item.id, publicMediaUrl(item.url)]] : [])),
         );
-        setImageUrls(urls);
         const backgroundId = next.layout.backgroundMediaId;
+        // A private Media (a certificate_asset, a text conversion's PDF) has no
+        // address, and the Media route may not serve it to every editor: the asset
+        // route draws it for who may edit the template and says what it is
+        const privateLayers = next.layout.elements.flatMap((element) =>
+          element.mediaId && !urls[element.mediaId] ? [element.mediaId] : [],
+        );
+        await Promise.all(
+          privateLayers.map(async (id) => {
+            const url = await assetObjectUrl(id);
+            if (url) urls[id] = url;
+          }),
+        );
+        if (cancelled) return;
+        setImageUrls(urls);
         if (backgroundId) {
           const background = media.find((item) => item?.id === backgroundId);
-          setBackgroundUrl(urls[backgroundId]);
-          setBackgroundType(background?.type);
-          if (!background) {
-            // A text conversion's PDF is private: the Media route may not serve it to
-            // every editor, the asset route does and says what it is
-            const info = await certificatesApi.assetInfo(backgroundId).catch(() => undefined);
-            if (!cancelled && info?.contentType === 'application/pdf') {
-              setBackgroundType(info.contentType);
+          let type = background?.type;
+          let url: string | undefined = urls[backgroundId];
+          if (!url) {
+            if (!type) {
+              type = (await certificatesApi.assetInfo(backgroundId).catch(() => undefined))
+                ?.contentType;
             }
+            // A PDF's page is drawn from core's PNG (the effect below); an image as itself
+            if (type?.startsWith('image/')) url = await assetObjectUrl(backgroundId);
           }
+          if (cancelled) return;
+          setBackgroundUrl(url);
+          setBackgroundType(type);
         }
       })
       .catch((cause) => {
@@ -969,17 +1019,13 @@ export function CertificateTemplateEditor({
     setSelectedId(element.id);
   }
 
-  // TODO(media redesign ticket 06): upload the sertifika şablon görseli with the
-  // `certificate_asset` purpose once private Media storage ships. Until then
-  // core refuses that purpose with `private_media_disabled`, so it goes up
-  // without a purpose (legacy), which also still takes the SVG backgrounds
-  // `certificate_asset` will not.
   async function uploadBackground(file?: File) {
     if (!file || !canEdit) return;
     setBusy(true);
     try {
-      const media = await mediaApi.upload(file);
-      const url = publicMediaUrl(media.url);
+      const media = await uploadTemplatePicture(file);
+      // A private certificate_asset has no address: the editor draws the file it sent
+      const url = media.url ? publicMediaUrl(media.url) : keptObjectUrl(file);
       const pdf = media.type === 'application/pdf';
       // The natural size, read before the page is fitted (K1): an image's in the
       // browser, a PDF's from core
@@ -1033,10 +1079,10 @@ export function CertificateTemplateEditor({
     if (!file || !selected || !canEdit) return;
     setBusy(true);
     try {
-      // No purpose yet: see the ticket 06 TODO on uploadBackground.
-      const media = await mediaApi.upload(file);
+      const media = await uploadTemplatePicture(file);
       updateElement(selected.id, { kind: 'image', mediaId: media.id, fit: 'contain' });
-      setImageUrls((current) => ({ ...current, [media.id]: publicMediaUrl(media.url) }));
+      const url = media.url ? publicMediaUrl(media.url) : keptObjectUrl(file);
+      setImageUrls((current) => ({ ...current, [media.id]: url }));
     } catch (cause) {
       setError(coreProblemMessage(cause, 'Görsel yüklenemedi'));
     } finally {
