@@ -35,6 +35,12 @@ export type NewsTeamRef = {
   displayName?: { tr?: string; en?: string };
 };
 
+/**
+ * The people an answer names, by id (core's `people`): the name core holds of them now,
+ * "Silinmiş kullanıcı" for an erased account; one core has no row of is left out.
+ */
+export type NewsPeople = Record<string, { displayName: string }>;
+
 export type NewsCover = { mediaId: string; alt: string; focus?: string };
 export type NewsGalleryImage = { mediaId: string; alt?: string; caption?: string };
 export type NewsAttachment = { mediaId: string; label: string };
@@ -78,7 +84,9 @@ export type NewsVersion = NewsContent & {
   updatedAt: string;
   submittedBy?: string;
   submittedAt?: string;
+  leaderReviewedBy?: string;
   leaderReviewedAt?: string;
+  decidedBy?: string;
   decidedAt?: string;
   decisionNote?: string;
   selfApproved?: boolean;
@@ -144,6 +152,8 @@ export type NewsView = {
   can: NewsCan;
   lastDecided?: NewsVersion;
   warnings?: NewsWarning[];
+  /** Who the record names (its author, who submitted, reviewed and decided): newer core only. */
+  people?: NewsPeople;
 };
 
 /** A News in a list (core `news.Summary`). */
@@ -165,9 +175,35 @@ export type NewsSummary = {
   /** It has a live version (it may have expired or been taken off since). */
   live: boolean;
   can: NewsCan;
+  /** Where it stands with its readers (newer core; older core leaves it out). */
+  publication?: NewsPublication;
+  /** Since when its publication fails ("Yayın bekliyor"). */
+  failingSince?: string;
+  /** The version waiting for a decision, when one waits (newer core). */
+  pending?: NewsPendingSummary;
 };
 
-export type NewsPage = { items: NewsSummary[]; nextCursor: string | null };
+/** A list row's waiting version: who sent it, when, and what it asks for. */
+export type NewsPendingSummary = {
+  id: string;
+  number: number;
+  state: NewsVersionState;
+  title: string;
+  /** The surfaces the version asks for. */
+  surfaces: string[];
+  emailRequested: boolean;
+  changeNote: string;
+  submittedBy?: string;
+  submittedAt?: string;
+  leaderReviewedBy?: string;
+  leaderReviewedAt?: string;
+};
+
+export type NewsPage = {
+  items: NewsSummary[];
+  nextCursor: string | null;
+  people?: NewsPeople;
+};
 
 /** `mine` (the caller's own), `team` (the Teams they lead), `review`, `queue`, `all`. */
 export type NewsListView = 'mine' | 'team' | 'review' | 'queue' | 'all';
@@ -244,6 +280,91 @@ export type NewsApproveBody = {
   note?: string;
 };
 
+/** A narrowing of the live News (core `RestrictInput`): only takes away, so YK need not approve it. */
+export type NewsRestrictBody = {
+  /** The surfaces it stays on: a part of those it is on now. */
+  surfaces?: string[];
+  /** An earlier end (or one where there was none). */
+  expiresAt?: string;
+  endFeatured?: boolean;
+  withdrawEmail?: boolean;
+  note?: string;
+};
+
+/** A version in the history list (GET /v1/news/{id}/versions): no body. */
+export type NewsVersionSummary = {
+  id: string;
+  number: number;
+  state: NewsVersionState;
+  approval?: 'approved' | 'restricted';
+  title: string;
+  changeNote: string;
+  /** The surfaces it went out with (YK's terms), else those it asked for. */
+  surfaces: string[];
+  submittedBy?: string;
+  submittedAt?: string;
+  leaderReviewedBy?: string;
+  leaderReviewedAt?: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  decisionNote?: string;
+  selfApproved: boolean;
+  publishedAt?: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+  restrictedFromVersionId?: string;
+};
+
+export type NewsVersionList = { items: NewsVersionSummary[]; people?: NewsPeople };
+
+/** One field that differs between two versions (their terms). */
+export type NewsFieldChange = { field: string; from: unknown; to: unknown };
+
+/** GET /v1/news/{id}/diff: the fields that differ and how core would classify the change. */
+export type NewsDiff = {
+  from: number;
+  to: number;
+  changes: NewsFieldChange[];
+  classification: { restrictive: string[]; expansive: string[] };
+};
+
+/** An audit row (GET /v1/news/{id}/events), oldest first. */
+export type NewsEvent = {
+  id: string;
+  newsId: string;
+  versionId?: string;
+  versionNumber?: number;
+  kind: string;
+  occurredAt: string;
+  actorId?: string;
+  actorBasis?: string;
+  source: string;
+  surfaces?: string[];
+  emailDecision?: string;
+  selfApproved: boolean;
+  note?: string;
+  sync?: Record<string, unknown>;
+};
+
+export type NewsEventList = { items: NewsEvent[]; people?: NewsPeople };
+
+/** One record the consistency check found different. */
+export type NewsDifference = { kind: string; newsId?: string; slug: string };
+
+/** The consistency check's report (GET/POST /v1/news/consistency-check): counts, ids, slugs. */
+export type NewsConsistencyReport = {
+  id: string;
+  trigger: string;
+  startedAt: string;
+  finishedAt?: string;
+  counts: Record<string, number>;
+  differences: NewsDifference[];
+  refreshed: number;
+  reapplied: number;
+  error?: string;
+};
+
 const base = (id: string) => `/v1/news/${encodeURIComponent(id)}`;
 /** The revision a write names: core's strong entity tag. */
 const ifMatch = (revision: number) => ({ 'If-Match': `"${revision}"` });
@@ -299,4 +420,24 @@ export const newsApi = {
   unpublish: (id: string, note?: string) =>
     post<NewsView>(`${base(id)}/unpublish`, note ? { note } : {}),
   trash: (id: string, revision: number) => post<NewsView>(`${base(id)}/trash`, {}, revision),
+  /** Narrows the live News at once (no approval): fewer surfaces, an earlier end, no featuring. */
+  restrict: (id: string, body: NewsRestrictBody) => post<NewsView>(`${base(id)}/restrict`, body),
+  archive: (id: string, note?: string) =>
+    post<NewsView>(`${base(id)}/archive`, note ? { note } : {}),
+  unarchive: (id: string, note?: string) =>
+    post<NewsView>(`${base(id)}/unarchive`, note ? { note } : {}),
+  versions: (id: string) =>
+    coreFetch<NewsVersionList>(`${base(id)}/versions`, { cache: 'no-store' }),
+  diff: (id: string, from: number, to: number) =>
+    coreFetch<NewsDiff>(`${base(id)}/diff?from=${from}&to=${to}`, { cache: 'no-store' }),
+  events: (id: string) => coreFetch<NewsEventList>(`${base(id)}/events`, { cache: 'no-store' }),
+  /** A new draft from an old version (over the one there is); it goes to approval again. */
+  restoreVersion: (id: string, number: number, revision: number) =>
+    post<NewsView>(`${base(id)}/versions/${number}/restore`, {}, revision),
+  /** The latest consistency check's report (YK, DK). */
+  consistencyReport: () =>
+    coreFetch<NewsConsistencyReport>('/v1/news/consistency-check', { cache: 'no-store' }),
+  /** Runs the check now (news:manage); with `reapply`, core's state is written over every difference. */
+  runConsistencyCheck: (reapply = false) =>
+    post<NewsConsistencyReport>('/v1/news/consistency-check', reapply ? { reapply: true } : {}),
 };

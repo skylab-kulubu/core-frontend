@@ -37,6 +37,10 @@ export type SidebarNavigationContext = Readonly<{
    * manages or reads every one (Haberler ve duyurular).
    */
   newsVisible?: boolean;
+  /** Onay bekleyenler: a Leader, YK and ADMIN who decide, DK reading (news-ui showsQueue). */
+  newsQueueVisible?: boolean;
+  /** Yayın durumu: YK and ADMIN, DK reading (news-ui showsHealth). */
+  newsHealthVisible?: boolean;
   /** core's `group.read` or a led Team: the management membership terms (Dönem devri). */
   managementTermsVisible?: boolean;
   /** core's `subjectRequest.manage`: the KVKK md. 11 register (ADMIN and YK, never DK). */
@@ -123,6 +127,22 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     label: 'Duyurular',
     keywords: 'duyuru',
     visibleWhen: ({ context }) => context.newsVisible === true,
+    inSidebar: () => false,
+    under: '/news',
+  },
+  {
+    href: '/news/queue',
+    label: 'Onay bekleyen haberler',
+    keywords: 'onay kuyruğu ön onay haber duyuru',
+    visibleWhen: ({ context }) => context.newsQueueVisible === true,
+    inSidebar: () => false,
+    under: '/news',
+  },
+  {
+    href: '/news/health',
+    label: 'Haber yayın durumu',
+    keywords: 'tutarlılık denetimi yayın bekliyor haber',
+    visibleWhen: ({ context }) => context.newsHealthVisible === true,
     inSidebar: () => false,
     under: '/news',
   },
@@ -308,6 +328,8 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   subjectRequestsVisible: true,
   mapRegionsVisible: true,
   newsVisible: true,
+  newsQueueVisible: true,
+  newsHealthVisible: true,
 };
 
 /**

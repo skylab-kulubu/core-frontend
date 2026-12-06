@@ -32,7 +32,16 @@ const knownKeys = new Set<string>([
  * A Team's settings, written through core's settings route (not the profile
  * save, which keeps them as they are): not listed or added as extra attributes.
  */
-export const TEAM_SETTING_ATTRS = ['team_competition_manage'] as const;
+export const TEAM_SETTING_ATTRS = [
+  'team_competition_manage',
+  'team_news_member_authoring',
+] as const;
+
+/** The settings' sections, for a typed attribute that belongs to one. */
+export const TEAM_SETTING_SECTION: Record<(typeof TEAM_SETTING_ATTRS)[number], string> = {
+  team_competition_manage: 'Yarışmalar',
+  team_news_member_authoring: 'Haberler',
+};
 
 /**
  * Retired attributes core reads no more: members_manage_competitors (2026-11-23;
@@ -64,6 +73,21 @@ export function competitionManagers(
   attrs: Record<string, string> | undefined,
 ): CompetitionManagers {
   return (attrs?.team_competition_manage ?? '').trim().toLowerCase() === 'true'
+    ? 'members'
+    : 'leaders';
+}
+
+/** Who writes a Team's News ("Haber yazabilenler"); core's values. */
+export type NewsMemberAuthoring = 'leaders' | 'members';
+
+/**
+ * team_news_member_authoring: all members only when it says members (case and blanks aside),
+ * the Leaders otherwise; core reads it the same way (a missing or unknown value is leaders).
+ */
+export function newsMemberAuthoring(
+  attrs: Record<string, string> | undefined,
+): NewsMemberAuthoring {
+  return (attrs?.team_news_member_authoring ?? '').trim().toLowerCase() === 'members'
     ? 'members'
     : 'leaders';
 }

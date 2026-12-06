@@ -204,10 +204,17 @@ async function withStandIn(
 ) {
   const seen: Seen = { preflights: [], writes: [] };
   const server = standIn(allowHeaders, new URL(baseURL).origin, seen);
-  await new Promise<void>((resolve) => server.listen(PORT, '127.0.0.1', resolve));
+  // A port still held (a stand-in left open) fails at once instead of waiting out the test
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(PORT, '127.0.0.1', () => resolve());
+  });
   try {
     await run(seen);
   } finally {
+    // The page keeps its connections to the stand-in open (keep-alive, an autosave retrying):
+    // close stops taking new ones and waits for those, so they are cut first
+    server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }

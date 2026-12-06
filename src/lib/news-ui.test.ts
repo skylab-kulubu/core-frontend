@@ -2,7 +2,21 @@ import { ProblemError } from '@/lib/api/core';
 import type { NewsCapabilities, NewsSummary, NewsView } from '@/lib/api/news';
 import {
   canCreateNews,
+  diffValueText,
+  eventTone,
   hasDraftOverLive,
+  isOverdue,
+  newsTabsFor,
+  newsTodoRows,
+  personName,
+  queueKindOf,
+  queueViewsFor,
+  showsHealth,
+  showsQueue,
+  surfaceNamer,
+  todoViewsFor,
+  waitedText,
+  waitingSince,
   isStaleNews,
   listViewsFor,
   matchesFilter,
@@ -149,5 +163,158 @@ describe('words', () => {
     expect(isStaleNews(new ProblemError(409, 'x', { code: 'news_version_changed' }))).toBe(true);
     expect(isStaleNews(new ProblemError(409, 'x', { code: 'news_not_pending' }))).toBe(true);
     expect(isStaleNews(new ProblemError(409, 'x', { code: 'news_featured_limit' }))).toBe(false);
+  });
+});
+
+describe('ticket 15: the queue, the statuses with publication, the history', () => {
+  const caps = (over: Partial<NewsCapabilities>): NewsCapabilities => ({
+    mode: 'on',
+    writableTeams: [],
+    reviewTeams: [],
+    canApprove: false,
+    canManage: false,
+    canReadAll: false,
+    surfaces: [],
+    ...over,
+  });
+  const team = { id: 'g', code: 'AIRLAB', path: '/UYELER/ARGE/AIRLAB' };
+
+  it('reads the queue YK, ADMIN and DK see, and a Leader’s review', () => {
+    expect(queueViewsFor(caps({ canApprove: true, canManage: true, canReadAll: true }))).toEqual([
+      'queue',
+      'review',
+    ]);
+    expect(queueViewsFor(caps({ canReadAll: true }))).toEqual(['all']);
+    expect(queueViewsFor(caps({ reviewTeams: [team] }))).toEqual(['review']);
+    expect(queueViewsFor(caps({ writableTeams: [{ ...team, basis: 'member' }] }))).toEqual([]);
+    expect(showsQueue(caps({ reviewTeams: [team] }))).toBe(true);
+    expect(showsQueue(caps({ writableTeams: [{ ...team, basis: 'member' }] }))).toBe(false);
+    expect(showsHealth(caps({ canReadAll: true }))).toBe(true);
+    expect(showsHealth(caps({ reviewTeams: [team] }))).toBe(false);
+    expect(newsTabsFor(caps({ reviewTeams: [team] })).map((tab) => tab.label)).toEqual([
+      'Haberler',
+      'Duyurular',
+      'Onay bekleyenler',
+    ]);
+    expect(newsTabsFor(null).map((tab) => tab.href)).toEqual(['/news', '/announcements']);
+    expect(todoViewsFor(caps({ canReadAll: true }))).toEqual([]);
+    expect(todoViewsFor(caps({ canApprove: true }))).toEqual(['queue', 'review']);
+  });
+
+  it('says where a row stands with its readers when core says it, else whether it went out', () => {
+    const base = { state: 'live' as const, live: true };
+    expect(summaryStatus({ ...base, publication: 'expired' })).toBe('expired');
+    expect(summaryStatus({ ...base, publication: 'unpublished' })).toBe('unpublished');
+    expect(summaryStatus({ ...base, publication: 'archived', pendingState: 'in_review' })).toBe(
+      'archived',
+    );
+    expect(summaryStatus({ ...base, publication: 'live', pendingState: 'in_review' })).toBe(
+      'review',
+    );
+    expect(summaryStatus({ state: 'draft', live: false, publication: 'none' })).toBe('draft');
+    // An older core: no publication
+    expect(summaryStatus(base)).toBe('live');
+    expect(hasDraftOverLive({ state: 'draft', live: true, publication: 'expired' })).toBe(false);
+  });
+
+  it('keeps those taken off the sites in their own view, not among the live', () => {
+    const expired = { state: 'live', live: true, publication: 'expired' } as NewsSummary;
+    expect(matchesFilter(expired, 'live')).toBe(false);
+    expect(matchesFilter(expired, 'ended')).toBe(true);
+    const live = { state: 'live', live: true, publication: 'live' } as NewsSummary;
+    expect(matchesFilter(live, 'live')).toBe(true);
+    expect(matchesFilter(live, 'ended')).toBe(false);
+  });
+
+  it('counts a wait from the Leader’s forward for YK, from the submission for the Leader', () => {
+    const pending = {
+      id: 'v',
+      number: 2,
+      state: 'in_review' as const,
+      title: 't',
+      surfaces: [],
+      emailRequested: false,
+      changeNote: '',
+      submittedAt: '2026-12-01T10:00:00Z',
+      leaderReviewedAt: '2026-12-02T10:00:00Z',
+    };
+    expect(waitingSince(pending)).toBe('2026-12-02T10:00:00Z');
+    expect(waitingSince({ ...pending, state: 'leader_review' })).toBe('2026-12-01T10:00:00Z');
+    const now = new Date('2026-12-04T11:00:00Z');
+    expect(waitedText('2026-12-04T10:30:00Z', now)).toBe('30 dk');
+    expect(waitedText('2026-12-03T10:00:00Z', now)).toBe('25 sa');
+    expect(waitedText('2026-12-02T10:00:00Z', now)).toBe('2 gün');
+    expect(isOverdue('2026-12-02T10:00:00Z', now)).toBe(true);
+    expect(isOverdue('2026-12-03T10:00:00Z', now)).toBe(false);
+    expect(queueKindOf({ pendingState: 'in_review' })).toBe('approval');
+    expect(queueKindOf({ pendingState: 'approved' })).toBeNull();
+  });
+
+  it('builds the home page’s lines, a late one as a warning', () => {
+    const now = new Date('2026-12-04T11:00:00Z');
+    const lines = newsTodoRows(
+      [
+        {
+          state: 'in_review',
+          pendingState: 'in_review',
+          pending: {
+            id: 'a',
+            number: 1,
+            state: 'in_review',
+            title: '',
+            surfaces: [],
+            emailRequested: false,
+            changeNote: '',
+            submittedAt: '2026-12-01T10:00:00Z',
+          },
+        },
+        { state: 'in_review', pendingState: 'in_review' },
+        { state: 'leader_review', pendingState: 'leader_review' },
+        { state: 'trashed', pendingState: 'leader_review' },
+      ],
+      now,
+    );
+    expect(lines).toEqual([
+      {
+        key: 'news-approval',
+        title: '2 haber ve duyuru onayını bekliyor',
+        detail: '1 tanesi 48 saati geçti',
+        href: '/news/queue?view=approval',
+        tone: 'warning',
+      },
+      {
+        key: 'news-review',
+        title: '1 haber ve duyuru ön onayını bekliyor',
+        detail: undefined,
+        href: '/news/queue?view=review',
+        tone: 'neutral',
+      },
+    ]);
+  });
+
+  it('names people core named, and a diff’s values shortly', () => {
+    expect(personName({ a: { displayName: 'Ayşe' } }, 'a')).toBe('Ayşe');
+    expect(personName({}, 'b')).toBe('—');
+    expect(personName(undefined, undefined)).toBe('—');
+    const names = (key: string) => ({ 'ana-site': 'Ana site' })[key] ?? key;
+    expect(diffValueText('surfaces', ['ana-site', 'artlab'], names)).toBe('Ana site, artlab');
+    expect(diffValueText('body', '<p>Bir <strong>iki</strong></p>')).toBe('Bir iki');
+    expect(diffValueText('cover', { mediaId: 'm', alt: 'Sahne' })).toBe('Kapak: Sahne');
+    expect(diffValueText('gallery', [{}, {}])).toBe('2 öğe');
+    expect(diffValueText('cta', null)).toBe('—');
+    expect(diffValueText('email', { requested: true })).toBe('E-posta istendi');
+    expect(diffValueText('expiresAt', '2026-12-20T10:00:00Z')).toMatch(/20 Ara 2026/);
+    expect(eventTone('approved')).toBe('success');
+    expect(eventTone('rejected')).toBe('danger');
+  });
+});
+
+describe('surface names', () => {
+  it('names a surface the person may not target by its known name', () => {
+    const name = surfaceNamer([{ key: 'ana-site', name: 'Ana site (core)' }]);
+    expect(name('ana-site')).toBe('Ana site (core)');
+    expect(name('skydays')).toBe('SkyDays');
+    expect(name('yeni-site')).toBe('yeni-site');
+    expect(surfaceNamer(undefined)('artlab')).toBe('ARTLAB');
   });
 });

@@ -13,7 +13,13 @@ import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { StateCard } from '@/components/chrome/StateCard';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { NewsTabs } from '@/components/news/NewsTabs';
-import { newsApi, type NewsKind, type NewsListView, type NewsSummary } from '@/lib/api/news';
+import {
+  newsApi,
+  type NewsKind,
+  type NewsListView,
+  type NewsPeople,
+  type NewsSummary,
+} from '@/lib/api/news';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { matchesQuery, paginateRows } from '@/lib/list-query';
 import {
@@ -48,6 +54,7 @@ const FILTERS: readonly { value: NewsListFilter; label: string }[] = [
   { value: 'waiting', label: 'Onay bekleyen' },
   { value: 'scheduled', label: 'Zamanlandı' },
   { value: 'live', label: 'Yayında' },
+  { value: 'ended', label: 'Yayından kalkan' },
 ];
 
 /** At most this many pages of 100 a list reads (core's page is 100 at most). */
@@ -61,19 +68,35 @@ function shortDate(raw?: string | null): string {
   return Number.isNaN(at.getTime()) ? '—' : DAY.format(at);
 }
 
-/** Every row (of the kind, when given) core gives this person in `views`, the latest change first. */
-export async function readNewsRows(views: NewsListView[], kind?: NewsKind): Promise<NewsSummary[]> {
+/**
+ * Every row (of the kind, when given) core gives this person in `views`, the latest change
+ * first, with the people the pages name.
+ */
+export async function readNewsList(
+  views: NewsListView[],
+  kind?: NewsKind,
+): Promise<{ rows: NewsSummary[]; people: NewsPeople }> {
   const byId = new Map<string, NewsSummary>();
+  const people: NewsPeople = {};
   for (const view of views) {
     let cursor: string | undefined;
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const answer = await newsApi.list({ view, kind, limit: 100, cursor });
       for (const row of answer.items ?? []) byId.set(row.id, row);
+      Object.assign(people, answer.people ?? {});
       if (!answer.nextCursor) break;
       cursor = answer.nextCursor;
     }
   }
-  return [...byId.values()].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  const rows = [...byId.values()].sort((a, b) =>
+    (b.updatedAt || '').localeCompare(a.updatedAt || ''),
+  );
+  return { rows, people };
+}
+
+/** Every row (of the kind, when given) core gives this person in `views`, the latest change first. */
+export async function readNewsRows(views: NewsListView[], kind?: NewsKind): Promise<NewsSummary[]> {
+  return (await readNewsList(views, kind)).rows;
 }
 
 /**
@@ -204,6 +227,9 @@ export function NewsList({ kind }: { kind: NewsKind }) {
                 label="Taslakta değişiklik"
                 className="hidden sm:inline-flex"
               />
+            ) : null}
+            {row.failingSince ? (
+              <StatusChip kind={NEWS_STATUS.failing.chip} label={NEWS_STATUS.failing.label} />
             ) : null}
             <StatusChip kind={status.chip} label={status.label} />
           </span>

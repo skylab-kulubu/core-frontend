@@ -3,7 +3,10 @@ import type {
   NewsCapabilities,
   NewsKind,
   NewsListView,
+  NewsPeople,
+  NewsPendingSummary,
   NewsSummary,
+  NewsVersionState,
   NewsView,
 } from '@/lib/api/news';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
@@ -19,13 +22,45 @@ export const NEWS_TABS = [
   { href: '/announcements', label: 'Duyurular', kind: 'duyuru' },
 ] as const satisfies ReadonlyArray<{ href: string; label: string; kind: NewsKind }>;
 
-export type NewsTabHref = (typeof NEWS_TABS)[number]['href'];
+export type NewsKindHref = (typeof NEWS_TABS)[number]['href'];
+
+/** The decisions waiting (ticket 15): the Leader's review and YK's approval, both kinds. */
+export const NEWS_QUEUE_HREF = '/news/queue';
+/** The publication's health: what fails to reach the sites, the consistency check. */
+export const NEWS_HEALTH_HREF = '/news/health';
+
+export type NewsTabHref = NewsKindHref | typeof NEWS_QUEUE_HREF | typeof NEWS_HEALTH_HREF;
+
+/** Who sees "Onay bekleyenler": a Leader (their Teams' review), YK and ADMIN, and DK reading. */
+export function showsQueue(news: NewsCapabilities | null | undefined): boolean {
+  if (!news || news.mode !== 'on') return false;
+  return news.canApprove || news.canReadAll || (news.reviewTeams?.length ?? 0) > 0;
+}
+
+/** Who sees "Yayın durumu": YK and ADMIN (who run the check), DK reading its report. */
+export function showsHealth(news: NewsCapabilities | null | undefined): boolean {
+  if (!news || news.mode !== 'on') return false;
+  return news.canManage || news.canReadAll;
+}
+
+/** The area's tabs for this person: the two kinds, then the queue and the health they may see. */
+export function newsTabsFor(
+  news: NewsCapabilities | null | undefined,
+): Array<{ href: NewsTabHref; label: string }> {
+  const tabs: Array<{ href: NewsTabHref; label: string }> = NEWS_TABS.map(({ href, label }) => ({
+    href,
+    label,
+  }));
+  if (showsQueue(news)) tabs.push({ href: NEWS_QUEUE_HREF, label: 'Onay bekleyenler' });
+  if (showsHealth(news)) tabs.push({ href: NEWS_HEALTH_HREF, label: 'Yayın durumu' });
+  return tabs;
+}
 
 /** The menu item's name and the lists' title. */
 export const NEWS_AREA_TITLE = 'Haberler ve duyurular';
 
 /** Where a kind's list and records live: /news for haber, /announcements for duyuru. */
-export function newsBase(kind: NewsKind): NewsTabHref {
+export function newsBase(kind: NewsKind): NewsKindHref {
   return kind === 'duyuru' ? '/announcements' : '/news';
 }
 
@@ -97,14 +132,16 @@ export const NEWS_STATUS: Record<NewsStatus, { label: string; chip: StatusChipKi
 };
 
 /**
- * A list row's status: what waits (at the Leader, at YK, approved for later), else whether it
- * went out, else a draft. A list row does not say whether a live News expired or was taken
- * off since (core's summary has no `publication`); its page does.
+ * A list row's status: what waits (at the Leader, at YK, approved for later), else where it
+ * stands with its readers (core's `publication`: expired, taken off, archived), else whether
+ * it went out, else a draft. An older core leaves `publication` out: then a row says only
+ * whether it went out, and its page says the rest.
  */
 export function summaryStatus(
-  row: Pick<NewsSummary, 'state' | 'pendingState' | 'live'>,
+  row: Pick<NewsSummary, 'state' | 'pendingState' | 'live' | 'publication'>,
 ): NewsStatus {
   if (row.state === 'trashed') return 'trashed';
+  if (row.publication === 'archived') return 'archived';
   switch (row.pendingState) {
     case 'leader_review':
       return 'leader';
@@ -112,14 +149,26 @@ export function summaryStatus(
       return 'review';
     case 'approved':
       return 'scheduled';
+  }
+  switch (row.publication) {
+    case 'live':
+      return 'live';
+    case 'expired':
+      return 'expired';
+    case 'unpublished':
+      return 'unpublished';
+    case 'none':
+      return 'draft';
     default:
       return row.live ? 'live' : 'draft';
   }
 }
 
 /** A published News with a draft written over it: the change is not out yet. */
-export function hasDraftOverLive(row: Pick<NewsSummary, 'state' | 'live'>): boolean {
-  return row.live && row.state === 'draft';
+export function hasDraftOverLive(
+  row: Pick<NewsSummary, 'state' | 'live' | 'publication'>,
+): boolean {
+  return row.live && row.state === 'draft' && (row.publication ?? 'live') === 'live';
 }
 
 /**
@@ -143,8 +192,11 @@ export function viewStatuses(view: NewsView): NewsStatus[] {
   return out;
 }
 
-/** The list's views: every row, the drafts, those waiting for a decision, the scheduled and the live. */
-export type NewsListFilter = 'all' | 'draft' | 'waiting' | 'scheduled' | 'live';
+/**
+ * The list's views: every row, the drafts, those waiting for a decision, the scheduled, the
+ * live, and those taken off the surfaces (expired, unpublished, archived).
+ */
+export type NewsListFilter = 'all' | 'draft' | 'waiting' | 'scheduled' | 'live' | 'ended';
 
 export function matchesFilter(row: NewsSummary, filter: NewsListFilter): boolean {
   const status = summaryStatus(row);
@@ -156,7 +208,17 @@ export function matchesFilter(row: NewsSummary, filter: NewsListFilter): boolean
     case 'scheduled':
       return status === 'scheduled';
     case 'live':
-      return status === 'live' || (row.live && status !== 'trashed');
+      // An older core says only whether it went out
+      return row.publication
+        ? row.publication === 'live' && status !== 'trashed'
+        : status === 'live' || (row.live && status !== 'trashed');
+    case 'ended':
+      return (
+        status !== 'trashed' &&
+        (row.publication === 'expired' ||
+          row.publication === 'unpublished' ||
+          row.publication === 'archived')
+      );
     default:
       return true;
   }
@@ -247,6 +309,10 @@ const CODE_MESSAGES: Record<string, string> = {
   news_not_restrictive: 'Bu değişiklik onay gerektiriyor.',
   news_email_not_requested: 'Bu sürüm e-posta istemiyor.',
   directory_unavailable: 'Ekip bilgisi okunamadı. Biraz sonra tekrar dene.',
+  news_not_manager: 'Tutarlılık denetimini YK çalıştırır.',
+  news_publisher_off: 'Yayıncı kurulu değil; karşılaştırılacak bir şey yok.',
+  news_inscribed_unavailable:
+    'Siteler sonuna kadar okunamadı; denetim yarıda kaldı. Biraz sonra tekrar dene.',
 };
 
 /**
@@ -284,4 +350,299 @@ export function isStaleNews(error: unknown): boolean {
       error.code === 'news_version_changed' ||
       error.code === 'news_not_pending')
   );
+}
+
+/** A waiting version is reminded after 48 hours (core's scheduler); the queue marks it. */
+export const NEWS_OVERDUE_MS = 48 * 60 * 60 * 1000;
+
+/** Since when a version waits for its decider: YK from the Leader's forward, else its submission. */
+export function waitingSince(pending: NewsPendingSummary | null | undefined): string | null {
+  if (!pending) return null;
+  if (pending.state === 'in_review') return pending.leaderReviewedAt ?? pending.submittedAt ?? null;
+  return pending.submittedAt ?? null;
+}
+
+/** "3 sa", "2 gün": how long a version has waited, for the queue. */
+export function waitedText(since: string | null, now: Date): string {
+  if (!since) return '—';
+  const at = Date.parse(since);
+  if (Number.isNaN(at)) return '—';
+  const minutes = Math.max(0, Math.floor((now.getTime() - at) / 60_000));
+  if (minutes < 60) return `${minutes} dk`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} sa`;
+  return `${Math.floor(hours / 24)} gün`;
+}
+
+export function isOverdue(since: string | null, now: Date): boolean {
+  if (!since) return false;
+  const at = Date.parse(since);
+  return !Number.isNaN(at) && now.getTime() - at >= NEWS_OVERDUE_MS;
+}
+
+/** A person core named in the answer, or "—" (no row, system, an older core). */
+export function personName(people: NewsPeople | null | undefined, id: string | null | undefined) {
+  if (!id) return '—';
+  return people?.[id]?.displayName?.trim() || '—';
+}
+
+/** The decisions a person waits on, as core lists them. */
+export type NewsQueueKind = 'approval' | 'review';
+
+/**
+ * The lists the queue reads for this person: YK and ADMIN the approval queue and every
+ * Team's Leader review; a Leader their Teams' review; DK every News (and the queue keeps
+ * those waiting), reading only.
+ */
+export function queueViewsFor(news: NewsCapabilities): NewsListView[] {
+  if (news.canApprove) return ['queue', 'review'];
+  if (news.canReadAll) return ['all'];
+  return (news.reviewTeams?.length ?? 0) > 0 ? ['review'] : [];
+}
+
+/** Which decision a row waits for; null when none does. */
+export function queueKindOf(row: Pick<NewsSummary, 'pendingState'>): NewsQueueKind | null {
+  if (row.pendingState === 'in_review') return 'approval';
+  if (row.pendingState === 'leader_review') return 'review';
+  return null;
+}
+
+/** A version's state in the history. */
+export const VERSION_STATE: Record<NewsVersionState, { label: string; chip: StatusChipKind }> = {
+  draft: { label: 'Taslak', chip: 'draft' },
+  leader_review: { label: 'Liderde', chip: 'pending' },
+  in_review: { label: 'Onayda', chip: 'pending' },
+  approved: { label: 'Zamanlandı', chip: 'upcoming' },
+  live: { label: 'Yayında', chip: 'live' },
+  superseded: { label: 'Önceki yayın', chip: 'ended' },
+  returned: { label: 'Geri gönderildi', chip: 'neutral' },
+  rejected: { label: 'Reddedildi', chip: 'cancelled' },
+  dropped: { label: 'Karar gelmedi', chip: 'neutral' },
+  withdrawn: { label: 'Geri çekildi', chip: 'neutral' },
+};
+
+/** The audit record's rows (core `news_events.kind`) as the timeline names them. */
+export const NEWS_EVENT_LABEL: Record<string, string> = {
+  created: 'Oluşturuldu',
+  trashed: 'Çöpe atıldı',
+  submitted: 'Gönderildi',
+  withdrawn: 'Geri çekildi',
+  forwarded: "Lider YK'ya iletti",
+  leader_returned: 'Lider geri gönderdi',
+  leader_rejected: 'Lider reddetti',
+  approved: 'Onaylandı',
+  returned: 'YK geri gönderdi',
+  rejected: 'YK reddetti',
+  approval_dropped: 'Onay düştü',
+  published: 'Yayına girdi',
+  restricted: 'Kısıtlandı',
+  unpublished: 'Yayından kaldırıldı',
+  expired: 'Süresi doldu',
+  featured_ended: 'Öne çıkarma bitti',
+  dropped: 'Karar gelmedi, taslağa döndü',
+  archived: 'Arşivlendi',
+  unarchived: 'Arşivden çıkarıldı',
+  version_restored: 'Eski sürümden taslak açıldı',
+  media_left_out: 'Kullanılamayan görsel ya da dosya çıkarıldı',
+  synced: 'Sitelere yazıldı',
+  sync_archived: 'Sitelerden kaldırıldı',
+  sync_drift: 'Sitelerdeki kayıt başkası tarafından değiştirilmişti; düzeltildi',
+  sync_recreated: 'Sitelerdeki kayıt yeniden yazıldı',
+  sync_missing: 'Sitelerde kaldırılacak kayıt bulunamadı',
+  sync_stopped: 'Sitelere yazma durdu',
+  reapplied: 'Yeniden yazılması istendi',
+};
+
+/** The tone a row takes in the timeline. */
+export function eventTone(kind: string): 'neutral' | 'brand' | 'success' | 'warning' | 'danger' {
+  switch (kind) {
+    case 'approved':
+    case 'published':
+    case 'synced':
+      return 'success';
+    case 'submitted':
+    case 'forwarded':
+      return 'brand';
+    case 'rejected':
+    case 'leader_rejected':
+    case 'sync_stopped':
+    case 'sync_missing':
+      return 'danger';
+    case 'returned':
+    case 'leader_returned':
+    case 'approval_dropped':
+    case 'dropped':
+    case 'sync_drift':
+    case 'unpublished':
+    case 'restricted':
+      return 'warning';
+    default:
+      return 'neutral';
+  }
+}
+
+/** Why someone could do it, as the timeline says it beside their name. */
+export const ACTOR_BASIS: Record<string, string> = {
+  leader: 'lider',
+  member: 'üye',
+  manager: 'YK',
+  approver: 'YK',
+  system: 'sistem',
+  import: 'içe aktarma',
+};
+
+/** The consistency check's kinds of difference, as the health page names them. */
+export const DIFFERENCE_LABEL: Record<string, string> = {
+  not_written: 'Henüz yazılmamış',
+  stale: 'Güncellenecek',
+  missing: 'Sitelerde yok',
+  archived_in_inscribed: 'Sitelerde arşivde',
+  live_in_inscribed: 'Sitelerde hâlâ yayında',
+  core_id: 'Kimlik tutmuyor',
+  core_version: 'Sürüm tutmuyor',
+  data: 'İçerik tutmuyor',
+  foreign_write: 'Başkası yazmış',
+  unknown: 'core bilmiyor',
+};
+
+/** The counts of a report that are not differences. */
+export const REPORT_COUNT_LABEL: Record<string, string> = {
+  live: 'Sitelerde yayında',
+  archived: 'Sitelerde arşivde',
+  checked: 'Karşılaştırılan',
+  pending: 'Sırada bekleyen',
+};
+
+/** A diff's field as the history names it (the editor's labels). */
+export function diffFieldName(field: string): string {
+  return newsFieldName(field) ?? (field === 'email' ? 'E-posta' : field);
+}
+
+/** Text of HTML for a diff line: tags out, white space folded. */
+function plainText(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const DIFF_DAY = new Intl.DateTimeFormat('tr-TR', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Europe/Istanbul',
+});
+
+/** A field's value in a diff, short enough for a line: names for surfaces, dates, counts. */
+export function diffValueText(
+  field: string,
+  value: unknown,
+  surfaceName: (key: string) => string = (key) => key,
+): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (Array.isArray(value)) {
+    if (!value.length) return '—';
+    if (field === 'surfaces') return value.map((key) => surfaceName(String(key))).join(', ');
+    if (field === 'tags') return value.join(', ');
+    if (field === 'links')
+      return value
+        .map((link) =>
+          link && typeof link === 'object'
+            ? String((link as { label?: string }).label ?? (link as { url?: string }).url ?? '')
+            : '',
+        )
+        .filter(Boolean)
+        .join(', ');
+    return `${value.length} öğe`;
+  }
+  if (typeof value === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
+      const at = new Date(value);
+      if (!Number.isNaN(at.getTime())) return DIFF_DAY.format(at);
+    }
+    const text = field === 'body' ? plainText(value) : value;
+    return text.length > 240 ? `${text.slice(0, 239)}…` : text || '—';
+  }
+  if (typeof value === 'boolean') return value ? 'Evet' : 'Hayır';
+  if (typeof value === 'object') {
+    const v = value as Record<string, unknown>;
+    if (field === 'cover') return v.alt ? `Kapak: ${String(v.alt)}` : 'Kapak';
+    if (field === 'cta') return [v.label, v.href].filter(Boolean).join(' · ') || '—';
+    if (field === 'seo')
+      return [v.metaTitle, v.metaDescription].filter(Boolean).map(String).join(' · ') || '—';
+    if (field === 'email') return v.requested ? 'E-posta istendi' : 'E-posta yok';
+  }
+  return String(value);
+}
+
+/** One line of the home page's "Yapılacaklar" (dashboard/home TodoRow's shape). */
+export type NewsTodoRow = {
+  key: string;
+  title: string;
+  detail?: string;
+  href: string;
+  tone: 'danger' | 'warning' | 'neutral';
+};
+
+/**
+ * The home page's lines for the decisions waiting on the person: YK's approvals ("N haber ve
+ * duyuru onayını bekliyor") and the Leaders' reviews ("… ön onayını bekliyor"), each to its
+ * view of the queue; one past 48 hours makes its line a warning.
+ */
+export function newsTodoRows(
+  rows: readonly Pick<NewsSummary, 'pendingState' | 'pending' | 'state'>[],
+  now: Date,
+): NewsTodoRow[] {
+  const out: NewsTodoRow[] = [];
+  const lines: Array<{ kind: NewsQueueKind; key: string; text: string }> = [
+    { kind: 'approval', key: 'news-approval', text: 'onayını bekliyor' },
+    { kind: 'review', key: 'news-review', text: 'ön onayını bekliyor' },
+  ];
+  for (const line of lines) {
+    const waiting = rows.filter((row) => row.state !== 'trashed' && queueKindOf(row) === line.kind);
+    if (!waiting.length) continue;
+    const late = waiting.filter((row) => isOverdue(waitingSince(row.pending), now)).length;
+    out.push({
+      key: line.key,
+      title: `${waiting.length} haber ve duyuru ${line.text}`,
+      detail: late ? `${late} tanesi 48 saati geçti` : undefined,
+      href: `${NEWS_QUEUE_HREF}?view=${line.kind}`,
+      tone: late ? 'warning' : 'neutral',
+    });
+  }
+  return out;
+}
+
+/** The lists the home page reads for those lines: YK both, a Leader their Teams' review. */
+export function todoViewsFor(news: NewsCapabilities | null | undefined): NewsListView[] {
+  if (!news || news.mode !== 'on') return [];
+  if (news.canApprove) return ['queue', 'review'];
+  return (news.reviewTeams?.length ?? 0) > 0 ? ['review'] : [];
+}
+
+/**
+ * The surfaces' names (core config/news-surfaces.json) for one the person may not target and
+ * so is not in their capabilities: DK reading, a Leader on a record YK widened.
+ */
+const SURFACE_NAMES: Record<string, string> = {
+  'ana-site': 'Ana site',
+  uygulama: 'SkyApp',
+  artlab: 'ARTLAB',
+  yildizjam: 'YıldızJam',
+  skydays: 'SkyDays',
+  arge: 'AR-GE',
+  gecekodu: 'GeceKodu',
+};
+
+/** A surface's name: core's from the capabilities, else the known name, else its key. */
+export function surfaceNamer(
+  surfaces: ReadonlyArray<{ key: string; name: string }> | null | undefined,
+): (key: string) => string {
+  return (key) =>
+    surfaces?.find((surface) => surface.key === key)?.name ?? SURFACE_NAMES[key] ?? key;
 }

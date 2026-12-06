@@ -1,4 +1,5 @@
 import type { NewsVersion } from '@/lib/api/news';
+import { toDatetimeLocal } from '@/lib/datetime-local';
 import {
   EMPTY_NEWS_FORM,
   approvalBody,
@@ -11,6 +12,9 @@ import {
   fileLabel,
   formFromVersion,
   galleryWithoutAlt,
+  isFeaturedNow,
+  restrictBody,
+  restrictTermsOf,
   linkHref,
   newsMergePatch,
   parseTags,
@@ -278,5 +282,66 @@ describe('YK’s terms', () => {
     ).toEqual({
       publishAt: null,
     });
+  });
+});
+
+describe('narrowing the live record (ticket 15)', () => {
+  const live = (over: Partial<NewsVersion> = {}) =>
+    ({
+      surfaces: ['ana-site', 'uygulama', 'artlab'],
+      approvedSurfaces: ['ana-site', 'uygulama'],
+      expiresAt: '2026-12-20T10:00:00Z',
+      ...over,
+    }) as NewsVersion;
+
+  it('starts from what readers get: YK’s surfaces, the end', () => {
+    expect(restrictTermsOf(live())).toEqual({
+      surfaces: ['ana-site', 'uygulama'],
+      expiresAt: toDatetimeLocal('2026-12-20T10:00:00Z'),
+      endFeatured: false,
+    });
+  });
+
+  it('sends only what changed, and nothing when nothing did', () => {
+    const current = restrictTermsOf(live());
+    expect(restrictBody(current, current)).toBeNull();
+    expect(restrictBody(current, { ...current, surfaces: ['ana-site'] }, ' yanlış site ')).toEqual({
+      surfaces: ['ana-site'],
+      note: 'yanlış site',
+    });
+    expect(restrictBody(current, { ...current, expiresAt: '2026-12-10T10:00' })).toEqual({
+      expiresAt: new Date('2026-12-10T10:00').toISOString(),
+    });
+    expect(restrictBody(current, { ...current, endFeatured: true })).toEqual({ endFeatured: true });
+  });
+
+  it('knows a featuring that still runs', () => {
+    const now = new Date('2026-12-05T10:00:00Z');
+    expect(
+      isFeaturedNow(
+        live({ approval: 'approved', approvedFeaturedUntil: '2026-12-06T10:00:00Z' }),
+        now,
+      ),
+    ).toBe(true);
+    // YK took the featuring off at the approval: the version's own wish is not a featuring
+    expect(
+      isFeaturedNow(live({ approval: 'approved', featuredUntil: '2026-12-06T10:00:00Z' }), now),
+    ).toBe(false);
+    expect(
+      isFeaturedNow(
+        live({
+          approvedFeaturedUntil: '2026-12-06T10:00:00Z',
+          featuredEndedAt: '2026-12-05T09:00:00Z',
+        }),
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isFeaturedNow(
+        live({ approval: 'approved', approvedFeaturedUntil: '2026-12-04T10:00:00Z' }),
+        now,
+      ),
+    ).toBe(false);
+    expect(isFeaturedNow(live(), now)).toBe(false);
   });
 });

@@ -11,10 +11,14 @@ import {
   type SaveState,
 } from '@skylab-kulubu/skylcn-ui';
 import {
+  Archive,
+  ArchiveRestore,
   ArchiveX,
   Check,
   CornerUpLeft,
   Eye,
+  GitCompare,
+  ListFilter,
   PenLine,
   RotateCw,
   Send,
@@ -37,6 +41,7 @@ import {
   uploadBodyImage,
   useMediaInfo,
 } from '@/components/news/NewsMediaFields';
+import { NewsDiff } from '@/components/news/NewsDiff';
 import { NewsLinksField } from '@/components/news/NewsLinksField';
 import { NewsPreview, type NewsPreviewData } from '@/components/news/NewsPreview';
 import { RichTextEditor } from '@/components/news/RichTextEditor';
@@ -50,6 +55,7 @@ import {
   type NewsView,
   type NewsWarning,
 } from '@/lib/api/news';
+import { ProblemError } from '@/lib/api/core';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import {
   NEWS_LIMITS,
@@ -63,15 +69,21 @@ import {
   parseTags,
   payloadFromForm,
   submitBlockers,
+  isFeaturedNow,
+  restrictBody,
+  restrictTermsOf,
   type ApprovalTerms,
   type NewsForm,
   type NewsPayload,
+  type RestrictTerms,
 } from '@/lib/news-form';
 import {
   KIND_LABEL,
   NEWS_STATUS,
   isStaleNews,
   newsProblemMessage,
+  personName,
+  surfaceNamer,
   teamLabel,
   viewStatuses,
 } from '@/lib/news-ui';
@@ -129,6 +141,20 @@ const NOTE_MISSING = new Error('note');
 const SURFACE_MISSING = new Error('surface');
 /** An action held back: what was typed could not be saved first. */
 const UNSAVED = new Error('unsaved');
+/** A narrowing that changes nothing. */
+const NOTHING_TO_RESTRICT = new Error('nothing');
+
+/** core's answers that mean the record is not where the page saw it: open it anew. */
+const MOVED_ON = new Set([
+  'news_not_published',
+  'news_archived',
+  'news_not_archived',
+  'news_trashed',
+]);
+
+function movedOn(err: unknown): boolean {
+  return isStaleNews(err) || (err instanceof ProblemError && MOVED_ON.has(err.code ?? ''));
+}
 const UNSAVED_TEXT = 'Son değişiklik kaydedilemedi; düzeltip yeniden dene.';
 
 /**
@@ -162,7 +188,7 @@ function ApprovalFields({
     onChange(next);
   };
   const at = terms.publishAt ? new Date(terms.publishAt) : null;
-  const nameOf = (key: string) => surfaces.find((surface) => surface.key === key)?.name ?? key;
+  const nameOf = surfaceNamer(surfaces);
   return (
     <div className="space-y-3">
       <fieldset className="space-y-1.5">
@@ -230,6 +256,71 @@ function NoteField({
         onChange={(event) => onChange(event.target.value)}
       />
     </label>
+  );
+}
+
+/**
+ * A narrowing of the live News (spec §7.3): the surfaces it stays on (only fewer), an earlier
+ * end, the featuring ended. It goes out at once, without YK; anything more is a new version.
+ */
+function RestrictFields({
+  current,
+  surfaces,
+  featured,
+  onChange,
+}: {
+  current: RestrictTerms;
+  surfaces: readonly NewsSurface[];
+  featured: boolean;
+  onChange: (terms: RestrictTerms) => void;
+}) {
+  const [terms, setTerms] = useState<RestrictTerms>(current);
+  const set = (change: Partial<RestrictTerms>) => {
+    const next = { ...terms, ...change };
+    setTerms(next);
+    onChange(next);
+  };
+  const nameOf = surfaceNamer(surfaces);
+  return (
+    <div className="space-y-3">
+      <fieldset className="space-y-1.5">
+        <legend className="text-muted-foreground mb-1 text-[13px]/5 font-medium">
+          Kalacağı yayın yerleri
+        </legend>
+        {current.surfaces.map((key) => (
+          <label key={key} className="text-secondary-foreground flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={terms.surfaces.includes(key)}
+              onCheckedChange={(checked) =>
+                set({
+                  surfaces: checked
+                    ? current.surfaces.filter((k) => k === key || terms.surfaces.includes(k))
+                    : terms.surfaces.filter((k) => k !== key),
+                })
+              }
+            />
+            {nameOf(key)}
+          </label>
+        ))}
+      </fieldset>
+      <DatePicker
+        label="Bitiş"
+        value={terms.expiresAt}
+        onChange={(expiresAt) => set({ expiresAt })}
+      />
+      <p className={`text-subtle-foreground -mt-2 ${TEXT_SECONDARY}`}>
+        Yalnız öne çekilebilir; bitişte kayıt sitelerden kalkar.
+      </p>
+      {featured ? (
+        <label className="text-secondary-foreground flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={terms.endFeatured}
+            onCheckedChange={(checked) => set({ endFeatured: checked === true })}
+          />
+          Öne çıkarmayı bitir
+        </label>
+      ) : null}
+    </div>
   );
 }
 
@@ -335,6 +426,7 @@ export function NewsEditor({
   const [stopped, setStopped] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
+  const [showDiff, setShowDiff] = useState(false);
   const [preview, setPreview] = useState<{
     which: 'latest' | 'pending';
     data: NewsPreviewData | null;
@@ -509,6 +601,11 @@ export function NewsEditor({
   )?.basis;
   const toLeader = ownerBasis === 'member' && !news.canManage;
   const submitLabel = toLeader ? 'Lidere sun' : 'Onaya sun';
+  // A record with no draft (a published one, or one taken off the sites) sends nothing until
+  // something is changed: the button waits, and says why where it can be read on a phone too
+  const submitWaits = Boolean(
+    view && !view.draft && !view.pending && view.live && !can.submit && !unsaved && !stopped,
+  );
   const blockers = submitBlockers(form, { kind, published });
 
   function submit() {
@@ -665,14 +762,111 @@ export function NewsEditor({
       content: <NoteField label="Not" onChange={(value) => (note.value = value)} />,
       actionLabel: 'Yayından kaldır',
       onConfirm: async () => {
-        await quietly(() => newsApi.unpublish(view.id, note.value.trim() || undefined), {
-          save: true,
-        });
+        const done = await onRecord(
+          () =>
+            quietly(() => newsApi.unpublish(view.id, note.value.trim() || undefined), {
+              save: true,
+            }),
+          'Kaldırılamadı',
+        );
+        if (!done) return;
         leaving.allowLeave();
         notify.success('Yayından kaldırıldı');
         onReload();
       },
       failure: (err) => (err === UNSAVED ? UNSAVED_TEXT : newsProblemMessage(err, 'Kaldırılamadı')),
+    });
+  }
+
+  /** Runs an action on the record; when the record moved on meanwhile, opens it anew and says so. */
+  async function onRecord(run: () => Promise<unknown>, fallback: string): Promise<boolean> {
+    try {
+      await run();
+      return true;
+    } catch (err) {
+      if (err !== UNSAVED && movedOn(err)) {
+        leaving.allowLeave();
+        onReload(newsProblemMessage(err, fallback));
+        return false;
+      }
+      throw err;
+    }
+  }
+
+  function askRestrict() {
+    const live = view?.live;
+    if (!view || !live) return;
+    const note = { value: '' };
+    const current = restrictTermsOf(live);
+    const chosen: RestrictTerms = { ...current, surfaces: [...current.surfaces] };
+    confirm({
+      title: `"${live.title || KIND_LABEL[kind]}" kısıtlansın mı?`,
+      description:
+        'Görünürlüğü yalnız azaltan değişiklik onay beklemeden yayına girer ve kayda düşer.',
+      content: (
+        <div className="space-y-3">
+          <RestrictFields
+            current={current}
+            surfaces={news.surfaces}
+            featured={isFeaturedNow(live)}
+            onChange={(next) => Object.assign(chosen, next)}
+          />
+          <NoteField label="Not" onChange={(value) => (note.value = value)} />
+        </div>
+      ),
+      actionLabel: 'Kısıtla',
+      onConfirm: async () => {
+        if (!chosen.surfaces.length) throw SURFACE_MISSING;
+        const body = restrictBody(current, chosen, note.value);
+        if (!body) throw NOTHING_TO_RESTRICT;
+        const done = await onRecord(
+          () => quietly(() => newsApi.restrict(view.id, body), { save: true }),
+          'Kısıtlanamadı',
+        );
+        if (!done) return;
+        leaving.allowLeave();
+        notify.success('Kısıtlandı');
+        onReload();
+      },
+      failure: (err) =>
+        err === SURFACE_MISSING
+          ? 'En az bir yayın yeri bırak; tamamen kaldırmak için Yayından kaldır.'
+          : err === NOTHING_TO_RESTRICT
+            ? 'Bir değişiklik seç.'
+            : err === UNSAVED
+              ? UNSAVED_TEXT
+              : newsProblemMessage(err, 'Kısıtlanamadı'),
+    });
+  }
+
+  function askArchive(restore: boolean) {
+    if (!view) return;
+    const note = { value: '' };
+    const title = shownVersion(view)?.title || KIND_LABEL[kind];
+    confirm({
+      title: restore ? `"${title}" arşivden çıkarılsın mı?` : `"${title}" arşivlensin mi?`,
+      description: restore
+        ? 'Kayıt yayına dönmez; yeniden yayımlamak için gönderilir ve YK onaylar.'
+        : 'Bekleyen sürüm taslağa döner, zamanlanmış onay düşer, yayındaysa sitelerden kalkar.',
+      content: <NoteField label="Not" onChange={(value) => (note.value = value)} />,
+      actionLabel: restore ? 'Arşivden çıkar' : 'Arşivle',
+      destructive: !restore,
+      onConfirm: async () => {
+        const text = note.value.trim() || undefined;
+        const done = await onRecord(
+          () =>
+            quietly(() =>
+              restore ? newsApi.unarchive(view.id, text) : newsApi.archive(view.id, text),
+            ),
+          restore ? 'Arşivden çıkarılamadı' : 'Arşivlenemedi',
+        );
+        if (!done) return;
+        leaving.allowLeave();
+        notify.success(restore ? 'Arşivden çıkarıldı' : 'Arşivlendi');
+        onReload();
+      },
+      failure: (err) =>
+        newsProblemMessage(err, restore ? 'Arşivden çıkarılamadı' : 'Arşivlenemedi'),
     });
   }
 
@@ -734,6 +928,16 @@ export function NewsEditor({
     ...selectedSurfaces
       .filter((key) => !news.surfaces.some((surface) => surface.key === key))
       .map((key) => ({ key, name: key })),
+  ];
+  // The Teams a new record is written for: those the person writes for; YK and ADMIN
+  // (news:manage) every Team besides (core's createAccess)
+  const ownerChoices = [
+    ...news.writableTeams.map((team) => ({ id: team.id, label: teamLabel(team) })),
+    ...(news.canManage
+      ? options.teams
+          .filter((team) => !news.writableTeams.some((own) => own.id === team.id))
+          .map((team) => ({ id: team.id, label: team.label }))
+      : []),
   ];
   const chosenEvent = options.events.find((event) => event.id === form.eventId);
   const teamItems = [
@@ -804,6 +1008,14 @@ export function NewsEditor({
             {leaderDecision ? 'Ön onayını bekliyor' : 'Onayını bekliyor'}
             {pending.submittedAt ? ` · ${when(pending.submittedAt)}` : ''}
           </p>
+          {pending.submittedBy ? (
+            <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
+              Gönderen: {personName(view?.people, pending.submittedBy)}
+              {pending.leaderReviewedBy
+                ? ` · Ön onay: ${personName(view?.people, pending.leaderReviewedBy)}`
+                : ''}
+            </p>
+          ) : null}
           {pending.changeNote ? (
             <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
               Değişiklik notu: {pending.changeNote}
@@ -826,6 +1038,19 @@ export function NewsEditor({
             <Eye aria-hidden />
             Bekleyen sürüm
           </Button>
+          {view?.live ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className={BUTTON_TEXT}
+              aria-expanded={showDiff}
+              onClick={() => setShowDiff((open) => !open)}
+            >
+              <GitCompare aria-hidden />
+              {showDiff ? 'Farkı gizle' : 'Yayındakiyle farkı'}
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"
@@ -859,15 +1084,38 @@ export function NewsEditor({
             {leaderDecision ? "YK'ya ilet" : 'Onayla'}
           </Button>
         </div>
+        {showDiff && view?.live ? (
+          <div className="border-border-subtle w-full border-t pt-3">
+            <NewsDiff
+              newsId={view.id}
+              from={view.live.number}
+              to={pending.number}
+              surfaceName={surfaceNamer(news.surfaces)}
+            />
+          </div>
+        ) : null}
       </Card>
     ) : null;
 
+  // Narrowing and taking off are for a News on the surfaces; the archive for YK and ADMIN
+  const onSurfaces = view?.publication === 'live';
+  const restricts = Boolean(can.restrict && onSurfaces && view?.live);
+  const unpublishes = Boolean(can.unpublish && onSurfaces);
+  const archives = Boolean(can.archive && view?.publication !== 'archived' && !view?.trashedAt);
+  const unarchives = Boolean(can.unarchive && view?.publication === 'archived');
   const commands =
-    view && (can.withdraw || can.unpublish || can.trash) ? (
+    view && (can.withdraw || restricts || unpublishes || archives || unarchives || can.trash) ? (
       <CommandBar label={`${KIND_LABEL[kind]} komutları`}>
         {can.withdraw ? <Command icon={Undo2} label="Geri çek" onClick={askWithdraw} /> : null}
-        {can.unpublish ? (
+        {restricts ? <Command icon={ListFilter} label="Kısıtla" onClick={askRestrict} /> : null}
+        {unpublishes ? (
           <Command icon={ArchiveX} label="Yayından kaldır" onClick={askUnpublish} />
+        ) : null}
+        {archives ? (
+          <Command icon={Archive} label="Arşivle" onClick={() => askArchive(false)} />
+        ) : null}
+        {unarchives ? (
+          <Command icon={ArchiveRestore} label="Arşivden çıkar" onClick={() => askArchive(true)} />
         ) : null}
         {can.trash ? <Command icon={Trash2} label="Çöpe at" onClick={askTrash} /> : null}
       </CommandBar>
@@ -1036,8 +1284,10 @@ export function NewsEditor({
                     onChange={(event) => update({ changeNote: event.target.value })}
                   />
                   <span className={`text-subtle-foreground block ${TEXT_SECONDARY}`}>
-                    Gönderince onaya gider; o zamana kadar yayındaki hâli kalır.
-                    {can.restrict
+                    {view?.publication === 'live'
+                      ? 'Gönderince onaya gider; o zamana kadar yayındaki hâli kalır.'
+                      : 'Sitelerde değil. Gönderince onaya gider; onaylanınca yeniden yayımlanır.'}
+                    {can.restrict && view?.publication === 'live'
                       ? ' Yalnız daraltan değişiklik (yayın yeri çıkarmak, bitişi öne almak, görsel ya da dosya kaldırmak) onaysız hemen yayına girer.'
                       : ''}
                   </span>
@@ -1055,12 +1305,12 @@ export function NewsEditor({
                   value={ownerTeamId}
                   onChange={(event) => setOwnerTeamId(event.target.value)}
                 >
-                  {news.writableTeams.map((team) => (
+                  {news.canManage ? <option value="">SKY LAB (kulüp)</option> : null}
+                  {ownerChoices.map((team) => (
                     <option key={team.id} value={team.id}>
-                      {teamLabel(team)}
+                      {team.label}
                     </option>
                   ))}
-                  {news.canManage ? <option value="">SKY LAB (kulüp)</option> : null}
                 </Select>
               </Labelled>
             )}
@@ -1264,6 +1514,15 @@ export function NewsEditor({
           {actionError ? (
             <span role="alert" className={`text-destructive ${TEXT_SECONDARY}`}>
               {actionError}
+            </span>
+          ) : null}
+          {submitWaits ? (
+            <span className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
+              {view?.publication === 'live'
+                ? 'Bir değişiklik yapınca onaya gönderebilirsin.'
+                : view?.publication === 'expired'
+                  ? 'Yeniden yayımlamak için bitişi ileri al, değişiklik notu yaz, sonra onaya sun.'
+                  : 'Yeniden yayımlamak için değişiklik notu yaz, sonra onaya sun.'}
             </span>
           ) : null}
         </div>

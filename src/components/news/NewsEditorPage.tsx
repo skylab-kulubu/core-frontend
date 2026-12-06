@@ -1,5 +1,6 @@
 'use client';
 
+import { TabsNav } from '@skylab-kulubu/skylcn-ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyState, Forbidden } from '@/components/chrome/PageState';
@@ -8,6 +9,7 @@ import { StateCard } from '@/components/chrome/StateCard';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import { NewsEditor } from '@/components/news/NewsEditor';
+import { NewsHistory } from '@/components/news/NewsHistory';
 import { readNewsRows } from '@/components/news/NewsList';
 import { useAuth } from '@/context/AuthContext';
 import { ProblemError } from '@/lib/api/core';
@@ -29,8 +31,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * A haber's or a duyuru's page: a new one (`id` left out) or core's record. An old address
  * that names the record by its slug (the announcement editor's, before core) opens it too.
+ * A record has two tabs: İçerik (the editor, or the version to decide) and Geçmiş (its
+ * versions, their differences and the audit record).
  */
-export function NewsEditorPage({ kind, id }: { kind: NewsKind; id?: string }) {
+export function NewsEditorPage({
+  kind,
+  id,
+  section = 'content',
+}: {
+  kind: NewsKind;
+  id?: string;
+  section?: 'content' | 'history';
+}) {
   const router = useRouter();
   // The router for the reads below, which must not start again when it is drawn anew
   const routerRef = useRef(router);
@@ -62,13 +74,18 @@ export function NewsEditorPage({ kind, id }: { kind: NewsKind; id?: string }) {
         // An old address: the slug of a record core imported, a haber's or a duyuru's
         const rows = await readNewsRows(listViewsFor(caps));
         const found = rows.find((row) => row.slug === recordId);
-        if (found) routerRef.current.replace(`${newsBase(found.kind)}/${found.id}`);
+        if (found)
+          routerRef.current.replace(
+            `${newsBase(found.kind)}/${found.id}${section === 'history' ? '/history' : ''}`,
+          );
         else setMissing(true);
         return;
       }
       const next = await newsApi.get(recordId);
       if (next.kind !== kind) {
-        routerRef.current.replace(`${newsBase(next.kind)}/${next.id}`);
+        routerRef.current.replace(
+          `${newsBase(next.kind)}/${next.id}${section === 'history' ? '/history' : ''}`,
+        );
         return;
       }
       setView(next);
@@ -78,7 +95,7 @@ export function NewsEditorPage({ kind, id }: { kind: NewsKind; id?: string }) {
       else setError(newsProblemMessage(err, 'Kayıt yüklenemedi'));
     }
     // `ready` starts the first read once core answered; later answers do not read again
-  }, [recordId, kind, ready]);
+  }, [recordId, kind, ready, section]);
 
   useEffect(() => {
     void load();
@@ -92,15 +109,51 @@ export function NewsEditorPage({ kind, id }: { kind: NewsKind; id?: string }) {
   if (capabilities.status === 'ready' && capabilities.data.news?.mode !== 'on') {
     return <StateCard title="Haber ve duyuru yazımı kapalı" />;
   }
-  if (!news || !showsNews(news)) return <Forbidden pageTitle={title} />;
-  if (!recordId && !canCreateNews(news)) return <Forbidden pageTitle={title} />;
+  if (!news) return <Forbidden pageTitle={title} />;
+  // A record is core's to show or not (a member's own draft stays theirs to read after the
+  // Team keeps News to its Leaders again); a new one needs someone who writes
+  if (!recordId && (!showsNews(news) || !canCreateNews(news))) {
+    return <Forbidden pageTitle={title} />;
+  }
   if (missing) return <EmptyState kind="failed" title="Kayıt bulunamadı" />;
   if (error) return <EmptyState kind="failed" title={error} onRetry={() => void load()} />;
   if (recordId && !view) return <PageSkeleton variant="detail" />;
 
+  const tabs =
+    view && recordId ? (
+      <TabsNav
+        aria-label={title}
+        items={[
+          { href: `${base}/${view.id}`, label: 'İçerik' },
+          { href: `${base}/${view.id}/history`, label: 'Geçmiş' },
+        ]}
+        activeHref={section === 'history' ? `${base}/${view.id}/history` : `${base}/${view.id}`}
+      />
+    ) : null;
+
+  if (section === 'history' && view) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title={title} />
+        {tabs}
+        <NewsHistory
+          view={view}
+          kind={kind}
+          news={news}
+          flash={flash}
+          onReload={(message) => {
+            setFlash(message ?? null);
+            void load();
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader title={title} />
+      {tabs}
       <NewsEditor
         key={`${recordId ?? 'new'}-${round}`}
         kind={kind}
