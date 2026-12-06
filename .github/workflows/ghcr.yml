@@ -10,6 +10,9 @@ name: GHCR
 #   compared, not the commit. When main already built the production image of this tree, its tags
 #   are copied to production and <sha> (promote, no rebuild) and production deploys; otherwise
 #   (a hotfix straight on production) it is built as before.
+# Every pushed image gets a GitHub artifact attestation (SLSA build provenance, signed by this
+# workflow); promote verifies it before it moves production and stops when it does not hold
+# (ADR 0105 G24).
 # - a v* tag: the production image -> <sha>; any other manual run: the sandbox image -> <sha>.
 # One check: gate.
 on:
@@ -126,6 +129,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # GitHub artifact attestation of the pushed image.
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -165,7 +171,8 @@ jobs:
             echo "account_url=" >> "$GITHUB_OUTPUT"
             echo "include_playground=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v6
         with:
           context: .
           push: ${{ matrix.tags != '' }}
@@ -185,6 +192,14 @@ jobs:
           # Layer cache per image (dependencies, the playground): a pull request reads main's.
           cache-from: type=gha,scope=${{ matrix.variant }}
           cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope={0}', matrix.variant) || '' }}
+      - name: Attest the pushed image (GitHub artifact attestation)
+        if: matrix.tags != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
       - name: Notify Dokploy
         if: matrix.hook != 'none'
         env:
@@ -213,6 +228,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Reads the tested image's attestation.
+      attestations: read
     steps:
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -220,16 +237,44 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # ADR 0105 G24: main's image must carry this repository's attestation, signed by this workflow
+      # on a GitHub-hosted runner. Otherwise the job fails here: nothing is promoted or rebuilt.
+      - name: Verify the tested image's attestation
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ needs.scope.outputs.promote-from }}
+          SIGNER: ${{ github.repository }}/.github/workflows/ghcr.yml
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect --raw "$SOURCE" | sha256sum | cut -d' ' -f1)
+          [[ $digest =~ ^[0-9a-f]{64}$ ]]
+          # Three tries for a network error; a failed verification also fails the job after the third.
+          for i in 1 2 3; do
+            if gh attestation verify "oci://$IMAGE@sha256:$digest" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$SIGNER" \
+              --deny-self-hosted-runners; then
+              echo "digest=sha256:$digest" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if (( i < 3 )); then sleep 10; fi
+          done
+          echo "$SOURCE (sha256:$digest) has no valid attestation from $GITHUB_REPOSITORY signed by $SIGNER: not promoted, not rebuilt." >&2
+          exit 1
       - name: Promote main's production image
         env:
           SOURCE: ${{ needs.scope.outputs.promote-from }}
+          VERIFIED: ${{ steps.verify.outputs.digest }}
         run: |
           set -euo pipefail
           digest() { docker buildx imagetools inspect --raw "$1" | sha256sum | cut -d' ' -f1; }
-          source_digest=$(digest "$SOURCE")
+          # The verified digest is promoted, even if the tag moved in between.
+          [[ $VERIFIED =~ ^sha256:[0-9a-f]{64}$ ]]
+          source_digest=${VERIFIED#sha256:}
           targets=("$IMAGE:production" "$IMAGE:$GITHUB_SHA")
           docker buildx imagetools create --prefer-index=false \
-            --tag "${targets[0]}" --tag "${targets[1]}" "$SOURCE"
+            --tag "${targets[0]}" --tag "${targets[1]}" "$IMAGE@$VERIFIED"
           for target in "${targets[@]}"; do
             test "$(digest "$target")" = "$source_digest"
           done
