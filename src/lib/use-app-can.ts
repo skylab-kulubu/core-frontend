@@ -141,9 +141,8 @@ export function useTeamDecide(): TeamDecide {
 
 /**
  * The Owner teams the caller leads, by name: core's `teams` with `LEADER`
- * once its answer is in (a Sub-team led from above included; a path the group
- * rule misreads, such as `/X/LIDERLER/ALT`, left out), the group rule's until
- * then or when it cannot be read. Each write still asks teamDecision.
+ * once its answer is in (a Sub-team led from above included), the group rule's
+ * (leaderOwnerTeams) until then or when it cannot be read. Each write still asks teamDecision.
  */
 export function leaderTeamsOf(state: CapabilitiesState, groups: readonly string[]): string[] {
   if (state.status !== 'ready') return leaderOwnerTeams(groups);

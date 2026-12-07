@@ -59,10 +59,12 @@ export function isLeader(groups: readonly string[]): boolean {
   return groups.some(isLeaderGroupPath);
 }
 
+/** The Owner teams the person leads by the group rule: the segment right above a Leader group (ownerLevels). */
 export function leaderOwnerTeams(groups: readonly string[]): string[] {
   const teams = new Set<string>();
   for (const g of groups) {
-    const match = g.match(/\/([^/]+)\/(LIDERLER|KOORDINATORLER)(\/|$)/);
+    if (isPrivileged([g])) continue;
+    const match = g.match(/\/([^/]+)\/(LIDERLER|KOORDINATORLER)$/);
     if (match) teams.add(match[1]);
   }
   return [...teams];

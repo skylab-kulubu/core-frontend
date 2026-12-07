@@ -27,6 +27,7 @@ import {
   isLeaderGroupPath,
   isPrivileged,
   isTeamGroupPath,
+  leaderOwnerTeams,
   ownerLevels,
 } from './groups';
 import { OTHER_TEAM, TEAM, personas, type Persona, type PersonaKey } from '@/test/personas';
@@ -187,6 +188,22 @@ describe('the group rule, persona by persona', () => {
     expect(canRevokeCertificates([`/UYELER/ARGE/${TEAM}`], ['certificate:revoke'], TEAM)).toBe(
       true,
     );
+  });
+});
+
+describe('the teams a person leads', () => {
+  it('agrees with ownerLevels: the segment right above a Leader group, no Privileged root', () => {
+    expect(leaderOwnerTeams(personas.leader.groups)).toEqual([TEAM]);
+    expect(leaderOwnerTeams(personas.coordinator.groups)).toEqual([TEAM]);
+    expect(leaderOwnerTeams(personas.subTeamLeader.groups)).toEqual(['CV']);
+    expect(leaderOwnerTeams(personas.formerLeader.groups)).toEqual([]);
+    expect(leaderOwnerTeams(personas.leaderSubgroup.groups)).toEqual([]);
+    expect(leaderOwnerTeams(['/UYELER/DK/LIDERLER'])).toEqual([]);
+    for (const persona of Object.values(personas)) {
+      for (const team of leaderOwnerTeams(persona.groups)) {
+        expect(ownerLevels(persona.groups, team)).toContain('LEADER');
+      }
+    }
   });
 });
 
