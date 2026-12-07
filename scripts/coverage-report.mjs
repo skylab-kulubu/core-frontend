@@ -146,7 +146,7 @@ export function report({ current, base, baseSha, headSha, changed, full }) {
       const reached = others.sort((a, b) => current[b].lines.covered - current[a].lines.covered);
       lines.push(
         '',
-        'Koşan testlerin ulaştığı öteki dosyalar (yalnız bu testlerle; main bütün takımla):',
+        'Değişen testlerin yüklediği öteki dosyalar (yalnız bu testlerle; main bütün takımla):',
         '',
         '| Dosya | Bu testlerle | main |',
         '| --- | ---: | ---: |',
