@@ -257,4 +257,13 @@ describe('Çekiliş page', () => {
     await renderRaffles();
     expect(await screen.findByText('Bu etkinlikte çekiliş yetkin yok')).toBeInTheDocument();
   });
+
+  it('lets a DK member draw no raffle', async () => {
+    signInAs(['/UYELER/DK']);
+    await renderRaffles();
+    // DK neither edits the Event nor assigns its Tickets: the tab says so and asks core nothing
+    expect(await screen.findByText('Bu etkinlikte çekiliş yetkin yok')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Çek' })).not.toBeInTheDocument();
+    expect(rafflesApi.list).not.toHaveBeenCalled();
+  });
 });

@@ -123,4 +123,31 @@ describe('Event Sertifikalar tab', () => {
     expect(screen.queryByText('Sertifika bilgileri yüklenemedi')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Katılımı kapat/ })).not.toBeInTheDocument();
   });
+
+  it('shows a DK member the rule and the template, with nothing to bind or issue', async () => {
+    signInAs(['/UYELER/DK']);
+    (certificatesApi.summary as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    (certificatesApi.attendance as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    (certificatesApi.eventTemplate as jest.Mock).mockResolvedValue({
+      resolution: {
+        source: 'ownerTeam',
+        template: {
+          id: 't-team',
+          name: 'GECEKODU sertifikası',
+          ownerTeam: 'GECEKODU',
+          system: false,
+        },
+        version: { version: 2 },
+      },
+      eventTemplate: null,
+      choices: [],
+    });
+    await renderEventTab(<EventCertificatesPage />, '/events/e1/certificates');
+    expect(await screen.findByRole('heading', { name: 'Kural ve şablon' })).toBeInTheDocument();
+    expect(await screen.findByText('GECEKODU ekip şablonu · v2')).toBeInTheDocument();
+    for (const name of ['Elle ver', 'Etkinliğe özel şablon oluştur', 'Ekip şablonlarından seç']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: /Katılımı kapat/ })).not.toBeInTheDocument();
+  });
 });
