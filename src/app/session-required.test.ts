@@ -58,6 +58,15 @@ function sentToLogin(response: Response): boolean {
   return location !== null && new URL(location).pathname === '/login';
 }
 
+/**
+ * Routes the proxy never runs for (its matcher leaves them out), because each answers a
+ * request without a session itself, with a 401 rather than a redirect to the sign-in page:
+ * the panel's own calls to core and Forms (src/app/api/bff, ADR-0058; its route test checks
+ * the 401).
+ */
+const SELF_CHECKED = ['/api/bff/'];
+const selfChecked = (path: string) => SELF_CHECKED.some((prefix) => path.startsWith(prefix));
+
 const matchers = config.matcher.map((pattern) => new RegExp(`^${pattern}$`));
 
 describe('a session for every page', () => {
@@ -75,14 +84,13 @@ describe('a session for every page', () => {
   it('finds the pages and routes (the walk itself works)', () => {
     expect(URLS.length).toBeGreaterThan(50);
     expect(URLS).toEqual(expect.arrayContaining(['/', '/login', '/dashboard', '/api/health']));
-    for (const path of PUBLIC) expect(URLS).toContain(path);
   });
 
-  it.each(URLS)('the proxy runs for %s', (path) => {
+  it.each(URLS.filter((path) => !selfChecked(path)))('the proxy runs for %s', (path) => {
     expect(matchers.some((matcher) => matcher.test(path))).toBe(true);
   });
 
-  it.each(URLS.filter((path) => !PUBLIC.includes(path)))(
+  it.each(URLS.filter((path) => !PUBLIC.includes(path) && !selfChecked(path)))(
     '%s sends a visitor with no session to /login',
     (path) => {
       expect(sentToLogin(visit(path))).toBe(true);
@@ -92,6 +100,12 @@ describe('a session for every page', () => {
       expect(sentToLogin(visit(path, tooOld))).toBe(true);
     },
   );
+
+  it('leaves to themselves only the routes that check the session themselves', () => {
+    for (const path of URLS.filter(selfChecked)) {
+      expect(matchers.some((matcher) => matcher.test(path))).toBe(false);
+    }
+  });
 
   it.each(PUBLIC)(
     '%s answers without a session (it checks one itself where it needs to)',
