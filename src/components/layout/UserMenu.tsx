@@ -72,19 +72,26 @@ export function UserMenu({
   const { theme, setTheme } = useTheme();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={`Hesap: ${name}`} title={name} className={ACCOUNT_BUTTON}>
-        <span className="hidden max-w-[16ch] truncate text-sm font-medium md:inline">{name}</span>
+      {/* Named "Hesap: <name>" from its own text, the visible name inside it (WCAG 2.5.3): a
+          screen-reader-only label, the visible name and the avatar's initials hidden from it */}
+      <DropdownMenuTrigger title={name} className={ACCOUNT_BUTTON}>
+        <span className="sr-only">{`Hesap: ${name}`}</span>
+        <span aria-hidden className="hidden max-w-[16ch] truncate text-sm font-medium md:inline">
+          {name}
+        </span>
         <ChevronDown
           aria-hidden
           className="text-muted-foreground hidden size-3.5 shrink-0 transition-transform group-data-popup-open:rotate-180 md:block"
         />
-        <Avatar
-          name={name}
-          email={user.email}
-          src={profilePictureSrc(user)}
-          size="sm"
-          className={cn('text-2xs size-8', AVATAR_TONES[avatarTone(name, user.email)])}
-        />
+        <span aria-hidden className="contents">
+          <Avatar
+            name={name}
+            email={user.email}
+            src={profilePictureSrc(user)}
+            size="sm"
+            className={cn('text-2xs size-8', AVATAR_TONES[avatarTone(name, user.email)])}
+          />
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-64">
         <div className="flex items-center gap-3 px-2 py-2">
