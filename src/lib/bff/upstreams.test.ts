@@ -46,12 +46,18 @@ describe('upstreamFor: core', () => {
     },
   );
 
-  it.each(['/api/bff/core/v1/metrics', '/api/bff/core/v1/metrics/x'])(
-    'refuses %s: internal only',
-    (path) => {
-      expect(upstreamFor('GET', path, '', CORE)).toEqual({ refused: 404 });
-    },
-  );
+  it.each([
+    '/api/bff/core/v1/metrics',
+    '/api/bff/core/v1/metrics/',
+    '/api/bff/core/v1/metrics/x',
+    '/api/bff/core/v1/METRICS',
+    '/api/bff/core/v1/Metrics',
+    '/api/bff/core/v1/%6detrics',
+    '/api/bff/core/v1/%6Detrics',
+    '/api/bff/core/v1/metrics;x',
+  ])('refuses %s: internal only, however it is spelled', (path) => {
+    expect(upstreamFor('GET', path, '', CORE)).toEqual({ refused: 404 });
+  });
 
   it.each(['OPTIONS', 'TRACE', 'CONNECT', 'PROPFIND'])('refuses the method %s', (method) => {
     expect(upstreamFor(method, '/api/bff/core/v1/events', '', CORE)).toEqual({ refused: 405 });

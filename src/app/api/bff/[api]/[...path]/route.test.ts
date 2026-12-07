@@ -10,6 +10,7 @@ import {
   fakeCookieStore,
 } from '@/test/server/cookie-store';
 import { saveEnv } from '@/test/server/env';
+import { REFRESH_TIMEOUT_MS } from '@/lib/auth/oauth2';
 import { accessToken, idToken } from '@/test/server/jwt';
 
 jest.mock('next/headers', () => ({
@@ -283,6 +284,33 @@ describe('/api/bff/{core|forms}', () => {
 
     const response = await GET(call('GET', '/api/bff/core/v1/events'));
 
+    expect(response.status).toBe(401);
+    expect(jar.sentNames()).toEqual([]);
+  });
+
+  it('keeps the session when Keycloak does not answer the refresh in time', async () => {
+    const jar = signedIn({
+      '__Host-auth_token': accessToken(-60),
+      '__Host-refresh_token': 'refresh-1',
+      '__Host-session_auth_time': signedInAgo(3600),
+    });
+    const deadlines: number[] = [];
+    jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      deadlines.push(ms);
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), 10);
+      return controller.signal;
+    });
+    global.fetch = jest.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    ) as typeof fetch;
+
+    const response = await GET(call('GET', '/api/bff/core/v1/events'));
+
+    expect(deadlines).toEqual([REFRESH_TIMEOUT_MS]);
     expect(response.status).toBe(401);
     expect(jar.sentNames()).toEqual([]);
   });

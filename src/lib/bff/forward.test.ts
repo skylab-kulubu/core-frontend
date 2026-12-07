@@ -246,6 +246,42 @@ describe('forward', () => {
     expect(deleted.body).toBeNull();
   });
 
+  it('answers 504 when the API has not started its answer in time', async () => {
+    let signal: AbortSignal | undefined;
+    const fetchImpl = jest.fn(
+      (_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          signal = init?.signal ?? undefined;
+          signal?.addEventListener('abort', () => reject(signal?.reason));
+        }),
+    ) as unknown as typeof fetch;
+    const response = await forward(incoming('GET'), UPSTREAM, TOKEN, fetchImpl, 20);
+    expect(response.status).toBe(504);
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('passes a body that streams past the timeout on whole: the timeout ends with the headers', async () => {
+    let signal: AbortSignal | undefined;
+    const fetchImpl = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode('a;b\n'));
+          setTimeout(() => {
+            controller.enqueue(encoder.encode('c;d\n'));
+            controller.close();
+          }, 60);
+        },
+      });
+      return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/csv' } });
+    }) as unknown as typeof fetch;
+    const response = await forward(incoming('GET'), UPSTREAM, TOKEN, fetchImpl, 20);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('a;b\nc;d\n');
+    expect(signal?.aborted).toBe(false);
+  });
+
   it('gives up with the page: the call is cancelled when the browser goes away', async () => {
     const controller = new AbortController();
     let signal: AbortSignal | undefined;

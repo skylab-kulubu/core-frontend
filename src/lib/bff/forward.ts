@@ -36,8 +36,10 @@ const RESPONSE_HEADERS = [
 export const MAX_BODY_BYTES = 51 * 1024 * 1024;
 
 /**
- * How long a call may take: Cloudflare cuts a proxied request at 100 s, so neither the page nor
- * the panel's server gets a longer answer through it anyway.
+ * How long the API may take to answer (its status and headers): Cloudflare cuts a proxied request
+ * whose answer has not started in 100 s, so the page would not get a later one anyway. The body
+ * that follows streams for as long as the page reads it (an export, a file), as through Cloudflare;
+ * the page going away still cancels it.
  */
 export const UPSTREAM_TIMEOUT_MS = 100_000;
 
@@ -110,13 +112,15 @@ export type ForwardedRequest = {
 /**
  * Sends `request` to `upstream` as the signed-in admin and streams the answer back: its status and
  * body as the API gave them, with RESPONSE_HEADERS and the token's tag. A redirect is not followed
- * (502: no API the page calls answers one); no answer is 502, or 504 past UPSTREAM_TIMEOUT_MS.
+ * (502: no API the page calls answers one); no answer is 502, or 504 when it has not started within
+ * `timeoutMs`.
  */
 export async function forward(
   request: ForwardedRequest,
   upstream: Upstream,
   accessToken: string,
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
+  timeoutMs: number = UPSTREAM_TIMEOUT_MS,
 ): Promise<Response> {
   const method = request.method.toUpperCase();
   const headers = new Headers();
@@ -137,7 +141,12 @@ export async function forward(
     body = capped(request.body, MAX_BODY_BYTES);
   }
 
-  const timeout = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
+  // Until the answer starts only: aborting later would cut its body (UPSTREAM_TIMEOUT_MS)
+  const deadline = new AbortController();
+  const timer = setTimeout(
+    () => deadline.abort(new DOMException('The API did not answer in time', 'TimeoutError')),
+    timeoutMs,
+  );
   let response: Response;
   try {
     response = await fetchImpl(upstream.url, {
@@ -148,11 +157,13 @@ export async function forward(
       ...(body ? { duplex: 'half' } : {}),
       redirect: 'manual',
       cache: 'no-store',
-      signal: AbortSignal.any([request.signal, timeout]),
+      signal: AbortSignal.any([request.signal, deadline.signal]),
     } as RequestInit & { duplex?: 'half' });
   } catch {
     if (body?.over()) return bffProblem(413);
-    return bffProblem(timeout.aborted ? 504 : 502);
+    return bffProblem(deadline.signal.aborted ? 504 : 502);
+  } finally {
+    clearTimeout(timer);
   }
 
   if (response.status >= 300 && response.status < 400 && response.status !== 304) {

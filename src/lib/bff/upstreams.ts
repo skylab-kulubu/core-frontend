@@ -8,7 +8,8 @@ import { CORE_API_URL } from '@/lib/api/core-url';
  *
  * - core: every `/v1/…` path, as Duende BFF maps a local prefix to a remote API. core checks each
  *   call against the token itself; a list of core's resources here would break every new screen
- *   that forgot to extend it. `/v1/metrics` is refused (internal only, the edge answers 404).
+ *   that forgot to extend it. `/v1/metrics` is refused in any spelling (internal only: the edge
+ *   and core itself answer 404 to a call from outside, this is a third lock).
  * - forms: only the shapes the panel calls today (src/lib/api/skyforms.ts).
  * - The CMS: the page no longer calls it (news go through core since #256), so it has no entry.
  *
@@ -72,7 +73,8 @@ const FORMS_SHAPES: readonly FormsShape[] = [
 function apiPath(api: BffApi, method: string, path: string): string | UpstreamRefusal {
   if (api === 'core') {
     if (!path.startsWith('/v1/')) return { refused: 404 };
-    if (path === '/v1/metrics' || path.startsWith('/v1/metrics/')) return { refused: 404 };
+    // However it is spelled: core's router ignores case, and a layer may decode `%6D` to `m`
+    if (/^\/v1\/metrics(?:[/;]|$)/i.test(decodeURIComponent(path))) return { refused: 404 };
     return path;
   }
   const shape = FORMS_SHAPES.find((candidate) => candidate.path.test(path));
