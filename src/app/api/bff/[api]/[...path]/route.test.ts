@@ -275,7 +275,7 @@ describe('/api/bff/{core|forms}', () => {
     for (const name of jar.sentNames()) expect(jar.sent(name)).toEqual(expiredCookie());
   });
 
-  it('keeps the session when Keycloak cannot be reached, since the refresh token may still be good', async () => {
+  it('keeps the session when Keycloak cannot be reached, since the refresh token may still be good (503, not 401)', async () => {
     const jar = signedIn({
       '__Host-auth_token': accessToken(-60),
       '__Host-refresh_token': 'refresh-1',
@@ -285,7 +285,9 @@ describe('/api/bff/{core|forms}', () => {
 
     const response = await GET(call('GET', '/api/bff/core/v1/events'));
 
-    expect(response.status).toBe(401);
+    // Not 401: the page leaves for the login only when the session is over
+    expect(response.status).toBe(503);
+    expect(response.headers.get('content-type')).toBe('application/problem+json');
     expect(jar.sentNames()).toEqual([]);
   });
 
@@ -312,7 +314,7 @@ describe('/api/bff/{core|forms}', () => {
     const response = await GET(call('GET', '/api/bff/core/v1/events'));
 
     expect(deadlines).toEqual([REFRESH_TIMEOUT_MS]);
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(503);
     expect(jar.sentNames()).toEqual([]);
   });
 

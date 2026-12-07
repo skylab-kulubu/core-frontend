@@ -43,7 +43,9 @@ function legacySessionCookieNames(): string[] {
 
 /**
  * The session's access token. Only the current names count: an unprefixed cookie is ignored when
- * the session is Secure, because a sibling subdomain could have planted it.
+ * the session is Secure, because a sibling subdomain could have planted it. The second copy
+ * (`access_token`) is read only for a session an older image wrote; drop it with the server
+ * session (ADR-0058 transition step 3), when every cookie session ends anyway.
  */
 export function readSessionAccessToken(cookies: CookieReader): string | null {
   const names = sessionCookieNames();

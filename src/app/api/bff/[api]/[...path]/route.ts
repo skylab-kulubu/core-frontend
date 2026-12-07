@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { panelOrigin } from '@/lib/auth/oauth2';
-import { serverAccessToken } from '@/lib/auth/server-access-token';
+import { serverSession } from '@/lib/auth/server-access-token';
 import { bffProblem, forward } from '@/lib/bff/forward';
 import { csrfRefusal } from '@/lib/bff/request-guard';
 import { BFF_METHODS, upstreamFor } from '@/lib/bff/upstreams';
@@ -12,7 +12,8 @@ import { BFF_METHODS, upstreamFor } from '@/lib/bff/upstreams';
  * token on the call and streams the answer back.
  *
  * In this order, each step before the session is read: the CSRF checks (request-guard.ts, 403),
- * the known APIs and paths (upstreams.ts, 404/405/400), then the session (401 without one). The
+ * the known APIs and paths (upstreams.ts, 404/405/400), then the session (401 without one, after
+ * which the page goes to the login; 503 when Keycloak could not refresh it, and the page stays). The
  * proxy (src/proxy.ts) leaves these paths alone, so it neither buffers a body nor answers a call
  * with a redirect to the login.
  */
@@ -29,9 +30,12 @@ async function handle(request: NextRequest): Promise<Response> {
     return bffProblem(upstream.refused, upstream.refused === 405 ? upstream.allow : undefined);
   }
 
-  const token = await serverAccessToken();
-  if (!token) return bffProblem(401);
-  return forward(request, upstream, token);
+  const session = await serverSession();
+  if ('refused' in session) {
+    if (session.refused === 503) console.warn('BFF: the session could not be refreshed now');
+    return bffProblem(session.refused);
+  }
+  return forward(request, upstream, session.token);
 }
 
 export const GET = handle;

@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import { MotionGlobalConfig } from 'motion/react';
 import { clearCoreReads } from '@/lib/api/core-read-cache';
 import { processRefreshStore } from '@/lib/auth/refresh-store';
+import { forgetSessionEnded } from '@/lib/auth/session-ended';
 import { forgetNotedTokenTag } from '@/lib/auth/session-renewal';
 
 // React asks for this flag before it lets state updates run through act(). Testing
@@ -33,10 +34,11 @@ if (typeof window !== 'undefined') {
   }
 }
 
-// The page keeps core's recent answers and the last token tag in memory, the server its recent
-// refreshes; each test starts without
+// The page keeps core's recent answers, the token tags and whether its session ended in memory,
+// the server its recent refreshes; each test starts without
 afterEach(() => {
   forgetNotedTokenTag();
+  forgetSessionEnded();
   clearCoreReads();
   processRefreshStore.clear();
 });
