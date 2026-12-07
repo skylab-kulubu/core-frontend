@@ -1,14 +1,13 @@
 name: Test
 
-# Jest. A pull request runs the tests that the changed files reach (--changedSince the base
-# branch, through the import graph), so the check stays short; a change to the setup, the
-# dependencies or the config runs the whole suite, as main always does.
-# Not in ghcr.yml's gate: a separate check, which branch protection can require later.
+# Jest, the whole suite, with coverage, on every pull request and on main.
 #
-# Coverage, with no threshold (it informs, it fails nothing): main measures the whole
-# suite and keeps the summary as an artifact; a pull request measures the source files it
-# changes and compares them with main's last summary, in the job summary and in one
-# comment on the pull request (scripts/coverage-report.mjs).
+# Coverage has no threshold: it informs, it fails nothing (sector audit T5). main keeps its
+# summary as an artifact; a pull request compares its own with main's last one and writes
+# the report (scripts/coverage-report.mjs) to the job summary and to one comment on the
+# pull request, kept up to date. The whole suite runs on a pull request so the two sets of
+# numbers come from the same tests (a subset run measures a file by fewer tests than main).
+# Not in ghcr.yml's gate: a separate check, which branch protection can require later.
 on:
   pull_request:
     paths-ignore: ['docs/**', '**/*.md']
@@ -39,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # --changedSince needs the base branch's history
+          # the files a pull request changes, against its base branch
           fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@v4
@@ -49,34 +48,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Jest
-        id: jest
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          coverage=(--coverage --coverageReporters=json-summary)
-          if [[ $EVENT == pull_request ]]; then
-            git diff --name-only --diff-filter=d "origin/$BASE...HEAD" > "$RUNNER_TEMP/changed.txt"
-            # Setup, dependencies and config reach every test: then the whole suite
-            if grep -qE '^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|jest\.config\.cjs|tsconfig\.json|src/test/setup/)' "$RUNNER_TEMP/changed.txt"; then
-              echo full=true >> "$GITHUB_OUTPUT"
-              pnpm exec jest --ci "${coverage[@]}"
-            else
-              # Measured: only the changed source files, by the tests that reach them
-              measured=()
-              while IFS= read -r file; do measured+=("--collectCoverageFrom=$file"); done \
-                < <(node scripts/coverage-report.mjs --list "$RUNNER_TEMP/changed.txt")
-              if ((${#measured[@]})); then
-                pnpm exec jest --ci --changedSince="origin/$BASE" "${coverage[@]}" "${measured[@]}"
-              else
-                pnpm exec jest --ci --changedSince="origin/$BASE"
-              fi
-            fi
-          else
-            pnpm exec jest --ci "${coverage[@]}"
-            node scripts/coverage-report.mjs --current coverage/coverage-summary.json --full >> "$GITHUB_STEP_SUMMARY"
-          fi
+        run: pnpm exec jest --ci --coverage --coverageReporters=json-summary
       - name: Keep main's coverage summary
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
@@ -84,7 +56,15 @@ jobs:
           name: jest-coverage-summary
           path: coverage/coverage-summary.json
           retention-days: 90
-      - name: Coverage report
+      - name: Coverage report (main)
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          node scripts/coverage-report.mjs --current coverage/coverage-summary.json \
+            --head-sha "$SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Coverage report (pull request)
         if: github.event_name == 'pull_request'
         # Information only: a report that cannot be written fails nothing
         continue-on-error: true
@@ -92,24 +72,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          FULL: ${{ steps.jest.outputs.full }}
+          BASE: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          git diff --name-only --diff-filter=d "origin/$BASE...HEAD" > "$RUNNER_TEMP/changed.txt"
           base=()
           run=$(gh run list -R "$REPO" --workflow test.yml --branch main --event push --status success \
-            -L 1 --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"' || true)
+            -L 1 --json databaseId,headSha -q '.[0] // empty | "\(.databaseId) \(.headSha)"')
           if [[ -n $run ]] &&
-            gh run download "${run% *}" -R "$REPO" -n jest-coverage-summary -D "$RUNNER_TEMP/base" 2>/dev/null; then
+            gh run download "${run% *}" -R "$REPO" -n jest-coverage-summary -D "$RUNNER_TEMP/base"; then
             base=(--base "$RUNNER_TEMP/base/coverage-summary.json" --base-sha "${run#* }")
           fi
-          full=()
-          if [[ $FULL == true ]]; then full=(--full); fi
           node scripts/coverage-report.mjs --current coverage/coverage-summary.json \
-            --changed "$RUNNER_TEMP/changed.txt" "${base[@]}" "${full[@]}" > "$RUNNER_TEMP/report.md"
+            --changed "$RUNNER_TEMP/changed.txt" --head-sha "$HEAD_SHA" "${base[@]}" \
+            > "$RUNNER_TEMP/report.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
-          # One comment per pull request, updated in place
-          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
-            -q '.[] | select(.body | startswith("<!-- jest-coverage -->")) | .id' | head -1)
+          # One comment per pull request, the workflow's own, updated in place
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq \
+            '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- jest-coverage -->"))) | .id' |
+            sed -n 1p)
           body=$(jq -Rs '{body: .}' < "$RUNNER_TEMP/report.md")
           if [[ -n $id ]]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$id" --input - <<< "$body" > /dev/null
