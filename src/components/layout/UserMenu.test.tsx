@@ -33,8 +33,10 @@ describe('UserMenu', () => {
   it('draws the account button as in Entra: the name, a chevron, the avatar last', () => {
     render(<UserMenu user={user} />);
     const button = screen.getByRole('button', { name: 'Hesap: Deniz Aydın' });
-    expect(button).toHaveTextContent('Deniz AydınDA');
-    expect(button.lastElementChild).toHaveAttribute('data-slot', 'avatar');
+    expect(button).toHaveTextContent('Hesap: Deniz AydınDeniz AydınDA');
+    // The avatar last, its initials (and the visible name) hidden from the button's name
+    expect(button.lastElementChild).toHaveAttribute('aria-hidden', 'true');
+    expect(button.lastElementChild?.firstElementChild).toHaveAttribute('data-slot', 'avatar');
     expect(button).toHaveClass('size-9', 'rounded-full', 'md:border-border');
     expect(button.querySelector('[data-slot="avatar"]')).toHaveClass('size-8');
     expect(button.querySelector('svg.lucide-chevron-down')).toBeInTheDocument();

@@ -3,8 +3,10 @@ name: E2E
 # The panel in a real browser against a stand-in core (tests/e2e). Its calls go through the
 # panel's own server (/api/bff, ADR-0058), which adds the session's token: the specs check that the
 # token never reaches the browser, that another site cannot write through the panel, and the News
-# editor's revisions (If-Match, 412) across the server. jsdom sees none of that. Chromium alone; a
-# pull request runs it when the BFF, auth, the API client or the editor changes, main always.
+# editor's revisions (If-Match, 412) across the server. jsdom sees none of that. And the main pages'
+# accessibility with axe (WCAG 2.2 AA, dark and light theme; tests/e2e/a11y.spec.ts). Chromium
+# alone; a pull request runs it when the BFF, auth, the API client, the editor, the shell or the
+# dependencies change, main always.
 # Apart from the Jest check, beside it.
 on:
   pull_request:
@@ -18,6 +20,12 @@ on:
       - 'src/proxy.ts'
       - 'src/components/news/**'
       - 'src/lib/api/news.ts'
+      - 'src/components/layout/**'
+      - 'src/components/chrome/**'
+      - 'src/app/layout.tsx'
+      - 'src/app/globals.css'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
       - 'tests/e2e/**'
       - '.github/workflows/e2e.yml'
   push:
@@ -72,7 +80,7 @@ jobs:
           cat next.log
           exit 1
       - name: Playwright
-        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts --project=chromium --workers=1
+        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/a11y.spec.ts --project=chromium --workers=1
       - name: Report
         if: failure()
         uses: actions/upload-artifact@v4
