@@ -24,7 +24,7 @@ import {
   urlsApi,
   type ShortUrl,
 } from '@/lib/api/urls';
-import { canModerateUrls, canUseUrls } from '@/lib/auth/groups';
+import { canModerateUrls, canUseUrls, isAdminOrYk, isPrivileged } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { matchesQuery, paginateRows } from '@/lib/list-query';
 import {
@@ -79,8 +79,13 @@ export default function UrlsPage() {
   const moderate = canModerateUrls(groups, roles);
   // core's url.moderateWrite: changing someone else's link. A DK member reads
   // everyone's links (url.moderate) but changes none; an older core without
-  // the key answers url.moderate, and the group rule stands in when unread.
-  const moderateWrite = useAppCanSince(moderate)('url.moderateWrite', 'url.moderate');
+  // the key answers url.moderate. When core cannot be read, the group rule
+  // stands in: ADMIN, YK and url:moderator, not DK.
+  // A Privileged reader (DK) changes no one else's link, whatever roles it holds (core's allowURL)
+  const privilegedReader = isPrivileged(groups) && !isAdminOrYk(groups);
+  const moderateWriteRule =
+    isAdminOrYk(groups) || (roles.includes('url:moderator') && !privilegedReader);
+  const moderateWrite = useAppCanSince(moderateWriteRule)('url.moderateWrite', 'url.moderate');
   const canChange = (row: ShortUrl) =>
     moderateWrite || (Boolean(user?.id) && row.createdBy === user?.id);
   const [rows, setRows] = useState<ShortUrl[]>([]);
