@@ -3,11 +3,12 @@ name: E2E
 # The panel in a real browser against a stand-in core (tests/e2e). Its calls go through the
 # panel's own server (/api/bff, ADR-0058), which adds the session's token: the specs check that the
 # token never reaches the browser, that another site cannot write through the panel, and the News
-# editor's revisions (If-Match, 412) across the server. jsdom sees none of that. And the main pages'
-# accessibility with axe (WCAG 2.2 AA, dark and light theme; tests/e2e/a11y.spec.ts). Chromium
-# alone; a pull request runs it when the BFF, auth, the API client, the editor, the shell, the
-# pages a11y.spec.ts reads or the dependencies change, main always.
-# Apart from the Jest check, beside it.
+# editor's revisions (If-Match, 412) across the server. jsdom sees none of that. Also the main
+# pages' accessibility with axe (WCAG 2.2 AA, dark and light theme; a11y.spec.ts) and what each
+# role (YK, DK, a Team's Leader, door staff) is offered: menu, events, write buttons
+# (roles.spec.ts). Chromium alone; a pull request runs it when the BFF, auth, the API client, the
+# editor, the shell, the pages these specs read, the role rules or the dependencies change, main
+# always. Apart from the Jest check, beside it.
 on:
   pull_request:
     paths:
@@ -26,6 +27,12 @@ on:
       - 'src/app/login/**'
       - 'src/app/(authorized)/dashboard/page.tsx'
       - 'src/app/(authorized)/events/page.tsx'
+      - 'src/app/(authorized)/events/\[id\]/**'
+      - 'src/components/scheduling/EventWorkspace.tsx'
+      - 'src/components/scheduling/use-event-status-actions.tsx'
+      - 'src/lib/navigation/**'
+      - 'src/lib/use-app-can.ts'
+      - 'src/lib/capabilities-context.tsx'
       - 'src/app/(authorized)/users/page.tsx'
       - 'src/app/(authorized)/groups/page.tsx'
       - 'src/app/(authorized)/seasons/page.tsx'
@@ -88,7 +95,7 @@ jobs:
           cat next.log
           exit 1
       - name: Playwright
-        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/a11y.spec.ts --project=chromium --workers=1
+        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/a11y.spec.ts tests/e2e/roles.spec.ts --project=chromium --workers=1
       - name: Report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
