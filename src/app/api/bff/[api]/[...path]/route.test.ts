@@ -171,6 +171,7 @@ describe('/api/bff/{core|forms}', () => {
     const { upstream } = network();
     const response = await DELETE(call('DELETE', '/api/bff/forms/api/admin/forms/f1'));
     expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET, HEAD, PUT');
     expect(upstream).toHaveLength(0);
   });
 
@@ -318,6 +319,7 @@ describe('/api/bff/{core|forms}', () => {
   it('answers a preflight with 405 and no CORS headers', () => {
     const response = OPTIONS();
     expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET, HEAD, POST, PUT, PATCH, DELETE');
     expect(response.headers.get('access-control-allow-origin')).toBeNull();
     expect(response.headers.get('access-control-allow-headers')).toBeNull();
   });

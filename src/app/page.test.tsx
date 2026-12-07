@@ -43,7 +43,7 @@ describe('RootPage', () => {
     ).toBe('/dashboard');
   });
 
-  it('sends an admin whose sign-in is more than 8 hours old to /login', async () => {
+  it('sends an admin whose sign-in is more than 12 hours old to /login', async () => {
     expect(
       await visit({
         '__Host-refresh_token': 'refresh-1',

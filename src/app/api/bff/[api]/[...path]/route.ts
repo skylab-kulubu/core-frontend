@@ -3,7 +3,7 @@ import { panelOrigin } from '@/lib/auth/oauth2';
 import { serverAccessToken } from '@/lib/auth/server-access-token';
 import { bffProblem, forward } from '@/lib/bff/forward';
 import { csrfRefusal } from '@/lib/bff/request-guard';
-import { upstreamFor } from '@/lib/bff/upstreams';
+import { BFF_METHODS, upstreamFor } from '@/lib/bff/upstreams';
 
 /**
  * The panel's calls to core and Forms, on its own origin (ADR-0058): `/api/bff/core/v1/…` and
@@ -25,7 +25,9 @@ async function handle(request: NextRequest): Promise<Response> {
     return bffProblem(403);
   }
   const upstream = upstreamFor(request.method, request.nextUrl.pathname, request.nextUrl.search);
-  if ('refused' in upstream) return bffProblem(upstream.refused);
+  if ('refused' in upstream) {
+    return bffProblem(upstream.refused, upstream.refused === 405 ? upstream.allow : undefined);
+  }
 
   const token = await serverAccessToken();
   if (!token) return bffProblem(401);
@@ -41,5 +43,5 @@ export const DELETE = handle;
 
 /** No CORS: a preflight from another origin gets no Access-Control-Allow-* and stops there. */
 export function OPTIONS(): Response {
-  return bffProblem(405);
+  return bffProblem(405, BFF_METHODS);
 }

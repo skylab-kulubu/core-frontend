@@ -21,10 +21,14 @@ export type BffApi = 'core' | 'forms';
 
 export type Upstream = { api: BffApi; url: string };
 
-/** 404: no such API or path; 405: the path exists, the method does not; 400: a path never sent. */
-export type UpstreamRefusal = { refused: 400 | 404 | 405 };
+/**
+ * 404: no such API or path; 405: the path exists, the method does not (`allow` names the methods
+ * it takes, for the `Allow` header RFC 9110 asks of a 405); 400: a path never sent.
+ */
+export type UpstreamRefusal = { refused: 400 | 404 } | { refused: 405; allow: readonly string[] };
 
-const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
+/** The methods the BFF routes pass on. */
+export const BFF_METHODS: readonly string[] = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 /** One path segment: RFC 3986 pchar, at least one character (no empty segments). */
 const SEGMENT = "[A-Za-z0-9\\-._~!$&'()*+,;=:@%]+";
@@ -79,7 +83,7 @@ function apiPath(api: BffApi, method: string, path: string): string | UpstreamRe
   }
   const shape = FORMS_SHAPES.find((candidate) => candidate.path.test(path));
   if (!shape) return { refused: 404 };
-  if (!shape.methods.includes(method)) return { refused: 405 };
+  if (!shape.methods.includes(method)) return { refused: 405, allow: shape.methods };
   return shape.upstream ? shape.upstream(path) : path;
 }
 
@@ -100,7 +104,7 @@ export function upstreamFor(
   const api = match[1] as BffApi;
   const path = match[2];
   if (!safePath(path)) return { refused: 400 };
-  if (!METHODS.has(method)) return { refused: 405 };
+  if (!BFF_METHODS.includes(method)) return { refused: 405, allow: BFF_METHODS };
   const target = apiPath(api, method, path);
   if (typeof target !== 'string') return target;
 

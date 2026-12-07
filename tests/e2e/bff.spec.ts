@@ -254,4 +254,15 @@ test.describe('Panel BFF', () => {
     expect(anonymous.status()).toBe(401);
     expect(calls).toEqual([]);
   });
+
+  test('token veren eski uç yok', async ({ page, baseURL }) => {
+    const token = await signIn(page, baseURL!);
+    await page.goto('/news/new');
+    const answer = await page.evaluate(async () => {
+      const response = await fetch('/api/auth/token', { cache: 'no-store' });
+      return { status: response.status, body: await response.text() };
+    });
+    expect(answer.status).toBe(404);
+    expect(answer.body).not.toContain(token);
+  });
 });

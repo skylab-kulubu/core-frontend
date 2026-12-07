@@ -30,6 +30,16 @@ describe('noteTokenTag', () => {
     expect(renewed).toHaveBeenCalledTimes(1);
   });
 
+  it('says nothing for a late answer that left with the old token', () => {
+    noteTokenTag('tag-1');
+    noteTokenTag('tag-2');
+    noteTokenTag('tag-1');
+    noteTokenTag('tag-2');
+    expect(renewed).toHaveBeenCalledTimes(1);
+    noteTokenTag('tag-3');
+    expect(renewed).toHaveBeenCalledTimes(2);
+  });
+
   it('ignores an answer that names no token', () => {
     noteTokenTag('tag-1');
     noteTokenTag(null);

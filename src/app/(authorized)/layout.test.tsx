@@ -45,7 +45,7 @@ describe('AuthorizedLayout', () => {
   });
 
   it.each([
-    ['more than 8 hours ago', { '__Host-session_auth_time': signedInAgo(PAST_THE_LIMIT) }],
+    ['more than 12 hours ago', { '__Host-session_auth_time': signedInAgo(PAST_THE_LIMIT) }],
     ['at an unknown time', {}],
   ])('sends an admin who signed in %s to /login', async (_name, signIn) => {
     expect(

@@ -43,6 +43,14 @@ async function sentBody(init: RequestInit): Promise<string> {
 }
 
 describe('forward', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('puts the session’s token on the call and passes only the headers the API reads', async () => {
     const { seen, fetchImpl } = upstream(() => Response.json([]));
     await forward(
@@ -260,26 +268,88 @@ describe('forward', () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  it('passes a body that streams past the timeout on whole: the timeout ends with the headers', async () => {
+  it('keeps an answer that takes longer than the timeout while it keeps moving (an export)', async () => {
+    const encoder = new TextEncoder();
+    const fetchImpl = jest.fn(async () => {
+      let sent = 0;
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const next = () => {
+            controller.enqueue(encoder.encode(`${sent};`));
+            sent += 1;
+            if (sent === 20) controller.close();
+            else setTimeout(next, 10);
+          };
+          next();
+        },
+      });
+      return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/csv' } });
+    }) as unknown as typeof fetch;
+    const started = Date.now();
+    const response = await forward(incoming('GET'), UPSTREAM, TOKEN, fetchImpl, 80);
+    const text = await response.text();
+    expect(Date.now() - started).toBeGreaterThan(80);
+    expect(text.split(';').filter(Boolean)).toHaveLength(20);
+  });
+
+  it('cuts an answer that stops moving in the middle of its body', async () => {
     let signal: AbortSignal | undefined;
     const fetchImpl = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       signal = init?.signal ?? undefined;
-      const encoder = new TextEncoder();
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
-          controller.enqueue(encoder.encode('a;b\n'));
-          setTimeout(() => {
-            controller.enqueue(encoder.encode('c;d\n'));
-            controller.close();
-          }, 60);
+          controller.enqueue(new TextEncoder().encode('a;b\n'));
+          signal?.addEventListener('abort', () => controller.error(signal?.reason));
         },
       });
       return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/csv' } });
     }) as unknown as typeof fetch;
     const response = await forward(incoming('GET'), UPSTREAM, TOKEN, fetchImpl, 20);
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe('a;b\nc;d\n');
-    expect(signal?.aborted).toBe(false);
+    await expect(response.text()).rejects.toThrow();
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('keeps an upload that takes longer than the timeout while it keeps moving', async () => {
+    let sent = 0;
+    const upload = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const next = () => {
+          controller.enqueue(new Uint8Array(1024));
+          sent += 1;
+          if (sent === 20) controller.close();
+          else setTimeout(next, 10);
+        };
+        next();
+      },
+    });
+    let received = 0;
+    const fetchImpl = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      received = (await new Response(init?.body as BodyInit).arrayBuffer()).byteLength;
+      return Response.json({ id: 'm1' }, { status: 201 });
+    }) as unknown as typeof fetch;
+    const request = incoming('POST', { 'Content-Type': 'application/octet-stream' });
+    const response = await forward({ ...request, body: upload }, UPSTREAM, TOKEN, fetchImpl, 80);
+    expect(response.status).toBe(201);
+    expect(received).toBe(20 * 1024);
+  });
+
+  it('logs its own failures by API, method and status, never the address or the token', async () => {
+    const warn = jest.mocked(console.warn);
+    const { fetchImpl } = upstream(() =>
+      Promise.reject(new TypeError('connect ECONNREFUSED 10.0.0.5')),
+    );
+    await forward(incoming('GET'), UPSTREAM, TOKEN, fetchImpl);
+    expect(warn).toHaveBeenCalledWith('BFF: call failed:', {
+      api: 'core',
+      method: 'GET',
+      status: 502,
+      error: 'TypeError',
+    });
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain(TOKEN);
+    expect(logged).not.toContain('api.test');
+    expect(logged).not.toContain('10.0.0.5');
   });
 
   it('gives up with the page: the call is cancelled when the browser goes away', async () => {

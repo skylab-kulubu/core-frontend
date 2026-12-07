@@ -11,7 +11,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 describe('Giriş sayfası', () => {
-  it('shows the session scene for a sign-in older than 8 hours, and offers a new one', async () => {
+  it('shows the session scene for a sign-in older than 12 hours, and offers a new one', async () => {
     mockSearchParams = new URLSearchParams({ error: 'stale_authentication' });
     render(<LoginPage />);
 

@@ -31,7 +31,7 @@ describe('proxy', () => {
     expect(sentToLogin(visit('/dashboard', cookie))).toBe(false);
   });
 
-  it('sends an admin whose sign-in is more than 8 hours old to /login', () => {
+  it('sends an admin whose sign-in is more than 12 hours old to /login', () => {
     const cookie = `__Host-auth_token=access-1; __Host-session_auth_time=${signedInAgo(PAST_THE_LIMIT)}`;
     expect(sentToLogin(visit('/dashboard', cookie))).toBe(true);
   });
