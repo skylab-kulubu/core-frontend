@@ -121,9 +121,10 @@ APP_URL=http://localhost:3000
 
 ## API Katmanı
 
-- Tüm istekler `NEXT_PUBLIC_API_URL` üzerinden backend’e yönlenir (yerelde dev proxy üzerinden sandbox'a).
+- Panel bir BFF'dir (ADR-0058): tarayıcı core'u ve Forms'u yalnız panelin kendi sunucusundan çağırır, `/api/bff/core/v1/…` ve `/api/bff/forms/api/…` (`src/app/api/bff`, istemci `src/lib/api/core.ts` `bffFetch`). Sunucu httpOnly çerezdeki oturumun access token'ını `Authorization` olarak ekler; süresi dolmuşsa Keycloak'ta yeniler, aynı anda gelen istekler tek yenilemeyi paylaşır (`src/lib/auth/refresh-store.ts`). Token tarayıcı JS'ine ve tarayıcının gördüğü hiçbir yanıta girmez; yanıtlar yalnız token'ın kısa özetini taşır (`X-Admin-Token-Tag`, yenilenince sayfa yetkileri yeniden okur). Sunucu `NEXT_PUBLIC_API_URL`'e (yerelde dev proxy üzerinden sandbox'a) gider.
+- Yalnız bilinen yollar geçer (`src/lib/bff/upstreams.ts`): core'da `/v1/…` (`/v1/metrics` hariç), Forms'ta panelin çağırdığı dört biçim. İstek başlıklarından yalnız `Accept`, `Accept-Language`, `Content-Type`, `If-Match`, `If-None-Match`, `Idempotency-Key` geçer; tarayıcının çerezi ve `Authorization`'ı geçmez. Gövde akışla geçer (en çok 51 MiB), proxy (`src/proxy.ts`) bu yollara karışmaz.
+- CSRF (`src/lib/bff/request-guard.ts`): her çağrıda `X-Admin-Request: 1` zorunlu (başka köken CORS ön isteği olmadan gönderemez, rota CORS yanıtı vermez), `Sec-Fetch-Site` ya yoktur ya `same-origin`'dir (`same-site` de reddedilir, kardeş alt alan adları aynı sitedir), GET dışında `Origin` panelin adresidir. Herkese açık QR görselleri (`<img>`) ve R2'ye doğrudan parça yüklemesi token taşımaz, eskisi gibi doğrudan gider.
 - İstisna: "SkyApp'ten geçiş" (`/handoff-targets`) core'a gitmez. Tarayıcı yalnız `/api/handoff-targets` route handler'larını çağırır; bunlar httpOnly çerezdeki yönetici access token'ıyla (süresi dolmuşsa yenileyerek) Keycloak'ın `sky-handoff` yönetim uçlarına gider; bu sayfa token'ı tarayıcıya taşımaz. Yetkiyi Keycloak denetler (realm süper yöneticisi değilse 403 → sayfa gizlenir); menüde yalnız `/ADMIN` grubuna görünür.
-- İstemci tarafında `lib/api/client.ts`, sunucu tarafında `lib/api/server-client.ts` kullanılır.
 - Bazı uçlar form-data / blob ister (örn. QR kod).
 
 ## Dağıtım ve Domain

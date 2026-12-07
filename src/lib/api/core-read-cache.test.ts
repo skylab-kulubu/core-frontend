@@ -26,7 +26,6 @@ describe('coreFetch reads', () => {
     answer = (url) => json({ url, n: coreCalls.length });
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes('/api/auth/token')) return json({ token: 't', expiresIn: 300 });
       const method = init?.method ?? 'GET';
       coreCalls.push({ method, url });
       return answer(url, method);
