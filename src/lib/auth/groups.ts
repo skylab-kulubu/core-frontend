@@ -68,15 +68,25 @@ export function leaderOwnerTeams(groups: readonly string[]): string[] {
   return [...teams];
 }
 
+/**
+ * A person's levels in the Owner team, by whole path segments as core's ownerLevels reads them:
+ * a member is in a Group one of whose segments is the owner, a Leader in a Leader group that is
+ * the last segment, right under the owner (`/…/AIRLAB/LIDERLER`, not `/…/AIRLAB/LIDERLER-ESKI`
+ * or `/…/AIRLAB/LIDERLER/ESKI`). Paths under a Privileged root name no Owner team.
+ */
 export function ownerLevels(groups: readonly string[], owner: string): Array<'LEADER' | 'MEMBER'> {
   if (!owner) return [];
   let leader = false;
   let member = false;
   for (const g of groups) {
-    for (const sub of LEADER_SUBGROUPS) {
-      if (g.includes(`/${owner}/${sub}`)) leader = true;
-    }
-    if (g.endsWith(`/${owner}`) || g.includes(`/${owner}/`)) member = true;
+    if (isPrivileged([g])) continue;
+    const segments = g.split('/').filter(Boolean);
+    segments.forEach((segment, i) => {
+      if (segment !== owner) return;
+      member = true;
+      const next = segments[i + 1];
+      if (i === segments.length - 2 && LEADER_SUBGROUPS.some((sub) => sub === next)) leader = true;
+    });
   }
   const out: Array<'LEADER' | 'MEMBER'> = [];
   if (leader) out.push('LEADER');

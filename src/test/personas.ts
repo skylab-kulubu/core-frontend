@@ -54,8 +54,28 @@ export const personas = {
     groups: [`/UYELER/ARGE/${TEAM}`],
     roles: ['certificate:issue'],
   },
-  urlUser: { name: 'kısa link kullanıcısı', groups: [], roles: ['url:user'] },
+  /** An old Leader group kept beside the team: no Leader group for core (not the last segment). */
+  formerLeader: {
+    name: 'eski lider grubu',
+    groups: [`/UYELER/ARGE/${TEAM}`, `/UYELER/ARGE/${TEAM}/LIDERLER-ESKI`],
+    roles: [],
+  },
+  /** A group under the Leader group: core's Leader group is only the last segment. */
+  leaderSubgroup: {
+    name: 'lider grubunun alt grubu',
+    groups: [`/UYELER/ARGE/${TEAM}/LIDERLER/ESKI`],
+    roles: [],
+  },
+  /** The short-link app's assignment gives url:access (core's url:* roles). */
+  urlUser: { name: 'kısa link kullanıcısı', groups: [], roles: ['url:access'] },
   nobody: { name: 'grupsuz', groups: [], roles: [] },
 } satisfies Record<string, Persona>;
+
+// Read-only for the tests: a test that changed a persona would change it for every other test
+for (const persona of Object.values(personas)) {
+  Object.freeze(persona.groups);
+  Object.freeze(persona.roles);
+  Object.freeze(persona);
+}
 
 export type PersonaKey = keyof typeof personas;

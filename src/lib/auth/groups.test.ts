@@ -3,6 +3,7 @@
 // the personas that may; every other persona may not. A new persona in
 // src/test/personas.ts is checked against every row without touching this file.
 import {
+  canBindCertificateTemplates,
   canCheckInForEvent,
   canCheckInForTeam,
   canEditCertificateTemplateForTeam,
@@ -63,6 +64,9 @@ const RULES: Array<[string, (p: Persona) => boolean, PersonaKey[]]> = [
     (p) => canWriteEvent(p.groups, OTHER_TEAM, 'create'),
     ADMIN_YK,
   ],
+  // The fallback is narrower than core: with the Team tree and delegation on, core also lets
+  // AIRLAB's Leaders write for its sub-team CV (ADR-0065 decision 2); the group rule cannot see
+  // the tree (use-app-can.ts), so it gives CV to CV's own Leaders only.
   [
     'canWriteEvent: create for the sub-team CV',
     (p) => canWriteEvent(p.groups, 'CV', 'create'),
@@ -112,6 +116,11 @@ const RULES: Array<[string, (p: Persona) => boolean, PersonaKey[]]> = [
     [...ADMIN_YK, ...TEAM_LEADERS],
   ],
   [
+    'canBindCertificateTemplates',
+    (p) => canBindCertificateTemplates(p.groups, p.roles, TEAM),
+    [...ADMIN_YK, ...TEAM_LEADERS],
+  ],
+  [
     'canManageCertificateTemplates',
     (p) => canManageCertificateTemplates(p.groups, p.roles),
     [...ADMIN_YK, ...ANY_LEADER],
@@ -152,10 +161,11 @@ describe('the group rule, persona by persona', () => {
       canManageCompetitors(dk.groups, TEAM),
       canIssueCertificates(dk.groups, dk.roles, TEAM),
       canRevokeCertificates(dk.groups, dk.roles, TEAM),
+      canBindCertificateTemplates(dk.groups, dk.roles, TEAM),
       canManageCertificateTemplates(dk.groups, dk.roles),
       canEditCertificateTemplateForTeam(dk.groups, dk.roles, ''),
       canManageHandoffTargets(dk.groups),
-    ]).toEqual(Array(11).fill(false));
+    ]).toEqual(Array(12).fill(false));
   });
 
   it('lets door staff check in only for the event they are assigned to', () => {
@@ -226,6 +236,11 @@ describe('group paths', () => {
     expect(ownerLevels(['/UYELER/ARGE/AIRLAB', '/UYELER/ARGE/AIRLAB/LIDERLER'], 'AIR')).toEqual([]);
     expect(ownerLevels(['/UYELER/ARGE/AIRLAB'], '')).toEqual([]);
     expect(ownerLevels(['/UYELER/ARGE/AIRLAB/LIDERLER'], 'AIRLAB')).toEqual(['LEADER', 'MEMBER']);
+    // Whole segments, as core reads them: an old or nested Leader group is no Leader group
+    expect(ownerLevels(['/UYELER/ARGE/AIRLAB/LIDERLER-ESKI'], 'AIRLAB')).toEqual(['MEMBER']);
+    expect(ownerLevels(['/UYELER/ARGE/AIRLAB/LIDERLER/ESKI'], 'AIRLAB')).toEqual(['MEMBER']);
+    // A Privileged root names no Owner team
+    expect(ownerLevels(['/UYELER/DK'], 'DK')).toEqual([]);
   });
 });
 
