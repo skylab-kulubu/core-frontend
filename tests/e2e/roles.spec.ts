@@ -81,7 +81,8 @@ const DK_VIEWER = ['ticket.read', 'certificate.read'];
 
 /** A Team's Leader on their own Team (core BasisLeader). */
 const LEADER_TEAM = [...TEAM_KEYS];
-const LEADER_VIEWER = VIEWER_KEYS.filter((key) => key !== 'event.manageOrganizers');
+// A published Event goes to the archive only by event:manage (ADR 0066 decision 3), not a Leader
+const LEADER_VIEWER = VIEWER_KEYS.filter((key) => key !== 'event.delete');
 
 type Role = {
   name: string;
@@ -157,6 +158,7 @@ const ROLES: Record<'yk' | 'dk' | 'leader' | 'door', Role> = {
     },
     capabilities: {
       can: decisions(APP_KEYS, []),
+      teams: [{ team: 'ROBOTLAB', levels: ['MEMBER'], can: decisions(TEAM_KEYS, []) }],
       otherTeams: { can: decisions(TEAM_KEYS, []) },
       noOwnerTeam: { can: decisions(TEAM_KEYS, []) },
     },
