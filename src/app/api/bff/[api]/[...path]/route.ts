@@ -31,10 +31,7 @@ async function handle(request: NextRequest): Promise<Response> {
   }
 
   const session = await serverSession();
-  if ('refused' in session) {
-    if (session.refused === 503) console.warn('BFF: the session could not be refreshed now');
-    return bffProblem(session.refused);
-  }
+  if ('refused' in session) return bffProblem(session.refused);
   return forward(request, upstream, session.token);
 }
 

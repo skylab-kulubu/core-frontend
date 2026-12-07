@@ -42,6 +42,9 @@ export async function serverSession(): Promise<ServerSession> {
       clearSessionCookies(cookieStore);
       return { refused: 401 };
     }
+    // TimeoutError: Keycloak too slow (REFRESH_TIMEOUT_MS); TypeError: unreachable; Error: a 5xx
+    const name = error instanceof Error ? error.name : typeof error;
+    console.warn('Session: the token could not be refreshed now:', { error: name });
     return { refused: 503 };
   }
 }
