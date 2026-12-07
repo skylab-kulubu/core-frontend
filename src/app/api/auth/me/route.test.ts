@@ -170,7 +170,7 @@ describe('GET /api/auth/me', () => {
     expect(body.user.profilePictureUrl).toBeUndefined();
   });
 
-  it('ends a session signed in more than 8 hours ago, without refreshing it', async () => {
+  it('ends a session signed in more than 12 hours ago, without refreshing it', async () => {
     const jar = fakeCookieStore({
       '__Host-session_auth_time': signedInAgo(PAST_THE_LIMIT),
       '__Host-auth_token': accessToken(-60),
@@ -212,7 +212,7 @@ describe('GET /api/auth/me', () => {
     );
   });
 
-  it('ends a session whose sign-in-time cookie was moved to "now" once Keycloak says the sign-in is 9 hours old', async () => {
+  it('ends a session whose sign-in-time cookie was moved to "now" once Keycloak says the sign-in is 13 hours old', async () => {
     const jar = fakeCookieStore({
       '__Host-session_auth_time': signedInAgo(0), // forged
       '__Host-auth_token': accessToken(-60),
@@ -223,7 +223,7 @@ describe('GET /api/auth/me', () => {
       Response.json({
         access_token: accessToken(),
         refresh_token: 'refresh-2',
-        id_token: idToken(NOW - 9 * 3600),
+        id_token: idToken(NOW - 13 * 3600),
       }),
     );
 

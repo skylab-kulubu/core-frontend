@@ -171,6 +171,7 @@ describe('/api/bff/{core|forms}', () => {
     const { upstream } = network();
     const response = await DELETE(call('DELETE', '/api/bff/forms/api/admin/forms/f1'));
     expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET, HEAD, PUT');
     expect(upstream).toHaveLength(0);
   });
 
@@ -186,8 +187,25 @@ describe('/api/bff/{core|forms}', () => {
       title: 'Unauthorized',
       status: 401,
     });
+    // No token's tag: that is how the page tells the server's own 401 (go sign in) from core's
+    expect(response.headers.get('x-admin-token-tag')).toBeNull();
     expect(upstream).toHaveLength(0);
     expect(refreshes).toHaveLength(0);
+  });
+
+  it('passes core’s own 401 on with the token’s tag, so the page does not leave for the login', async () => {
+    const token = accessToken(300);
+    signedIn({ '__Host-auth_token': token, '__Host-session_auth_time': signedInAgo(60) });
+    global.fetch = jest.fn(async () =>
+      Response.json({ status: 401, code: 'ticket_qr_invalid' }, { status: 401 }),
+    ) as typeof fetch;
+
+    const response = await POST(
+      call('POST', '/api/bff/core/v1/door/scan', {}, JSON.stringify({ qr: 'x' })),
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('x-admin-token-tag')).toMatch(/^[\w-]{16}$/);
   });
 
   it('ignores a legacy unprefixed cookie a sibling subdomain could have planted', async () => {
@@ -274,7 +292,7 @@ describe('/api/bff/{core|forms}', () => {
     for (const name of jar.sentNames()) expect(jar.sent(name)).toEqual(expiredCookie());
   });
 
-  it('keeps the session when Keycloak cannot be reached, since the refresh token may still be good', async () => {
+  it('keeps the session when Keycloak cannot be reached, since the refresh token may still be good (503, not 401)', async () => {
     const jar = signedIn({
       '__Host-auth_token': accessToken(-60),
       '__Host-refresh_token': 'refresh-1',
@@ -284,8 +302,15 @@ describe('/api/bff/{core|forms}', () => {
 
     const response = await GET(call('GET', '/api/bff/core/v1/events'));
 
-    expect(response.status).toBe(401);
+    // Not 401: the page leaves for the login only when the session is over
+    expect(response.status).toBe(503);
+    expect(response.headers.get('content-type')).toBe('application/problem+json');
     expect(jar.sentNames()).toEqual([]);
+    // The log names the kind of failure, nothing of the token
+    expect(console.warn).toHaveBeenCalledWith('Session: the token could not be refreshed now:', {
+      error: 'TypeError',
+    });
+    expect(JSON.stringify(jest.mocked(console.warn).mock.calls)).not.toContain('refresh-1');
   });
 
   it('keeps the session when Keycloak does not answer the refresh in time', async () => {
@@ -311,13 +336,14 @@ describe('/api/bff/{core|forms}', () => {
     const response = await GET(call('GET', '/api/bff/core/v1/events'));
 
     expect(deadlines).toEqual([REFRESH_TIMEOUT_MS]);
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(503);
     expect(jar.sentNames()).toEqual([]);
   });
 
   it('answers a preflight with 405 and no CORS headers', () => {
     const response = OPTIONS();
     expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET, HEAD, POST, PUT, PATCH, DELETE');
     expect(response.headers.get('access-control-allow-origin')).toBeNull();
     expect(response.headers.get('access-control-allow-headers')).toBeNull();
   });

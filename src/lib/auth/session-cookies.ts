@@ -9,10 +9,11 @@ import {
 
 /**
  * Base names of the session cookies; `authCookieName` adds `__Host-` when cookies are Secure.
- * `auth_token` and `access_token` carry the same access token. The pair predates this module
- * (older code read either name) and is kept for compatibility, so the prefix is the only change.
- * `session_auth_time` holds when the admin signed in at Keycloak (the ID token's `auth_time`), which
- * bounds the session (see `auth-age.ts`).
+ * `auth_token` carries the access token. `access_token` carried a second copy of it until the
+ * panel became a BFF (ADR-0058: one token cookie, every request's header 3 KB lighter): it is still
+ * read, so a session written by an older image keeps working, and expired whenever the session is
+ * written or ended. `session_auth_time` holds when the admin signed in at Keycloak (the ID token's
+ * `auth_time`), which bounds the session (see `auth-age.ts`).
  */
 const SESSION_COOKIE_BASE_NAMES = {
   authToken: 'auth_token',
@@ -42,7 +43,9 @@ function legacySessionCookieNames(): string[] {
 
 /**
  * The session's access token. Only the current names count: an unprefixed cookie is ignored when
- * the session is Secure, because a sibling subdomain could have planted it.
+ * the session is Secure, because a sibling subdomain could have planted it. The second copy
+ * (`access_token`) is read only for a session an older image wrote; drop it with the server
+ * session (ADR-0058 transition step 3), when every cookie session ends anyway.
  */
 export function readSessionAccessToken(cookies: CookieReader): string | null {
   const names = sessionCookieNames();
@@ -68,7 +71,7 @@ export function readSessionAuthTime(cookies: CookieReader): number | null {
 }
 
 /**
- * The session's sign-in time while it is within the panel's limit (8 hours, `auth-age.ts`), else
+ * The session's sign-in time while it is within the panel's limit (12 hours, `auth-age.ts`), else
  * `null`. A session past the limit, or one without a sign-in time (started before the limit
  * existed), is ended here: its cookies are expired so no later request refreshes it either.
  */
@@ -82,9 +85,10 @@ export function freshSessionAuthTime(cookies: CookieReader & CookieWriter): numb
 }
 
 /**
- * Stores a new or refreshed session: the access token under both names, the refresh token, and the
- * sign-in time. Every cookie lives only as long as the sign-in is accepted, counted from `authTime`,
- * so a refresh rotates the tokens without extending the session.
+ * Stores a new or refreshed session: the access token, the refresh token, and the sign-in time; the
+ * access token's old second copy (`access_token`) is expired. Every cookie lives only as long as the
+ * sign-in is accepted, counted from `authTime`, so a refresh rotates the tokens without extending
+ * the session.
  */
 export function writeSessionCookies(
   cookies: CookieWriter,
@@ -95,7 +99,7 @@ export function writeSessionCookies(
   const names = sessionCookieNames();
   const options = authCookieOptions(Math.max(0, sessionSecondsLeft(authTime)));
   cookies.set(names.authToken, accessToken, options);
-  cookies.set(names.accessToken, accessToken, options);
+  expireAuthCookie(cookies, names.accessToken);
   cookies.set(names.refreshToken, refreshToken, options);
   cookies.set(names.authTime, String(authTime), options);
 }

@@ -1,6 +1,12 @@
 import { BFF_CORE_PATH, coreFetch, coreFetchResponse, ProblemError } from '@/lib/api/core';
+import { noteSessionEnded } from '@/lib/auth/session-ended';
 import { SESSION_RENEWED_EVENT } from '@/lib/auth/session-renewal';
 import { githubActivityPath } from '@/lib/dashboard/github-activity';
+
+jest.mock('@/lib/auth/session-ended', () => ({
+  ...jest.requireActual('@/lib/auth/session-ended'),
+  noteSessionEnded: jest.fn(),
+}));
 
 type Call = { url: string; init: RequestInit };
 
@@ -28,6 +34,7 @@ describe('core calls through the panel’s server (ADR-0058)', () => {
   const realFetch = global.fetch;
   afterEach(() => {
     global.fetch = realFetch;
+    jest.mocked(noteSessionEnded).mockClear();
   });
 
   it('calls core on this origin, with the BFF header and the session cookies, never a token', async () => {
@@ -60,6 +67,28 @@ describe('core calls through the panel’s server (ADR-0058)', () => {
     );
     await expect(coreFetch('/v1/users/me/capabilities')).rejects.toBeInstanceOf(ProblemError);
     expect(calls).toHaveLength(2);
+  });
+
+  it('sends the page to the login when the server itself answers 401: the session is over', async () => {
+    answering([{ status: 401, body: { type: 'about:blank', title: 'Unauthorized', status: 401 } }]);
+    await expect(coreFetch('/v1/events', { cache: 'no-store' })).rejects.toBeInstanceOf(
+      ProblemError,
+    );
+    expect(noteSessionEnded).toHaveBeenCalled();
+  });
+
+  it('leaves core’s own 401 (it carries the token’s tag) and a 503 to the screen', async () => {
+    answering([
+      { status: 401, body: { status: 401, code: 'ticket_qr_invalid' }, tag: 'tag-1' },
+      { status: 503, body: { type: 'about:blank', title: 'Service Unavailable', status: 503 } },
+    ]);
+    await expect(coreFetch('/v1/door/scan', { method: 'POST' })).rejects.toEqual(
+      expect.objectContaining({ status: 401, code: 'ticket_qr_invalid' }),
+    );
+    await expect(coreFetch('/v1/events', { cache: 'no-store' })).rejects.toEqual(
+      expect.objectContaining({ status: 503 }),
+    );
+    expect(noteSessionEnded).not.toHaveBeenCalled();
   });
 
   it('says the session was renewed when the server names a different token', async () => {

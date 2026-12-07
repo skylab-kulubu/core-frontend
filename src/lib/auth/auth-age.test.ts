@@ -16,24 +16,24 @@ function idToken(claims: Record<string, unknown>): string {
 }
 
 describe('the panel sign-in limit', () => {
-  it('is 8 hours', () => {
-    expect(PANEL_MAX_AUTH_AGE_SECONDS).toBe(28800);
+  it('is 12 hours', () => {
+    expect(PANEL_MAX_AUTH_AGE_SECONDS).toBe(43200);
   });
 
-  it('leaves a session that signed in just now the full 8 hours, plus the clock tolerance', () => {
-    expect(sessionSecondsLeft(NOW, NOW)).toBe(28800 + AUTH_TIME_CLOCK_SKEW_SECONDS);
+  it('leaves a session that signed in just now the full 12 hours, plus the clock tolerance', () => {
+    expect(sessionSecondsLeft(NOW, NOW)).toBe(43200 + AUTH_TIME_CLOCK_SKEW_SECONDS);
   });
 
   it('counts down from the sign-in, not from the last refresh', () => {
-    expect(sessionSecondsLeft(NOW - 3600, NOW)).toBe(25200 + AUTH_TIME_CLOCK_SKEW_SECONDS);
+    expect(sessionSecondsLeft(NOW - 3600, NOW)).toBe(39600 + AUTH_TIME_CLOCK_SKEW_SECONDS);
   });
 
-  it('still accepts a sign-in that looks up to a minute older than 8 hours, since the two clocks may differ', () => {
-    expect(sessionSecondsLeft(NOW - 28800 - 59, NOW)).toBe(1);
+  it('still accepts a sign-in that looks up to a minute older than 12 hours, since the two clocks may differ', () => {
+    expect(sessionSecondsLeft(NOW - 43200 - 59, NOW)).toBe(1);
   });
 
-  it('ends a session once its sign-in is 8 hours and a minute old', () => {
-    expect(sessionSecondsLeft(NOW - 28800 - 60, NOW)).toBe(0);
+  it('ends a session once its sign-in is 12 hours and a minute old', () => {
+    expect(sessionSecondsLeft(NOW - 43200 - 60, NOW)).toBe(0);
     expect(sessionSecondsLeft(NOW - 30 * 24 * 3600, NOW)).toBeLessThan(0);
   });
 

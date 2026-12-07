@@ -1,14 +1,11 @@
 'use client';
 
 import { useEffect } from 'react';
+// /login sends the admin straight on to Keycloak, which asks for a new sign-in (max_age)
+import { signInAgain } from '@/lib/auth/session-ended';
 
 /** How often an open page checks whether its session has run out. */
 export const SESSION_DEADLINE_CHECK_MS = 15_000;
-
-function signInAgain(): void {
-  // /login sends the admin straight on to Keycloak, which asks for a new sign-in (max_age).
-  window.location.assign('/login');
-}
 
 /**
  * Leaves the page for the login once the session's sign-in is older than the panel accepts

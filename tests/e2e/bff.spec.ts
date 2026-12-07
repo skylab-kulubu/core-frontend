@@ -254,4 +254,23 @@ test.describe('Panel BFF', () => {
     expect(anonymous.status()).toBe(401);
     expect(calls).toEqual([]);
   });
+
+  test('token veren eski uç yok', async ({ page, baseURL }) => {
+    const token = await signIn(page, baseURL!);
+    await page.goto('/news/new');
+    const answer = await page.evaluate(async () => {
+      const response = await fetch('/api/auth/token', { cache: 'no-store' });
+      return {
+        status: response.status,
+        type: response.headers.get('content-type'),
+        cache: response.headers.get('cache-control'),
+        body: await response.text(),
+      };
+    });
+    // A plain 404 problem, not the panel's not-found page with 200
+    expect(answer.status).toBe(404);
+    expect(answer.type).toBe('application/problem+json');
+    expect(answer.cache).toContain('no-store');
+    expect(answer.body).not.toContain(token);
+  });
 });

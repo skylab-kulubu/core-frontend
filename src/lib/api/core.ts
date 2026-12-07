@@ -1,3 +1,4 @@
+import { noteSessionEnded } from '@/lib/auth/session-ended';
 import { noteTokenTag, TOKEN_TAG_HEADER } from '@/lib/auth/session-renewal';
 import { ADMIN_REQUEST_HEADER, ADMIN_REQUEST_VALUE } from '@/lib/bff/request-guard';
 import { clearCoreReads, keptRead, type CoreAnswer } from './core-read-cache';
@@ -65,7 +66,8 @@ export function problemFromResponse(status: number, text: string): ProblemError 
 /**
  * A call through the panel's server (`/api/bff/…`): on this origin, with the session's cookies and
  * the header the BFF requires of the page's own calls (request-guard.ts). Its answer names the
- * token the server used, so the page learns when the session was renewed (session-renewal.ts).
+ * token the server used, so the page learns when the session was renewed (session-renewal.ts); a
+ * 401 of the server itself sends the page to the login (session-ended.ts).
  */
 export async function bffFetch(
   url: string,
@@ -77,7 +79,11 @@ export async function bffFetch(
     credentials: 'same-origin',
     headers: { ...headers, [ADMIN_REQUEST_HEADER]: ADMIN_REQUEST_VALUE },
   });
-  noteTokenTag(typeof res.headers?.get === 'function' ? res.headers.get(TOKEN_TAG_HEADER) : null);
+  const tag = typeof res.headers?.get === 'function' ? res.headers.get(TOKEN_TAG_HEADER) : null;
+  noteTokenTag(tag);
+  // The server's own 401 (no token went out, so no tag): the session is over, sign in again.
+  // core's 401s (a ticket's QR, say) pass the tag and are the screen's to show.
+  if (res.status === 401 && !tag) noteSessionEnded();
   return res;
 }
 

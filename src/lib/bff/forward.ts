@@ -36,10 +36,10 @@ const RESPONSE_HEADERS = [
 export const MAX_BODY_BYTES = 51 * 1024 * 1024;
 
 /**
- * How long the API may take to answer (its status and headers): Cloudflare cuts a proxied request
- * whose answer has not started in 100 s, so the page would not get a later one anyway. The body
- * that follows streams for as long as the page reads it (an export, a file), as through Cloudflare;
- * the page going away still cancels it.
+ * How long a call may go without a byte moving (YARP's ActivityTimeout, 100 s as there and as
+ * Cloudflare waits for an answer): uploading the page's body, waiting for the API's answer to
+ * start, or streaming it back. A long upload or export that keeps moving is never cut; an API that
+ * stops answering, before or in the middle of its body, is. The page going away cancels at once.
  */
 export const UPSTREAM_TIMEOUT_MS = 100_000;
 
@@ -63,12 +63,14 @@ const TITLES: Record<number, string> = {
   405: 'Method Not Allowed',
   413: 'Content Too Large',
   502: 'Bad Gateway',
+  503: 'Service Unavailable',
   504: 'Gateway Timeout',
 };
 
 /** An answer of the BFF itself, as problem+json (RFC 9457), never the API's or Keycloak's words. */
-export function bffProblem(status: number): Response {
+export function bffProblem(status: number, allow?: readonly string[]): Response {
   const headers = dataHeaders();
+  if (allow) headers.set('Allow', allow.join(', '));
   headers.set('Content-Type', 'application/problem+json');
   const title = TITLES[status] ?? 'Error';
   return new Response(JSON.stringify({ type: 'about:blank', title, status }), { status, headers });
@@ -82,8 +84,32 @@ export function tokenTag(accessToken: string): string {
   return createHash('sha256').update(accessToken).digest('base64url').slice(0, 16);
 }
 
-/** `body` passed through until more than `limit` bytes went by; `over()` then says so. */
-function capped(body: ReadableStream<Uint8Array>, limit: number) {
+/**
+ * An abort signal that fires once `timeoutMs` pass without `touch()` (UPSTREAM_TIMEOUT_MS);
+ * `stop()` ends the watch when the call is over.
+ */
+function activityTimeout(timeoutMs: number) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => clearTimeout(timer);
+  const touch = () => {
+    stop();
+    timer = setTimeout(
+      () => controller.abort(new DOMException('No byte moved in time', 'TimeoutError')),
+      timeoutMs,
+    );
+    // A watch alone never keeps the server process up
+    (timer as { unref?: () => void }).unref?.();
+  };
+  touch();
+  return { signal: controller.signal, touch, stop };
+}
+
+/**
+ * `body` passed through until more than `limit` bytes went by; `over()` then says so. `onChunk`
+ * runs for every piece that passes (the activity timeout).
+ */
+function capped(body: ReadableStream<Uint8Array>, limit: number, onChunk: () => void) {
   let seen = 0;
   let over = false;
   const stream = body.pipeThrough(
@@ -95,11 +121,27 @@ function capped(body: ReadableStream<Uint8Array>, limit: number) {
           controller.error(new Error('request body over the limit'));
           return;
         }
+        onChunk();
         controller.enqueue(chunk);
       },
     }),
   );
   return { stream, over: () => over };
+}
+
+/** The API's answer body, keeping the activity timeout alive while it moves and ending it after. */
+function watched(body: ReadableStream<Uint8Array>, activity: ReturnType<typeof activityTimeout>) {
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        activity.touch();
+        controller.enqueue(chunk);
+      },
+      flush() {
+        activity.stop();
+      },
+    }),
+  );
 }
 
 export type ForwardedRequest = {
@@ -112,8 +154,9 @@ export type ForwardedRequest = {
 /**
  * Sends `request` to `upstream` as the signed-in admin and streams the answer back: its status and
  * body as the API gave them, with RESPONSE_HEADERS and the token's tag. A redirect is not followed
- * (502: no API the page calls answers one); no answer is 502, or 504 when it has not started within
- * `timeoutMs`.
+ * (502: no API the page calls answers one); no answer is 502, or 504 when nothing moved for
+ * `timeoutMs` before it started (UPSTREAM_TIMEOUT_MS). Its own failures go to the server log by the
+ * API's name, the method and the status, never the address or the token.
  */
 export async function forward(
   request: ForwardedRequest,
@@ -130,23 +173,25 @@ export async function forward(
   }
   headers.set('Authorization', `Bearer ${accessToken}`);
 
-  let body: ReturnType<typeof capped> | null = null;
+  const failed = (status: number, error?: unknown) => {
+    const name = error instanceof Error ? error.name : undefined;
+    console.warn('BFF: call failed:', { api: upstream.api, method, status, error: name });
+    return bffProblem(status);
+  };
+
   const declared = request.headers.get('content-length');
-  if (method !== 'GET' && method !== 'HEAD' && request.body && declared !== '0') {
-    if (declared !== null) {
-      if (!/^\d{1,12}$/.test(declared)) return bffProblem(400);
-      if (Number(declared) > MAX_BODY_BYTES) return bffProblem(413);
-      headers.set('Content-Length', declared);
-    }
-    body = capped(request.body, MAX_BODY_BYTES);
+  const sendsBody = method !== 'GET' && method !== 'HEAD' && request.body && declared !== '0';
+  if (sendsBody && declared !== null) {
+    if (!/^\d{1,12}$/.test(declared)) return failed(400);
+    if (Number(declared) > MAX_BODY_BYTES) return failed(413);
+    headers.set('Content-Length', declared);
   }
 
-  // Until the answer starts only: aborting later would cut its body (UPSTREAM_TIMEOUT_MS)
-  const deadline = new AbortController();
-  const timer = setTimeout(
-    () => deadline.abort(new DOMException('The API did not answer in time', 'TimeoutError')),
-    timeoutMs,
-  );
+  const activity = activityTimeout(timeoutMs);
+  // The page going away ends the watch too: nothing is left to time
+  request.signal.addEventListener('abort', activity.stop, { once: true });
+  const body =
+    sendsBody && request.body ? capped(request.body, MAX_BODY_BYTES, activity.touch) : null;
   let response: Response;
   try {
     response = await fetchImpl(upstream.url, {
@@ -157,18 +202,20 @@ export async function forward(
       ...(body ? { duplex: 'half' } : {}),
       redirect: 'manual',
       cache: 'no-store',
-      signal: AbortSignal.any([request.signal, deadline.signal]),
+      signal: AbortSignal.any([request.signal, activity.signal]),
     } as RequestInit & { duplex?: 'half' });
-  } catch {
-    if (body?.over()) return bffProblem(413);
-    return bffProblem(deadline.signal.aborted ? 504 : 502);
-  } finally {
-    clearTimeout(timer);
+  } catch (error) {
+    activity.stop();
+    if (body?.over()) return failed(413, error);
+    if (request.signal.aborted) return bffProblem(502);
+    return failed(activity.signal.aborted ? 504 : 502, error);
   }
+  activity.touch();
 
   if (response.status >= 300 && response.status < 400 && response.status !== 304) {
+    activity.stop();
     await response.body?.cancel().catch(() => undefined);
-    return bffProblem(502);
+    return failed(502);
   }
 
   const out = dataHeaders();
@@ -177,7 +224,12 @@ export async function forward(
     if (value !== null) out.set(name, value);
   }
   out.set(TOKEN_TAG_HEADER, tokenTag(accessToken));
-  const empty = method === 'HEAD' || response.status === 204 || response.status === 304;
-  if (empty) await response.body?.cancel().catch(() => undefined);
-  return new Response(empty ? null : response.body, { status: response.status, headers: out });
+  // Statuses that carry no body (a Response with one would throw), and HEAD
+  const empty = method === 'HEAD' || [204, 205, 304].includes(response.status);
+  if (empty || !response.body) {
+    activity.stop();
+    await response.body?.cancel().catch(() => undefined);
+    return new Response(null, { status: response.status, headers: out });
+  }
+  return new Response(watched(response.body, activity), { status: response.status, headers: out });
 }

@@ -10,7 +10,7 @@ const LOGIN_ERRORS: Record<string, string> = {
   missing_code_verifier: 'Giriş isteğinin süresi doldu. Yeniden dene.',
   access_denied: 'Giriş iptal edildi.',
   config_missing: 'Giriş şu an açık değil.',
-  stale_authentication: 'Panel en fazla 8 saat önceki bir girişi kabul eder. Yeniden giriş yap.',
+  stale_authentication: 'Panel en fazla 12 saat önceki bir girişi kabul eder. Yeniden giriş yap.',
   // Keycloak sends this when its login page waited too long (the login form's timeout)
   temporarily_unavailable: 'Giriş sayfası zaman aşımına uğradı. Yeniden dene.',
   server_error: 'Giriş hizmeti şu an yanıt vermiyor. Biraz sonra yeniden dene.',

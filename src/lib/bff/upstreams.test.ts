@@ -60,7 +60,10 @@ describe('upstreamFor: core', () => {
   });
 
   it.each(['OPTIONS', 'TRACE', 'CONNECT', 'PROPFIND'])('refuses the method %s', (method) => {
-    expect(upstreamFor(method, '/api/bff/core/v1/events', '', CORE)).toEqual({ refused: 405 });
+    expect(upstreamFor(method, '/api/bff/core/v1/events', '', CORE)).toEqual({
+      refused: 405,
+      allow: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    });
   });
 
   it.each(['/api/bff/cms/api/news', '/api/bff/keycloak/x', '/api/bff', '/api/bffcore/v1/x'])(
@@ -92,12 +95,12 @@ describe('upstreamFor: forms', () => {
   });
 
   it.each([
-    ['DELETE', '/api/admin/forms/f1'],
-    ['POST', '/api/admin/forms'],
-    ['PUT', '/api/forms/f1/meta'],
-    ['POST', '/api/admin/forms/f1/metrics'],
-  ])('refuses %s %s: the panel never sends it', (method, path) => {
-    expect(upstreamFor(method, `/api/bff/forms${path}`, '', CORE)).toEqual({ refused: 405 });
+    ['DELETE', '/api/admin/forms/f1', ['GET', 'HEAD', 'PUT']],
+    ['POST', '/api/admin/forms', ['GET', 'HEAD']],
+    ['PUT', '/api/forms/f1/meta', ['GET', 'HEAD']],
+    ['POST', '/api/admin/forms/f1/metrics', ['GET', 'HEAD']],
+  ])('refuses %s %s: the panel never sends it', (method, path, allow) => {
+    expect(upstreamFor(method, `/api/bff/forms${path}`, '', CORE)).toEqual({ refused: 405, allow });
   });
 
   it.each([
