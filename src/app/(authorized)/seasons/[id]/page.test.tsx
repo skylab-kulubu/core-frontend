@@ -201,6 +201,27 @@ describe('Sezon sayfası', () => {
     expect(mockPush).toHaveBeenLastCalledWith('/seasons/s1');
   });
 
+  it('shows a DK member the season to read, with no command to change it', async () => {
+    // DK reads every season; core's season.write (and the group rule) is ADMIN and YK's
+    mockGroups = ['/UYELER/DK'];
+    render(<SeasonPage />);
+    expect(await screen.findByRole('heading', { name: '2026-2027' })).toBeInTheDocument();
+    for (const name of ['Etkinlik bağla', 'Düzenle']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('link', { name: 'Ayarlar' })).not.toBeInTheDocument();
+  });
+
+  it('opens no settings to a DK member who types their address', async () => {
+    mockGroups = ['/UYELER/DK'];
+    at('ayarlar');
+    render(<SeasonPage />);
+    expect(await screen.findByRole('heading', { name: '2026-2027' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Kaydet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sezonu sil' })).not.toBeInTheDocument();
+  });
+
   it('shows a Member without season.write no settings and no commands to change it', async () => {
     mockGroups = ['/UYELER/ARGE/WEBLAB'];
     render(<SeasonPage />);

@@ -34,6 +34,7 @@ jest.mock('next/navigation', () => ({
   },
 }));
 
+let mockGroups = ['/UYELER/YK'];
 jest.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
     user: {
@@ -43,7 +44,7 @@ jest.mock('@/context/AuthContext', () => ({
       firstName: 'Y',
       lastName: 'K',
       roles: [],
-      groups: ['/UYELER/YK'],
+      groups: mockGroups,
     },
   }),
 }));
@@ -65,6 +66,7 @@ describe('Sezonlar', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     window.history.replaceState(null, '', '/seasons');
+    mockGroups = ['/UYELER/YK'];
     (seasonsApi.list as jest.Mock).mockResolvedValue([current, last]);
     (seasonsApi.listEvents as jest.Mock).mockImplementation((id: string) =>
       Promise.resolve(id === 's1' ? [{ id: 'e1' }, { id: 'e2' }, { id: 'e3' }] : []),
@@ -124,6 +126,21 @@ describe('Sezonlar', () => {
       'Kayıt şu anki durumunda buna uygun değil',
     );
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('lists the seasons to a DK member, with no Sezon ekle', async () => {
+    mockGroups = ['/UYELER/DK'];
+    render(<SeasonsPage />);
+    expect(await screen.findByRole('link', { name: '2026-2027' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sezon ekle' })).not.toBeInTheDocument();
+  });
+
+  it('offers a DK member no Sezon ekle on an empty list either', async () => {
+    mockGroups = ['/UYELER/DK'];
+    (seasonsApi.list as jest.Mock).mockResolvedValue([]);
+    render(<SeasonsPage />);
+    expect(await screen.findByText('Henüz sezon yok')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sezon ekle' })).not.toBeInTheDocument();
   });
 
   it('says when the list could not be read, and reads it again', async () => {
