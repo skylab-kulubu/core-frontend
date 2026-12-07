@@ -5,8 +5,8 @@ name: E2E
 # token never reaches the browser, that another site cannot write through the panel, and the News
 # editor's revisions (If-Match, 412) across the server. jsdom sees none of that. And the main pages'
 # accessibility with axe (WCAG 2.2 AA, dark and light theme; tests/e2e/a11y.spec.ts). Chromium
-# alone; a pull request runs it when the BFF, auth, the API client, the editor, the shell or the
-# dependencies change, main always.
+# alone; a pull request runs it when the BFF, auth, the API client, the editor, the shell, the
+# pages a11y.spec.ts reads or the dependencies change, main always.
 # Apart from the Jest check, beside it.
 on:
   pull_request:
@@ -23,6 +23,14 @@ on:
       - 'src/components/layout/**'
       - 'src/components/chrome/**'
       - 'src/app/layout.tsx'
+      - 'src/app/login/**'
+      - 'src/app/(authorized)/dashboard/page.tsx'
+      - 'src/app/(authorized)/events/page.tsx'
+      - 'src/app/(authorized)/users/page.tsx'
+      - 'src/app/(authorized)/groups/page.tsx'
+      - 'src/app/(authorized)/seasons/page.tsx'
+      - 'src/app/(authorized)/news/page.tsx'
+      - 'src/app/(authorized)/urls/page.tsx'
       - 'src/app/globals.css'
       - 'package.json'
       - 'pnpm-lock.yaml'

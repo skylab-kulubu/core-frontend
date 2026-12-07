@@ -36,11 +36,67 @@ const KNOWN: { page: string; rule: string; html: string; reason: string }[] = [
   },
 ];
 
-/** core's reads for an ADMIN whose club is empty: every list empty, every record a stub. */
+/** Every decision core sends (internal/authz/capabilities.go), as core answers an ADMIN: yes. */
+const ADMIN_CAN = Object.fromEntries(
+  [
+    'event.create',
+    'event.update',
+    'event.delete',
+    'event.assignDoorStaff',
+    'ticket.read',
+    'ticket.assign',
+    'door.checkIn',
+    'competitor.read',
+    'competitor.create',
+    'competitor.update',
+    'competitor.delete',
+    'competition.manage',
+    'competition.archive',
+    'certificate.read',
+    'certificate.issue',
+    'certificate.revoke',
+    'certificateTemplate.read',
+    'certificateTemplate.create',
+    'certificateTemplate.update',
+    'certificateTemplate.assign',
+    'season.write',
+    'group.read',
+    'group.write',
+    'user.read',
+    'user.readFull',
+    'user.write',
+    'user.create',
+    'user.delete',
+    'media.list',
+    'media.delete',
+    'media.readPrivate',
+    'media.uploadEventMedia',
+    'media.uploadCertificateTemplateMedia',
+    'media.uploadCertificateFont',
+    'url.create',
+    'url.listMine',
+    'url.moderate',
+    'url.moderateWrite',
+    'formLink.read',
+    'formLink.write',
+    'githubActivity.read',
+    'audit.read',
+    'subjectRequest.manage',
+    'apps.read',
+    'apps.assign',
+  ].map((key) => [key, true]),
+);
+
+/**
+ * core's reads for an ADMIN whose club is empty: every decision yes (so the pages draw their
+ * write buttons too), every list empty, every record a stub.
+ */
 function standInCore() {
   const reads: Record<string, unknown> = {
     '/v1/users/me/capabilities': {
-      can: {},
+      can: ADMIN_CAN,
+      otherTeams: { can: ADMIN_CAN },
+      noOwnerTeam: { can: ADMIN_CAN },
       managedTeams: [],
       news: {
         mode: 'on',
@@ -54,6 +110,15 @@ function standInCore() {
     },
     '/v1/users/me': {},
     '/v1/users/me/shell': { products: [] },
+    '/v1/dashboard/summary': {
+      generatedAt: new Date().toISOString(),
+      timeZone: 'Europe/Istanbul',
+      ownerTeams: [],
+      events: { total: 0, upcoming: 0, live: 0, byMonth: [] },
+      applications: { total: 0, members: 0, guests: 0, checkedIn: 0, daily: [] },
+      eventStats: [],
+      members: null,
+    },
   };
   return http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://stand-in');
@@ -62,8 +127,8 @@ function standInCore() {
       res.writeHead(req.method === 'GET' ? 200 : 404, { 'Content-Type': 'application/json' });
       if (req.method !== 'GET') return res.end(JSON.stringify({ status: 404 }));
       const known = reads[url.pathname];
-      // A collection answers an empty list, a single record (…/me, …/{id}/…) an empty object
-      res.end(JSON.stringify(known ?? (/\/me(\/|$)/.test(url.pathname) ? {} : [])));
+      // Any other read is a collection: an empty list
+      res.end(JSON.stringify(known ?? []));
     });
   });
 }
@@ -125,15 +190,26 @@ async function settle(page: Page) {
   });
 }
 
-const PAGES: { name: string; path: string; signedIn: boolean }[] = [
-  { name: 'giriş', path: '/login', signedIn: false },
-  { name: 'özet', path: '/dashboard', signedIn: true },
-  { name: 'etkinlikler', path: '/events', signedIn: true },
-  { name: 'kullanıcılar', path: '/users', signedIn: true },
-  { name: 'gruplar', path: '/groups', signedIn: true },
-  { name: 'sezonlar', path: '/seasons', signedIn: true },
-  { name: 'haberler', path: '/news', signedIn: true },
-  { name: 'kısa link', path: '/urls', signedIn: true },
+/**
+ * Each page by the h1 it draws when it works: an error scene or "no access" draws an h1 too, so
+ * the name is what proves axe reads the page itself. The sign-in page shows a state of its own
+ * (a plain /login goes on to Keycloak); `write` is a button only a writer sees.
+ */
+const PAGES: { name: string; path: string; h1: string; signedIn: boolean; write?: string }[] = [
+  { name: 'giriş', path: '/login?error=access_denied', h1: 'Giriş yapılamadı', signedIn: false },
+  { name: 'özet', path: '/dashboard', h1: 'Özet', signedIn: true },
+  { name: 'etkinlikler', path: '/events', h1: 'Etkinlikler', signedIn: true },
+  {
+    name: 'kullanıcılar',
+    path: '/users',
+    h1: 'Kullanıcılar',
+    signedIn: true,
+    write: 'Kullanıcı ekle',
+  },
+  { name: 'gruplar', path: '/groups', h1: 'Gruplar', signedIn: true, write: 'Grup ekle' },
+  { name: 'sezonlar', path: '/seasons', h1: 'Sezonlar', signedIn: true, write: 'Sezon ekle' },
+  { name: 'haberler', path: '/news', h1: 'Haberler ve duyurular', signedIn: true },
+  { name: 'kısa link', path: '/urls', h1: 'Kısa link', signedIn: true, write: 'Kısa link ekle' },
 ];
 
 test.describe('Erişilebilirlik (axe, WCAG 2.2 AA)', () => {
@@ -149,7 +225,7 @@ test.describe('Erişilebilirlik (axe, WCAG 2.2 AA)', () => {
   });
 
   for (const theme of ['dark', 'light'] as const) {
-    for (const { name, path, signedIn } of PAGES) {
+    for (const { name, path, h1, signedIn, write } of PAGES) {
       test(`${name} (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
         page,
         baseURL,
@@ -159,7 +235,8 @@ test.describe('Erişilebilirlik (axe, WCAG 2.2 AA)', () => {
         await page.goto(path);
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         await page.waitForLoadState('networkidle');
-        await expect(page.locator('h1').first()).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: h1 })).toBeVisible();
+        if (write) await expect(page.getByRole('button', { name: write }).first()).toBeVisible();
         await settle(page);
 
         const results = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
