@@ -44,7 +44,6 @@ const PUBLIC = [
   '/api/auth/login',
   '/api/auth/logout',
   '/api/auth/me',
-  '/api/auth/token',
   '/api/csp-report',
   '/api/health',
 ];
@@ -121,11 +120,9 @@ describe('a session for every page', () => {
     expect(sentToLogin(visit('/dashboard', cookie))).toBe(false);
   });
 
-  // Known gap: the proxy matches its public paths by prefix, so a path that only starts
-  // like one (/loginx, /api/authx) is public too. No page or route has such a path today
-  // (the walk above would show it); the fix is a segment boundary in proxy.ts. When it
-  // lands these become ordinary it(...) cases.
-  it.failing.each(['/login-yonetim', '/api/authz/x'])(
+  // A public path is public by whole segments only (proxy.ts): a path that only starts
+  // like one is not.
+  it.each(['/login-yonetim', '/loginx', '/api/authz/x', '/api/auth-yedek'])(
     '%s, which only starts like a public path, still needs a session',
     (path) => {
       expect(sentToLogin(visit(path))).toBe(true);

@@ -53,7 +53,8 @@ export function proxy(request: NextRequest) {
   if (
     pathname === '/api/health' ||
     pathname === CSP_REPORT_PATH ||
-    publicRoutes.some((route) => pathname.startsWith(route))
+    // Whole segments: /login and /login/..., not /loginx or /api/authz
+    publicRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`))
   ) {
     return next();
   }
