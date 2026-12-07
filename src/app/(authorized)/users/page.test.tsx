@@ -26,6 +26,7 @@ jest.mock('@/lib/api/capabilities', () => ({
 }));
 
 beforeEach(() => {
+  mockGroups = ['/UYELER/YK'];
   (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.create': true } });
   (identityApi.userDirectory as jest.Mock).mockResolvedValue({
     items: [{ id: 'u9', firstName: 'Ece', lastName: 'K', email: 'ece@example.com' }],
@@ -131,7 +132,6 @@ describe('Users page for a reader', () => {
     expect(await screen.findByRole('searchbox', { name: 'Kullanıcı ara' })).toBeInTheDocument();
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: 'Kullanıcı ekle' })).not.toBeInTheDocument();
-    mockGroups = ['/UYELER/YK'];
   });
 
   it('offers no add button to a DK member (user.create false)', async () => {

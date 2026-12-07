@@ -66,7 +66,6 @@ export default function GroupsPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const notify = useNotify();
   const { user } = useAuth();
-  // core's group.write (a DK member reads only); the group rule stands in only when it cannot be read
   // Every Privileged member (DK too) reads; ADMIN and YK write: the group rule core's
   // decisions stand in for only when they cannot be read
   const can = useAppCan(isPrivileged(user?.groups ?? []));
