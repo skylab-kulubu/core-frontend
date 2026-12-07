@@ -75,7 +75,6 @@ function fakeServer(size: number, behaviour: Behaviour = {}) {
       url,
       body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
     });
-    if (url.endsWith('/api/auth/token')) return json(200, { token: 't' });
     if (url.startsWith('https://r2.test/')) {
       const n = Number(new URL(url).searchParams.get('partNumber'));
       const next = putQueue[n]?.shift();

@@ -6,10 +6,8 @@ type Sent = { method: string; url: string; headers: Headers; body: string };
 
 function answering(body: unknown, sent: Sent[]) {
   global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (url.includes('/api/auth/token')) {
-      return new Response(JSON.stringify({ token: 'panel-jwt' }), { status: 200 });
-    }
+    // The page calls core through the panel's server (/api/bff/core, ADR-0058): kept as core's path
+    const url = String(input).replace(/^\/api\/bff\/core\//, 'https://core.test/');
     sent.push({
       method: init?.method ?? 'GET',
       url,

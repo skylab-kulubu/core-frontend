@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+import { coreCallUrl } from '@/test/core-call';
 import { mediaApi } from '@/lib/api/media';
 
 describe('mediaApi.upload', () => {
@@ -9,7 +10,7 @@ describe('mediaApi.upload', () => {
   function answer(response: () => Response) {
     calls = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      calls.push(new Request(new URL(String(input)), init));
+      calls.push(new Request(coreCallUrl(input), init));
       return response();
     }) as typeof fetch;
   }

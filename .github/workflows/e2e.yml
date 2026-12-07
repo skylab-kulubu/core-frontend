@@ -1,17 +1,25 @@
-name: E2E (haber editörü)
+name: E2E
 
-# The News editor in a real browser against a stand-in core on another origin
-# (tests/e2e/news-editor.spec.ts): the edge's CORS rule is asked before every write that
-# names a revision (If-Match), which jsdom never sees. Chromium alone; a pull request runs it
-# when the editor or its API client changes, main always. Apart from the Jest check, beside it.
+# The panel in a real browser against a stand-in core (tests/e2e). Its calls go through the
+# panel's own server (/api/bff, ADR-0058), which adds the session's token: the specs check that the
+# token never reaches the browser, that another site cannot write through the panel, and the News
+# editor's revisions (If-Match, 412) across the server. jsdom sees none of that. Chromium alone; a
+# pull request runs it when the BFF, auth, the API client or the editor changes, main always.
+# Apart from the Jest check, beside it.
 on:
   pull_request:
     paths:
+      - 'src/app/api/bff/**'
+      - 'src/app/api/auth/**'
+      - 'src/lib/bff/**'
+      - 'src/lib/auth/**'
+      - 'src/lib/api/core.ts'
+      - 'src/lib/api/skyforms.ts'
+      - 'src/proxy.ts'
       - 'src/components/news/**'
       - 'src/lib/api/news.ts'
-      - 'src/lib/api/core.ts'
-      - 'tests/e2e/news-editor.spec.ts'
-      - '.github/workflows/e2e-news.yml'
+      - 'tests/e2e/**'
+      - '.github/workflows/e2e.yml'
   push:
     branches: [main]
   workflow_dispatch:
@@ -20,21 +28,24 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-news-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: e2e-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  news-editor:
+  e2e:
     # Playwright 1.57 installs its browsers on 24.04, not on ubuntu-latest's 26.04
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       HUSKY: '0'
       NEXT_TELEMETRY_DISABLED: '1'
-      # The stand-in core the spec starts; the build writes its address into the page
+      # The stand-in core the specs start; the build writes its address into the panel, whose
+      # server calls it
       NEXT_PUBLIC_API_URL: http://127.0.0.1:48701
       NEXT_PUBLIC_CMS_URL: http://127.0.0.1:48702/api
-      E2E_NEWS_API_PORT: '48701'
+      E2E_CORE_PORT: '48701'
+      # A page of another site (127.0.0.1 is not the same site as localhost)
+      E2E_OTHER_SITE_PORT: '48703'
       PLAYWRIGHT_BASE_URL: http://localhost:3100
     steps:
       - uses: actions/checkout@v4
@@ -49,7 +60,7 @@ jobs:
       - name: Build
         run: pnpm build
       - name: Start
-        # Plain cookie names over http (the spec signs in with them)
+        # Plain cookie names over http (the specs sign in with them)
         env:
           AUTH_COOKIE_SECURE: 'false'
         run: |
@@ -61,12 +72,12 @@ jobs:
           cat next.log
           exit 1
       - name: Playwright
-        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts --project=chromium --workers=1
+        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts --project=chromium --workers=1
       - name: Report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-news-report
+          name: e2e-report
           path: |
             playwright-report
             test-results

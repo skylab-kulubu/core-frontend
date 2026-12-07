@@ -2,18 +2,19 @@ import { expect, test, type Page } from '@playwright/test';
 import http from 'node:http';
 
 /**
- * The haber editor against a stand-in core on another origin, as the panel meets the real one:
- * the browser asks the API's CORS rule before every write that names a revision (`If-Match`),
- * so this sees what a jsdom test cannot. Runs only with the stand-in's port, and with
- * `next dev` started with `NEXT_PUBLIC_API_URL=http://127.0.0.1:<port>`:
+ * The haber editor in a real browser, its calls going through the panel's own server
+ * (`/api/bff/core`, ADR-0058) to a stand-in core: the server puts the session's token on each
+ * call and passes the revision (`If-Match`) and core's 412 on, and the browser never calls core
+ * nor sees the token. Runs only with the stand-in's port, against a panel built with
+ * `NEXT_PUBLIC_API_URL=http://127.0.0.1:<port>`:
  *
- *   E2E_NEWS_API_PORT=48701 PLAYWRIGHT_BASE_URL=http://localhost:3000 \
+ *   E2E_CORE_PORT=48701 PLAYWRIGHT_BASE_URL=http://localhost:3000 \
  *     pnpm exec playwright test tests/e2e/news-editor.spec.ts --project=chromium
  *
  * `PW_CHROMIUM_PATH` points at a browser when the installed one is not Playwright's own.
  */
-const PORT = Number(process.env.E2E_NEWS_API_PORT ?? 0);
-test.skip(!PORT, 'E2E_NEWS_API_PORT ile açılan next dev gerekir');
+const PORT = Number(process.env.E2E_CORE_PORT ?? 0);
+test.skip(!PORT, 'E2E_CORE_PORT ile açılan panel gerekir');
 test.use({
   launchOptions: process.env.PW_CHROMIUM_PATH
     ? { executablePath: process.env.PW_CHROMIUM_PATH }
@@ -21,19 +22,6 @@ test.use({
   // Its own browser has no recorder beside it
   video: process.env.PW_CHROMIUM_PATH ? 'off' : 'retain-on-failure',
 });
-
-/** The edge's list (cors-pub) as production answers it on 2026-12-04, If-Match not yet in it. */
-const PRODUCTION_HEADERS = [
-  'Authorization',
-  'Content-Type',
-  'Accept',
-  'Origin',
-  'X-CMS-Client-Id',
-  'X-Guest-Upload-Session',
-  'X-Requested-With',
-  'X-SignalR-User-Agent',
-  'Idempotency-Key',
-];
 
 const TEAM = {
   id: 'g-airlab',
@@ -44,12 +32,13 @@ const TEAM = {
 const NEWS_ID = '11111111-2222-3333-4444-555555555555';
 
 type Seen = {
-  preflights: { method: string; path: string; headers: string }[];
+  /** Every call core received, with the Authorization it carried. */
+  calls: { method: string; path: string; authorization?: string }[];
   writes: { method: string; path: string; ifMatch?: string; body: unknown }[];
 };
 
-/** A stand-in core: its own CORS rule, and a News that keeps its revision. */
-function standIn(allowHeaders: string[], origin: string, seen: Seen) {
+/** A stand-in core: a News that keeps its revision, and a record of what reached it. */
+function standIn(seen: Seen, conflictOnSubmit = false) {
   let revision = 0;
   let draft: Record<string, unknown> = {};
   const view = () => ({
@@ -107,33 +96,16 @@ function standIn(allowHeaders: string[], origin: string, seen: Seen) {
   };
   return http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://stand-in');
-    const cors: Record<string, string> =
-      req.headers.origin === origin
-        ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' }
-        : {};
-    if (req.method === 'OPTIONS') {
-      seen.preflights.push({
-        method: String(req.headers['access-control-request-method'] ?? ''),
-        path: url.pathname,
-        headers: String(req.headers['access-control-request-headers'] ?? ''),
-      });
-      res.writeHead(200, {
-        ...cors,
-        'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS',
-        'Access-Control-Allow-Headers': allowHeaders.join(','),
-      });
-      res.end();
-      return;
-    }
+    seen.calls.push({
+      method: req.method ?? 'GET',
+      path: url.pathname,
+      authorization: req.headers.authorization,
+    });
     let raw = '';
     req.on('data', (chunk) => (raw += chunk));
     req.on('end', () => {
       const send = (status: number, body: unknown) => {
-        res.writeHead(status, {
-          ...cors,
-          'Content-Type': 'application/json',
-          ETag: `"${revision}"`,
-        });
+        res.writeHead(status, { 'Content-Type': 'application/json', ETag: `"${revision}"` });
         res.end(JSON.stringify(body));
       };
       const method = req.method ?? 'GET';
@@ -148,8 +120,12 @@ function standIn(allowHeaders: string[], origin: string, seen: Seen) {
           delete draft.ownerTeamId;
           return send(201, view());
         }
-        if (ifMatch !== `"${revision}"`) {
-          return send(412, { status: 412, code: 'news_version_conflict' });
+        if (ifMatch !== `"${revision}"` || (conflictOnSubmit && url.pathname.endsWith('/submit'))) {
+          return send(412, {
+            status: 412,
+            title: 'Precondition Failed',
+            code: 'news_version_conflict',
+          });
         }
         if (method === 'PATCH' && url.pathname === `/v1/news/${NEWS_ID}/draft`) {
           revision += 1;
@@ -175,7 +151,7 @@ function standIn(allowHeaders: string[], origin: string, seen: Seen) {
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** A Leader's session in the panel: the panel reads its token's claims, core alone checks it. */
-async function signIn(page: Page, baseURL: string) {
+async function signIn(page: Page, baseURL: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const token = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({
     sub: 'aaaaaaaa-0000-4000-8000-000000000002',
@@ -190,20 +166,18 @@ async function signIn(page: Page, baseURL: string) {
   })}.x`;
   const domain = new URL(baseURL).hostname;
   await page.context().addCookies([
-    { name: 'auth_token', value: token, domain, path: '/' },
-    { name: 'session_auth_time', value: String(now), domain, path: '/' },
+    { name: 'auth_token', value: token, domain, path: '/', httpOnly: true },
+    { name: 'session_auth_time', value: String(now), domain, path: '/', httpOnly: true },
   ]);
-  // No page.route here: with interception on, Playwright answers the CORS preflights itself,
-  // and the edge's rule would go untested. /api/auth/token hands back the cookie's token.
+  return token;
 }
 
 async function withStandIn(
-  allowHeaders: string[],
-  baseURL: string,
   run: (seen: Seen) => Promise<void>,
+  { conflictOnSubmit = false }: { conflictOnSubmit?: boolean } = {},
 ) {
-  const seen: Seen = { preflights: [], writes: [] };
-  const server = standIn(allowHeaders, new URL(baseURL).origin, seen);
+  const seen: Seen = { calls: [], writes: [] };
+  const server = standIn(seen, conflictOnSubmit);
   // A port still held (a stand-in left open) fails at once instead of waiting out the test
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -212,22 +186,32 @@ async function withStandIn(
   try {
     await run(seen);
   } finally {
-    // The page keeps its connections to the stand-in open (keep-alive, an autosave retrying):
-    // close stops taking new ones and waits for those, so they are cut first
+    // The panel's server keeps its connections to the stand-in open (keep-alive, an autosave
+    // retrying): close stops taking new ones and waits for those, so they are cut first
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }
 
-test.describe('Haber editörü, ayrı kökendeki core ile', () => {
+/** Every request the browser sends, to tell its own calls from the server's. */
+function browserRequests(page: Page) {
+  const sent: { url: string; authorization?: string }[] = [];
+  page.on('request', (request) => {
+    sent.push({ url: request.url(), authorization: request.headers().authorization });
+  });
+  return sent;
+}
+
+test.describe('Haber editörü, panelin sunucusu üzerinden', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test('If-Match izinliyken: taslak kaydedilir ve sürümüyle onaya sunulur', async ({
+  test('taslak kaydedilir ve sürümüyle onaya sunulur; token yalnız sunucudan core’a gider', async ({
     page,
     baseURL,
   }) => {
-    await withStandIn([...PRODUCTION_HEADERS, 'If-Match'], baseURL!, async (seen) => {
-      await signIn(page, baseURL!);
+    await withStandIn(async (seen) => {
+      const token = await signIn(page, baseURL!);
+      const sent = browserRequests(page);
       await page.goto('/news/new');
       await page.getByRole('textbox', { name: 'Başlık', exact: true }).fill('Atölyeden notlar');
       await expect.poll(() => seen.writes.filter((w) => w.path === '/v1/news').length).toBe(1);
@@ -237,10 +221,6 @@ test.describe('Haber editörü, ayrı kökendeki core ile', () => {
       await expect
         .poll(() => seen.writes.filter((w) => w.method === 'PATCH').map((w) => w.ifMatch))
         .toContain('"1"');
-      // The browser asked the edge before naming the revision
-      expect(seen.preflights).toContainEqual(
-        expect.objectContaining({ method: 'PATCH', headers: expect.stringContaining('if-match') }),
-      );
       await expect(page.getByText('Kaydedildi')).toBeVisible();
       const patches = seen.writes.filter((w) => w.method === 'PATCH');
       const revision = patches.length + 1;
@@ -248,25 +228,42 @@ test.describe('Haber editörü, ayrı kökendeki core ile', () => {
       await expect(page.getByText('Onaya sunuldu')).toBeVisible();
       const submit = seen.writes.find((w) => w.path.endsWith('/submit'));
       expect(submit?.ifMatch).toBe(`"${revision}"`);
+
+      // core got every call with the session's token, from the panel's server
+      expect(seen.calls.length).toBeGreaterThan(0);
+      for (const call of seen.calls) expect(call.authorization).toBe(`Bearer ${token}`);
+      // The browser called only the panel, never core, and never sent a token itself
+      const own = new URL(baseURL!).origin;
+      expect(sent.filter((r) => new URL(r.url).port === String(PORT))).toEqual([]);
+      expect(sent.filter((r) => r.authorization !== undefined)).toEqual([]);
+      expect(sent.some((r) => r.url.startsWith(`${own}/api/bff/core/v1/news`))).toBe(true);
+      expect(sent.filter((r) => r.url.includes('/api/auth/token'))).toEqual([]);
     });
   });
 
-  test('bugünkü üretim listesiyle (If-Match yok): tarayıcı yazmayı keser, panel söyler', async ({
-    page,
-    baseURL,
-  }) => {
-    await withStandIn(PRODUCTION_HEADERS, baseURL!, async (seen) => {
-      await signIn(page, baseURL!);
-      await page.goto('/news/new');
-      await page.getByRole('textbox', { name: 'Başlık', exact: true }).fill('Atölyeden notlar');
-      // The first write names no revision: it passes
-      await expect.poll(() => seen.writes.filter((w) => w.path === '/v1/news').length).toBe(1);
-      await page.getByRole('textbox', { name: 'Özet', exact: true }).fill('Kısa özet');
-      await expect
-        .poll(() => seen.preflights.filter((p) => p.method === 'PATCH').length)
-        .toBeGreaterThan(0);
-      await expect(page.getByText(/Sunucuya ulaşılamadı/).first()).toBeVisible();
-      expect(seen.writes.filter((w) => w.method === 'PATCH')).toHaveLength(0);
-    });
+  test('core’ün sürüm çatışması (412) sayfaya ulaşır', async ({ page, baseURL }) => {
+    await withStandIn(
+      async (seen) => {
+        await signIn(page, baseURL!);
+        await page.goto('/news/new');
+        await page.getByRole('textbox', { name: 'Başlık', exact: true }).fill('Atölyeden notlar');
+        await expect.poll(() => seen.writes.filter((w) => w.path === '/v1/news').length).toBe(1);
+        await page.getByRole('textbox', { name: 'Özet', exact: true }).fill('Kısa özet');
+        await page.getByRole('textbox', { name: 'İçerik' }).click();
+        await page.keyboard.type('Gövde metni');
+        await expect
+          .poll(() => seen.writes.filter((w) => w.method === 'PATCH').length)
+          .toBeGreaterThan(0);
+        await expect(page.getByText('Kaydedildi')).toBeVisible();
+        await page.getByRole('button', { name: 'Onaya sun' }).click();
+        await expect
+          .poll(() => seen.writes.filter((w) => w.path.endsWith('/submit')).length)
+          .toBe(1);
+        await expect(
+          page.getByText('Bu kayıt başka bir yerde değişti. Yenileyip devam et.').first(),
+        ).toBeVisible();
+      },
+      { conflictOnSubmit: true },
+    );
   });
 });

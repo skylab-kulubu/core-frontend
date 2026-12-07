@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+import { coreCallUrl } from '@/test/core-call';
 import { competitorsApi } from '@/lib/api/competitors';
 import { eventDaysApi } from '@/lib/api/eventDays';
 import { eventsApi } from '@/lib/api/events';
@@ -16,7 +17,7 @@ describe('core restore calls behind Geri al', () => {
   it('POSTs to the restore (or reinstate) route of each removal core can undo', async () => {
     const calls: string[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      calls.push(`${init?.method} ${new URL(String(input)).pathname}`);
+      calls.push(`${init?.method} ${coreCallUrl(input).pathname}`);
       return Response.json({});
     }) as typeof fetch;
 
