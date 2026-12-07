@@ -7,8 +7,11 @@ import http from 'node:http';
  * callback leaves it, the theme and reduced motion, and a page settled for a reader such as axe.
  */
 
-/** Every decision core sends (internal/authz/capabilities.go). */
-export const CAPABILITY_KEYS = [
+/**
+ * core's decisions (internal/authz/capabilities.go): a Team's (in `teams[].can`, `otherTeams.can`,
+ * `noOwnerTeam.can`) and the app's (in the top `can`); core sends each kind only in its own map.
+ */
+export const TEAM_KEYS = [
   'event.create',
   'event.update',
   'event.delete',
@@ -29,6 +32,9 @@ export const CAPABILITY_KEYS = [
   'certificateTemplate.create',
   'certificateTemplate.update',
   'certificateTemplate.assign',
+] as const;
+
+export const APP_KEYS = [
   'season.write',
   'group.read',
   'group.write',
@@ -56,13 +62,36 @@ export const CAPABILITY_KEYS = [
   'apps.assign',
 ] as const;
 
-/** A `can` map: the keys given true, every other key false, as core answers. */
-export function decisions(yes: readonly string[]): Record<string, boolean> {
-  return Object.fromEntries(CAPABILITY_KEYS.map((key) => [key, yes.includes(key)]));
+/** core's decision on one Event (GET /v1/events/{id} `viewer.can`, event/authz_resource.go). */
+export const VIEWER_KEYS = [
+  'event.update',
+  'event.delete',
+  'event.publish',
+  'event.manageOrganizers',
+  'event.assignDoorStaff',
+  'ticket.read',
+  'ticket.assign',
+  'certificate.issue',
+  'certificate.revoke',
+  'certificate.read',
+  'certificate.template.assign',
+  'competition.manage',
+  'competition.archive',
+  'door.checkIn',
+] as const;
+
+/** A map of `keys`: those in `yes` true, every other false, as core answers. */
+export function decisions(
+  keys: readonly string[],
+  yes: readonly string[],
+): Record<string, boolean> {
+  return Object.fromEntries(keys.map((key) => [key, yes.includes(key)]));
 }
 
-/** As core answers an ADMIN or YK member: yes to every decision. */
-export const ALL_YES = decisions(CAPABILITY_KEYS);
+/** As core answers an ADMIN or YK member: yes to every decision of the kind. */
+export const APP_ALL = decisions(APP_KEYS, APP_KEYS);
+export const TEAM_ALL = decisions(TEAM_KEYS, TEAM_KEYS);
+export const VIEWER_ALL = decisions(VIEWER_KEYS, VIEWER_KEYS);
 
 /**
  * A stand-in core: `reads` by path (a function gets the query), every other GET an empty list,

@@ -30,6 +30,7 @@ on:
       - 'src/app/(authorized)/events/\[id\]/**'
       - 'src/components/scheduling/EventWorkspace.tsx'
       - 'src/components/scheduling/use-event-status-actions.tsx'
+      - 'src/lib/event-copy.ts'
       - 'src/lib/navigation/**'
       - 'src/lib/use-app-can.ts'
       - 'src/lib/capabilities-context.tsx'

@@ -2,13 +2,14 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type http from 'node:http';
 import {
-  ALL_YES,
+  APP_ALL,
   close,
   listen,
   prefer,
   settle,
   signIn,
   standInCore as sharedStandIn,
+  TEAM_ALL,
 } from './support/stand-in';
 
 /**
@@ -52,9 +53,9 @@ const KNOWN: { page: string; rule: string; html: string; reason: string }[] = [
 function standInCore() {
   return sharedStandIn({
     '/v1/users/me/capabilities': {
-      can: ALL_YES,
-      otherTeams: { can: ALL_YES },
-      noOwnerTeam: { can: ALL_YES },
+      can: APP_ALL,
+      otherTeams: { can: TEAM_ALL },
+      noOwnerTeam: { can: TEAM_ALL },
       managedTeams: [],
       news: {
         mode: 'on',

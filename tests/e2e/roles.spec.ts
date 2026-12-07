@@ -1,6 +1,19 @@
 import { expect, test, type Page } from '@playwright/test';
 import type http from 'node:http';
-import { ALL_YES, close, decisions, listen, prefer, signIn, standInCore } from './support/stand-in';
+import {
+  APP_ALL,
+  APP_KEYS,
+  close,
+  decisions,
+  listen,
+  prefer,
+  signIn,
+  standInCore,
+  TEAM_ALL,
+  TEAM_KEYS,
+  VIEWER_ALL,
+  VIEWER_KEYS,
+} from './support/stand-in';
 
 /**
  * The panel as each role meets it, in a real browser across the panel's own server: YK, DK, a
@@ -45,43 +58,30 @@ const event = (id: string, name: string, ownerTeam: string) => ({
   createdAt: '2026-12-01T10:00:00Z',
   updatedAt: '2026-12-01T10:00:00Z',
 });
-const OWN = event('e-air', 'LLM Atölyesi', 'AIRLAB');
+const OWN = { ...event('e-air', 'LLM Atölyesi', 'AIRLAB'), formAlias: 'llm-atolyesi' };
 const OTHER = event('e-robot', 'Robot Yarışması', 'ROBOTLAB');
 
-const READS = [
-  'ticket.read',
-  'competitor.read',
-  'certificate.read',
-  'certificateTemplate.read',
+/** What a Privileged reader (DK) reads: app decisions… */
+const DK_APP = [
   'group.read',
   'user.read',
   'user.readFull',
   'media.list',
+  'media.readPrivate',
   'url.moderate',
   'url.listMine',
   'formLink.read',
   'githubActivity.read',
+  'audit.read',
   'apps.read',
 ];
-const LEADS = [
-  'event.create',
-  'event.update',
-  'event.delete',
-  'event.assignDoorStaff',
-  'ticket.read',
-  'ticket.assign',
-  'door.checkIn',
-  'competitor.read',
-  'competitor.create',
-  'competitor.update',
-  'competitor.delete',
-  'competition.manage',
-  'certificate.read',
-  'certificate.issue',
-  'certificate.revoke',
-  'certificateTemplate.read',
-  'certificateTemplate.assign',
-];
+/** …and Team decisions, on every Team. */
+const DK_TEAM = ['ticket.read', 'competitor.read', 'certificate.read', 'certificateTemplate.read'];
+const DK_VIEWER = ['ticket.read', 'certificate.read'];
+
+/** A Team's Leader on their own Team (core BasisLeader). */
+const LEADER_TEAM = [...TEAM_KEYS];
+const LEADER_VIEWER = VIEWER_KEYS.filter((key) => key !== 'event.manageOrganizers');
 
 type Role = {
   name: string;
@@ -101,8 +101,8 @@ const ROLES: Record<'yk' | 'dk' | 'leader' | 'door', Role> = {
       last: 'Kurul',
       groups: ['/UYELER/YK'],
     },
-    capabilities: { can: ALL_YES, otherTeams: { can: ALL_YES }, noOwnerTeam: { can: ALL_YES } },
-    viewer: () => ({ via: 'privileged', can: ALL_YES }),
+    capabilities: { can: APP_ALL, otherTeams: { can: TEAM_ALL }, noOwnerTeam: { can: TEAM_ALL } },
+    viewer: () => ({ via: 'privileged', can: VIEWER_ALL }),
   },
   dk: {
     name: 'DK',
@@ -113,11 +113,12 @@ const ROLES: Record<'yk' | 'dk' | 'leader' | 'door', Role> = {
       groups: ['/UYELER/DK'],
     },
     capabilities: {
-      can: decisions(READS),
-      otherTeams: { can: decisions(READS) },
-      noOwnerTeam: { can: decisions(READS) },
+      can: decisions(APP_KEYS, DK_APP),
+      otherTeams: { can: decisions(TEAM_KEYS, DK_TEAM) },
+      noOwnerTeam: { can: decisions(TEAM_KEYS, DK_TEAM) },
     },
-    viewer: () => ({ via: 'privileged', can: decisions(READS) }),
+    // `via` names an editing basis; DK edits nothing (core EventVia)
+    viewer: () => ({ via: 'none', can: decisions(VIEWER_KEYS, DK_VIEWER) }),
   },
   leader: {
     name: 'AIRLAB lideri',
@@ -128,16 +129,23 @@ const ROLES: Record<'yk' | 'dk' | 'leader' | 'door', Role> = {
       groups: ['/UYELER/ARGE/AIRLAB', '/UYELER/ARGE/AIRLAB/LIDERLER'],
     },
     capabilities: {
-      can: decisions(['certificateTemplate.read', 'certificateTemplate.create']),
-      teams: [{ team: 'AIRLAB', levels: ['LEADER', 'MEMBER'], can: decisions(LEADS) }],
-      otherTeams: { can: decisions([]) },
-      noOwnerTeam: { can: decisions([]) },
+      can: decisions(APP_KEYS, [
+        'media.uploadEventMedia',
+        'media.uploadCertificateTemplateMedia',
+        'media.uploadCertificateFont',
+      ]),
+      teams: [
+        { team: 'AIRLAB', levels: ['LEADER', 'MEMBER'], can: decisions(TEAM_KEYS, LEADER_TEAM) },
+      ],
+      otherTeams: { can: decisions(TEAM_KEYS, []) },
+      // Any Leader reads the club-wide templates (core isAnyLeader)
+      noOwnerTeam: { can: decisions(TEAM_KEYS, ['certificateTemplate.read']) },
       managedTeams: [AIRLAB],
     },
     viewer: (ownerTeam) =>
       ownerTeam === 'AIRLAB'
-        ? { via: 'owner', can: decisions(LEADS) }
-        : { via: 'none', can: decisions([]) },
+        ? { via: 'owner', can: decisions(VIEWER_KEYS, LEADER_VIEWER) }
+        : { via: 'none', can: decisions(VIEWER_KEYS, []) },
   },
   door: {
     name: 'kapı görevlisi',
@@ -147,11 +155,16 @@ const ROLES: Record<'yk' | 'dk' | 'leader' | 'door', Role> = {
       last: 'Kapı',
       groups: ['/UYELER/ARGE/ROBOTLAB'],
     },
-    capabilities: { can: decisions([]), otherTeams: { can: decisions([]) } },
+    capabilities: {
+      can: decisions(APP_KEYS, []),
+      otherTeams: { can: decisions(TEAM_KEYS, []) },
+      noOwnerTeam: { can: decisions(TEAM_KEYS, []) },
+    },
+    // Door staff of this one Event (core: the assignment, not the Team)
     viewer: (ownerTeam) =>
       ownerTeam === 'ROBOTLAB'
-        ? { via: 'none', can: decisions(['door.checkIn']) }
-        : { via: 'none', can: decisions([]) },
+        ? { via: 'none', can: decisions(VIEWER_KEYS, ['door.checkIn']) }
+        : { via: 'none', can: decisions(VIEWER_KEYS, []) },
     door: [{ id: OTHER.id, name: OTHER.name, ownerTeam: OTHER.ownerTeam }],
   },
 };
@@ -246,7 +259,11 @@ test.describe('Roller', () => {
     await expect(page.getByRole('button', { name: OWN.name, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: OTHER.name, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Etkinlik ekle' })).toHaveCount(0);
-    await expect(rowMenu(page, OWN.name)).toHaveCount(0);
+    // The one item a reader gets is the registration link; nothing that changes the event
+    await rowMenu(page, OWN.name).click();
+    await expect(page.getByRole('menuitem', { name: 'Kayıt linkini kopyala' })).toBeVisible();
+    await expect(page.getByRole('menuitem')).toHaveCount(1);
+    await page.keyboard.press('Escape');
     await expect(rowMenu(page, OTHER.name)).toHaveCount(0);
 
     await page.goto(`/events/${OWN.id}`);
@@ -274,7 +291,9 @@ test.describe('Roller', () => {
     // Bütün etkinlikler: the other Team's event is listed, with nothing to do to it
     await page.getByRole('button', { name: 'Bütün etkinlikler' }).click();
     await expect(page.getByRole('button', { name: OTHER.name, exact: true })).toBeVisible();
-    await expect(rowMenu(page, OWN.name)).toBeVisible();
+    await rowMenu(page, OWN.name).click();
+    await expect(page.getByRole('menuitem', { name: /^Kopyala/ })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(rowMenu(page, OTHER.name)).toHaveCount(0);
 
     await page.goto(`/events/${OWN.id}`);
