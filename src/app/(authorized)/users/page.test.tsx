@@ -6,6 +6,7 @@ import { ProblemError } from '@/lib/api/core';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { identityApi } from '@/lib/api/identity';
 
+let mockGroups = ['/UYELER/YK'];
 jest.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
     user: {
@@ -15,7 +16,7 @@ jest.mock('@/context/AuthContext', () => ({
       firstName: 'Y',
       lastName: 'K',
       roles: [],
-      groups: ['/UYELER/YK'],
+      groups: mockGroups,
     },
   }),
 }));
@@ -25,6 +26,7 @@ jest.mock('@/lib/api/capabilities', () => ({
 }));
 
 beforeEach(() => {
+  mockGroups = ['/UYELER/YK'];
   (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.create': true } });
   (identityApi.userDirectory as jest.Mock).mockResolvedValue({
     items: [{ id: 'u9', firstName: 'Ece', lastName: 'K', email: 'ece@example.com' }],
@@ -123,6 +125,15 @@ describe('Users page feedback', () => {
 });
 
 describe('Users page for a reader', () => {
+  it('offers no add button to a DK member when the capabilities cannot be read either', async () => {
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new TypeError('Failed to fetch'));
+    mockGroups = ['/UYELER/DK'];
+    render(<UsersPage />);
+    expect(await screen.findByRole('searchbox', { name: 'Kullanıcı ara' })).toBeInTheDocument();
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Kullanıcı ekle' })).not.toBeInTheDocument();
+  });
+
   it('offers no add button to a DK member (user.create false)', async () => {
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.create': false } });
     render(<UsersPage />);
