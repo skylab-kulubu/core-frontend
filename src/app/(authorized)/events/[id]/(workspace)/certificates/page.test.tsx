@@ -124,30 +124,80 @@ describe('Event Sertifikalar tab', () => {
     expect(screen.queryByRole('button', { name: /Katılımı kapat/ })).not.toBeInTheDocument();
   });
 
-  it('shows a DK member the rule and the template, with nothing to bind or issue', async () => {
+  it('shows a DK member the figures and the list, with nothing to bind, issue or revoke', async () => {
+    // core gives a Privileged reader the summary and the attendance (200), no write
     signInAs(['/UYELER/DK']);
-    (certificatesApi.summary as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
-    (certificatesApi.attendance as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
-    (certificatesApi.eventTemplate as jest.Mock).mockResolvedValue({
-      resolution: {
-        source: 'ownerTeam',
-        template: {
-          id: 't-team',
-          name: 'GECEKODU sertifikası',
-          ownerTeam: 'GECEKODU',
-          system: false,
-        },
-        version: { version: 2 },
+    const resolution = {
+      source: 'ownerTeam',
+      template: {
+        id: 't-team',
+        name: 'GECEKODU sertifikası',
+        ownerTeam: 'GECEKODU',
+        system: false,
       },
+      version: { version: 2 },
+    };
+    (certificatesApi.summary as jest.Mock).mockResolvedValue({
+      eventId: 'e1',
+      eligibleCount: 2,
+      issuedCount: 1,
+      revokedCount: 0,
+      queuedCount: 0,
+      failedCount: 0,
+      countedTotal: 1,
+      effectiveMin: 1,
+      belowCount: 0,
+      resolution,
+    });
+    (certificatesApi.attendance as jest.Mock).mockResolvedValue({
+      countedTotal: 1,
+      effectiveMin: 1,
+      rule: 'once',
+      required: [],
+      rows: [
+        {
+          ticketId: 't1',
+          name: 'Ada Lovelace',
+          ticketType: 'GUEST',
+          attended: 1,
+          missingRequired: [],
+          status: 'issued',
+          certificate: {
+            serial: '5E1A9102C0FFEE7B3D44A1F09C2E6B71',
+            issuedAt: '2026-12-01T10:00:00Z',
+            mail: { status: 'failed', attempts: 3, updatedAt: '2026-12-01T10:05:00Z' },
+          },
+        },
+        {
+          ticketId: 't2',
+          name: 'Grace Hopper',
+          ticketType: 'GUEST',
+          attended: 1,
+          missingRequired: [],
+          status: 'eligible',
+          certificate: null,
+        },
+      ],
+    });
+    (certificatesApi.eventTemplate as jest.Mock).mockResolvedValue({
+      resolution,
       eventTemplate: null,
       choices: [],
     });
     await renderEventTab(<EventCertificatesPage />, '/events/e1/certificates');
-    expect(await screen.findByRole('heading', { name: 'Kural ve şablon' })).toBeInTheDocument();
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+    expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
     expect(await screen.findByText('GECEKODU ekip şablonu · v2')).toBeInTheDocument();
-    for (const name of ['Elle ver', 'Etkinliğe özel şablon oluştur', 'Ekip şablonlarından seç']) {
+    for (const name of [
+      'Elle ver',
+      'İptal et',
+      'Yeniden gönder',
+      'Etkinliğe özel şablon oluştur',
+      'Ekip şablonlarından seç',
+    ]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: /Katılımı kapat/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ada Lovelace|Grace Hopper/ })).toBeNull();
   });
 });
