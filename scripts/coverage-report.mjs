@@ -1,14 +1,19 @@
 // Jest's coverage as a short Markdown report. No threshold: the report informs, it never
-// fails a check (sector audit T5, 2026-12-07). Both summaries come from the whole suite
-// (a pull request runs it too), so the numbers compare like with like.
+// fails a check (sector audit T5, 2026-12-07).
 //
 //   node scripts/coverage-report.mjs --current coverage/coverage-summary.json \
 //     [--base main/coverage-summary.json] [--base-sha <sha>] [--head-sha <sha>] \
-//     [--changed changed.txt]
+//     [--changed changed.txt] [--full]
 //
-// --current and --base are Jest's json-summary output, main's from its last green run.
-// --changed lists the files a pull request touches, one per line: then the report also
-// gives those files and every other file whose coverage moved. The report goes to stdout.
+// --current and --base are Jest's json-summary output, main's from its last green run (the
+// whole suite). --changed lists the files a pull request touches, one per line. A pull
+// request runs only the tests its changes reach (--changedSince), so:
+//   - a source file it changes is measured by every test that loads it, as on main: its
+//     number and its change against main are comparable;
+//   - any other file those tests reach is measured by them alone: its number says what
+//     they cover, not the file's coverage; it is listed beside main's, with no change;
+//   - totals only with --full (the whole suite ran, e.g. after a dependency change).
+// The report goes to stdout.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
@@ -19,8 +24,8 @@ const METRICS = [
   ['branches', 'dal'],
   ['functions', 'fonksiyon'],
 ];
-/** At most this many "moved" rows, the largest moves first. */
-const MOVED_ROWS = 20;
+/** At most this many rows of files the pull request does not change. */
+const ROWS = 20;
 
 /** A summary keyed by repository path (src/...) instead of the runner's absolute path. */
 export function normalize(summary, root = process.cwd()) {
@@ -40,11 +45,15 @@ export function normalize(summary, root = process.cwd()) {
 
 /** Source files Jest measures (jest.config.cjs collectCoverageFrom), from a changed-file list. */
 export function sourceFiles(changed) {
-  return changed
-    .map((line) => line.trim())
-    .filter((file) => /^src\/.*\.(ts|tsx)$/.test(file))
-    .filter((file) => !/\.(test|spec)\.(ts|tsx)$/.test(file) && !file.endsWith('.d.ts'))
-    .filter((file) => !/(^|\/)index\.(ts|tsx)$/.test(file));
+  return (
+    changed
+      .map((line) => line.trim())
+      .filter((file) => /^src\/.*\.(ts|tsx)$/.test(file))
+      .filter((file) => !/\.(test|spec)\.(ts|tsx)$/.test(file) && !file.endsWith('.d.ts'))
+      .filter((file) => !/(^|\/)index\.(ts|tsx)$/.test(file))
+      // The tests' own helpers and fixtures
+      .filter((file) => !file.startsWith('src/test/'))
+  );
 }
 
 const pct = (metric) => (metric && metric.total > 0 ? `${metric.pct.toFixed(1)} %` : '–');
@@ -68,7 +77,7 @@ function table(rows) {
   ];
 }
 
-export function report({ current, base, baseSha, headSha, changed }) {
+export function report({ current, base, baseSha, headSha, changed, full }) {
   const lines = [MARKER, '### Jest kapsamı (coverage)', ''];
   const short = (sha) => (sha ? ` (\`${sha.slice(0, 7)}\`)` : '');
   const totals = (total, against) =>
@@ -85,7 +94,9 @@ export function report({ current, base, baseSha, headSha, changed }) {
         ? `main${short(baseSha)}: ${totals(base.total)}`
         : 'main: ölçüm yok (main’de kapsam özeti olan yeşil koşu bulunamadı).',
       '',
-      `Bu PR${short(headSha)}: ${totals(current.total ?? {}, base?.total)}`,
+      full
+        ? `Bu PR${short(headSha)}, bütün takım: ${totals(current.total ?? {}, base?.total)}`
+        : `Bu PR${short(headSha)}: yalnız değişikliklerin ulaştığı testler koştu, toplam yok.`,
     );
 
     const files = sourceFiles(changed);
@@ -98,7 +109,7 @@ export function report({ current, base, baseSha, headSha, changed }) {
             const before = base?.[file];
             return {
               file,
-              lines: now ? pct(now.lines) : 'ölçülmedi',
+              lines: now ? pct(now.lines) : 'hiçbir test yüklemiyor',
               change:
                 now && base?.total && !before ? 'yeni' : shown(diff(now?.lines, before?.lines)),
               branches: now ? pct(now.branches) : '',
@@ -108,9 +119,12 @@ export function report({ current, base, baseSha, headSha, changed }) {
       );
     }
 
-    if (base?.total) {
-      const moved = Object.keys(current)
-        .filter((file) => file !== 'total' && !files.includes(file) && base[file])
+    const others = Object.keys(current)
+      .filter((file) => file !== 'total' && !files.includes(file) && current[file].lines.total > 0)
+      .filter((file) => !file.startsWith('src/test/'));
+    if (full && base?.total) {
+      const moved = others
+        .filter((file) => base[file])
         .map((file) => ({ file, change: diff(current[file].lines, base[file].lines) }))
         .filter(({ change }) => change !== null && Math.abs(change) >= 0.05)
         .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
@@ -118,7 +132,7 @@ export function report({ current, base, baseSha, headSha, changed }) {
         lines.push('', 'Kapsamı değişen öteki dosyalar:', '');
         lines.push(
           ...table(
-            moved.slice(0, MOVED_ROWS).map(({ file, change }) => ({
+            moved.slice(0, ROWS).map(({ file, change }) => ({
               file,
               lines: pct(current[file].lines),
               change: shown(change),
@@ -126,9 +140,23 @@ export function report({ current, base, baseSha, headSha, changed }) {
             })),
           ),
         );
-        if (moved.length > MOVED_ROWS)
-          lines.push('', `… ve ${moved.length - MOVED_ROWS} dosya daha.`);
+        if (moved.length > ROWS) lines.push('', `… ve ${moved.length - ROWS} dosya daha.`);
       }
+    } else if (!full && others.length) {
+      const reached = others.sort((a, b) => current[b].lines.covered - current[a].lines.covered);
+      lines.push(
+        '',
+        'Koşan testlerin ulaştığı öteki dosyalar (yalnız bu testlerle; main bütün takımla):',
+        '',
+        '| Dosya | Bu testlerle | main |',
+        '| --- | ---: | ---: |',
+        ...reached
+          .slice(0, ROWS)
+          .map(
+            (file) => `| \`${file}\` | ${pct(current[file].lines)} | ${pct(base?.[file]?.lines)} |`,
+          ),
+      );
+      if (reached.length > ROWS) lines.push('', `… ve ${reached.length - ROWS} dosya daha.`);
     }
   }
   lines.push('', 'Eşik yok; bu rapor bilgi içindir, denetimi düşürmez.');
@@ -151,6 +179,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       'base-sha': { type: 'string' },
       'head-sha': { type: 'string' },
       changed: { type: 'string' },
+      full: { type: 'boolean', default: false },
     },
   });
   const current = normalize(readJson(values.current) ?? {});
@@ -165,6 +194,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       baseSha: values['base-sha'],
       headSha: values['head-sha'],
       changed,
+      full: values.full,
     }),
   );
 }
