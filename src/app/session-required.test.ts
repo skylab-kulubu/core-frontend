@@ -102,6 +102,8 @@ describe('a session for every page', () => {
   );
 
   it('leaves to themselves only the routes that check the session themselves', () => {
+    // Each by its whole path: a new route under one of the prefixes needs a decision here
+    expect(URLS.filter(selfChecked)).toEqual(['/api/bff/x-1/a/b']);
     for (const path of URLS.filter(selfChecked)) {
       expect(matchers.some((matcher) => matcher.test(path))).toBe(false);
     }
