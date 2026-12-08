@@ -42,7 +42,7 @@ const KNOWN: { page: string; rule: string; html: string; reason: string }[] = [
     rule: 'label-content-name-mismatch',
     html: 'aria-label="Kulüp konsolları"',
     reason:
-      "skylcn-ui's console switcher (AppShell) is named 'Kulüp konsolları' but shows the current console's name; the shell is Kaan's to change",
+      "skylcn-ui's console switcher (AppShell) is named 'Kulüp konsolları' but shows the current console's name; the shell is skylcn-ui's to change",
   },
 ];
 

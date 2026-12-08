@@ -53,7 +53,7 @@ function consoles(apps: ShellApp[] | null) {
 }
 
 /**
- * The sidebar as Forms draws its own (Kaan, 2026-12-01: one design language): the club's
+ * The sidebar as Forms draws its own (one design language): the club's
  * name small over the console's, the day's work on top, Kulüp yönetimi under its title,
  * and the technical Ayarlar closed at the foot.
  */
