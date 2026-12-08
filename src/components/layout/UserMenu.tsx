@@ -35,7 +35,7 @@ const accountUrl = accountCenterUrl();
  * name first (cut at about 16 characters), then a chevron, the avatar last against the corner
  * (as in Entra and the Azure portal), in a thin-bordered pill 36 px high;
  * on phones the avatar alone in a 36 px touch target. Hover, open and focus are drawn.
- * skynotify-frontend's UserMenu carries the same classes; skylcn-ui's AccountMenu should too (Kaan).
+ * skynotify-frontend's UserMenu carries the same classes; skylcn-ui's AccountMenu should too.
  */
 const ACCOUNT_BUTTON =
   'group text-foreground hover:bg-accent data-popup-open:bg-accent focus-visible:ring-ring focus-visible:ring-offset-background flex size-9 shrink-0 items-center justify-center rounded-full border border-transparent outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-offset-1 md:w-auto md:justify-start md:gap-2 md:border-border md:bg-muted/40 md:pr-px md:pl-2.5 md:hover:border-border-strong md:data-popup-open:border-border-strong';
@@ -57,7 +57,7 @@ const AVATAR_TONES = [
  * their name and e-mail, the account center, the theme, the sites they edit and sign-out.
  *
  * skylcn-ui draws the account at the foot of the sidebar (SidebarUser); a top-bar account
- * menu belongs in skylcn-ui's AppShell (Kaan).
+ * menu belongs in skylcn-ui's AppShell.
  */
 export function UserMenu({
   user,

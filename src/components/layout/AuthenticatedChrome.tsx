@@ -50,7 +50,7 @@ function ChromeTrail({ pathname }: { pathname: string }) {
  * the search box in the middle. The account sits after it (AppShellActions). On phones the
  * row is the trail alone; the search is a magnifier beside the account.
  *
- * skylcn-ui's AppShell header takes one node; a centred search slot belongs there (Kaan).
+ * skylcn-ui's AppShell header takes one node; a centred search slot belongs there.
  */
 function TopBar({ pathname }: { pathname: string }) {
   return (
