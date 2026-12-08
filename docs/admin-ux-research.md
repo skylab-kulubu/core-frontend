@@ -4,7 +4,7 @@ _19 Eylül 2026 · Birincil kaynaklar ve mevcut kod üzerinden_
 
 ## Karar özeti
 
-Panelin görsel kimliğini yeniden tasarlamayın. Space Grotesk, `skylab-*` renkleri, koyu yüzeyler, ince sınırlar, `ListItem`, `ActionButton`, `Drawer` ve `Pagination` dili SkyForms ile bilinçli olarak ortaktır (`ADR 0017`). İyileştirme; bilgi mimarisi, görev akışı, veri yoğunluğu, mobil davranış ve erişilebilirlikte olmalıdır.
+Panelin görsel kimliğini yeniden tasarlamayın. Space Grotesk, `skylab-*` renkleri, koyu yüzeyler, ince sınırlar, `ListItem`, `ActionButton`, `Drawer` ve `Pagination` dili SkyForms ile bilinçli olarak ortaktır ([ADR 0017](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0017-superadmin-looks-like-forms.md)). İyileştirme; bilgi mimarisi, görev akışı, veri yoğunluğu, mobil davranış ve erişilebilirlikte olmalıdır.
 
 En uygun model **sığ global navigasyon + seçili etkinliğe özel bağlamsal çalışma alanı**dır:
 
@@ -192,7 +192,7 @@ Ortak davranış:
 - `axe`/eşdeğer otomatik tarama ile kritik ihlal yok; yalnız otomatik teste güvenmeden klavye turu yapılmış.
 - 320 CSS px ve %200 zoom'da temel görevler tamamlanabiliyor; sayfa yatay taşmıyor.
 - Başvuran tablosu arama, filtre, sıralama, toplu seçim ve sayfalama durumunu URL'de veya geri dönülebilir yerel durumda koruyor.
-- Yeni bileşenler mevcut `skylab-*`, neutral palette ve Space Grotesk dışına çıkmıyor; ADR 0017 değişmiyor.
+- Yeni bileşenler mevcut `skylab-*`, neutral palette ve Space Grotesk dışına çıkmıyor; panelin Forms'a benzeyen görünümü ([ADR 0017](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0017-superadmin-looks-like-forms.md)) değişmiyor.
 
 ## Kaçınılacaklar
 
