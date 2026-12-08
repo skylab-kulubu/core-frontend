@@ -2,17 +2,17 @@
  * How old a sign-in the panel accepts (OIDC `max_age` and the ID token's `auth_time`).
  *
  * An admin may keep a long Keycloak session ("stay signed in" holds it for 30 days), but the panel
- * accepts a sign-in for at most 8 hours: the login asks Keycloak for `max_age`, the callback checks
+ * accepts a sign-in for at most 12 hours: the login asks Keycloak for `max_age`, the callback checks
  * the ID token's `auth_time` (OIDC Core 3.1.2.1 makes the client check it when it sent `max_age`),
- * and the panel's session ends 8 hours after that sign-in however often its tokens are refreshed.
+ * and the panel's session ends 12 hours after that sign-in however often its tokens are refreshed.
  */
-export const PANEL_MAX_AUTH_AGE_SECONDS = 8 * 60 * 60;
+export const PANEL_MAX_AUTH_AGE_SECONDS = 12 * 60 * 60;
 
 /**
  * Keycloak writes `auth_time` by its clock and this server compares it with its own. Keycloak
  * accepts an SSO session for `max_age` by its clock, so without a tolerance a server whose clock runs
  * a little ahead would refuse a sign-in Keycloak just accepted. One minute covers NTP-synced hosts;
- * the session then lasts at most 8 hours and 1 minute.
+ * the session then lasts at most 12 hours and 1 minute.
  */
 export const AUTH_TIME_CLOCK_SKEW_SECONDS = 60;
 

@@ -878,6 +878,34 @@ describe('Group detail role mapping', () => {
     expect(screen.queryByRole('button', { name: 'Üye ekle' })).not.toBeInTheDocument();
   });
 
+  it('shows a DK member no write button when the capabilities cannot be read either', async () => {
+    // The group rule stands in: DK is Privileged, so it reads the group and its people, but
+    // core's group.write is ADMIN and YK only
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new TypeError('Failed to fetch'));
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: 'dk', groups: ['/UYELER/DK'] } });
+    group('/UYELER/YK');
+    (identityApi.members as jest.Mock).mockResolvedValue([
+      { id: 'u-bora', email: 'bora@example.com', firstName: 'Bora', lastName: 'D' },
+    ]);
+    const roles = render(<GroupPage which="roles" />);
+    expect(await screen.findByText('Forms erişimi')).toBeInTheDocument();
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    for (const name of ['Üye ekle', 'Rol ekle', 'Kaldır']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    roles.unmount();
+    const members = render(<GroupPage which="members" />);
+    expect((await screen.findAllByText('Bora D')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Üye ekle' })).not.toBeInTheDocument();
+    // The row's menu opens the person's card (DK reads people), it removes no one
+    await userEvent.click(screen.getByRole('button', { name: 'Bora D: eylemler' }));
+    expect(await screen.findByRole('menuitem', { name: 'Kişi kartı' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Gruptan çıkar' })).not.toBeInTheDocument();
+    members.unmount();
+    render(<GroupPage which="settings" />);
+    expect(await screen.findByLabelText('Grup kodu')).toBeDisabled();
+  });
+
   it('shows a DK member the group without a write button', async () => {
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'group.write': false } });
     group('/UYELER/YK');

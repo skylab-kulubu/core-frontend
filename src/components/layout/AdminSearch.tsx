@@ -146,10 +146,11 @@ export function SearchTrigger({ variant = 'box' }: { variant?: 'box' | 'icon' })
     );
   }
   return (
+    // Its name is its visible word, Ara (the shortcut keys beside it are hidden from it):
+    // an aria-label would hide the text a voice user reads off the button (WCAG 2.5.3)
     <button
       type="button"
       onClick={open}
-      aria-label="Ara"
       aria-keyshortcuts="Control+K Meta+K"
       className="border-border-subtle bg-card/60 text-subtle-foreground hover:border-border hover:text-secondary-foreground focus-visible:ring-ring flex h-7 w-full items-center gap-2 rounded-md border px-2.5 text-[13px] outline-hidden transition-colors focus-visible:ring-2"
     >

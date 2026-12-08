@@ -1,10 +1,16 @@
-import { accessToken, forgetAccessToken, isKeptAccessToken } from '@/lib/auth/access-token';
+import { noteSessionEnded } from '@/lib/auth/session-ended';
+import { noteTokenTag, TOKEN_TAG_HEADER } from '@/lib/auth/session-renewal';
+import { ADMIN_REQUEST_HEADER, ADMIN_REQUEST_VALUE } from '@/lib/bff/request-guard';
 import { clearCoreReads, keptRead, type CoreAnswer } from './core-read-cache';
 
-export const CORE_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080').replace(
-  /\/+$/,
-  '',
-);
+export { CORE_API_URL } from './core-url';
+
+/**
+ * Where the page sends core's and Forms' calls: the panel's own server, which puts the session's
+ * token on them (ADR-0058, src/app/api/bff). The page never holds a token.
+ */
+export const BFF_CORE_PATH = '/api/bff/core';
+export const BFF_FORMS_PATH = '/api/bff/forms';
 
 /** What a problem+json answer says beyond its status and title. */
 export type ProblemDetails = {
@@ -57,31 +63,28 @@ export function problemFromResponse(status: number, text: string): ProblemError 
   return new ProblemError(status, title, { code, detail, fields });
 }
 
-/** The session's access token for core, Forms and the CMS (kept in memory, access-token.ts). */
-export async function bearer(): Promise<string | null> {
-  return accessToken();
-}
-
 /**
- * Sends a request with the session's token. A 401 for a token the page kept (core may have ended
- * the session or the token may have been replaced) drops it and tries once more with a new read;
- * core refuses a request without a valid token before doing anything, so the retry repeats nothing.
- * A 401 that names a problem `code` is core's answer about the request itself (an invalid door QR,
- * `ticket_qr_invalid`), not about the token: it is not retried.
+ * A call through the panel's server (`/api/bff/…`): on this origin, with the session's cookies and
+ * the header the BFF requires of the page's own calls (request-guard.ts). Its answer names the
+ * token the server used, so the page learns when the session was renewed (session-renewal.ts); a
+ * 401 of the server itself sends the page to the login (session-ended.ts).
  */
-export async function fetchWithToken(
+export async function bffFetch(
   url: string,
   init: RequestInit,
-  headersFor: (token: string | null) => Record<string, string>,
+  headers: Record<string, string>,
 ): Promise<Response> {
-  const token = await bearer();
-  const res = await fetch(url, { ...init, headers: headersFor(token) });
-  if (res.status !== 401 || !isKeptAccessToken(token)) return res;
-  if (problemFromResponse(401, await res.clone().text()).code) return res;
-  forgetAccessToken(token);
-  const again = await bearer();
-  if (!again || again === token) return res;
-  return fetch(url, { ...init, headers: headersFor(again) });
+  const res = await fetch(url, {
+    ...init,
+    credentials: 'same-origin',
+    headers: { ...headers, [ADMIN_REQUEST_HEADER]: ADMIN_REQUEST_VALUE },
+  });
+  const tag = typeof res.headers?.get === 'function' ? res.headers.get(TOKEN_TAG_HEADER) : null;
+  noteTokenTag(tag);
+  // The server's own 401 (no token went out, so no tag): the session is over, sign in again.
+  // core's 401s (a ticket's QR, say) pass the tag and are the screen's to show.
+  if (res.status === 401 && !tag) noteSessionEnded();
+  return res;
 }
 
 /**
@@ -92,21 +95,14 @@ export async function fetchWithToken(
 export async function coreFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase();
   const send = async (): Promise<CoreAnswer> => {
-    const res = await fetchWithToken(
-      `${CORE_API_URL}${path}`,
-      { ...init, credentials: 'include' },
-      (token) => {
-        const headers: Record<string, string> = {};
-        if (typeof init.body === 'string') {
-          headers['Content-Type'] = 'application/json';
-        }
-        if (token) headers.Authorization = `Bearer ${token}`;
-        if (init.headers) {
-          Object.assign(headers, init.headers as Record<string, string>);
-        }
-        return headers;
-      },
-    );
+    const headers: Record<string, string> = {};
+    if (typeof init.body === 'string') {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (init.headers) {
+      Object.assign(headers, init.headers as Record<string, string>);
+    }
+    const res = await bffFetch(`${BFF_CORE_PATH}${path}`, init, headers);
     return { status: res.status, text: res.status === 204 ? '' : await res.text() };
   };
   let answer: CoreAnswer;
@@ -131,14 +127,9 @@ export async function coreFetch<T>(path: string, init: RequestInit = {}): Promis
 }
 
 export async function coreFetchBlob(path: string, init: RequestInit = {}): Promise<Blob> {
-  const res = await fetchWithToken(
-    `${CORE_API_URL}${path}`,
-    { ...init, credentials: 'include' },
-    (token) => ({
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init.headers as Record<string, string> | undefined),
-    }),
-  );
+  const res = await bffFetch(`${BFF_CORE_PATH}${path}`, init, {
+    ...(init.headers as Record<string, string> | undefined),
+  });
   if (!res.ok) {
     throw problemFromResponse(res.status, await res.text());
   }
@@ -150,15 +141,10 @@ export async function coreFetchBlob(path: string, init: RequestInit = {}): Promi
  * errors as ProblemError.
  */
 export async function coreFetchResponse(path: string, init: RequestInit = {}): Promise<Response> {
-  const res = await fetchWithToken(
-    `${CORE_API_URL}${path}`,
-    { ...init, credentials: 'include' },
-    (token) => ({
-      ...(typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init.headers as Record<string, string> | undefined),
-    }),
-  );
+  const res = await bffFetch(`${BFF_CORE_PATH}${path}`, init, {
+    ...(typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
+    ...(init.headers as Record<string, string> | undefined),
+  });
   if (!res.ok) {
     throw problemFromResponse(res.status, await res.text());
   }

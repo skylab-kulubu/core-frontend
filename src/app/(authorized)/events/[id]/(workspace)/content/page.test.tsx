@@ -70,4 +70,19 @@ describe('Event Dosyalar page', () => {
     await waitFor(() => expect(eventMediaApi.remove).toHaveBeenCalledWith('e1', 'files', ['f1']));
     expect(await screen.findByText('sunum.pdf kaldırıldı')).toBeInTheDocument();
   });
+
+  it('shows a DK member the event’s files to read, none to remove', async () => {
+    signInAs(['/UYELER/DK']);
+    const slides = {
+      id: 'f1',
+      name: 'sunum.pdf',
+      type: 'application/pdf',
+      size: 1024,
+      status: 'ready',
+    };
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, files: [slides] });
+    await renderEventTab(<EventContentPage />, '/events/e1/content');
+    expect(await screen.findByText('sunum.pdf')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Kaldır' })).not.toBeInTheDocument();
+  });
 });

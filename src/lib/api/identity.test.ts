@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+import { coreCallUrl } from '@/test/core-call';
 import { identityApi } from '@/lib/api/identity';
 
 describe('identity member add calls', () => {
@@ -13,7 +14,7 @@ describe('identity member add calls', () => {
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       calls.push({
         method: init?.method ?? 'GET',
-        path: new URL(String(input)).pathname,
+        path: coreCallUrl(input).pathname,
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       });
       if (init?.method === 'POST') return new Response(null, { status: 204 });
@@ -35,7 +36,7 @@ describe('identity member add calls', () => {
   it('searches the Group’s member candidates with the trimmed query', async () => {
     const calls: string[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input));
+      const url = coreCallUrl(input);
       calls.push(`${url.pathname}${url.search}`);
       return Response.json([]);
     }) as typeof fetch;
@@ -63,7 +64,7 @@ describe('identity Team structure calls (ekip yetki devri 11)', () => {
   it('sends each Sub-team and Leader write to core’s route', async () => {
     const calls: { method: string; path: string; body?: unknown }[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(String(input));
+      const url = coreCallUrl(input);
       calls.push({
         method: init?.method ?? 'GET',
         path: `${url.pathname}${url.search}`,

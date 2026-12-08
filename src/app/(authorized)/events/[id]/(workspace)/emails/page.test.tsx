@@ -140,4 +140,15 @@ describe('Postalar', () => {
       ),
     );
   });
+
+  it('shows a DK member no mail setting to change, only that the event has no feedback form', async () => {
+    // DK reads the Event (a Privileged reader) but edits nothing: no switch, no drawer
+    signInAs(['/UYELER/DK']);
+    await renderEventTab(<EventEmailsPage />, '/events/e1/emails');
+    expect(await screen.findByText('Bu etkinlikte geri bildirim formu yok')).toBeInTheDocument();
+    expect(screen.queryAllByRole('switch')).toEqual([]);
+    expect(
+      screen.queryByRole('button', { name: 'Hoş geldin postasını düzenle' }),
+    ).not.toBeInTheDocument();
+  });
 });

@@ -72,15 +72,14 @@ describe('GET /api/auth/callback', () => {
 
     expect(new URL(response.headers.get('location')!).pathname).toBe('/dashboard');
     expect(jar.sent('__Host-auth_token')).toEqual(sessionCookie('access-1', SESSION_SECONDS_LEFT));
-    expect(jar.sent('__Host-access_token')).toEqual(
-      sessionCookie('access-1', SESSION_SECONDS_LEFT),
-    );
+    // One copy of the access token: the old second cookie is expired (ADR-0058)
+    expect(jar.sent('__Host-access_token')).toEqual(expiredCookie());
     expect(jar.sent('__Host-refresh_token')).toEqual(
       sessionCookie('refresh-1', SESSION_SECONDS_LEFT),
     );
   });
 
-  it("keeps the ID token's sign-in time, so the session ends 8 hours after the sign-in at Keycloak", async () => {
+  it("keeps the ID token's sign-in time, so the session ends 12 hours after the sign-in at Keycloak", async () => {
     const jar = fakeCookieStore(SIGNING_IN);
     (cookies as jest.Mock).mockResolvedValue(jar.store);
 
@@ -93,7 +92,7 @@ describe('GET /api/auth/callback', () => {
 
   it.each([
     ['carries no auth_time', { auth_time: undefined }],
-    ['carries a sign-in older than 8 hours', { auth_time: NOW - PAST_THE_LIMIT }],
+    ['carries a sign-in older than 12 hours', { auth_time: NOW - PAST_THE_LIMIT }],
     ['was issued to another client', { aud: 'frontend-main', azp: 'frontend-main' }],
     ['names another client as its azp', { azp: 'frontend-main' }],
     ['comes from another issuer', { iss: 'https://e.yildizskylab.com/realms/e-skylab-sandbox' }],
@@ -230,9 +229,7 @@ describe('GET /api/auth/callback', () => {
     await callback('code=code-1&state=state-1');
 
     expect(jar.sent('auth_token')).toEqual(sessionCookie('access-1', SESSION_SECONDS_LEFT, false));
-    expect(jar.sent('access_token')).toEqual(
-      sessionCookie('access-1', SESSION_SECONDS_LEFT, false),
-    );
+    expect(jar.sent('access_token')).toEqual(expiredCookie({ secure: false }));
     expect(jar.sent('refresh_token')).toEqual(
       sessionCookie('refresh-1', SESSION_SECONDS_LEFT, false),
     );

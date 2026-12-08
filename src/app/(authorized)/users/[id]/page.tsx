@@ -22,7 +22,7 @@ import {
 } from '@/lib/api/identity';
 import { userAccountApi, type UserAccount } from '@/lib/api/user-account';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { isPrivileged } from '@/lib/auth/groups';
+import { isAdminOrYk, isPrivileged } from '@/lib/auth/groups';
 import { personTabFrom, personTabHref } from '@/lib/person-tabs';
 import { pickerMatch } from '@/lib/picker';
 import { useAnyTeamCan, useAppCan } from '@/lib/use-app-can';
@@ -39,9 +39,12 @@ export default function UserDetailPage() {
   const { user } = useAuth();
   // core's capabilities decide the buttons (a DK member reads, writes nothing);
   // the group rule stands in only when they cannot be read
+  // Every Privileged member (DK too) reads; ADMIN and YK write: the group rule core's
+  // decisions stand in for only when they cannot be read
   const can = useAppCan(isPrivileged(user?.groups ?? []));
-  const canWrite = can('user.write');
-  const canAddGroup = can('group.write');
+  const write = useAppCan(isAdminOrYk(user?.groups ?? []));
+  const canWrite = write('user.write');
+  const canAddGroup = write('group.write');
   // The Keycloak account (core docs/user-accounts.md): whoever reads the full card
   const canReadAccount = can('user.readFull');
   // The person's Tickets: whoever reads Tickets in some team scope (ADMIN, YK, DK, a Leader);

@@ -117,6 +117,14 @@ describe('Groups page when the capabilities cannot be read', () => {
     expect(await screen.findByRole('button', { name: 'Grup ekle' })).toBeInTheDocument();
   });
 
+  it('offers no add button to a DK member, who reads the groups', async () => {
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: 'dk', groups: ['/UYELER/DK'] } });
+    render(<GroupsPage />);
+    expect((await screen.findAllByText('WEBLAB')).length).toBeGreaterThan(0);
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Grup ekle' })).not.toBeInTheDocument();
+  });
+
   it('offers no add button to anyone else', async () => {
     (useAuth as jest.Mock).mockReturnValue({ user: { id: 'u', groups: ['/UYELER/ARGE/WEBLAB'] } });
     render(<GroupsPage />);

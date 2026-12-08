@@ -24,7 +24,6 @@ const form = {
 function coreWithFailingGallery() {
   global.fetch = jest.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.includes('/api/auth/token')) return Response.json({ token: 't' });
     if (url.endsWith('/images')) {
       return Response.json(
         { title: 'Unprocessable Content', status: 422, code: 'media_not_linkable' },
@@ -63,10 +62,10 @@ type CoreCall = { method: string; url: string; body?: Record<string, unknown> };
 function coreWithTakenAliases(event: CoreEvent, taken: string[]): CoreCall[] {
   const calls: CoreCall[] = [];
   global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
+    // Through the panel's server (/api/bff/core): kept as core's address
+    const url = String(input).replace(/^\/api\/bff\/core\//, 'https://core.test/');
     const method = init?.method ?? 'GET';
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-    if (url.includes('/api/auth/token')) return Response.json({ token: 't' });
     calls.push({ method, url, body });
     if (method === 'POST' && url.endsWith('/v1/urls')) {
       if (taken.includes(body.alias)) {

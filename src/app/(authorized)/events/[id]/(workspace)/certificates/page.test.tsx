@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import EventCertificatesPage from '@/app/(authorized)/events/[id]/(workspace)/certificates/page';
 import { certificatesApi } from '@/lib/api/certificates';
@@ -122,5 +123,124 @@ describe('Event Sertifikalar tab', () => {
     expect(screen.getByRole('button', { name: 'Ekip şablonlarından seç' })).toBeInTheDocument();
     expect(screen.queryByText('Sertifika bilgileri yüklenemedi')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Katılımı kapat/ })).not.toBeInTheDocument();
+  });
+
+  it('shows a DK member the figures and the list, with nothing to bind, issue or revoke', async () => {
+    // core gives a Privileged reader the summary and the attendance (200), no write
+    signInAs(['/UYELER/DK']);
+    const resolution = {
+      source: 'ownerTeam',
+      template: {
+        id: 't-team',
+        name: 'GECEKODU sertifikası',
+        ownerTeam: 'GECEKODU',
+        system: false,
+      },
+      version: { version: 2 },
+    };
+    (certificatesApi.summary as jest.Mock).mockResolvedValue({
+      eventId: 'e1',
+      eligibleCount: 2,
+      issuedCount: 1,
+      revokedCount: 0,
+      queuedCount: 0,
+      failedCount: 0,
+      countedTotal: 1,
+      effectiveMin: 1,
+      belowCount: 0,
+      resolution,
+    });
+    (certificatesApi.attendance as jest.Mock).mockResolvedValue({
+      countedTotal: 1,
+      effectiveMin: 1,
+      rule: 'once',
+      required: [],
+      rows: [
+        {
+          ticketId: 't1',
+          name: 'Ada Lovelace',
+          ticketType: 'GUEST',
+          attended: 1,
+          missingRequired: [],
+          status: 'issued',
+          certificate: {
+            serial: '5E1A9102C0FFEE7B3D44A1F09C2E6B71',
+            issuedAt: '2026-12-01T10:00:00Z',
+            mail: { status: 'failed', attempts: 3, updatedAt: '2026-12-01T10:05:00Z' },
+          },
+        },
+        {
+          ticketId: 't2',
+          name: 'Grace Hopper',
+          ticketType: 'GUEST',
+          attended: 1,
+          missingRequired: [],
+          status: 'eligible',
+          certificate: null,
+        },
+      ],
+    });
+    (certificatesApi.eventTemplate as jest.Mock).mockResolvedValue({
+      resolution,
+      eventTemplate: null,
+      choices: [],
+    });
+    // core gives DK the issued list too (certificate.read): one active, one revoked
+    (certificatesApi.listIssued as jest.Mock).mockResolvedValue([
+      {
+        id: 'c1',
+        eventId: 'e1',
+        ticketId: 't1',
+        serial: '5E1A9102C0FFEE7B3D44A1F09C2E6B71',
+        recipientName: 'Ada Lovelace',
+        recipientEmail: 'ada@example.com',
+        eventName: 'GeceKodu',
+        ownerTeam: 'GECEKODU',
+        verifyUrl: 'https://yildizskylab.com/sertifika/5E1A9102C0FFEE7B3D44A1F09C2E6B71',
+        templateSource: 'ownerTeam',
+        issuedAt: '2026-12-01T10:00:00Z',
+        mail: { status: 'failed', attempts: 3, updatedAt: '2026-12-01T10:05:00Z' },
+      },
+      {
+        id: 'c2',
+        eventId: 'e1',
+        ticketId: 't3',
+        serial: '7B3D44A1F09C2E6B715E1A9102C0FFEE',
+        recipientName: 'Alan Turing',
+        recipientEmail: 'alan@example.com',
+        eventName: 'GeceKodu',
+        ownerTeam: 'GECEKODU',
+        verifyUrl: 'https://yildizskylab.com/sertifika/7B3D44A1F09C2E6B715E1A9102C0FFEE',
+        templateSource: 'ownerTeam',
+        issuedAt: '2026-11-01T10:00:00Z',
+        revokedAt: '2026-11-02T10:00:00Z',
+      },
+    ]);
+    await renderEventTab(<EventCertificatesPage />, '/events/e1/certificates');
+    expect((await screen.findAllByText('Ada Lovelace')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Grace Hopper').length).toBeGreaterThan(0);
+    expect(await screen.findByText('GECEKODU ekip şablonu · v2')).toBeInTheDocument();
+    for (const name of [
+      'Elle ver',
+      'İptal et',
+      'Yeniden gönder',
+      'Etkinliğe özel şablon oluştur',
+      'Ekip şablonlarından seç',
+    ]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: /Katılımı kapat/ })).not.toBeInTheDocument();
+    // The issued rows' menus open the check page only: no revoke, resend or reissue
+    for (const name of ['Ada Lovelace', 'Alan Turing']) {
+      const menus = screen.getAllByRole('button', { name: `${name}: eylemler` });
+      await userEvent.click(menus[menus.length - 1]);
+      expect(
+        await screen.findByRole('menuitem', { name: 'Doğrulama sayfası' }),
+      ).toBeInTheDocument();
+      for (const item of ['İptal et', 'Postayı yeniden gönder', 'Yeniden ver']) {
+        expect(screen.queryByRole('menuitem', { name: item })).not.toBeInTheDocument();
+      }
+      await userEvent.keyboard('{Escape}');
+    }
   });
 });

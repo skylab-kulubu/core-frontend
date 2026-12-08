@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+import { coreCallUrl } from '@/test/core-call';
 import { managementMembershipsApi } from '@/lib/api/management-memberships';
 
 describe('managementMembershipsApi', () => {
@@ -11,7 +12,7 @@ describe('managementMembershipsApi', () => {
   it('calls core’s term routes with their bodies', async () => {
     const calls: Array<{ method: string; path: string; body?: unknown }> = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(String(input));
+      const url = coreCallUrl(input);
       calls.push({
         method: init?.method ?? 'GET',
         path: url.pathname,

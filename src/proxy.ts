@@ -53,7 +53,8 @@ export function proxy(request: NextRequest) {
   if (
     pathname === '/api/health' ||
     pathname === CSP_REPORT_PATH ||
-    publicRoutes.some((route) => pathname.startsWith(route))
+    // Whole segments: /login and /login/..., not /loginx or /api/authz
+    publicRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`))
   ) {
     return next();
   }
@@ -74,7 +75,11 @@ export function proxy(request: NextRequest) {
   return next();
 }
 
-// map/: the point picker's glyphs, sprites and MapLibre worker (public/map), static like the icons
+// map/: the point picker's glyphs, sprites and MapLibre worker (public/map), static like the icons.
+// api/bff/: the calls the page makes to core and Forms (src/app/api/bff, ADR-0058). The route checks
+// the session itself and answers 401, not a redirect to the login the page would take for an
+// answer; and the proxy would hold a body in memory and cut it past 10 MB (a media upload is up
+// to 50 MiB), where the route streams it on.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|map/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|map/|api/bff/).*)'],
 };

@@ -95,7 +95,7 @@ function LoginContent() {
     startLogin();
   }, [error, logout]);
 
-  // The sign-in is older than the panel accepts (8 hours, auth-age.ts): the session scene's B
+  // The sign-in is older than the panel accepts (12 hours, auth-age.ts): the session scene's B
   // ("Oturumlar bir süre sonra kendiliğinden kapanır"); A and C tell of a computer left unlocked.
   if (error === STALE_AUTHENTICATION) {
     return (

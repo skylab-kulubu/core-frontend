@@ -11,7 +11,7 @@ import { SaveButton } from '@/components/chrome/SaveButton';
 import { identityApi } from '@/lib/api/identity';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useAuth } from '@/context/AuthContext';
-import { isPrivileged } from '@/lib/auth/groups';
+import { isAdminOrYk, isPrivileged } from '@/lib/auth/groups';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useAppCan } from '@/lib/use-app-can';
 import { UsersDirectory } from '@/components/identity/UsersDirectory';
@@ -27,9 +27,12 @@ type CreateUserForm = z.infer<typeof createUserSchema>;
 export default function UsersPage() {
   const { user } = useAuth();
   // core's user.create decides the add button (a DK member reads only)
+  // Every Privileged member (DK too) reads; ADMIN and YK write: the group rule core's
+  // decisions stand in for only when they cannot be read
   const can = useAppCan(isPrivileged(user?.groups ?? []));
-  const canCreate = can('user.create');
-  const canAddToGroup = can('group.write');
+  const write = useAppCan(isAdminOrYk(user?.groups ?? []));
+  const canCreate = write('user.create');
+  const canAddToGroup = write('group.write');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);

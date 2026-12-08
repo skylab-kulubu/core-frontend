@@ -225,6 +225,24 @@ describe('User detail roles and readers', () => {
     }
   });
 
+  it('shows a DK member the card without a write button when the capabilities cannot be read', async () => {
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new TypeError('Failed to fetch'));
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: 'dk', groups: ['/UYELER/DK'] } });
+    mockTab = null;
+    render(<UserDetailPage />);
+    expect(await screen.findByText('5551112233')).toBeInTheDocument();
+    for (const name of [
+      'Kaydet',
+      'Düzenle',
+      'Grup ekle',
+      'Rol ekle',
+      'Kaldır',
+      /Oturumları kapat/,
+    ]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
   it('falls back to the group rule when the capabilities cannot be read', async () => {
     (capabilitiesApi.get as jest.Mock).mockRejectedValue(new TypeError('Failed to fetch'));
     (useAuth as jest.Mock).mockReturnValue({ user: { id: 'yk', groups: ['/UYELER/YK'] } });

@@ -30,7 +30,7 @@ import {
   type TeamLeader,
 } from '@/lib/api/identity';
 import { managementMembershipsApi, type ManagementTerm } from '@/lib/api/management-memberships';
-import { isPrivileged, isTeamGroupPath } from '@/lib/auth/groups';
+import { isAdminOrYk, isPrivileged, isTeamGroupPath } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
@@ -114,10 +114,12 @@ export function GroupWorkspace({
   const { user } = useAuth();
   const capabilities = useCapabilities();
   // core's group.write decides every change here (a DK member reads only); the
-  // group rule stands in only when the capabilities cannot be read
-  const can = useAppCan(isPrivileged(user?.groups ?? []));
-  const canWrite = can('group.write');
-  const canReadUsers = can('user.read');
+  // group rule stands in only when the capabilities cannot be read: ADMIN and YK
+  // write, every Privileged member (DK too) reads the people
+  const groups = user?.groups ?? [];
+  const canWrite = useAppCan(isAdminOrYk(groups))('group.write');
+  const read = useAppCan(isPrivileged(groups));
+  const canReadUsers = read('user.read');
   const canReadAudit = useAppCan(false)('audit.read');
   const termsVisible = showsManagementTerms(capabilities);
 
@@ -135,7 +137,7 @@ export function GroupWorkspace({
   // tree says which (members.write). A Privileged reader reads it on a Team
   // too: core's decisions on its Leaders and Sub-teams (ticket 11)
   const managedGroups = useManagedGroups({
-    privileged: isTeam && (canWrite || can('group.read')),
+    privileged: isTeam && (canWrite || read('group.read')),
   });
   const managed =
     managedGroups.status === 'ready' ? findManagedGroup(managedGroups.groups, id) : undefined;

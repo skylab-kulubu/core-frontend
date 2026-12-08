@@ -51,7 +51,7 @@ describe('OAuth login route', () => {
     });
   });
 
-  it('asks Keycloak for a sign-in at most 8 hours old (max_age), however long its SSO session lives', async () => {
+  it('asks Keycloak for a sign-in at most 12 hours old (max_age), however long its SSO session lives', async () => {
     process.env.OAUTH2_ISSUER = 'https://e.yildizskylab.com/realms/e-skylab';
     process.env.OAUTH2_CLIENT_ID = 'superadmin';
     process.env.OAUTH2_REDIRECT_URI = 'https://admin.yildizskylab.com/api/auth/callback';
@@ -60,6 +60,6 @@ describe('OAuth login route', () => {
 
     const location = new URL(response.headers.get('location')!);
     expect(location.pathname).toBe('/realms/e-skylab/protocol/openid-connect/auth');
-    expect(location.searchParams.get('max_age')).toBe('28800');
+    expect(location.searchParams.get('max_age')).toBe('43200');
   });
 });

@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+import { coreCallUrl } from '@/test/core-call';
 import { eventsApi } from '@/lib/api/events';
 
 describe('eventsApi.list', () => {
@@ -11,7 +12,7 @@ describe('eventsApi.list', () => {
   it('asks core for archived Events by lifecycle', async () => {
     const urls: URL[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      urls.push(new URL(String(input)));
+      urls.push(coreCallUrl(input));
       return Response.json([]);
     }) as typeof fetch;
 
@@ -34,7 +35,7 @@ describe('eventsApi status writes', () => {
   function recordFetch() {
     const calls: Array<{ method: string; path: string; body: unknown }> = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(String(input));
+      const url = coreCallUrl(input);
       calls.push({
         method: init?.method ?? 'GET',
         path: `${url.pathname}${url.search}`,

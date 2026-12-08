@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+import { coreCallUrl } from '@/test/core-call';
 import { urlsApi } from '@/lib/api/urls';
 
 describe('urlsApi lists', () => {
@@ -11,7 +12,7 @@ describe('urlsApi lists', () => {
   it('lists every link without a source, and one kind with ?source=', async () => {
     const calls: string[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input));
+      const url = coreCallUrl(input);
       calls.push(`${url.pathname}${url.search}`);
       return Response.json([]);
     }) as typeof fetch;
@@ -41,7 +42,7 @@ describe('urlsApi availability', () => {
   it('asks for an alias’s availability with the alias encoded', async () => {
     const urls: URL[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      urls.push(new URL(String(input)));
+      urls.push(coreCallUrl(input));
       return Response.json({ alias: 'a b&c', available: false, reason: 'invalid' });
     }) as typeof fetch;
 
