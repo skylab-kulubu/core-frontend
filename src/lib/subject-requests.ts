@@ -50,7 +50,7 @@ export function isConcluded(status: SubjectRequestStatus): boolean {
   return status === 'answered' || status === 'rejected';
 }
 
-/** The default responder, by title: the title that answers for the club. */
+/** The default responder: the title that answers for the club. */
 export const DEFAULT_RESPONDER = 'YK Başkanı';
 
 /** Today in Turkey as YYYY-MM-DD: the register's days are the club's. */
