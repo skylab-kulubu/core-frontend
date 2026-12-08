@@ -81,7 +81,7 @@ const DK_VIEWER = ['ticket.read', 'certificate.read'];
 
 /** A Team's Leader on their own Team (core BasisLeader). */
 const LEADER_TEAM = [...TEAM_KEYS];
-// A published Event goes to the archive only by event:manage (ADR 0066 decision 3), not a Leader
+// A published Event goes to the archive only by event:manage (ADR 0066), not a Leader
 const LEADER_VIEWER = VIEWER_KEYS.filter((key) => key !== 'event.delete');
 
 type Role = {

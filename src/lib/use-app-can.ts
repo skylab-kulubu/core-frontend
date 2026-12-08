@@ -76,8 +76,8 @@ export type TeamDecide = (ownerTeam: string, key: string, groupRule: boolean) =>
 /**
  * core's decision for a record of Owner team `ownerTeam` (`teams`, `otherTeams`,
  * `noOwnerTeam`), which the page's group rule cannot know in full: a Leader of
- * a Team above leads its Sub-teams' Events too (ADR 0065 decision 2, core
- * ekip-yetkileri ticket 12; core lists those Sub-teams in `teams`). Until the
+ * a Team above leads its Sub-teams' Events too (ADR 0065; core lists those
+ * Sub-teams in `teams`). Until the
  * answer arrives it is `false`; when it cannot be read, `groupRule` stands in.
  */
 export function teamDecision(
