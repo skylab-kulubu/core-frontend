@@ -32,3 +32,4 @@ Husky kurulumu `pnpm install` sonrası otomatik olarak `prepare` scriptiyle teti
 3. `pnpm test`
 4. (Opsiyonel) `pnpm test:e2e`
    Bu akışı CI/CD ortamında ardışık olarak koşturarak kod kalitesini standart bir seviyede tutabilirsiniz.
+
