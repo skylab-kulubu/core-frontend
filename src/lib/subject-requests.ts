@@ -50,7 +50,7 @@ export function isConcluded(status: SubjectRequestStatus): boolean {
   return status === 'answered' || status === 'rejected';
 }
 
-/** The default responder, by title: the club's representative answers (KVKK md. 13). */
+/** The default responder: the title that answers for the club. */
 export const DEFAULT_RESPONDER = 'YK Başkanı';
 
 /** Today in Turkey as YYYY-MM-DD: the register's days are the club's. */
@@ -68,7 +68,7 @@ function dayNumber(date: string): number {
   return Date.UTC(y, m - 1, d) / 86_400_000;
 }
 
-/** KVKK md. 13: the data controller answers within 30 days of the request. */
+/** The answer is due within 30 days of the request. */
 export const ANSWER_DAYS = 30;
 
 /** The last day to answer a request received on `receivedOn` (YYYY-MM-DD). */

@@ -37,7 +37,7 @@ export type SubjectRequest = {
   userId: string | null;
   requestTypes: SubjectRequestType[];
   status: SubjectRequestStatus;
-  /** receivedOn + 30 days (KVKK md. 13), core's. */
+  /** receivedOn + 30 days, core's. */
   dueOn: string;
   answeredOn: string | null;
   answerSummary: string;
