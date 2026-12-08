@@ -18,6 +18,15 @@ const securityHeaders = [
   },
 ];
 
+// DENEME (ADR 0108): in production the edge sends /_mf/<module>/ to the module's static image on
+// the panel's own origin; `next dev` (or a spike build with DENEME_MODUL_SUNUCU) forwards it to the
+// module's local server instead.
+const spikeModules = {
+  source: '/_mf/notify/:path*',
+  destination: `${process.env.DENEME_MODUL_SUNUCU ?? 'http://localhost:3101'}/_mf/notify/:path*`,
+};
+const spikeInBuild = process.env.DENEME_MODUL_SUNUCU ? [spikeModules] : [];
+
 const nextConfig: NextConfig = {
   reactCompiler: true,
   output: 'standalone',
@@ -36,12 +45,13 @@ const nextConfig: NextConfig = {
   // Without NEXT_PUBLIC_INCLUDE_PLAYGROUND=true there are no such files, and
   // the app neither rewrites nor serves anything under /playground
   async rewrites() {
-    if (!includePlayground) return [];
+    if (!includePlayground) return spikeInBuild;
     return {
       beforeFiles: [],
       afterFiles: [
         { source: '/playground', destination: '/playground.html' },
         { source: '/playground/:path*', destination: '/playground/:path*.html' },
+        ...spikeInBuild,
       ],
       fallback: [],
     };
@@ -91,8 +101,9 @@ export default function config(phase: string): NextConfig {
     ...nextConfig,
     async rewrites() {
       const own = await nextConfig.rewrites!();
-      if (Array.isArray(own)) return [...own, sandboxApi];
-      return { ...own, afterFiles: [...(own.afterFiles ?? []), sandboxApi] };
+      const spike = spikeInBuild.length ? [] : [spikeModules];
+      if (Array.isArray(own)) return [...own, sandboxApi, ...spike];
+      return { ...own, afterFiles: [...(own.afterFiles ?? []), sandboxApi, ...spike] };
     },
   };
 }

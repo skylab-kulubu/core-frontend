@@ -9,6 +9,7 @@ import {
 } from '@skylab-kulubu/skylcn-ui';
 import { FlaskConical } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { ModuleMenuSlot } from '@/components/layout/ModuleMenuSlot';
 import type { ShellApp } from '@/lib/api/shell';
 import { isNavActive } from '@/lib/navigation/nav-active';
 import { CONSOLE_DESCRIPTION, consoleIcon, groupIcon, navIcon } from '@/lib/navigation/nav-icons';
@@ -110,6 +111,8 @@ export function AdminSidebar({
             </SidebarSection>
           ),
         )}
+        {/* DENEME (ADR 0108): a product's section, loaded at runtime from its own build */}
+        <ModuleMenuSlot />
       </SidebarContent>
     </>
   );

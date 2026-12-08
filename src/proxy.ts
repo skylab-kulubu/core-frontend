@@ -76,10 +76,11 @@ export function proxy(request: NextRequest) {
 }
 
 // map/: the point picker's glyphs, sprites and MapLibre worker (public/map), static like the icons.
+// _mf/: product modules' static files (ADR 0108), the same for everyone, like the icons.
 // api/bff/: the calls the page makes to core and Forms (src/app/api/bff, ADR-0058). The route checks
 // the session itself and answers 401, not a redirect to the login the page would take for an
 // answer; and the proxy would hold a body in memory and cut it past 10 MB (a media upload is up
 // to 50 MiB), where the route streams it on.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|map/|api/bff/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|map/|api/bff/|_mf/).*)'],
 };
