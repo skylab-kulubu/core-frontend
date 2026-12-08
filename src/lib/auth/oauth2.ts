@@ -139,6 +139,13 @@ export async function exchangeCodeForToken(
  */
 export class RefreshTokenRejectedError extends Error {}
 
+/**
+ * How long a refresh waits for Keycloak. The requests of a session that need a refresh at once
+ * wait on one (refresh-store.ts), so a Keycloak that never answers must not hold them all: past
+ * this the refresh fails like an unreachable Keycloak, and the session is kept.
+ */
+export const REFRESH_TIMEOUT_MS = 10_000;
+
 export async function refreshAccessToken(
   refreshToken: string,
 ): Promise<{ access_token: string; refresh_token: string; id_token?: string }> {
@@ -162,6 +169,7 @@ export async function refreshAccessToken(
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: bodyParams,
+    signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
   });
 
   if (!response.ok) {

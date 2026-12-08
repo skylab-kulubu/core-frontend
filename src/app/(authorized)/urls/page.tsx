@@ -24,7 +24,7 @@ import {
   urlsApi,
   type ShortUrl,
 } from '@/lib/api/urls';
-import { canModerateUrls, canUseUrls } from '@/lib/auth/groups';
+import { canModerateUrls, canUseUrls, isAdminOrYk, isPrivileged } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { matchesQuery, paginateRows } from '@/lib/list-query';
 import {
@@ -50,7 +50,7 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useListParams } from '@/lib/ui/use-list-params';
 import { useNotify } from '@/lib/ui/use-notify';
-import { useAppCanSince } from '@/lib/use-app-can';
+import { useAppCan, useAppCanSince } from '@/lib/use-app-can';
 
 /** core's bare 409 on a short link's create or save: the alias is in use. */
 const ALIAS_TAKEN = { 409: 'Bu kısa ad alınmış; başka bir ad seç.' };
@@ -79,8 +79,18 @@ export default function UrlsPage() {
   const moderate = canModerateUrls(groups, roles);
   // core's url.moderateWrite: changing someone else's link. A DK member reads
   // everyone's links (url.moderate) but changes none; an older core without
-  // the key answers url.moderate, and the group rule stands in when unread.
-  const moderateWrite = useAppCanSince(moderate)('url.moderateWrite', 'url.moderate');
+  // the key answers url.moderate. When core cannot be read, the group rule
+  // stands in: ADMIN, YK and url:moderator, not DK.
+  // A Privileged reader (DK) changes no one else's link, whatever roles it holds (core's allowURL)
+  const privilegedReader = isPrivileged(groups) && !isAdminOrYk(groups);
+  const moderateWriteRule =
+    isAdminOrYk(groups) || (roles.includes('url:moderator') && !privilegedReader);
+  const moderateWrite = useAppCanSince(moderateWriteRule)('url.moderateWrite', 'url.moderate');
+  // core's url.create: ADMIN, YK and whoever holds url:create or url:access (a DK member
+  // without either reads links but makes none); the group rule when core cannot be read
+  const canCreate = useAppCan(
+    isAdminOrYk(groups) || roles.includes('url:create') || roles.includes('url:access'),
+  )('url.create');
   const canChange = (row: ShortUrl) =>
     moderateWrite || (Boolean(user?.id) && row.createdBy === user?.id);
   const [rows, setRows] = useState<ShortUrl[]>([]);
@@ -357,7 +367,11 @@ export default function UrlsPage() {
     <EmptyState
       kind="first-use"
       title="Henüz kısa link yok"
-      action={<Command primary icon={Plus} label="Kısa link ekle" onClick={startCreate} />}
+      action={
+        canCreate ? (
+          <Command primary icon={Plus} label="Kısa link ekle" onClick={startCreate} />
+        ) : undefined
+      }
     />
   );
 
@@ -376,7 +390,9 @@ export default function UrlsPage() {
       title="Kısa link"
       commands={
         <CommandBar label="Kısa link komutları">
-          <Command primary icon={Plus} label="Kısa link ekle" onClick={startCreate} />
+          {canCreate ? (
+            <Command primary icon={Plus} label="Kısa link ekle" onClick={startCreate} />
+          ) : null}
           <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
         </CommandBar>
       }

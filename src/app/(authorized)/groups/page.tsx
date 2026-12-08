@@ -18,7 +18,7 @@ import { SidePanel, panelNeighbours } from '@/components/chrome/SidePanel';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { useAuth } from '@/context/AuthContext';
 import { identityApi, type Group, type ManagedGroup } from '@/lib/api/identity';
-import { isPrivileged } from '@/lib/auth/groups';
+import { isAdminOrYk, isPrivileged } from '@/lib/auth/groups';
 import { coreProblemMessage, groupWriteProblemMessage } from '@/lib/core-problems';
 import {
   GROUP_KIND_LABELS,
@@ -66,9 +66,11 @@ export default function GroupsPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const notify = useNotify();
   const { user } = useAuth();
-  // core's group.write (a DK member reads only); the group rule stands in only when it cannot be read
+  // Every Privileged member (DK too) reads; ADMIN and YK write: the group rule core's
+  // decisions stand in for only when they cannot be read
   const can = useAppCan(isPrivileged(user?.groups ?? []));
-  const canWrite = can('group.write');
+  const write = useAppCan(isAdminOrYk(user?.groups ?? []));
+  const canWrite = write('group.write');
   // core answers its managed tree to a Group reader: every Team with its counts
   const managed = useManagedGroups({ privileged: canWrite || can('group.read') });
   const teams = useMemo(() => {

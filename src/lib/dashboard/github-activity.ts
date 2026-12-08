@@ -1,10 +1,10 @@
-import { bearer } from '@/lib/api/core';
+import { BFF_CORE_PATH, bffFetch, CORE_API_URL } from '@/lib/api/core';
 
 /**
- * The club's GitHub activity for the dashboard. Whatever serves it (a route in
- * this app or core-backend) returns this shape; the dashboard reads it from
- * NEXT_PUBLIC_GITHUB_ACTIVITY_URL and hides the section while that is unset.
- * Private repositories only count in the totals, never by name.
+ * The club's GitHub activity for the dashboard. core serves it
+ * (`GET /v1/dashboard/github-activity`) in this shape; the dashboard reads it
+ * at NEXT_PUBLIC_GITHUB_ACTIVITY_URL's path on core and hides the section
+ * while that is unset. Private repositories only count in the totals, never by name.
  */
 export type GithubActivity = {
   /** The organisation's login, such as "skylab-kulubu". */
@@ -63,23 +63,38 @@ export type GithubEvent = {
   at: string;
 };
 
-const ENDPOINT = process.env.NEXT_PUBLIC_GITHUB_ACTIVITY_URL;
+/**
+ * The endpoint's path (and query) on core, which the panel's server calls with the session's
+ * token (`/api/bff/core`, ADR-0058); `null` when it is unset or not an address on core.
+ */
+export function githubActivityPath(
+  endpoint: string | undefined = process.env.NEXT_PUBLIC_GITHUB_ACTIVITY_URL,
+  core: string = CORE_API_URL,
+): string | null {
+  if (!endpoint) return null;
+  try {
+    const url = new URL(endpoint);
+    const base = new URL(core);
+    const basePath = base.pathname.replace(/\/+$/, '');
+    if (url.origin !== base.origin || !url.pathname.startsWith(`${basePath}/v1/`)) return null;
+    return `${url.pathname.slice(basePath.length)}${url.search}`;
+  } catch {
+    return null;
+  }
+}
 
-export const githubActivityConfigured = Boolean(ENDPOINT);
+const PATH = githubActivityPath();
+
+export const githubActivityConfigured = PATH !== null;
 
 /**
  * The activity, or null while no endpoint is configured or the caller may not
- * see it (core opens it to ADMIN, YK and DK only). Sent with core's token, never
- * with cookies.
+ * see it (core opens it to ADMIN, YK and DK only). Through the panel's server,
+ * which adds the session's token.
  */
 export async function fetchGithubActivity(signal?: AbortSignal): Promise<GithubActivity | null> {
-  if (!ENDPOINT) return null;
-  const token = await bearer();
-  const response = await fetch(ENDPOINT, {
-    credentials: 'omit',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    signal,
-  });
+  if (!PATH) return null;
+  const response = await bffFetch(`${BFF_CORE_PATH}${PATH}`, { signal }, {});
   if (response.status === 401 || response.status === 403) return null;
   if (!response.ok) throw new Error(`GitHub etkinliği alınamadı (${response.status})`);
   const body: unknown = await response.json();

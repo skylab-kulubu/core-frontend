@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
 import { NextRequest } from 'next/server';
-import { proxy } from '@/proxy';
+import { config, proxy } from '@/proxy';
 import { freezeClock, PAST_THE_LIMIT, signedInAgo } from '@/test/server/clock';
 import { saveEnv } from '@/test/server/env';
 
@@ -31,7 +31,7 @@ describe('proxy', () => {
     expect(sentToLogin(visit('/dashboard', cookie))).toBe(false);
   });
 
-  it('sends an admin whose sign-in is more than 8 hours old to /login', () => {
+  it('sends an admin whose sign-in is more than 12 hours old to /login', () => {
     const cookie = `__Host-auth_token=access-1; __Host-session_auth_time=${signedInAgo(PAST_THE_LIMIT)}`;
     expect(sentToLogin(visit('/dashboard', cookie))).toBe(true);
   });
@@ -88,6 +88,25 @@ describe('proxy', () => {
       expect(sentToLogin(visit('/sandbox-api/v1/dashboard/github-activity', ''))).toBe(true);
     });
   });
+});
+
+describe('proxy matcher', () => {
+  // Next reads the matcher as a path pattern anchored at both ends
+  const matched = (path: string) => config.matcher.some((m) => new RegExp(`^${m}$`).test(path));
+
+  it.each(['/dashboard', '/api/auth/me', '/api/handoff-targets', '/api/bffx', '/login'])(
+    'runs for %s',
+    (path) => {
+      expect(matched(path)).toBe(true);
+    },
+  );
+
+  it.each(['/api/bff/core/v1/media', '/api/bff/forms/api/admin/forms/f1'])(
+    'leaves the BFF call %s to its route: no buffered body, no redirect to the login',
+    (path) => {
+      expect(matched(path)).toBe(false);
+    },
+  );
 });
 
 describe('proxy CSP', () => {

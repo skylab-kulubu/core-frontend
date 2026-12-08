@@ -110,11 +110,11 @@ describe('GET /api/handoff-targets', () => {
     });
   });
 
-  it('answers 401 without calling Keycloak when the sign-in is more than 8 hours old', async () => {
+  it('answers 401 without calling Keycloak when the sign-in is more than 12 hours old', async () => {
     signedIn({
       auth_token: accessToken(),
       refresh_token: 'refresh-1',
-      session_auth_time: String(Math.floor(Date.now() / 1000) - 9 * 3600),
+      session_auth_time: String(Math.floor(Date.now() / 1000) - 13 * 3600),
     });
     const seen = fakeKeycloak(() => Response.json([]));
 
@@ -132,7 +132,7 @@ describe('GET /api/handoff-targets', () => {
         ? Response.json({
             access_token: accessToken(),
             refresh_token: 'refresh-2',
-            id_token: idToken(Math.floor(Date.now() / 1000) - 9 * 3600),
+            id_token: idToken(Math.floor(Date.now() / 1000) - 13 * 3600),
           })
         : Response.json([]),
     );

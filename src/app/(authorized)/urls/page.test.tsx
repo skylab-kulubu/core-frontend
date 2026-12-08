@@ -434,6 +434,65 @@ describe('Kısa link rights', () => {
     expect(screen.getByRole('menuitem', { name: 'Düzenle' })).toBeInTheDocument();
   });
 
+  it("closes someone else's link to a DK member when core cannot be read, too", async () => {
+    // The group rule stands in (capabilities rejected in beforeEach): DK reads every link
+    // (url.moderate), it changes none of them (core's url.moderateWrite is ADMIN/YK only)
+    (useAuth as jest.Mock).mockReturnValue({
+      // url:moderator too: core still lets a Privileged reader change only its own links
+      user: user({ roles: ['url:moderator'], groups: ['/UYELER/DK'] }),
+    });
+    at('view=all');
+    render(<UrlsPage />);
+    await waitFor(() => expect(listed('baskasi')).toBeInTheDocument());
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    let pointer = await openMenu('baskasi');
+    expect(screen.queryByRole('menuitem', { name: 'Düzenle' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Sil' })).not.toBeInTheDocument();
+    await pointer.keyboard('{Escape}');
+    pointer = await openMenu('hack');
+    expect(screen.getByRole('menuitem', { name: 'Düzenle' })).toBeInTheDocument();
+  });
+
+  async function settled() {
+    await waitFor(() => expect(listed('hack')).toBeInTheDocument());
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+
+  it('offers no Kısa link ekle to a DK member without a url role when core cannot be read', async () => {
+    // A Privileged reader reads the links; core's url.create takes no new one from them
+    (useAuth as jest.Mock).mockReturnValue({
+      user: user({ roles: [], groups: ['/UYELER/DK'] }),
+    });
+    render(<UrlsPage />);
+    await settled();
+    expect(screen.queryByRole('button', { name: 'Kısa link ekle' })).not.toBeInTheDocument();
+  });
+
+  it("follows core's url.create over the group rule, no", async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: { 'url.moderate': true, 'url.create': false },
+    });
+    (useAuth as jest.Mock).mockReturnValue({ user: creator() });
+    render(<UrlsPage />);
+    await settled();
+    expect(screen.queryByRole('button', { name: 'Kısa link ekle' })).not.toBeInTheDocument();
+  });
+
+  it("follows core's url.create over the group rule, yes", async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'url.create': true } });
+    (useAuth as jest.Mock).mockReturnValue({
+      user: user({ roles: [], groups: ['/UYELER/DK'] }),
+    });
+    render(<UrlsPage />);
+    expect(await screen.findByRole('button', { name: 'Kısa link ekle' })).toBeInTheDocument();
+  });
+
   it('lets a URL moderator delete a form link after warning the form keeps no link', async () => {
     (useAuth as jest.Mock).mockReturnValue({ user: moderator() });
     (urlsApi.remove as jest.Mock).mockResolvedValue(undefined);

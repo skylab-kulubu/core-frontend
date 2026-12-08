@@ -1,5 +1,8 @@
 # ADR 0055 / ADR 0064: only @skylab-kulubu/* packages (skylcn-ui), weekly,
-# in one grouped PR. Other dependencies get no version-update PRs.
+# in one grouped PR. Other dependencies get no version-update PRs. The
+# Dockerfile's base images (tag and digest), weekly, in one grouped PR.
+# Major updates of images and actions come in their own grouped pull request,
+# apart from the minor and patch updates, so a major jump is never merged by accident.
 version: 2
 updates:
   - package-ecosystem: "npm"
@@ -12,3 +15,37 @@ updates:
       skylab-kulubu:
         patterns:
           - "@skylab-kulubu/*"
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      docker-images:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      docker-images-major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      github-actions-major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
+    commit-message:
+      prefix: "ci"

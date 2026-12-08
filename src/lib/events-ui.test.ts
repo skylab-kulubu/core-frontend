@@ -177,9 +177,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
   beforeEach(() => {
     global.fetch = jest.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/api/auth/token')) {
-        return jsonRes({ token: 't' });
-      }
       if (url.includes('/v1/events') && !url.includes('/days') && !url.includes('/tickets')) {
         return jsonRes([{ id: 'e1', name: 'Hack', ownerTeam: 'WEBLAB' }]);
       }
@@ -273,7 +270,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
   it('ticket detail is GET /v1/tickets/:id, not a list envelope', async () => {
     global.fetch = jest.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 't' });
       if (url.includes('/v1/tickets/t1') && !url.includes('/sessions')) {
         return jsonRes({
           id: 't1',
@@ -304,7 +300,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
   it('event mail list posts to /v1/events/:id/mail-list', async () => {
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 't' });
       if (url.includes('/mail-list')) {
         expect(init?.method).toBe('POST');
         return jsonRes({
@@ -329,7 +324,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, init });
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 't' });
       return jsonRes({
         mailListId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
         recipientCount: 1,
@@ -377,13 +371,10 @@ describe('scheduling clients speak RFC 7807 resources', () => {
     expect(sessionQrFileName('s1')).toBe('oturum-s1.png');
   });
 
-  it('QR PNG download fetches CORE with bearer', async () => {
-    const calls: { url: string; auth?: string }[] = [];
+  it('QR PNG download goes through the panel’s server, which adds the token', async () => {
+    const calls: { url: string; headers?: Record<string, string> }[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 'tok' });
-      const headers = init?.headers as Record<string, string> | undefined;
-      calls.push({ url, auth: headers?.Authorization });
+      calls.push({ url: String(input), headers: init?.headers as Record<string, string> });
       return {
         ok: true,
         status: 200,
@@ -393,8 +384,9 @@ describe('scheduling clients speak RFC 7807 resources', () => {
     }) as typeof fetch;
     const blob = await coreFetchBlob('/v1/go/hack/qr?logo=1&size=1024');
     expect(blob).toBeInstanceOf(Blob);
+    // The page holds no token (ADR-0058): no Authorization, only the BFF's own header
     expect(calls).toEqual([
-      { url: `${CORE_API_URL}/v1/go/hack/qr?logo=1&size=1024`, auth: 'Bearer tok' },
+      { url: '/api/bff/core/v1/go/hack/qr?logo=1&size=1024', headers: { 'X-Admin-Request': '1' } },
     ]);
   });
 
@@ -402,7 +394,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
     const calls: { url: string; method?: string; body?: string }[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 't' });
       calls.push({ url, method: init?.method, body: String(init?.body ?? '') });
       return jsonRes({
         id: 'u1',
@@ -446,7 +437,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
   it('apply-for-other posts to applications/users/:userId, not applications/me', async () => {
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 't' });
       if (url.includes('/applications/users/u1')) {
         expect(init?.method).toBe('POST');
         return jsonRes(
@@ -473,7 +463,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
   it('guest apply posts name, surname, email, and phone to applications/guest', async () => {
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 't' });
       if (url.includes('/applications/guest')) {
         expect(init?.method).toBe('POST');
         expect(JSON.parse(String(init?.body))).toEqual({
@@ -512,7 +501,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
   it('problem+json becomes ProblemError', async () => {
     global.fetch = jest.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 't' });
       return jsonRes({ title: 'Forbidden', status: 403 }, 403);
     }) as typeof fetch;
     await expect(eventsApi.list()).rejects.toBeInstanceOf(ProblemError);
@@ -523,7 +511,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
     const calls: string[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 't' });
       calls.push(`${init?.method ?? 'GET'} ${url}`);
       expect(init?.body).toBe(
         JSON.stringify({
@@ -635,7 +622,6 @@ describe('scheduling clients speak RFC 7807 resources', () => {
     const calls: string[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes('/api/auth/token')) return jsonRes({ token: 't' });
       calls.push(`${init?.method ?? 'GET'} ${url} ${String(init?.body ?? '')}`);
       if (url.includes('/images')) {
         return jsonRes({ id: 'e2', images: [{ id: 'm2' }] });
