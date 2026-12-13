@@ -2,7 +2,7 @@ import type { EventFormState } from '@/components/scheduling/EventEditor';
 
 /**
  * What a new Event is asked for: its name, Owner team, start, end and place
- * (Yusuf, 01.12). Registration, tickets, the door, mails, certificates, the
+ * only. Registration, tickets, the door, mails, certificates, the
  * look and the season are set on the Event's own pages once it is created.
  *
  * `restored` is the kept draft (an older one may hold every field of the

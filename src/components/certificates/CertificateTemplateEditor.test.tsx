@@ -420,7 +420,7 @@ describe('CertificateTemplateEditor', () => {
     expect(screen.queryByRole('button', { name: /Katmanı sil/ })).not.toBeInTheDocument();
     expect(screen.getByText('Zorunlu katman')).toBeInTheDocument();
 
-    // The Event's name may go (ADR-0040 addendum 2026-11-25): a background may print it
+    // The Event's name may go (ADR-0040): a background may print it
     await user.click(layer('Etkinlik adı')!);
     await user.click(screen.getByRole('button', { name: /Katmanı sil/ }));
     expect(layer('Etkinlik adı')).toBeUndefined();

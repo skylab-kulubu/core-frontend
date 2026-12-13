@@ -270,7 +270,7 @@ export type EventBody = {
 };
 
 /**
- * A partial update (PUT and PATCH alike in core, ADR 0066 addendum): a key
+ * A partial update (PUT and PATCH alike in core, ADR 0066): a key
  * left out keeps its value; `null` (or `""`, `[]`) clears a field that may be
  * empty. `name`, `location` and `ownerTeam` cannot be cleared, `ranked` and
  * `registrationClosed` take no `null`.

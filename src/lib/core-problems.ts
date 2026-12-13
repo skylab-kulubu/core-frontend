@@ -139,7 +139,7 @@ const CODE_MESSAGES: Record<string, string> = {
   grade_invalid: 'Sınıf geçersiz.',
   university_too_long: 'Üniversite en çok 200 karakter.',
   department_too_long: 'Bölüm en çok 200 karakter.',
-  // One form in one place (ADR 0069 and its addendum of 2026-11-22); the named Event: formInUseOf
+  // A form is used in one place only (ADR 0069); the named Event: formInUseOf
   form_in_use: 'Bu form başka bir yerde kullanılıyor; başka bir form seç.',
   // Linking a form the person is not on the team of in Forms (core docs/form-respondents.md)
   forms_access_denied: 'Bu forma erişimin yok.',
@@ -246,8 +246,8 @@ const CODE_MESSAGES: Record<string, string> = {
 };
 
 /**
- * Where a form core refused with `409 form_in_use` is (ADR 0069, addendum of
- * 2026-11-22): the form, and the current Event that holds it when the reader
+ * Where a form core refused with `409 form_in_use` is (ADR 0069):
+ * the form, and the current Event that holds it when the reader
  * may see that Event. core leaves the Event out for another team's draft and
  * for the Event's own other slot.
  */

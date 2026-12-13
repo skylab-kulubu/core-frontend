@@ -66,7 +66,7 @@ const RULES: Array<[string, (p: Persona) => boolean, PersonaKey[]]> = [
     ADMIN_YK,
   ],
   // The fallback is narrower than core: with the Team tree and delegation on, core also lets
-  // AIRLAB's Leaders write for its sub-team CV (ADR-0065 decision 2); the group rule cannot see
+  // AIRLAB's Leaders write for its sub-team CV (ADR-0065); the group rule cannot see
   // the tree (use-app-can.ts), so it gives CV to CV's own Leaders only.
   [
     'canWriteEvent: create for the sub-team CV',

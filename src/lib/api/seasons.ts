@@ -11,7 +11,7 @@ export type Season = {
   updatedAt: string;
 };
 
-/** On update a left-out key keeps its value and `null` clears a date (ADR 0066 addendum). */
+/** On update a left-out key keeps its value and `null` clears a date (ADR 0066). */
 export type SeasonBody = {
   name: string;
   startDate?: string | null;

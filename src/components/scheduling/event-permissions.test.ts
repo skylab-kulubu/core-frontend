@@ -79,7 +79,7 @@ describe('eventStatusActions: delete and archive', () => {
       now,
     );
 
-  it('deletes a draft and archives the rest: published, ended or cancelled (ADR 0066, 3)', () => {
+  it('deletes a draft and archives the rest: published, ended or cancelled (ADR 0066)', () => {
     expect(at('draft', '2026-12-10T10:00:00+03:00')).toMatchObject({
       delete: true,
       archive: false,

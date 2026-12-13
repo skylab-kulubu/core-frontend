@@ -118,7 +118,7 @@ export function ruleIssues(draft: {
 
 /**
  * Whether a new Session of the type counts by default: a networking Session
- * does not (Yusuf, 2026-11-23, S1). core decides the same when the body says
+ * does not (S1). core decides the same when the body says
  * nothing; an older core reads no marks and ignores the field.
  */
 export function countedByDefault(sessionType: string): boolean {
