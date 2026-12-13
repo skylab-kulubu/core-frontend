@@ -6,7 +6,7 @@ import { Skeleton } from '@skylab-kulubu/skylcn-ui';
  * A page's shape while it loads, in place of a "Yükleniyor…" line: an object page (an event),
  * rows (a list) or fields (a record). Screen readers hear one "Yükleniyor".
  *
- * Built from skylcn-ui's Skeleton; a page-level skeleton belongs in skylcn-ui (Kaan).
+ * Built from skylcn-ui's Skeleton; a page-level skeleton belongs in skylcn-ui.
  */
 export function PageSkeleton({ variant = 'list' }: { variant?: 'list' | 'workspace' | 'detail' }) {
   if (variant === 'workspace') return <ObjectPageSkeleton />;

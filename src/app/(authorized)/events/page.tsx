@@ -136,7 +136,7 @@ function EventsPageContent() {
   // Who manages none (a DK member) gets every Event by default, not an empty list
   const [managesNone, setManagesNone] = useState(false);
   const managed = managedAsked && !(managesNone && !managedParam);
-  // Arşiv: the archived Events, for event:manage alone (YK, ADMIN; ADR 0066 decision 3)
+  // Arşiv: the archived Events, for event:manage alone (YK, ADMIN; ADR 0066)
   const capabilities = useCapabilities();
   const canSeeArchive =
     capabilities.status === 'ready' &&

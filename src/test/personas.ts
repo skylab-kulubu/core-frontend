@@ -4,7 +4,7 @@
 //
 // Team paths follow the club's tree: /UYELER/<area>/<team>, its Leaders in LIDERLER (or
 // KOORDINATORLER) under it. The Privileged roots are /ADMIN, /YK, /DK and the same under
-// /UYELER (core, ADR 0065 decision 6).
+// /UYELER (core, ADR 0065).
 
 export type Persona = {
   /** Short name used in test titles. */

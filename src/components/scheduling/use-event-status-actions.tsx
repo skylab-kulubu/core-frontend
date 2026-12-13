@@ -28,7 +28,7 @@ export type EventStatusRights = {
   canUpdate: boolean;
   /** `event.delete`: delete a draft. */
   canDelete: boolean;
-  /** event:manage (YK, ADMIN): archive a published or cancelled Event (ADR 0066, decision 3). */
+  /** event:manage (YK, ADMIN): archive a published or cancelled Event (ADR 0066). */
   canArchive: boolean;
 };
 
@@ -72,7 +72,7 @@ export function eventStatusActions(event: CoreEvent, now = new Date()) {
     cancel: status === 'published' && display !== 'ended',
     uncancel: status === 'cancelled',
     delete: status === 'draft',
-    // the rest only event:manage archives (ADR 0066 decision 3; else event_not_draft, core #265)
+    // the rest only event:manage archives (ADR 0066; else event_not_draft, core #265)
     archive: status !== 'draft',
     registration: status !== 'cancelled',
   };

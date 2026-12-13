@@ -13,7 +13,7 @@ describe('isPrivileged', () => {
   it('team member is not', () => {
     expect(isPrivileged(['/UYELER/ARGE/WEBLAB'])).toBe(false);
   });
-  it('reads only the six roots and the Groups under them (ADR 0065 decision 6)', () => {
+  it('reads only the six roots and the Groups under them (ADR 0065)', () => {
     for (const path of ['/ADMIN', '/YK/BASKAN', '/DK', '/UYELER/ADMIN', '/UYELER/DK/X']) {
       expect(isPrivileged([path])).toBe(true);
     }
