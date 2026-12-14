@@ -477,6 +477,19 @@ describe('groupWriteProblemMessage', () => {
     );
   });
 
+  it('names the records that keep a renamed Group from its new code', () => {
+    expect(
+      groupWriteProblemMessage(
+        problem(409, 'code_in_use', { records: ['event', 'certificate'] }),
+        'save',
+        'Kaydedilemedi',
+      ),
+    ).toBe('Bu grubun koduna bağlı kayıt var (etkinlik, sertifika); grup kodu değiştirilemez.');
+    expect(groupWriteProblemMessage(problem(409, 'code_in_use'), 'save', 'Kaydedilemedi')).toBe(
+      'Bu grubun koduna bağlı kayıt var; grup kodu değiştirilemez.',
+    );
+  });
+
   it('reads any other refusal as coreProblemMessage', () => {
     expect(groupWriteProblemMessage(problem(409, 'name_taken'), 'save', 'Kaydedilemedi')).toContain(
       'Bu ad başka bir grupta',

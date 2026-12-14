@@ -318,12 +318,31 @@ export const ROLE_GROUP_STAYS_LEAF =
 export const RENAME_PLACEMENT_PREFIX =
   'Yeni adla bu gruptaki roller kurala aykırı bir yere düşerdi: ';
 
+/** The kinds of core record `code_in_use` names. */
+const RECORD_KINDS: Record<string, string> = {
+  event: 'etkinlik',
+  certificate: 'sertifika',
+  certificate_template: 'sertifika şablonu',
+  certificate_template_binding: 'sertifika şablonu eşleşmesi',
+  event_co_organizer: 'etkinlik ortak düzenleyeni',
+};
+
+/** The kinds of record a `code_in_use` answer lists (`records`), in Turkish. */
+export function recordKinds(fields: Record<string, unknown>): string {
+  const records = Array.isArray(fields.records) ? fields.records : [];
+  return records
+    .filter((kind): kind is string => typeof kind === 'string')
+    .map((kind) => RECORD_KINDS[kind] ?? kind)
+    .join(', ');
+}
+
 /**
  * A Turkish sentence for a failed Group create or save. core's
  * `role_placement` means something else on these writes than on a role
  * mapping: on a create, the new Group would sit under a role group; on a
- * rename, the Group's own roles would land where the rule allows none.
- * Every other refusal reads as coreProblemMessage.
+ * rename, the Group's own roles would land where the rule allows none. A
+ * rename is refused with `code_in_use` while core's records name the old
+ * code. Every other refusal reads as coreProblemMessage.
  */
 export function groupWriteProblemMessage(
   error: unknown,
@@ -336,6 +355,12 @@ export function groupWriteProblemMessage(
     }
     if (write === 'save')
       return RENAME_PLACEMENT_PREFIX + rolePlacementMessage(error.fields.reason);
+  }
+  if (write === 'save' && error instanceof ProblemError && error.code === 'code_in_use') {
+    const kinds = recordKinds(error.fields);
+    return kinds
+      ? `Bu grubun koduna bağlı kayıt var (${kinds}); grup kodu değiştirilemez.`
+      : 'Bu grubun koduna bağlı kayıt var; grup kodu değiştirilemez.';
   }
   return coreProblemMessage(error, fallback);
 }

@@ -1,6 +1,6 @@
 import { ProblemError } from '@/lib/api/core';
 import type { ManagedGroup, MovePreview } from '@/lib/api/identity';
-import { coreProblemMessage, groupDeleteProblemMessage } from '@/lib/core-problems';
+import { coreProblemMessage, groupDeleteProblemMessage, recordKinds } from '@/lib/core-problems';
 import { flattenManagedGroups, type ManagedGroupRow } from '@/lib/managed-groups';
 
 /** A Team as the panel names it: its Turkish display name, else its code. */
@@ -89,23 +89,6 @@ const MOVE_MESSAGES: Record<string, string> = {
   role_placement:
     'Taşınırsa ekibin ya da altındaki bir grubun rolleri kurala aykırı bir yere düşerdi.',
 };
-
-/** The kinds of core record `code_in_use` names. */
-const RECORD_KINDS: Record<string, string> = {
-  event: 'etkinlik',
-  certificate: 'sertifika',
-  certificate_template: 'sertifika şablonu',
-  certificate_template_binding: 'sertifika şablonu eşleşmesi',
-  event_co_organizer: 'etkinlik ortak düzenleyeni',
-};
-
-function recordKinds(fields: Record<string, unknown>): string {
-  const records = Array.isArray(fields.records) ? fields.records : [];
-  return records
-    .filter((kind): kind is string => typeof kind === 'string')
-    .map((kind) => RECORD_KINDS[kind] ?? kind)
-    .join(', ');
-}
 
 function count(value: unknown): number {
   const n = Number(value);
