@@ -217,6 +217,29 @@ describe('CertificateTemplateEditor', () => {
     expect([...owner.options].map((option) => option.value)).toEqual(['WEBLAB']);
   });
 
+  it('starts a Leader’s new template in their own Team when the Teams cannot be read', async () => {
+    mockCurrentUser = { ...mockCurrentUser, groups: ['/UYELER/ARGE/WEBLAB/LIDERLER'] };
+    (teamsApi.ownerTeams as jest.Mock).mockRejectedValueOnce(
+      new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),
+    );
+    // core: WEBLAB's templates, not the club's
+    jest.spyOn(capabilitiesApi, 'get').mockResolvedValueOnce({
+      teams: [
+        { team: 'UYELER', levels: ['MEMBER'], can: {} },
+        { team: 'WEBLAB', levels: ['LEADER'], can: { 'certificateTemplate.create': true } },
+      ],
+      otherTeams: { can: {} },
+      noOwnerTeam: { can: {} },
+    });
+    render(<CertificateTemplateEditor />);
+    expect(
+      await screen.findByText('Ekip listesi okunamadı; biraz sonra tekrar dene.'),
+    ).toBeInTheDocument();
+    const owner = (await screen.findByLabelText('Sahip ekip')) as HTMLSelectElement;
+    await waitFor(() => expect(owner.value).toBe('WEBLAB'));
+    expect([...owner.options].map((option) => option.value)).toEqual(['WEBLAB']);
+  });
+
   it('says the Teams could not be read, without the sites’ list, on a failure other than 403', async () => {
     (teamsApi.ownerTeams as jest.Mock).mockRejectedValueOnce(
       new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),

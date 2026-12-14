@@ -57,7 +57,8 @@ import {
   canEditCertificateTemplateForTeam,
   canManageCertificateTemplates,
 } from '@/lib/auth/groups';
-import { useAnyTeamCan, useAppCan, useTeamCan } from '@/lib/use-app-can';
+import { leaderTeamsOf, useAnyTeamCan, useAppCan, useTeamCan } from '@/lib/use-app-can';
+import { useCapabilities } from '@/lib/capabilities-context';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
@@ -466,9 +467,13 @@ export function CertificateTemplateEditor({
     };
   }, [eventId, teamsTry]);
   const ownerLabels = useMemo(() => teamOptionLabels(ownerTeams), [ownerTeams]);
-  const ownerChoices = ownerTeams
-    .map((row) => row.team)
-    .filter((team) => team === draft.ownerTeam || teamCan(team, 'certificateTemplate.create'));
+  // The Teams the reader leads are known from core's answer: offered too, so a Leader whose list
+  // could not be read still starts in their own Team, not only in the club's
+  const capabilities = useCapabilities();
+  const ledTeams = leaderTeamsOf(capabilities, user?.groups ?? []);
+  const ownerChoices = [...new Set([...ownerTeams.map((row) => row.team), ...ledTeams])].filter(
+    (team) => team === draft.ownerTeam || teamCan(team, 'certificateTemplate.create'),
+  );
   if (draft.ownerTeam && !ownerChoices.includes(draft.ownerTeam))
     ownerChoices.push(draft.ownerTeam);
   const clubChoice = !draft.ownerTeam || teamCan('', 'certificateTemplate.create');
