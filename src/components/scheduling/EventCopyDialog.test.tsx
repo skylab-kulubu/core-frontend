@@ -16,7 +16,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/api/events', () => ({
   eventsApi: { copy: jest.fn(), listCompetitions: jest.fn() },
 }));
-jest.mock('@/lib/api/teams', () => ({ teamsApi: { list: jest.fn() } }));
+jest.mock('@/lib/api/teams', () => ({ teamsApi: { ownerTeams: jest.fn() } }));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 
 // jsdom has no PointerEvent; base-ui's Checkbox sends one to its hidden input on a click
@@ -80,7 +80,7 @@ describe('Kopya diyaloğu', () => {
     jest.clearAllMocks();
     sessionStorage.clear();
     (eventsApi.listCompetitions as jest.Mock).mockResolvedValue([]);
-    (teamsApi.list as jest.Mock).mockResolvedValue([]);
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([]);
     (eventsApi.copy as jest.Mock).mockResolvedValue({
       event: { ...source, id: 'c1', status: 'draft' },
       skipped: [],

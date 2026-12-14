@@ -10,7 +10,7 @@ import { ProblemError } from '@/lib/api/core';
 const mockAuth = { user: { id: 'yk', groups: ['/UYELER/YK'], roles: [] } };
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => mockAuth }));
 jest.mock('@/lib/api/teams', () => ({
-  teamsApi: { list: jest.fn().mockResolvedValue([{ team: 'GECEKODU' }]) },
+  teamsApi: { ownerTeams: jest.fn().mockResolvedValue([{ team: 'GECEKODU' }]) },
 }));
 // Unreadable unless a test sets core's answer (the group rule stands)
 jest.mock('@/lib/api/capabilities', () => ({
@@ -156,7 +156,7 @@ describe('Certificate defaults: the teams to choose from', () => {
 
   it('adds a Sub-team core says the Leader leads, without reading the page again', async () => {
     mockAuth.user.groups = ['/UYELER/ARGE/WEBLAB/LIDERLER'];
-    (teamsApi.list as jest.Mock).mockResolvedValue([
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
       { team: 'GECEKODU' },
       { team: 'WEBLAB' },
       { team: 'MOBIL' },
@@ -170,7 +170,7 @@ describe('Certificate defaults: the teams to choose from', () => {
       }),
     );
     render(<CertificateDefaultsPage />);
-    await waitFor(() => expect(teamsApi.list).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(teamsApi.ownerTeams).toHaveBeenCalledTimes(1));
     answer({
       teams: [
         { team: 'MOBIL', levels: ['LEADER'], can: {} },
@@ -180,7 +180,7 @@ describe('Certificate defaults: the teams to choose from', () => {
     expect(await screen.findByText('MOBIL')).toBeInTheDocument();
     expect(screen.getByText('WEBLAB')).toBeInTheDocument();
     expect(screen.queryByText('GECEKODU')).toBeNull();
-    expect(teamsApi.list).toHaveBeenCalledTimes(1);
+    expect(teamsApi.ownerTeams).toHaveBeenCalledTimes(1);
     expect(certificatesApi.templates).toHaveBeenCalledTimes(1);
   });
 });

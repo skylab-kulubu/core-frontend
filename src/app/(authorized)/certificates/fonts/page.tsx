@@ -100,14 +100,16 @@ export default function CertificateFontsPage() {
 
   // The teams the person may read the fonts of: theirs, a Sub-team led from above, every team for YK
   useEffect(() => {
+    // Every Team, listed on the sites or not; core gives the list to who may create an Event and
+    // to YK and DK, and anyone else's own Teams come from core's capabilities
     teamsApi
-      .list()
+      .ownerTeams()
       .then((rows) => setTeamNames(rows.map((row) => row.team)))
       .catch(() => setTeamNames([]));
   }, []);
   const teams = useMemo(() => {
     const coreTeams = coreTeamNames ? coreTeamNames.split('\n') : [];
-    return teamNames.filter(
+    return [...new Set([...teamNames, ...coreTeams])].filter(
       (ownerTeam) =>
         privileged || ownerLevels(groups, ownerTeam).length > 0 || coreTeams.includes(ownerTeam),
     );

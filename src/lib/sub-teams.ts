@@ -78,6 +78,17 @@ const STRUCTURE_MESSAGES: Record<string, string> = {
   audit_unavailable: 'Değişiklik kayda yazılamadı, bu yüzden yapılmadı. Biraz sonra tekrar dene.',
 };
 
+/**
+ * A Leader group's name typed as a code: core opens that Group itself when a Leader is named, so
+ * the reader is sent there instead of to another code.
+ */
+const LEADER_GROUP_CODES: Record<string, string> = {
+  LIDERLER:
+    'Liderler grubu elle açılmaz: ekibin Liderler bölümünden "Lider ata" ile lider atayınca kendiliğinden açılır.',
+  KOORDINATORLER:
+    'Koordinatörler grubu elle açılmaz: ekibin Liderler bölümünden "Lider ata" ile koordinatör atayınca kendiliğinden açılır.',
+};
+
 /** The refusals only a move has (core docs/team-delegation.md "Moving a Team"). */
 const MOVE_MESSAGES: Record<string, string> = {
   privileged_root: 'Yönetim kökleri ve altlarındaki gruplar taşınamaz.',
@@ -115,14 +126,19 @@ function count(value: unknown): number {
 /**
  * A Turkish sentence for a refused Team structure or Leader write: opening
  * a Sub-team, changing its code, naming or removing a Leader, moving it.
- * Codes the panel already words elsewhere fall back to coreProblemMessage.
+ * `code` is the code the reader typed, when there is one: a Leader group's
+ * name says where Leaders are named. Codes the panel already words elsewhere
+ * fall back to coreProblemMessage.
  */
 export function teamStructureMessage(
   error: unknown,
   fallback: string,
   statusText: Partial<Record<number, string>> = {},
+  code?: string,
 ): string {
   if (error instanceof ProblemError && error.code) {
+    const leaderGroup = LEADER_GROUP_CODES[code?.trim().toUpperCase() ?? ''];
+    if (error.code === 'reserved_name' && leaderGroup) return leaderGroup;
     if (error.code === 'code_in_use') {
       const kinds = recordKinds(error.fields);
       return kinds

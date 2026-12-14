@@ -69,7 +69,10 @@ export default function CertificateDefaultsPage() {
 
   // Read once; core's answer arriving later only widens the list, it reads nothing again
   useEffect(() => {
-    Promise.all([certificatesApi.templates(), certificatesApi.bindings(), teamsApi.list()])
+    // Every Team, listed on the sites or not, for YK; someone core does not give the list to has
+    // their own Teams from core's capabilities
+    const teamRead = privileged ? teamsApi.ownerTeams() : teamsApi.ownerTeams().catch(() => []);
+    Promise.all([certificatesApi.templates(), certificatesApi.bindings(), teamRead])
       .then(([templateRows, bindingRows, teamRows]) => {
         setTemplates(templateRows.filter((item) => item.publishedVersion));
         setBindings(bindingRows);
@@ -77,10 +80,10 @@ export default function CertificateDefaultsPage() {
       })
       .catch((cause) => setFailed(coreProblemMessage(cause, 'Varsayılanlar yüklenemedi')))
       .finally(() => setLoading(false));
-  }, []);
+  }, [privileged]);
   const teams = useMemo(
     () =>
-      teamNames.filter(
+      [...new Set([...teamNames, ...coreTeams])].filter(
         (ownerTeam) =>
           privileged ||
           ownerLevels(groups, ownerTeam).length > 0 ||

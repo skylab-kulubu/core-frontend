@@ -19,16 +19,20 @@ export type NewsOptions = {
 };
 
 /**
- * The Teams a related Team is picked from: every public Team (core takes any Team as related).
- * core's public list names each Team's id once it carries one; until then YK and DK read the
- * ids from the Groups, and anyone else has the Teams they write for and lead.
+ * The Teams a related Team is picked from: every Team, listed on the sites or not (core takes any
+ * Team as related), for who core gives that list to (who may create an Event, YK and DK); anyone
+ * else picks from the sites' list. A list without ids sends YK and DK to the Groups for them, and
+ * anyone has the Teams they write for and lead.
  */
 export async function relatedTeamOptions(news: NewsCapabilities): Promise<NewsTeamOption[]> {
   const byId = new Map<string, NewsTeamOption>();
   for (const team of [...(news.writableTeams ?? []), ...(news.reviewTeams ?? [])]) {
     byId.set(team.id, { id: team.id, code: team.code, label: teamLabel(team) });
   }
-  const teams = await teamsApi.list().catch(() => []);
+  const teams = await teamsApi
+    .ownerTeams()
+    .catch(() => teamsApi.list())
+    .catch(() => []);
   const named = teams.some((team) => team.id);
   const groups =
     !named && (news.canManage || news.canReadAll)
