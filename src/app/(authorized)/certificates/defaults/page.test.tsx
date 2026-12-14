@@ -209,6 +209,39 @@ describe('Certificate defaults: the teams to choose from', () => {
     expect(screen.queryByText('GECEKODU')).toBeNull();
   });
 
+  it('keeps a Leader’s page open when the Owner team list cannot be read, and reads it again', async () => {
+    mockAuth.user.groups = ['/UYELER/ARGE/WEBLAB/LIDERLER'];
+    (teamsApi.ownerTeams as jest.Mock)
+      .mockRejectedValueOnce(
+        new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),
+      )
+      .mockResolvedValue([{ team: 'WEBLAB' }, { team: 'MOBIL' }, { team: 'GECEKODU' }]);
+    (certificatesApi.templates as jest.Mock).mockResolvedValue([]);
+    (certificatesApi.bindings as jest.Mock).mockResolvedValue([]);
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      teams: [
+        { team: 'WEBLAB', levels: ['LEADER', 'MEMBER'], can: {} },
+        { team: 'MOBIL', levels: ['LEADER'], can: {} },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<CertificateDefaultsPage />);
+    // The Leader's own Teams come from core's answer
+    expect(await screen.findByText('WEBLAB')).toBeInTheDocument();
+    expect(await screen.findByText('MOBIL')).toBeInTheDocument();
+    expect(
+      screen.getByText('Ekip listesi okunamadı; biraz sonra tekrar dene.'),
+    ).toBeInTheDocument();
+    expect(teamsApi.list).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Ekip listesi okunamadı; biraz sonra tekrar dene.')).toBeNull(),
+    );
+    expect(teamsApi.ownerTeams).toHaveBeenCalledTimes(2);
+    expect(certificatesApi.templates).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('GECEKODU')).toBeNull();
+  });
+
   it('reads the sites’ list when core does not give the Owner team list', async () => {
     mockAuth.user.groups = ['/UYELER/ARGE/WEBLAB'];
     (teamsApi.ownerTeams as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));

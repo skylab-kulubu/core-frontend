@@ -221,11 +221,20 @@ describe('CertificateTemplateEditor', () => {
     (teamsApi.ownerTeams as jest.Mock).mockRejectedValueOnce(
       new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),
     );
+    const user = userEvent.setup();
     render(<CertificateTemplateEditor templateId="system-default" />);
     expect(
       await screen.findByText('Ekip listesi okunamadı; biraz sonra tekrar dene.'),
     ).toBeInTheDocument();
     expect(teamsApi.list).not.toHaveBeenCalled();
+    // The template stays open, and the Teams are read again on asking
+    expect(screen.getByLabelText('Şablon adı')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Ekip listesi okunamadı; biraz sonra tekrar dene.')).toBeNull(),
+    );
+    expect(teamsApi.ownerTeams).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText('Sahip ekip')).toHaveTextContent('Web Geliştirme');
   });
 
   it('keeps the system default read-only for an ordinary member', async () => {

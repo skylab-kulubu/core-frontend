@@ -23,6 +23,7 @@ import {
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
+import { LoadError } from '@/components/chrome/LoadError';
 import { Select } from '@/components/chrome/Select';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
@@ -444,20 +445,26 @@ export function CertificateTemplateEditor({
   // sites' list for someone core does not give it to), narrowed to those core lets the reader
   // create templates for; the saved Owner team stays shown whatever it is
   const [ownerTeams, setOwnerTeams] = useState<PublicTeam[]>([]);
+  // A list that could not be read (core's Groups down: 503) is said above the editor, with a
+  // retry; the template itself stays open
+  const [teamsFailed, setTeamsFailed] = useState<string>();
+  const [teamsTry, setTeamsTry] = useState(0);
   useEffect(() => {
     if (eventId) return;
     let cancelled = false;
     ownerTeamsOrSitesList()
       .then((rows) => {
-        if (!cancelled) setOwnerTeams(rows);
+        if (cancelled) return;
+        setOwnerTeams(rows);
+        setTeamsFailed(undefined);
       })
       .catch((cause) => {
-        if (!cancelled) setError(coreProblemMessage(cause, 'Ekipler yüklenemedi'));
+        if (!cancelled) setTeamsFailed(coreProblemMessage(cause, 'Ekipler yüklenemedi'));
       });
     return () => {
       cancelled = true;
     };
-  }, [eventId]);
+  }, [eventId, teamsTry]);
   const ownerLabels = useMemo(() => teamOptionLabels(ownerTeams), [ownerTeams]);
   const ownerChoices = ownerTeams
     .map((row) => row.team)
@@ -1268,6 +1275,9 @@ export function CertificateTemplateEditor({
         <p className="border-warning/30 bg-warning/5 text-warning rounded-md border px-3 py-2 text-[13px]/5">
           Bu şablon salt okunur.
         </p>
+      ) : null}
+      {teamsFailed ? (
+        <LoadError title={teamsFailed} onRetry={() => setTeamsTry((n) => n + 1)} />
       ) : null}
       <details
         open={!templateId}
