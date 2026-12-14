@@ -39,7 +39,7 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useListParams } from '@/lib/ui/use-list-params';
 import { useNotify } from '@/lib/ui/use-notify';
-import { useAppCan, useTeamCan } from '@/lib/use-app-can';
+import { leaderTeamsOf, useAppCan, useTeamCan } from '@/lib/use-app-can';
 
 const FONT_FILE_TYPES = '.ttf,.otf,.woff2,font/ttf,font/otf,font/woff2';
 
@@ -100,18 +100,25 @@ export default function CertificateFontsPage() {
 
   // The teams the person may read the fonts of: theirs, a Sub-team led from above, every team for YK
   useEffect(() => {
+    // Every Team, listed on the sites or not; someone core does not give that list to (who may
+    // create no Event) reads the sites' list, narrowed below to their own Teams
     teamsApi
-      .list()
+      .ownerTeams()
+      .catch(() => teamsApi.list())
       .then((rows) => setTeamNames(rows.map((row) => row.team)))
       .catch(() => setTeamNames([]));
   }, []);
+  // core's answer also names the areas of the caller's paths (UYELER, ARGE): only the Teams they
+  // lead are added to the list, the rest only narrow it
+  const ledTeams = leaderTeamsOf(capabilities, []).join('\n');
   const teams = useMemo(() => {
     const coreTeams = coreTeamNames ? coreTeamNames.split('\n') : [];
-    return teamNames.filter(
+    const led = ledTeams ? ledTeams.split('\n') : [];
+    return [...new Set([...teamNames, ...led])].filter(
       (ownerTeam) =>
         privileged || ownerLevels(groups, ownerTeam).length > 0 || coreTeams.includes(ownerTeam),
     );
-  }, [teamNames, privileged, groups, coreTeamNames]);
+  }, [teamNames, ledTeams, privileged, groups, coreTeamNames]);
   // A YK member starts with the club's; a Leader with their first team
   const shownTeam = team ?? (privileged ? '' : (teams[0] ?? ''));
 

@@ -13,6 +13,7 @@ import { CopyFromEarlierEvent } from '@/components/scheduling/CopyFromEarlierEve
 import { EventLocationFields } from '@/components/scheduling/EventLocationFields';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { teamsApi } from '@/lib/api/teams';
+import { teamOptionLabels } from '@/lib/team-options';
 import { useEventCreate } from '@/lib/use-event-create';
 import { LoadError } from '@/components/chrome/LoadError';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
@@ -52,6 +53,7 @@ function NewEventPageContent() {
     ready: capabilitiesReady,
   } = useEventCreate(groups);
   const [ownerOptions, setOwnerOptions] = useState<string[]>([]);
+  const [ownerLabels, setOwnerLabels] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<EventFormState>(() =>
     emptyEventForm(privileged ? '' : (leaderTeams[0] ?? '')),
@@ -88,7 +90,8 @@ function NewEventPageContent() {
     let cancelled = false;
     void (async () => {
       let teamsRead = true;
-      const teamRows = await teamsApi.list().catch(() => {
+      // Every Team, listed on the sites or not; no Leader or management group
+      const teamRows = await teamsApi.ownerTeams().catch(() => {
         teamsRead = false;
         return [];
       });
@@ -100,6 +103,7 @@ function NewEventPageContent() {
           : fromTeams;
       if (cancelled) return;
       setOwnerOptions(options);
+      setOwnerLabels(teamOptionLabels(teamRows));
       // A leader's own teams are known without the list; only the wider choice needs it
       setOptionsFailed(!teamsRead && !leaderTeams.length);
     })();
@@ -178,6 +182,7 @@ function NewEventPageContent() {
             value={form}
             patch={patch}
             ownerOptions={ownerOptions}
+            ownerLabels={ownerLabels}
             lockOwner={!privileged && leaderTeams.length === 1}
             ownerOptional={privileged}
             withDescription={false}

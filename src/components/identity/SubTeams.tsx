@@ -135,7 +135,7 @@ export function SubTeams({
       notify.success('Alt ekip açıldı');
       onChanged();
     } catch (err) {
-      setCreateError(teamStructureMessage(err, 'Alt ekip açılamadı'));
+      setCreateError(teamStructureMessage(err, 'Alt ekip açılamadı', {}, code));
     } finally {
       setCreateBusy(false);
     }
@@ -162,7 +162,7 @@ export function SubTeams({
         notify.success('Kod değiştirildi');
         onChanged();
       },
-      failure: (err) => teamStructureMessage(err, 'Kod değiştirilemedi'),
+      failure: (err) => teamStructureMessage(err, 'Kod değiştirilemedi', {}, next),
     });
   }
 

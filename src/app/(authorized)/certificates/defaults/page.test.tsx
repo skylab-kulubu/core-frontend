@@ -10,7 +10,10 @@ import { ProblemError } from '@/lib/api/core';
 const mockAuth = { user: { id: 'yk', groups: ['/UYELER/YK'], roles: [] } };
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => mockAuth }));
 jest.mock('@/lib/api/teams', () => ({
-  teamsApi: { list: jest.fn().mockResolvedValue([{ team: 'GECEKODU' }]) },
+  teamsApi: {
+    ownerTeams: jest.fn().mockResolvedValue([{ team: 'GECEKODU' }]),
+    list: jest.fn().mockResolvedValue([]),
+  },
 }));
 // Unreadable unless a test sets core's answer (the group rule stands)
 jest.mock('@/lib/api/capabilities', () => ({
@@ -156,7 +159,7 @@ describe('Certificate defaults: the teams to choose from', () => {
 
   it('adds a Sub-team core says the Leader leads, without reading the page again', async () => {
     mockAuth.user.groups = ['/UYELER/ARGE/WEBLAB/LIDERLER'];
-    (teamsApi.list as jest.Mock).mockResolvedValue([
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
       { team: 'GECEKODU' },
       { team: 'WEBLAB' },
       { team: 'MOBIL' },
@@ -170,7 +173,7 @@ describe('Certificate defaults: the teams to choose from', () => {
       }),
     );
     render(<CertificateDefaultsPage />);
-    await waitFor(() => expect(teamsApi.list).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(teamsApi.ownerTeams).toHaveBeenCalledTimes(1));
     answer({
       teams: [
         { team: 'MOBIL', levels: ['LEADER'], can: {} },
@@ -180,7 +183,49 @@ describe('Certificate defaults: the teams to choose from', () => {
     expect(await screen.findByText('MOBIL')).toBeInTheDocument();
     expect(screen.getByText('WEBLAB')).toBeInTheDocument();
     expect(screen.queryByText('GECEKODU')).toBeNull();
-    expect(teamsApi.list).toHaveBeenCalledTimes(1);
+    expect(teamsApi.ownerTeams).toHaveBeenCalledTimes(1);
     expect(certificatesApi.templates).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds no area core’s answer names (UYELER, ARGE) as a team', async () => {
+    mockAuth.user.groups = ['/UYELER/ARGE/WEBLAB/LIDERLER'];
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
+      { team: 'WEBLAB' },
+      { team: 'GECEKODU' },
+    ]);
+    (certificatesApi.templates as jest.Mock).mockResolvedValue([]);
+    (certificatesApi.bindings as jest.Mock).mockResolvedValue([]);
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      teams: [
+        { team: 'UYELER', levels: ['MEMBER'], can: {} },
+        { team: 'ARGE', levels: ['MEMBER'], can: {} },
+        { team: 'WEBLAB', levels: ['LEADER', 'MEMBER'], can: {} },
+      ],
+    });
+    render(<CertificateDefaultsPage />);
+    expect(await screen.findByText('WEBLAB')).toBeInTheDocument();
+    expect(screen.queryByText('UYELER')).toBeNull();
+    expect(screen.queryByText('ARGE')).toBeNull();
+    expect(screen.queryByText('GECEKODU')).toBeNull();
+  });
+
+  it('reads the sites’ list when core does not give the Owner team list', async () => {
+    mockAuth.user.groups = ['/UYELER/ARGE/WEBLAB'];
+    (teamsApi.ownerTeams as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    (teamsApi.list as jest.Mock).mockResolvedValue([{ team: 'WEBLAB' }, { team: 'GECEKODU' }]);
+    (certificatesApi.templates as jest.Mock).mockResolvedValue([]);
+    (certificatesApi.bindings as jest.Mock).mockResolvedValue([]);
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      teams: [
+        { team: 'UYELER', levels: ['MEMBER'], can: {} },
+        { team: 'ARGE', levels: ['MEMBER'], can: {} },
+        { team: 'WEBLAB', levels: ['MEMBER'], can: {} },
+      ],
+    });
+    render(<CertificateDefaultsPage />);
+    expect(await screen.findByText('WEBLAB')).toBeInTheDocument();
+    expect(teamsApi.list).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('UYELER')).toBeNull();
+    expect(screen.queryByText('GECEKODU')).toBeNull();
   });
 });

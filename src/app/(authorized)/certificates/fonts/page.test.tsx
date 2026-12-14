@@ -16,7 +16,7 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock('@/lib/api/teams', () => ({
-  teamsApi: { list: jest.fn().mockResolvedValue([{ team: 'ARTLAB' }, { team: 'WEBLAB' }]) },
+  teamsApi: { ownerTeams: jest.fn().mockResolvedValue([{ team: 'ARTLAB' }, { team: 'WEBLAB' }]) },
 }));
 // Unreadable unless a test sets core's answer (the group rule stands)
 jest.mock('@/lib/api/capabilities', () => ({

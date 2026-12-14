@@ -14,7 +14,7 @@ jest.mock('@/lib/ui/use-notify', () => ({ useNotify: () => ({ success: mockSucce
 jest.mock('@/lib/api/event-organizers', () => ({
   eventOrganizersApi: { get: jest.fn(), put: jest.fn() },
 }));
-jest.mock('@/lib/api/teams', () => ({ teamsApi: { list: jest.fn() } }));
+jest.mock('@/lib/api/teams', () => ({ teamsApi: { ownerTeams: jest.fn() } }));
 jest.mock('@/lib/api/identity', () => ({ identityApi: { listUsers: jest.fn() } }));
 
 const api = eventOrganizersApi as unknown as Record<'get' | 'put', jest.Mock>;
@@ -61,7 +61,7 @@ const teamRow = (code: string) =>
 describe('EventOrganizers', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (teamsApi.list as jest.Mock).mockResolvedValue([
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
       { team: 'YK', path: '/UYELER/YK', displayName: { tr: 'Yönetim Kurulu' } },
       { team: 'DK', path: '/UYELER/DK', displayName: { tr: 'Denetim Kurulu' } },
       { team: 'WEBLAB', path: '/UYELER/ARGE/WEBLAB', displayName: { tr: 'Web Geliştirme' } },

@@ -218,6 +218,8 @@ const CODE_MESSAGES: Record<string, string> = {
   invalid_name:
     'Grup adı 2-24 karakter olmalı: büyük harfle başlar, yalnız büyük harf (A-Z), rakam ve tire içerir (ör. WEBLAB, AI-LAB).',
   reserved_name: 'Bu grup adı ayrılmış; başka bir ad seç.',
+  // A Team core could not check because Keycloak's Groups could not be read (core owner teams)
+  directory_unavailable: 'Ekip listesi okunamadı; biraz sonra tekrar dene.',
   name_taken: 'Bu ad başka bir grupta ya da kayıtta kullanılıyor; başka bir ad seç.',
   privileged_root: 'Bu grubun adı değiştirilemez: üyelerinin yönetim yetkisi değişirdi.',
   // Role rules (core rol-temizligi 06): access comes through Groups only
@@ -428,6 +430,13 @@ function isNetworkFailure(error: unknown): boolean {
  * general text. A network failure says the server could not be reached;
  * anything else is the caller's `fallback`.
  */
+/** Why core refused an Owner team (event_owner_team_invalid, owner_team_invalid: reason). */
+const OWNER_TEAM_REASONS: Record<string, string> = {
+  privileged_team: 'Yönetim grupları (BASKAN gibi) sahip ekip olamaz; listeden bir ekip seç.',
+  unknown_team: 'Bu ad bir ekip değil (lider grubu ya da bilinmeyen kod); listeden bir ekip seç.',
+  invalid_code: 'Sahip ekip bir ekip kodu olmalı (ör. WEBLAB); listeden seç.',
+};
+
 export function coreProblemMessage(
   error: unknown,
   fallback = 'Yüklenemedi',
@@ -509,6 +518,9 @@ export function coreProblemMessage(
     }
     case 'event_closed':
       return eventClosedMessage(error) ?? 'Etkinlik girişe kapalı.';
+    case 'event_owner_team_invalid':
+    case 'owner_team_invalid':
+      return OWNER_TEAM_REASONS[text(fields.reason)] ?? OWNER_TEAM_REASONS.unknown_team;
     case 'media_team_mismatch':
       return 'Bu fotoğraf başka bir ekibin etkinliğinde kullanılıyor. Yalnız kendi ekibinin fotoğraflarını kullanabilirsin.';
     default:

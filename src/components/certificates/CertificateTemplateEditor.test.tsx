@@ -66,6 +66,16 @@ jest.mock('@/lib/api/media', () => ({
 
 jest.mock('@/lib/background-size', () => ({ backgroundNaturalSize: jest.fn() }));
 
+jest.mock('@/lib/api/teams', () => ({
+  teamsApi: {
+    ownerTeams: jest.fn().mockResolvedValue([
+      { team: 'BIZBIZE', path: '/UYELER/ORGANIZASYON/BIZBIZE', displayName: { tr: 'Bizbize' } },
+      { team: 'WEBLAB', path: '/UYELER/ARGE/WEBLAB', displayName: { tr: 'Web Geliştirme' } },
+    ]),
+    list: jest.fn().mockResolvedValue([]),
+  },
+}));
+
 const IMAGE_BACKGROUND = {
   id: 'bg-1',
   name: 'arka-plan.png',
@@ -173,6 +183,19 @@ describe('CertificateTemplateEditor', () => {
     await waitFor(() => expect(name).toHaveValue('SKY LAB Varsayılan Sertifika'));
     expect(name).toBeEnabled();
     expect(screen.queryByText(/Bu şablon salt okunur/)).not.toBeInTheDocument();
+  });
+
+  it('picks the Owner team from the Teams core lists, by Turkish name, the club as Kulüp geneli', async () => {
+    render(<CertificateTemplateEditor templateId="system-default" />);
+    const owner = (await screen.findByLabelText('Sahip ekip')) as HTMLSelectElement;
+    await waitFor(() =>
+      expect([...owner.options].map((option) => [option.value, option.textContent])).toEqual([
+        ['', 'Kulüp geneli'],
+        ['BIZBIZE', 'BIZBIZE · Bizbize'],
+        ['WEBLAB', 'WEBLAB · Web Geliştirme'],
+      ]),
+    );
+    expect(owner.tagName).toBe('SELECT');
   });
 
   it('keeps the system default read-only for an ordinary member', async () => {

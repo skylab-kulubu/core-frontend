@@ -23,6 +23,7 @@ import {
   type OrganizerVisibility,
 } from '@/lib/api/event-organizers';
 import { teamsApi, type PublicTeam } from '@/lib/api/teams';
+import { teamOptionLabel } from '@/lib/team-options';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   MANAGEMENT_LABELS,
@@ -51,11 +52,6 @@ type Draft = { teams: EventOrganizerTeam[]; people: EventOrganizerPerson[] };
 const sameDraft = (a: Draft, b: Draft) =>
   JSON.stringify([a.teams, a.people.map((p) => p.id)]) ===
   JSON.stringify([b.teams, b.people.map((p) => p.id)]);
-
-function teamName(team: PublicTeam): string {
-  const shown = team.displayName?.tr?.trim();
-  return shown && shown !== team.team ? `${team.team} · ${shown}` : team.team;
-}
 
 /**
  * Düzenleyenler (core docs/co-organizers.md): the Co-organizer teams, each
@@ -106,8 +102,9 @@ export function EventOrganizers({
   useEffect(() => {
     if (!teamOpen || teams) return;
     let cancelled = false;
+    // Every Team, listed on the sites or not; no Leader or management group
     teamsApi
-      .list()
+      .ownerTeams()
       .then((rows) => {
         if (!cancelled) setTeams(rows);
       })
@@ -138,7 +135,7 @@ export function EventOrganizers({
           !taken.has(team.team) &&
           pickerMatch(teamQuery, team.team, team.displayName?.tr),
       )
-      .map((team) => ({ id: team.team, title: teamName(team) }));
+      .map((team) => ({ id: team.team, title: teamOptionLabel(team) }));
   }, [teams, draft.teams, event.ownerTeam, teamQuery]);
 
   if (loaded.status === 'loading') return <Skeleton className="h-24 w-full" />;
@@ -431,7 +428,7 @@ export function EventOrganizers({
               ...current.teams,
               {
                 code,
-                name: team ? teamName(team) : code,
+                name: team ? teamOptionLabel(team) : code,
                 management: ownerRule,
                 visibility: 'co_organizer',
               },

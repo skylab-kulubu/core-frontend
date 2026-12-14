@@ -73,6 +73,7 @@ type EventEditorProps = {
   value: EventFormState;
   onChange: (next: EventFormState) => void;
   ownerOptions: string[];
+  ownerLabels?: Record<string, string>;
   lockOwner?: boolean;
   seasons?: Season[];
   showSeason?: boolean;
@@ -308,11 +309,14 @@ export function EventIdentityFields({
   value,
   patch,
   ownerOptions,
+  ownerLabels,
   lockOwner,
   ownerOptional,
   withDescription = true,
 }: EventFieldsProps & {
   ownerOptions: string[];
+  /** The options' labels by Team code ("WEBLAB · Web Geliştirme"); a code without one shows itself. */
+  ownerLabels?: Record<string, string>;
   lockOwner?: boolean;
   ownerOptional?: boolean;
   withDescription?: boolean;
@@ -340,7 +344,7 @@ export function EventIdentityFields({
             <option value="">{ownerOptional ? 'Yok' : 'Seçiniz'}</option>
             {ownerOptions.map((team) => (
               <option key={team} value={team}>
-                {team}
+                {ownerLabels?.[team] ?? team}
               </option>
             ))}
           </Select>
@@ -844,6 +848,7 @@ export function EventEditor({
   value,
   onChange,
   ownerOptions,
+  ownerLabels,
   lockOwner,
   seasons = [],
   showSeason,
@@ -873,6 +878,7 @@ export function EventEditor({
         <EventIdentityFields
           {...fields}
           ownerOptions={ownerOptions}
+          ownerLabels={ownerLabels}
           lockOwner={lockOwner}
           ownerOptional={ownerOptional}
         />

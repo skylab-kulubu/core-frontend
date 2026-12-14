@@ -5,6 +5,7 @@ import NewEventPage from '@/app/(authorized)/events/new/page';
 import { emptyEventForm } from '@/components/scheduling/EventEditor';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { eventsApi, type CoreEvent } from '@/lib/api/events';
+import { teamsApi } from '@/lib/api/teams';
 import { EVENT_DRAFT_PREFIX } from '@/lib/event-draft';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 
@@ -26,7 +27,7 @@ jest.mock('@/lib/api/capabilities', () => ({
 }));
 
 jest.mock('@/lib/api/teams', () => ({
-  teamsApi: { list: jest.fn().mockResolvedValue([{ team: 'GECEKODU' }, { team: 'WEBLAB' }]) },
+  teamsApi: { ownerTeams: jest.fn().mockResolvedValue([{ team: 'GECEKODU' }, { team: 'WEBLAB' }]) },
 }));
 jest.mock('@/lib/api/map-regions', () => ({
   mapRegionsApi: { list: jest.fn().mockResolvedValue([]) },
@@ -64,6 +65,10 @@ describe('Yeni etkinlik', () => {
     mockEventCreate = null;
     mockGroups = ['/UYELER/YK'];
     (capabilitiesApi.get as jest.Mock).mockRejectedValue(new Error('unread'));
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
+      { team: 'GECEKODU' },
+      { team: 'WEBLAB' },
+    ]);
     mockSearchParams = new URLSearchParams();
     sessionStorage.clear();
   });
@@ -88,6 +93,35 @@ describe('Yeni etkinlik', () => {
         'Taslak olarak açılır. Kayıt, bilet ve öteki ayarlar etkinliğin sayfasında.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('offers every Team core names as an owner, by its Turkish name, the code as the value', async () => {
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
+      { team: 'BIZBIZE', path: '/UYELER/ORGANIZASYON/BIZBIZE', displayName: { tr: 'Bizbize' } },
+      {
+        team: 'TEKNIK-GEZI',
+        path: '/UYELER/ORGANIZASYON/BIZBIZE/TEKNIK-GEZI',
+        displayName: { tr: 'Teknik Gezi' },
+      },
+      { team: 'WEBLAB', path: '/UYELER/ARGE/WEBLAB', displayName: { tr: '' } },
+    ]);
+    render(<NewEventPage />);
+    const owner = await screen.findByLabelText('Sahip ekip');
+    await waitFor(() =>
+      expect(within(owner).getByRole('option', { name: 'BIZBIZE · Bizbize' })).toHaveValue(
+        'BIZBIZE',
+      ),
+    );
+    expect(within(owner).getByRole('option', { name: 'TEKNIK-GEZI · Teknik Gezi' })).toHaveValue(
+      'TEKNIK-GEZI',
+    );
+    // A Team without a Turkish name shows its code
+    expect(within(owner).getByRole('option', { name: 'WEBLAB' })).toHaveValue('WEBLAB');
+    expect(
+      within(owner)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Yok', 'BIZBIZE · Bizbize', 'TEKNIK-GEZI · Teknik Gezi', 'WEBLAB']);
   });
 
   it('creates the draft from the five fields and opens its page', async () => {

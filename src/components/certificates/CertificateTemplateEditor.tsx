@@ -47,6 +47,8 @@ import {
 } from '@/lib/api/certificates';
 import { ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
+import { teamsApi, type PublicTeam } from '@/lib/api/teams';
+import { teamOptionLabels } from '@/lib/team-options';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { publicMediaUrl } from '@/lib/event-media';
 import { useAuth } from '@/context/AuthContext';
@@ -438,6 +440,31 @@ export function CertificateTemplateEditor({
     : canManageCertificateTemplates(user?.groups ?? [], user?.roles ?? []) &&
       anyTeamCan('certificateTemplate.create');
   const canEdit = templateRule || (Boolean(eventId) && eventEditable);
+  // The Teams a template may belong to, listed on the sites or not (core's Owner team list; the
+  // sites' list for someone core does not give it to), narrowed to those core lets the reader
+  // create templates for; the saved Owner team stays shown whatever it is
+  const [ownerTeams, setOwnerTeams] = useState<PublicTeam[]>([]);
+  useEffect(() => {
+    if (eventId) return;
+    let cancelled = false;
+    teamsApi
+      .ownerTeams()
+      .catch(() => teamsApi.list())
+      .then((rows) => {
+        if (!cancelled) setOwnerTeams(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId]);
+  const ownerLabels = useMemo(() => teamOptionLabels(ownerTeams), [ownerTeams]);
+  const ownerChoices = ownerTeams
+    .map((row) => row.team)
+    .filter((team) => team === draft.ownerTeam || teamCan(team, 'certificateTemplate.create'));
+  if (draft.ownerTeam && !ownerChoices.includes(draft.ownerTeam))
+    ownerChoices.push(draft.ownerTeam);
+  const clubChoice = !draft.ownerTeam || teamCan('', 'certificateTemplate.create');
   // Who may add a font (core's media.uploadCertificateFont): the conversion's "upload it" link
   const appCan = useAppCan(canManageCertificateTemplates(user?.groups ?? [], user?.roles ?? []));
   const canUploadFonts = appCan('media.uploadCertificateFont');
@@ -1261,14 +1288,18 @@ export function CertificateTemplateEditor({
           {eventId ? null : (
             <label className="space-y-1.5">
               <FieldLabel>Sahip ekip</FieldLabel>
-              <Field
+              <Select
                 disabled={!canEdit}
                 value={draft.ownerTeam}
-                placeholder="Boşsa kulüp geneli"
-                onChange={(event) =>
-                  setDraft({ ...draft, ownerTeam: event.target.value.toUpperCase() })
-                }
-              />
+                onChange={(event) => setDraft({ ...draft, ownerTeam: event.target.value })}
+              >
+                {clubChoice ? <option value="">Kulüp geneli</option> : null}
+                {ownerChoices.map((team) => (
+                  <option key={team} value={team}>
+                    {ownerLabels[team] ?? team}
+                  </option>
+                ))}
+              </Select>
             </label>
           )}
           <label className="space-y-1.5">
