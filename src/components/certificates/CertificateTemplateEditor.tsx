@@ -47,8 +47,8 @@ import {
 } from '@/lib/api/certificates';
 import { ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
-import { teamsApi, type PublicTeam } from '@/lib/api/teams';
-import { teamOptionLabels } from '@/lib/team-options';
+import { type PublicTeam } from '@/lib/api/teams';
+import { ownerTeamsOrSitesList, teamOptionLabels } from '@/lib/team-options';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { publicMediaUrl } from '@/lib/event-media';
 import { useAuth } from '@/context/AuthContext';
@@ -447,13 +447,13 @@ export function CertificateTemplateEditor({
   useEffect(() => {
     if (eventId) return;
     let cancelled = false;
-    teamsApi
-      .ownerTeams()
-      .catch(() => teamsApi.list())
+    ownerTeamsOrSitesList()
       .then((rows) => {
         if (!cancelled) setOwnerTeams(rows);
       })
-      .catch(() => undefined);
+      .catch((cause) => {
+        if (!cancelled) setError(coreProblemMessage(cause, 'Ekipler yüklenemedi'));
+      });
     return () => {
       cancelled = true;
     };
@@ -465,6 +465,16 @@ export function CertificateTemplateEditor({
   if (draft.ownerTeam && !ownerChoices.includes(draft.ownerTeam))
     ownerChoices.push(draft.ownerTeam);
   const clubChoice = !draft.ownerTeam || teamCan('', 'certificateTemplate.create');
+  // A new template of someone who may not make the club's starts in their first Team, as a new
+  // event does
+  const firstOwner =
+    !templateId && !eventId && !draft.ownerTeam && !teamCan('', 'certificateTemplate.create')
+      ? (ownerChoices[0] ?? '')
+      : '';
+  useEffect(() => {
+    if (firstOwner)
+      setDraft((current) => (current.ownerTeam ? current : { ...current, ownerTeam: firstOwner }));
+  }, [firstOwner]);
   // Who may add a font (core's media.uploadCertificateFont): the conversion's "upload it" link
   const appCan = useAppCan(canManageCertificateTemplates(user?.groups ?? [], user?.roles ?? []));
   const canUploadFonts = appCan('media.uploadCertificateFont');
