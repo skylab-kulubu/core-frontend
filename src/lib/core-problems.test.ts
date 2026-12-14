@@ -595,3 +595,29 @@ describe('an archived Event: its restore and its door', () => {
     expect(coreProblemMessage(problem(403, 'event_closed'))).toBe('Etkinlik girişe kapalı.');
   });
 });
+
+describe('owner team refusals', () => {
+  it.each([
+    ['privileged_team', 'Yönetim grupları (BASKAN gibi) sahip ekip olamaz; listeden bir ekip seç.'],
+    [
+      'unknown_team',
+      'Bu ad bir ekip değil (lider grubu ya da bilinmeyen kod); listeden bir ekip seç.',
+    ],
+    ['invalid_code', 'Sahip ekip bir ekip kodu olmalı (ör. WEBLAB); listeden seç.'],
+  ])('words %s for an Event and a certificate record alike', (reason, message) => {
+    for (const code of ['event_owner_team_invalid', 'owner_team_invalid']) {
+      expect(
+        coreProblemMessage(new ProblemError(400, 'Bad Request', { code, fields: { reason } }), 'x'),
+      ).toBe(message);
+    }
+  });
+
+  it('says the Team list could not be read', () => {
+    expect(
+      coreProblemMessage(
+        new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),
+        'x',
+      ),
+    ).toBe('Ekip listesi okunamadı; biraz sonra tekrar dene.');
+  });
+});

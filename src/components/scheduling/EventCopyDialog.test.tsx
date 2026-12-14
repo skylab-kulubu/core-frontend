@@ -268,6 +268,31 @@ describe('Kopya diyaloğu', () => {
     );
   });
 
+  it('names every Team core lists by its Turkish name for who may create in any team', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      teams: LEADER,
+      otherTeams: { can: { 'event.create': true } },
+    });
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
+      { team: 'BIZBIZE', path: '/UYELER/ORGANIZASYON/BIZBIZE', displayName: { tr: 'Bizbize' } },
+      { team: 'GECEKODU', path: '/UYELER/ORGANIZASYON/GECEKODU', displayName: { tr: 'Gece Kodu' } },
+    ]);
+    const user = userEvent.setup();
+    render(<Harness />);
+    const dialog = await openDialog(user);
+    const select = await within(dialog).findByRole('combobox');
+    await waitFor(() =>
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => [option.getAttribute('value'), option.textContent]),
+      ).toEqual([
+        ['GECEKODU', 'GECEKODU · Gece Kodu'],
+        ['BIZBIZE', 'BIZBIZE · Bizbize'],
+      ]),
+    );
+  });
+
   it('shows the door staff box as it will be sent after a round trip through another team', async () => {
     // AIRLAB: creates there, may not assign door staff
     capabilities([...LEADER, { team: 'AIRLAB', can: { 'event.create': true } }]);

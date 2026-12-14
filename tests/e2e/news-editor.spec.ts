@@ -87,6 +87,7 @@ function standIn(seen: Seen, conflictOnSubmit = false) {
         '/v1/events',
         '/v1/seasons',
         '/v1/teams',
+        '/v1/owner-teams',
         '/v1/users/me/managed-groups',
       ].includes(path)
     )

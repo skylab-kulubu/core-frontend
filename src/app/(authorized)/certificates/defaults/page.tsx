@@ -31,7 +31,7 @@ import { coreProblemMessage } from '@/lib/core-problems';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
-import { useTeamCan } from '@/lib/use-app-can';
+import { leaderTeamsOf, useTeamCan } from '@/lib/use-app-can';
 
 const DAY = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: 'Europe/Istanbul' });
 
@@ -55,6 +55,9 @@ export default function CertificateDefaultsPage() {
     () => (coreTeamNames ? coreTeamNames.split('\n') : []),
     [coreTeamNames],
   );
+  // core's answer also names the areas of the caller's paths (UYELER, ARGE): only the Teams they
+  // lead are added to the list, the rest only narrow it
+  const ledTeams = useMemo(() => leaderTeamsOf(capabilities, []), [capabilities]);
   const [templates, setTemplates] = useState<CertificateTemplate[]>([]);
   const [bindings, setBindings] = useState<CertificateTemplateBinding[]>([]);
   const [teamNames, setTeamNames] = useState<string[]>([]);
@@ -69,9 +72,11 @@ export default function CertificateDefaultsPage() {
 
   // Read once; core's answer arriving later only widens the list, it reads nothing again
   useEffect(() => {
-    // Every Team, listed on the sites or not, for YK; someone core does not give the list to has
-    // their own Teams from core's capabilities
-    const teamRead = privileged ? teamsApi.ownerTeams() : teamsApi.ownerTeams().catch(() => []);
+    // Every Team, listed on the sites or not; someone core does not give that list to reads the
+    // sites' list, narrowed below to their own Teams
+    const teamRead = privileged
+      ? teamsApi.ownerTeams()
+      : teamsApi.ownerTeams().catch(() => teamsApi.list());
     Promise.all([certificatesApi.templates(), certificatesApi.bindings(), teamRead])
       .then(([templateRows, bindingRows, teamRows]) => {
         setTemplates(templateRows.filter((item) => item.publishedVersion));
@@ -83,14 +88,14 @@ export default function CertificateDefaultsPage() {
   }, [privileged]);
   const teams = useMemo(
     () =>
-      [...new Set([...teamNames, ...coreTeams])].filter(
+      [...new Set([...teamNames, ...ledTeams])].filter(
         (ownerTeam) =>
           privileged ||
           ownerLevels(groups, ownerTeam).length > 0 ||
           // a Sub-team led from above: core lists it among the caller's teams
           coreTeams.includes(ownerTeam),
       ),
-    [teamNames, privileged, groups, coreTeams],
+    [teamNames, ledTeams, privileged, groups, coreTeams],
   );
   const rows = useMemo(
     () => defaultRows(teams, bindings, privileged),
