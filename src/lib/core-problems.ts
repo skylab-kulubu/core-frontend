@@ -325,6 +325,7 @@ const RECORD_KINDS: Record<string, string> = {
   certificate_template: 'sertifika şablonu',
   certificate_template_binding: 'sertifika şablonu eşleşmesi',
   event_co_organizer: 'etkinlik ortak düzenleyeni',
+  certificate_font: 'sertifika yazı tipi',
 };
 
 /** The kinds of record a `code_in_use` answer lists (`records`), in Turkish. */
