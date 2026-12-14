@@ -6,6 +6,7 @@ import { capabilitiesApi } from '@/lib/api/capabilities';
 import { certificatesApi } from '@/lib/api/certificates';
 import { ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
+import { teamsApi } from '@/lib/api/teams';
 
 let mockUser = { id: 'yk', groups: ['/UYELER/YK'], roles: [] as string[] };
 
@@ -16,7 +17,10 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock('@/lib/api/teams', () => ({
-  teamsApi: { ownerTeams: jest.fn().mockResolvedValue([{ team: 'ARTLAB' }, { team: 'WEBLAB' }]) },
+  teamsApi: {
+    ownerTeams: jest.fn().mockResolvedValue([{ team: 'ARTLAB' }, { team: 'WEBLAB' }]),
+    list: jest.fn().mockResolvedValue([]),
+  },
 }));
 // Unreadable unless a test sets core's answer (the group rule stands)
 jest.mock('@/lib/api/capabilities', () => ({
@@ -70,6 +74,8 @@ beforeEach(() => {
   (certificatesApi.fonts as jest.Mock).mockResolvedValue([CLUB_FONT]);
   (certificatesApi.fontFile as jest.Mock).mockResolvedValue(new Blob(['x']));
   (mediaApi.upload as jest.Mock).mockResolvedValue({ id: 'upload-1' });
+  (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([{ team: 'ARTLAB' }, { team: 'WEBLAB' }]);
+  (teamsApi.list as jest.Mock).mockResolvedValue([]);
 });
 
 it('is the Yazı tipleri tab of Sertifika şablonları', async () => {
@@ -221,5 +227,57 @@ describe('Certificate fonts: upload', () => {
     render(<CertificateFontsPage />);
     const panel = await screen.findByRole('dialog', { name: 'Yazı tipi yükle' });
     expect(panel).toHaveTextContent("PDF'teki yazı tipi: BrandonGrotesque");
+  });
+});
+
+describe('Certificate fonts: the teams', () => {
+  const MEMBER_ANSWER = {
+    teams: [
+      { team: 'UYELER', levels: ['MEMBER'], can: {} },
+      { team: 'SANAT', levels: ['MEMBER'], can: {} },
+      { team: 'ARTLAB', levels: ['LEADER', 'MEMBER'], can: {} },
+    ],
+  };
+
+  function teamChoices() {
+    return within(screen.getByRole('combobox', { name: 'Ekip' }))
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+  }
+
+  it('offers no area core’s answer names (UYELER, SANAT) as a team', async () => {
+    mockUser = { id: 'art', groups: ['/UYELER/SANAT/ARTLAB/LIDERLER'], roles: [] };
+    (capabilitiesApi.get as jest.Mock).mockResolvedValueOnce(MEMBER_ANSWER);
+    render(<CertificateFontsPage />);
+    await waitFor(() =>
+      expect(teamChoices()).toEqual(['Yalnız kulüp geneli', 'ARTLAB ve kulüp geneli']),
+    );
+  });
+
+  it('reads the sites’ list only when core refuses the Owner team list (403)', async () => {
+    mockUser = { id: 'art', groups: ['/UYELER/SANAT/ARTLAB'], roles: [] };
+    (capabilitiesApi.get as jest.Mock).mockResolvedValueOnce(MEMBER_ANSWER);
+    (teamsApi.ownerTeams as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    (teamsApi.list as jest.Mock).mockResolvedValue([{ team: 'ARTLAB' }, { team: 'WEBLAB' }]);
+    render(<CertificateFontsPage />);
+    await waitFor(() =>
+      expect(teamChoices()).toEqual(['Yalnız kulüp geneli', 'ARTLAB ve kulüp geneli']),
+    );
+    expect(teamsApi.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the teams could not be read on any other failure, and reads them again', async () => {
+    (teamsApi.ownerTeams as jest.Mock)
+      .mockRejectedValueOnce(
+        new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),
+      )
+      .mockResolvedValue([{ team: 'ARTLAB' }]);
+    const user = userEvent.setup();
+    render(<CertificateFontsPage />);
+    expect(await screen.findByText('Ekipler yüklenemedi')).toBeInTheDocument();
+    expect(teamsApi.list).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    await waitFor(() => expect(screen.queryByText('Ekipler yüklenemedi')).toBeNull());
+    expect(teamsApi.ownerTeams).toHaveBeenCalledTimes(2);
   });
 });

@@ -24,6 +24,7 @@ import {
   type CertificateTemplateBinding,
 } from '@/lib/api/certificates';
 import { teamsApi } from '@/lib/api/teams';
+import { ownerTeamsOrSitesList } from '@/lib/team-options';
 import { isPrivileged, ownerLevels } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { CLUB_SCOPE_KEY, defaultRows, type DefaultRow } from '@/lib/certificate-defaults';
@@ -74,9 +75,7 @@ export default function CertificateDefaultsPage() {
   useEffect(() => {
     // Every Team, listed on the sites or not; someone core does not give that list to reads the
     // sites' list, narrowed below to their own Teams
-    const teamRead = privileged
-      ? teamsApi.ownerTeams()
-      : teamsApi.ownerTeams().catch(() => teamsApi.list());
+    const teamRead = privileged ? teamsApi.ownerTeams() : ownerTeamsOrSitesList();
     Promise.all([certificatesApi.templates(), certificatesApi.bindings(), teamRead])
       .then(([templateRows, bindingRows, teamRows]) => {
         setTemplates(templateRows.filter((item) => item.publishedVersion));

@@ -6,6 +6,8 @@ import {
   emptyCertificateDraft,
 } from '@/components/certificates/CertificateTemplateEditor';
 import { certificatesApi } from '@/lib/api/certificates';
+import { teamsApi } from '@/lib/api/teams';
+import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
 import { backgroundNaturalSize } from '@/lib/background-size';
@@ -196,6 +198,34 @@ describe('CertificateTemplateEditor', () => {
       ]),
     );
     expect(owner.tagName).toBe('SELECT');
+  });
+
+  it('starts a Leader’s new template in their first Team, as a new event does', async () => {
+    mockCurrentUser = { ...mockCurrentUser, groups: ['/UYELER/ARGE/WEBLAB/LIDERLER'] };
+    // core: WEBLAB's templates, not the club's nor another team's
+    jest.spyOn(capabilitiesApi, 'get').mockResolvedValueOnce({
+      teams: [
+        { team: 'UYELER', levels: ['MEMBER'], can: {} },
+        { team: 'WEBLAB', levels: ['LEADER'], can: { 'certificateTemplate.create': true } },
+      ],
+      otherTeams: { can: {} },
+      noOwnerTeam: { can: {} },
+    });
+    render(<CertificateTemplateEditor />);
+    const owner = (await screen.findByLabelText('Sahip ekip')) as HTMLSelectElement;
+    await waitFor(() => expect(owner.value).toBe('WEBLAB'));
+    expect([...owner.options].map((option) => option.value)).toEqual(['WEBLAB']);
+  });
+
+  it('says the Teams could not be read, without the sites’ list, on a failure other than 403', async () => {
+    (teamsApi.ownerTeams as jest.Mock).mockRejectedValueOnce(
+      new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),
+    );
+    render(<CertificateTemplateEditor templateId="system-default" />);
+    expect(
+      await screen.findByText('Ekip listesi okunamadı; biraz sonra tekrar dene.'),
+    ).toBeInTheDocument();
+    expect(teamsApi.list).not.toHaveBeenCalled();
   });
 
   it('keeps the system default read-only for an ordinary member', async () => {

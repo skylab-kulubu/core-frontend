@@ -422,6 +422,13 @@ function isNetworkFailure(error: unknown): boolean {
   );
 }
 
+/** Why core refused an Owner team (event_owner_team_invalid, owner_team_invalid: reason). */
+const OWNER_TEAM_REASONS: Record<string, string> = {
+  privileged_team: 'Yönetim grupları (BASKAN gibi) sahip ekip olamaz; listeden bir ekip seç.',
+  unknown_team: 'Bu ad bir ekip değil (lider grubu ya da bilinmeyen kod); listeden bir ekip seç.',
+  invalid_code: 'Sahip ekip bir ekip kodu olmalı (ör. WEBLAB); listeden seç.',
+};
+
 /**
  * A Turkish sentence for a failed core call, for every place the panel shows
  * one: a known code (media refusals, door, short links) in its own words;
@@ -431,13 +438,6 @@ function isNetworkFailure(error: unknown): boolean {
  * general text. A network failure says the server could not be reached;
  * anything else is the caller's `fallback`.
  */
-/** Why core refused an Owner team (event_owner_team_invalid, owner_team_invalid: reason). */
-const OWNER_TEAM_REASONS: Record<string, string> = {
-  privileged_team: 'Yönetim grupları (BASKAN gibi) sahip ekip olamaz; listeden bir ekip seç.',
-  unknown_team: 'Bu ad bir ekip değil (lider grubu ya da bilinmeyen kod); listeden bir ekip seç.',
-  invalid_code: 'Sahip ekip bir ekip kodu olmalı (ör. WEBLAB); listeden seç.',
-};
-
 export function coreProblemMessage(
   error: unknown,
   fallback = 'Yüklenemedi',

@@ -18,7 +18,8 @@ import { useAuth } from '@/context/AuthContext';
 import { certificatesApi, type CertificateFont } from '@/lib/api/certificates';
 import { ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
-import { teamsApi } from '@/lib/api/teams';
+import { ownerTeamsOrSitesList } from '@/lib/team-options';
+import { LoadError } from '@/components/chrome/LoadError';
 import {
   canEditCertificateTemplateForTeam,
   canManageCertificateTemplates,
@@ -90,6 +91,8 @@ export default function CertificateFontsPage() {
   const [team, setTeam] = useState<string | null>(null);
   const [fonts, setFonts] = useState<CertificateFont[] | null>(null);
   const [failed, setFailed] = useState<string>();
+  const [teamsFailed, setTeamsFailed] = useState(false);
+  const [teamsTry, setTeamsTry] = useState(0);
   const [uploadOpen, setUploadOpen] = useState(Boolean(wantedFamily));
   const [file, setFile] = useState<File | null>(null);
   const [uploadTeam, setUploadTeam] = useState<string>();
@@ -102,12 +105,18 @@ export default function CertificateFontsPage() {
   useEffect(() => {
     // Every Team, listed on the sites or not; someone core does not give that list to (who may
     // create no Event) reads the sites' list, narrowed below to their own Teams
-    teamsApi
-      .ownerTeams()
-      .catch(() => teamsApi.list())
-      .then((rows) => setTeamNames(rows.map((row) => row.team)))
-      .catch(() => setTeamNames([]));
-  }, []);
+    let cancelled = false;
+    ownerTeamsOrSitesList()
+      .then((rows) => {
+        if (!cancelled) setTeamNames(rows.map((row) => row.team));
+      })
+      .catch(() => {
+        if (!cancelled) setTeamsFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [teamsTry]);
   // core's answer also names the areas of the caller's paths (UYELER, ARGE): only the Teams they
   // lead are added to the list, the rest only narrow it
   const ledTeams = leaderTeamsOf(capabilities, []).join('\n');
@@ -335,6 +344,15 @@ export default function CertificateFontsPage() {
         </ListToolbar>
       }
     >
+      {teamsFailed ? (
+        <LoadError
+          title="Ekipler yüklenemedi"
+          onRetry={() => {
+            setTeamsFailed(false);
+            setTeamsTry((n) => n + 1);
+          }}
+        />
+      ) : null}
       {failed ? (
         <EmptyState kind="failed" title={failed} onRetry={load} />
       ) : fonts !== null && !shown.length ? (
