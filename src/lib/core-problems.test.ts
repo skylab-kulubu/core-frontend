@@ -485,6 +485,13 @@ describe('groupWriteProblemMessage', () => {
         'Kaydedilemedi',
       ),
     ).toBe('Bu grubun koduna bağlı kayıt var (etkinlik, sertifika); grup kodu değiştirilemez.');
+    expect(
+      groupWriteProblemMessage(
+        problem(409, 'code_in_use', { records: ['certificate_font'] }),
+        'save',
+        'Kaydedilemedi',
+      ),
+    ).toBe('Bu grubun koduna bağlı kayıt var (sertifika yazı tipi); grup kodu değiştirilemez.');
     expect(groupWriteProblemMessage(problem(409, 'code_in_use'), 'save', 'Kaydedilemedi')).toBe(
       'Bu grubun koduna bağlı kayıt var; grup kodu değiştirilemez.',
     );
