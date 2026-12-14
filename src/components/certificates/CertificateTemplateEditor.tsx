@@ -23,6 +23,7 @@ import {
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
+import { LoadError } from '@/components/chrome/LoadError';
 import { Select } from '@/components/chrome/Select';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
@@ -56,7 +57,8 @@ import {
   canEditCertificateTemplateForTeam,
   canManageCertificateTemplates,
 } from '@/lib/auth/groups';
-import { useAnyTeamCan, useAppCan, useTeamCan } from '@/lib/use-app-can';
+import { leaderTeamsOf, useAnyTeamCan, useAppCan, useTeamCan } from '@/lib/use-app-can';
+import { useCapabilities } from '@/lib/capabilities-context';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
@@ -444,24 +446,34 @@ export function CertificateTemplateEditor({
   // sites' list for someone core does not give it to), narrowed to those core lets the reader
   // create templates for; the saved Owner team stays shown whatever it is
   const [ownerTeams, setOwnerTeams] = useState<PublicTeam[]>([]);
+  // A list that could not be read (core's Groups down: 503) is said above the editor, with a
+  // retry; the template itself stays open
+  const [teamsFailed, setTeamsFailed] = useState<string>();
+  const [teamsTry, setTeamsTry] = useState(0);
   useEffect(() => {
     if (eventId) return;
     let cancelled = false;
     ownerTeamsOrSitesList()
       .then((rows) => {
-        if (!cancelled) setOwnerTeams(rows);
+        if (cancelled) return;
+        setOwnerTeams(rows);
+        setTeamsFailed(undefined);
       })
       .catch((cause) => {
-        if (!cancelled) setError(coreProblemMessage(cause, 'Ekipler yüklenemedi'));
+        if (!cancelled) setTeamsFailed(coreProblemMessage(cause, 'Ekipler yüklenemedi'));
       });
     return () => {
       cancelled = true;
     };
-  }, [eventId]);
+  }, [eventId, teamsTry]);
   const ownerLabels = useMemo(() => teamOptionLabels(ownerTeams), [ownerTeams]);
-  const ownerChoices = ownerTeams
-    .map((row) => row.team)
-    .filter((team) => team === draft.ownerTeam || teamCan(team, 'certificateTemplate.create'));
+  // The Teams the reader leads are known from core's answer: offered too, so a Leader whose list
+  // could not be read still starts in their own Team, not only in the club's
+  const capabilities = useCapabilities();
+  const ledTeams = leaderTeamsOf(capabilities, user?.groups ?? []);
+  const ownerChoices = [...new Set([...ownerTeams.map((row) => row.team), ...ledTeams])].filter(
+    (team) => team === draft.ownerTeam || teamCan(team, 'certificateTemplate.create'),
+  );
   if (draft.ownerTeam && !ownerChoices.includes(draft.ownerTeam))
     ownerChoices.push(draft.ownerTeam);
   const clubChoice = !draft.ownerTeam || teamCan('', 'certificateTemplate.create');
@@ -1268,6 +1280,9 @@ export function CertificateTemplateEditor({
         <p className="border-warning/30 bg-warning/5 text-warning rounded-md border px-3 py-2 text-[13px]/5">
           Bu şablon salt okunur.
         </p>
+      ) : null}
+      {teamsFailed ? (
+        <LoadError title={teamsFailed} onRetry={() => setTeamsTry((n) => n + 1)} />
       ) : null}
       <details
         open={!templateId}

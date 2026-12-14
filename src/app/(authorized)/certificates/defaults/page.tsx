@@ -3,7 +3,7 @@
 import { DataListTitle, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
 import { Link2, Pencil, Unlink } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TemplateThumbBox } from '@/components/certificates/TemplateThumb';
 import {
   shownLayout,
@@ -11,6 +11,7 @@ import {
 } from '@/components/certificates/use-template-backgrounds';
 import { CertificateTabs } from '@/components/certificates/CertificateTabs';
 import { ListPage } from '@/components/chrome/ListPage';
+import { LoadError } from '@/components/chrome/LoadError';
 import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
@@ -64,6 +65,7 @@ export default function CertificateDefaultsPage() {
   const [teamNames, setTeamNames] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<string>();
+  const [teamsFailed, setTeamsFailed] = useState<string>();
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [choice, setChoice] = useState('');
   const [saving, setSaving] = useState(false);
@@ -71,20 +73,31 @@ export default function CertificateDefaultsPage() {
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
 
+  // Every Team, listed on the sites or not; someone core does not give that list to reads the
+  // sites' list, narrowed below to their own Teams. A list that cannot be read (core's Groups
+  // down: 503) is said with a retry and the page stays: a Leader's own Teams are known from
+  // core's answer (ledTeams)
+  const readTeams = useCallback(
+    () =>
+      (privileged ? teamsApi.ownerTeams() : ownerTeamsOrSitesList()).then(
+        (teamRows) => {
+          setTeamNames(teamRows.map((item) => item.team));
+          setTeamsFailed(undefined);
+        },
+        (cause: unknown) => setTeamsFailed(coreProblemMessage(cause, 'Ekipler yüklenemedi')),
+      ),
+    [privileged],
+  );
   // Read once; core's answer arriving later only widens the list, it reads nothing again
   useEffect(() => {
-    // Every Team, listed on the sites or not; someone core does not give that list to reads the
-    // sites' list, narrowed below to their own Teams
-    const teamRead = privileged ? teamsApi.ownerTeams() : ownerTeamsOrSitesList();
-    Promise.all([certificatesApi.templates(), certificatesApi.bindings(), teamRead])
-      .then(([templateRows, bindingRows, teamRows]) => {
+    Promise.all([certificatesApi.templates(), certificatesApi.bindings(), readTeams()])
+      .then(([templateRows, bindingRows]) => {
         setTemplates(templateRows.filter((item) => item.publishedVersion));
         setBindings(bindingRows);
-        setTeamNames(teamRows.map((item) => item.team));
       })
       .catch((cause) => setFailed(coreProblemMessage(cause, 'Varsayılanlar yüklenemedi')))
       .finally(() => setLoading(false));
-  }, [privileged]);
+  }, [readTeams]);
   const teams = useMemo(
     () =>
       [...new Set([...teamNames, ...ledTeams])].filter(
@@ -257,14 +270,17 @@ export default function CertificateDefaultsPage() {
       {failed ? (
         <EmptyState kind="failed" title={failed} onRetry={() => window.location.reload()} />
       ) : (
-        <DataList
-          columns={columns}
-          rows={rows}
-          getRowId={(row) => row.key}
-          rowLabel={(row) => row.label}
-          // On a phone the row itself opens its panel; the written action is for wide screens
-          onRowSelect={(row) => (canAssign(row) ? openRow(row) : undefined)}
-        />
+        <>
+          {teamsFailed ? <LoadError title={teamsFailed} onRetry={readTeams} /> : null}
+          <DataList
+            columns={columns}
+            rows={rows}
+            getRowId={(row) => row.key}
+            rowLabel={(row) => row.label}
+            // On a phone the row itself opens its panel; the written action is for wide screens
+            onRowSelect={(row) => (canAssign(row) ? openRow(row) : undefined)}
+          />
+        </>
       )}
       {confirmDialog}
       <SidePanel

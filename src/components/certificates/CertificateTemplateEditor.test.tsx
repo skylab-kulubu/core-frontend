@@ -217,15 +217,47 @@ describe('CertificateTemplateEditor', () => {
     expect([...owner.options].map((option) => option.value)).toEqual(['WEBLAB']);
   });
 
+  it('starts a Leader’s new template in their own Team when the Teams cannot be read', async () => {
+    mockCurrentUser = { ...mockCurrentUser, groups: ['/UYELER/ARGE/WEBLAB/LIDERLER'] };
+    (teamsApi.ownerTeams as jest.Mock).mockRejectedValueOnce(
+      new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),
+    );
+    // core: WEBLAB's templates, not the club's
+    jest.spyOn(capabilitiesApi, 'get').mockResolvedValueOnce({
+      teams: [
+        { team: 'UYELER', levels: ['MEMBER'], can: {} },
+        { team: 'WEBLAB', levels: ['LEADER'], can: { 'certificateTemplate.create': true } },
+      ],
+      otherTeams: { can: {} },
+      noOwnerTeam: { can: {} },
+    });
+    render(<CertificateTemplateEditor />);
+    expect(
+      await screen.findByText('Ekip listesi okunamadı; biraz sonra tekrar dene.'),
+    ).toBeInTheDocument();
+    const owner = (await screen.findByLabelText('Sahip ekip')) as HTMLSelectElement;
+    await waitFor(() => expect(owner.value).toBe('WEBLAB'));
+    expect([...owner.options].map((option) => option.value)).toEqual(['WEBLAB']);
+  });
+
   it('says the Teams could not be read, without the sites’ list, on a failure other than 403', async () => {
     (teamsApi.ownerTeams as jest.Mock).mockRejectedValueOnce(
       new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),
     );
+    const user = userEvent.setup();
     render(<CertificateTemplateEditor templateId="system-default" />);
     expect(
       await screen.findByText('Ekip listesi okunamadı; biraz sonra tekrar dene.'),
     ).toBeInTheDocument();
     expect(teamsApi.list).not.toHaveBeenCalled();
+    // The template stays open, and the Teams are read again on asking
+    expect(screen.getByLabelText('Şablon adı')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Ekip listesi okunamadı; biraz sonra tekrar dene.')).toBeNull(),
+    );
+    expect(teamsApi.ownerTeams).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText('Sahip ekip')).toHaveTextContent('Web Geliştirme');
   });
 
   it('keeps the system default read-only for an ordinary member', async () => {
