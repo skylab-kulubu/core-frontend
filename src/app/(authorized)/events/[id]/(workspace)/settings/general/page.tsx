@@ -27,6 +27,7 @@ export default function EventGeneralSettingsPage() {
             <EventIdentityFields
               {...fields}
               ownerOptions={editor.ownerOptions}
+              ownerLabels={editor.ownerLabels}
               lockOwner={!editor.privileged}
               ownerOptional={editor.privileged}
             />

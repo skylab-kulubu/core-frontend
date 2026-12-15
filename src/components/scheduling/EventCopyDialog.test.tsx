@@ -16,7 +16,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/api/events', () => ({
   eventsApi: { copy: jest.fn(), listCompetitions: jest.fn() },
 }));
-jest.mock('@/lib/api/teams', () => ({ teamsApi: { list: jest.fn() } }));
+jest.mock('@/lib/api/teams', () => ({ teamsApi: { ownerTeams: jest.fn() } }));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 
 // jsdom has no PointerEvent; base-ui's Checkbox sends one to its hidden input on a click
@@ -80,7 +80,7 @@ describe('Kopya diyaloğu', () => {
     jest.clearAllMocks();
     sessionStorage.clear();
     (eventsApi.listCompetitions as jest.Mock).mockResolvedValue([]);
-    (teamsApi.list as jest.Mock).mockResolvedValue([]);
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([]);
     (eventsApi.copy as jest.Mock).mockResolvedValue({
       event: { ...source, id: 'c1', status: 'draft' },
       skipped: [],
@@ -265,6 +265,31 @@ describe('Kopya diyaloğu', () => {
     expect(eventsApi.copy).toHaveBeenCalledWith(
       'e1',
       expect.objectContaining({ ownerTeam: 'AIRLAB', name: 'Gecekodu 2026 (kopya)' }),
+    );
+  });
+
+  it('names every Team core lists by its Turkish name for who may create in any team', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      teams: LEADER,
+      otherTeams: { can: { 'event.create': true } },
+    });
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
+      { team: 'BIZBIZE', path: '/UYELER/ORGANIZASYON/BIZBIZE', displayName: { tr: 'Bizbize' } },
+      { team: 'GECEKODU', path: '/UYELER/ORGANIZASYON/GECEKODU', displayName: { tr: 'Gece Kodu' } },
+    ]);
+    const user = userEvent.setup();
+    render(<Harness />);
+    const dialog = await openDialog(user);
+    const select = await within(dialog).findByRole('combobox');
+    await waitFor(() =>
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => [option.getAttribute('value'), option.textContent]),
+      ).toEqual([
+        ['GECEKODU', 'GECEKODU · Gece Kodu'],
+        ['BIZBIZE', 'BIZBIZE · Bizbize'],
+      ]),
     );
   });
 

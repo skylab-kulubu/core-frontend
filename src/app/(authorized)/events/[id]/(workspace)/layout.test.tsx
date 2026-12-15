@@ -21,6 +21,7 @@ import { eventsApi } from '@/lib/api/events';
 import { eventOrganizersApi } from '@/lib/api/event-organizers';
 import { rafflesApi } from '@/lib/api/raffles';
 import { ticketsApi } from '@/lib/api/tickets';
+import { teamsApi } from '@/lib/api/teams';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 import {
   guestTicket,
@@ -657,6 +658,27 @@ describe('Event workspace layout', () => {
     expect([...owner.options].map((option) => option.value)).toEqual(
       expect.arrayContaining(['MOBIL', 'WEBLAB']),
     );
+  });
+
+  it('offers YK every Team core lists by its Turkish name, the event’s own team kept', async () => {
+    signInAs(['/UYELER/YK']);
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, ownerTeam: 'BASKAN' });
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
+      { team: 'BIZBIZE', path: '/UYELER/ORGANIZASYON/BIZBIZE', displayName: { tr: 'Bizbize' } },
+      { team: 'GECEKODU', path: '/UYELER/ORGANIZASYON/GECEKODU', displayName: { tr: 'Gece Kodu' } },
+    ]);
+    await renderEventTab(<EventGeneralSettingsPage />, '/events/e1/settings/general');
+    await screen.findByRole('heading', { name: 'GeceKodu' });
+    const owner = (await screen.findByRole('combobox', {
+      name: 'Sahip ekip',
+    })) as HTMLSelectElement;
+    await waitFor(() =>
+      expect([...owner.options].map((option) => option.textContent)).toEqual(
+        expect.arrayContaining(['BIZBIZE · Bizbize', 'GECEKODU · Gece Kodu']),
+      ),
+    );
+    // An event made before the rule keeps its owner shown as it is
+    expect(owner.value).toBe('BASKAN');
   });
 
   it('saves Düzenleyenler on Ekip by their own Kaydet, and asks before leaving them unsaved', async () => {

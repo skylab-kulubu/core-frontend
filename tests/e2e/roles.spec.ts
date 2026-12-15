@@ -179,6 +179,7 @@ function coreFor(role: Role) {
     '/v1/users/me/managed-groups': role.name === 'AIRLAB lideri' ? [AIRLAB] : [],
     '/v1/door/events': role.door ?? [],
     '/v1/teams': [AIRLAB, ROBOTLAB],
+    '/v1/owner-teams': [AIRLAB, ROBOTLAB],
     '/v1/events': (query: URLSearchParams) =>
       [OWN, OTHER].filter((e) => !query.get('ownerTeam') || e.ownerTeam === query.get('ownerTeam')),
     [`/v1/events/${OWN.id}`]: { ...OWN, viewer: role.viewer(OWN.ownerTeam) },

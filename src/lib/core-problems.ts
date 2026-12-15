@@ -218,6 +218,8 @@ const CODE_MESSAGES: Record<string, string> = {
   invalid_name:
     'Grup adı 2-24 karakter olmalı: büyük harfle başlar, yalnız büyük harf (A-Z), rakam ve tire içerir (ör. WEBLAB, AI-LAB).',
   reserved_name: 'Bu grup adı ayrılmış; başka bir ad seç.',
+  // A Team core could not check because Keycloak's Groups could not be read (core owner teams)
+  directory_unavailable: 'Ekip listesi okunamadı; biraz sonra tekrar dene.',
   name_taken: 'Bu ad başka bir grupta ya da kayıtta kullanılıyor; başka bir ad seç.',
   privileged_root: 'Bu grubun adı değiştirilemez: üyelerinin yönetim yetkisi değişirdi.',
   // Role rules (core rol-temizligi 06): access comes through Groups only
@@ -318,12 +320,32 @@ export const ROLE_GROUP_STAYS_LEAF =
 export const RENAME_PLACEMENT_PREFIX =
   'Yeni adla bu gruptaki roller kurala aykırı bir yere düşerdi: ';
 
+/** The kinds of core record `code_in_use` names. */
+const RECORD_KINDS: Record<string, string> = {
+  event: 'etkinlik',
+  certificate: 'sertifika',
+  certificate_template: 'sertifika şablonu',
+  certificate_template_binding: 'sertifika şablonu eşleşmesi',
+  event_co_organizer: 'etkinlik ortak düzenleyeni',
+  certificate_font: 'sertifika yazı tipi',
+};
+
+/** The kinds of record a `code_in_use` answer lists (`records`), in Turkish. */
+export function recordKinds(fields: Record<string, unknown>): string {
+  const records = Array.isArray(fields.records) ? fields.records : [];
+  return records
+    .filter((kind): kind is string => typeof kind === 'string')
+    .map((kind) => RECORD_KINDS[kind] ?? kind)
+    .join(', ');
+}
+
 /**
  * A Turkish sentence for a failed Group create or save. core's
  * `role_placement` means something else on these writes than on a role
  * mapping: on a create, the new Group would sit under a role group; on a
- * rename, the Group's own roles would land where the rule allows none.
- * Every other refusal reads as coreProblemMessage.
+ * rename, the Group's own roles would land where the rule allows none. A
+ * rename is refused with `code_in_use` while core's records name the old
+ * code. Every other refusal reads as coreProblemMessage.
  */
 export function groupWriteProblemMessage(
   error: unknown,
@@ -336,6 +358,12 @@ export function groupWriteProblemMessage(
     }
     if (write === 'save')
       return RENAME_PLACEMENT_PREFIX + rolePlacementMessage(error.fields.reason);
+  }
+  if (write === 'save' && error instanceof ProblemError && error.code === 'code_in_use') {
+    const kinds = recordKinds(error.fields);
+    return kinds
+      ? `Bu grubun koduna bağlı kayıt var (${kinds}); grup kodu değiştirilemez.`
+      : 'Bu grubun koduna bağlı kayıt var; grup kodu değiştirilemez.';
   }
   return coreProblemMessage(error, fallback);
 }
@@ -393,6 +421,13 @@ function isNetworkFailure(error: unknown): boolean {
     error instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(error.message)
   );
 }
+
+/** Why core refused an Owner team (event_owner_team_invalid, owner_team_invalid: reason). */
+const OWNER_TEAM_REASONS: Record<string, string> = {
+  privileged_team: 'Yönetim grupları (BASKAN gibi) sahip ekip olamaz; listeden bir ekip seç.',
+  unknown_team: 'Bu ad bir ekip değil (lider grubu ya da bilinmeyen kod); listeden bir ekip seç.',
+  invalid_code: 'Sahip ekip bir ekip kodu olmalı (ör. WEBLAB); listeden seç.',
+};
 
 /**
  * A Turkish sentence for a failed core call, for every place the panel shows
@@ -484,6 +519,9 @@ export function coreProblemMessage(
     }
     case 'event_closed':
       return eventClosedMessage(error) ?? 'Etkinlik girişe kapalı.';
+    case 'event_owner_team_invalid':
+    case 'owner_team_invalid':
+      return OWNER_TEAM_REASONS[text(fields.reason)] ?? OWNER_TEAM_REASONS.unknown_team;
     case 'media_team_mismatch':
       return 'Bu fotoğraf başka bir ekibin etkinliğinde kullanılıyor. Yalnız kendi ekibinin fotoğraflarını kullanabilirsin.';
     default:

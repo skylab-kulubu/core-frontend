@@ -23,6 +23,7 @@ import {
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
+import { LoadError } from '@/components/chrome/LoadError';
 import { Select } from '@/components/chrome/Select';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
@@ -47,6 +48,8 @@ import {
 } from '@/lib/api/certificates';
 import { ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
+import { type PublicTeam } from '@/lib/api/teams';
+import { ownerTeamsOrSitesList, teamOptionLabels } from '@/lib/team-options';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { publicMediaUrl } from '@/lib/event-media';
 import { useAuth } from '@/context/AuthContext';
@@ -54,7 +57,8 @@ import {
   canEditCertificateTemplateForTeam,
   canManageCertificateTemplates,
 } from '@/lib/auth/groups';
-import { useAnyTeamCan, useAppCan, useTeamCan } from '@/lib/use-app-can';
+import { leaderTeamsOf, useAnyTeamCan, useAppCan, useTeamCan } from '@/lib/use-app-can';
+import { useCapabilities } from '@/lib/capabilities-context';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
@@ -438,6 +442,51 @@ export function CertificateTemplateEditor({
     : canManageCertificateTemplates(user?.groups ?? [], user?.roles ?? []) &&
       anyTeamCan('certificateTemplate.create');
   const canEdit = templateRule || (Boolean(eventId) && eventEditable);
+  // The Teams a template may belong to, listed on the sites or not (core's Owner team list; the
+  // sites' list for someone core does not give it to), narrowed to those core lets the reader
+  // create templates for; the saved Owner team stays shown whatever it is
+  const [ownerTeams, setOwnerTeams] = useState<PublicTeam[]>([]);
+  // A list that could not be read (core's Groups down: 503) is said above the editor, with a
+  // retry; the template itself stays open
+  const [teamsFailed, setTeamsFailed] = useState<string>();
+  const [teamsTry, setTeamsTry] = useState(0);
+  useEffect(() => {
+    if (eventId) return;
+    let cancelled = false;
+    ownerTeamsOrSitesList()
+      .then((rows) => {
+        if (cancelled) return;
+        setOwnerTeams(rows);
+        setTeamsFailed(undefined);
+      })
+      .catch((cause) => {
+        if (!cancelled) setTeamsFailed(coreProblemMessage(cause, 'Ekipler yüklenemedi'));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, teamsTry]);
+  const ownerLabels = useMemo(() => teamOptionLabels(ownerTeams), [ownerTeams]);
+  // The Teams the reader leads are known from core's answer: offered too, so a Leader whose list
+  // could not be read still starts in their own Team, not only in the club's
+  const capabilities = useCapabilities();
+  const ledTeams = leaderTeamsOf(capabilities, user?.groups ?? []);
+  const ownerChoices = [...new Set([...ownerTeams.map((row) => row.team), ...ledTeams])].filter(
+    (team) => team === draft.ownerTeam || teamCan(team, 'certificateTemplate.create'),
+  );
+  if (draft.ownerTeam && !ownerChoices.includes(draft.ownerTeam))
+    ownerChoices.push(draft.ownerTeam);
+  const clubChoice = !draft.ownerTeam || teamCan('', 'certificateTemplate.create');
+  // A new template of someone who may not make the club's starts in their first Team, as a new
+  // event does
+  const firstOwner =
+    !templateId && !eventId && !draft.ownerTeam && !teamCan('', 'certificateTemplate.create')
+      ? (ownerChoices[0] ?? '')
+      : '';
+  useEffect(() => {
+    if (firstOwner)
+      setDraft((current) => (current.ownerTeam ? current : { ...current, ownerTeam: firstOwner }));
+  }, [firstOwner]);
   // Who may add a font (core's media.uploadCertificateFont): the conversion's "upload it" link
   const appCan = useAppCan(canManageCertificateTemplates(user?.groups ?? [], user?.roles ?? []));
   const canUploadFonts = appCan('media.uploadCertificateFont');
@@ -1232,6 +1281,9 @@ export function CertificateTemplateEditor({
           Bu şablon salt okunur.
         </p>
       ) : null}
+      {teamsFailed ? (
+        <LoadError title={teamsFailed} onRetry={() => setTeamsTry((n) => n + 1)} />
+      ) : null}
       <details
         open={!templateId}
         className="border-border bg-sidebar/40 group rounded-xl border [&_summary::-webkit-details-marker]:hidden"
@@ -1261,14 +1313,18 @@ export function CertificateTemplateEditor({
           {eventId ? null : (
             <label className="space-y-1.5">
               <FieldLabel>Sahip ekip</FieldLabel>
-              <Field
+              <Select
                 disabled={!canEdit}
                 value={draft.ownerTeam}
-                placeholder="Boşsa kulüp geneli"
-                onChange={(event) =>
-                  setDraft({ ...draft, ownerTeam: event.target.value.toUpperCase() })
-                }
-              />
+                onChange={(event) => setDraft({ ...draft, ownerTeam: event.target.value })}
+              >
+                {clubChoice ? <option value="">Kulüp geneli</option> : null}
+                {ownerChoices.map((team) => (
+                  <option key={team} value={team}>
+                    {ownerLabels[team] ?? team}
+                  </option>
+                ))}
+              </Select>
             </label>
           )}
           <label className="space-y-1.5">
