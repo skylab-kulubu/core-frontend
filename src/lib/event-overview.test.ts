@@ -48,6 +48,8 @@ describe('eventReadiness', () => {
       '/events/e1/settings/general#kapak',
     );
     expect(items.find((item) => item.key === 'program')?.href).toBe('/events/e1/program');
+    // A form or an external link: the checklist names what both are
+    expect(items.find((item) => item.key === 'form')?.label).toBe('Kayıt yolu');
     // No limit on places and no certificate are choices, not gaps
     expect(items.map((item) => item.key)).toEqual([
       'date',

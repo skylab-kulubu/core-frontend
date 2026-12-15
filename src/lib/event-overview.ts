@@ -28,7 +28,7 @@ export type ReadinessItem = {
 
 /**
  * What the event has and lacks, in the order an organizer fills them: date and
- * place, cover and description, the application form and a programme. No limit
+ * place, cover and description, the way to register and a programme. No limit
  * on places and no certificate are choices, not gaps: the essentials show them.
  */
 export function eventReadiness(
@@ -84,7 +84,8 @@ export function eventReadiness(
     },
     {
       key: 'form',
-      label: 'Başvuru formu',
+      // A form or an external registration link: either is how people register
+      label: 'Kayıt yolu',
       todo: 'Başvuru formu bağla',
       where: 'Katılımcılar › Kayıt ayarları',
       done: !lacksForm(event),

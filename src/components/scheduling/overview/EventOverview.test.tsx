@@ -295,6 +295,21 @@ describe('event overview', () => {
     expect(screen.queryByRole('heading', { name: 'Paylaş' })).not.toBeInTheDocument();
   });
 
+  it('ticks the way to register of a draft that has an external link and no form', async () => {
+    signInAs(['/UYELER/YK']);
+    (eventsApi.get as jest.Mock).mockResolvedValue({
+      ...workspaceEvent,
+      status: 'draft',
+      formUrl: '',
+      extraFormUrls: [],
+      externalRegistrationUrl: 'https://forms.office.com/r/x',
+    });
+    await renderEventTab(<EventOverviewPage />);
+    const item = (await screen.findByText('Kayıt yolu')).closest('a')!;
+    expect(within(item).getByText('tamam')).toBeInTheDocument();
+    expect(screen.queryByText('Başvuru formu')).not.toBeInTheDocument();
+  });
+
   it('says how many sessions ran once the event is over', async () => {
     signInAs(['/UYELER/YK']);
     (eventsApi.get as jest.Mock).mockResolvedValue({
