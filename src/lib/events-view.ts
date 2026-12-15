@@ -249,6 +249,18 @@ const GAP_LABELS: Record<EventGap, string> = {
 };
 
 /**
+ * Whether the Event has no form and needs one, as core's dashboard counts it: no application form,
+ * no extra form and no external registration link, which is the way to register where there is one.
+ */
+export function lacksForm(event: {
+  formUrl?: string;
+  extraFormUrls?: ReadonlyArray<unknown>;
+  externalRegistrationUrl?: string;
+}): boolean {
+  return !event.formUrl && !event.extraFormUrls?.length && !event.externalRegistrationUrl;
+}
+
+/**
  * The parts a draft or an Event still to come lacks, in the order they are filled in;
  * none for an ended or cancelled one, where they no longer matter.
  */
@@ -257,6 +269,7 @@ export function eventGaps(
     coverImageUrl?: string;
     formUrl?: string;
     extraFormUrls?: ReadonlyArray<unknown>;
+    externalRegistrationUrl?: string;
   },
   now = new Date(),
 ): EventGap[] {
@@ -266,7 +279,7 @@ export function eventGaps(
   if (!event.startDate) gaps.push('date');
   if (!event.location?.trim()) gaps.push('place');
   if (!event.coverImageUrl) gaps.push('cover');
-  if (!event.formUrl && !event.extraFormUrls?.length) gaps.push('form');
+  if (lacksForm(event)) gaps.push('form');
   return gaps;
 }
 

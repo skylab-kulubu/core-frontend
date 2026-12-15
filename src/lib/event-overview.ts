@@ -9,6 +9,7 @@ import {
   eventTabHref,
   withCard,
 } from '@/lib/event-workspace';
+import { lacksForm } from '@/lib/events-view';
 import { hasCheckIn } from '@/lib/roster-insights';
 import { percentWithEnding } from '@/lib/text/turkish-number';
 
@@ -33,7 +34,14 @@ export type ReadinessItem = {
 export function eventReadiness(
   event: Pick<
     CoreEvent,
-    'id' | 'startDate' | 'location' | 'coverImageUrl' | 'description' | 'formUrl'
+    | 'id'
+    | 'startDate'
+    | 'location'
+    | 'coverImageUrl'
+    | 'description'
+    | 'formUrl'
+    | 'extraFormUrls'
+    | 'externalRegistrationUrl'
   >,
   sessionCount: number,
 ): ReadinessItem[] {
@@ -79,7 +87,7 @@ export function eventReadiness(
       label: 'Başvuru formu',
       todo: 'Başvuru formu bağla',
       where: 'Katılımcılar › Kayıt ayarları',
-      done: Boolean(event.formUrl),
+      done: !lacksForm(event),
       href: withCard(eventRegistrationSettingsHref(event.id), EVENT_CARDS.registrationForm),
     },
     {

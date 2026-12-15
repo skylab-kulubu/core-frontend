@@ -251,6 +251,16 @@ describe('eventGaps', () => {
     ).toEqual([]);
   });
 
+  it('misses no form where people register on an external link', () => {
+    const ready = { ...base, coverImageUrl: 'c.png' };
+    expect(
+      eventGaps({ ...ready, externalRegistrationUrl: 'https://forms.office.com/r/x' }, now),
+    ).toEqual([]);
+    expect(
+      eventGaps({ ...ready, formUrl: '', extraFormUrls: [], externalRegistrationUrl: '' }, now),
+    ).toEqual(['form']);
+  });
+
   it('warns about nothing once the Event is over or cancelled', () => {
     expect(
       eventGaps({ ...base, status: 'published', startDate: '2026-11-01T10:00:00+03:00' }, now),
