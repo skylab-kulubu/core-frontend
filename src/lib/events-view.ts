@@ -245,7 +245,7 @@ const GAP_LABELS: Record<EventGap, string> = {
   date: 'Tarih',
   place: 'Yer',
   cover: 'Kapak',
-  form: 'Başvuru formu',
+  form: 'Kayıt yolu',
 };
 
 /**

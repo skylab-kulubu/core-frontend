@@ -164,8 +164,20 @@ describe('event overview', () => {
     );
     expect(within(todo).getAllByText('Ayarlar › Genel').length).toBeGreaterThan(0);
     expect(within(todo).getByRole('link', { name: 'Açıklama yaz' })).toBeInTheDocument();
-    // What the event has is not listed
-    expect(within(todo).queryByRole('link', { name: 'Başvuru formu bağla' })).toBeNull();
+    // What the event has is not listed: it has a form
+    expect(within(todo).queryByRole('link', { name: 'Kayıt yolu ekle' })).toBeNull();
+  });
+
+  it('asks for a way to register where the event has neither a form nor an external link', async () => {
+    signInAs(['/UYELER/YK']);
+    opensLive();
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...live, formUrl: '', formAlias: '' });
+    await renderEventTab(<EventOverviewPage />);
+    const todo = (await screen.findByRole('heading', { name: 'Yapılacaklar' })).closest('section')!;
+    expect(within(todo).getByRole('link', { name: 'Kayıt yolu ekle' })).toHaveAttribute(
+      'href',
+      '/events/e1/participants/settings#kayit-formu',
+    );
   });
 
   it('hands out the application link with its copy and QR', async () => {

@@ -240,6 +240,7 @@ describe('eventGaps', () => {
     ]);
     expect(eventGapLine(['date', 'place', 'cover', 'form'])).toBe('Tarih, yer +2 eksik');
     expect(eventGapLine(['cover'])).toBe('Kapak eksik');
+    expect(eventGapLine(['form'])).toBe('Kayıt yolu eksik');
   });
 
   it('counts an extra form as a form', () => {

@@ -86,7 +86,7 @@ export function eventReadiness(
       key: 'form',
       // A form or an external registration link: either is how people register
       label: 'Kayıt yolu',
-      todo: 'Başvuru formu bağla',
+      todo: 'Kayıt yolu ekle',
       where: 'Katılımcılar › Kayıt ayarları',
       done: !lacksForm(event),
       href: withCard(eventRegistrationSettingsHref(event.id), EVENT_CARDS.registrationForm),

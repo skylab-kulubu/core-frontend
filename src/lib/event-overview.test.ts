@@ -68,7 +68,7 @@ describe('eventReadiness', () => {
       ['Yer ekle', 'Ayarlar › Zaman ve yer'],
       ['Kapak ekle', 'Ayarlar › Genel'],
       ['Açıklama yaz', 'Ayarlar › Genel'],
-      ['Başvuru formu bağla', 'Katılımcılar › Kayıt ayarları'],
+      ['Kayıt yolu ekle', 'Katılımcılar › Kayıt ayarları'],
       ['Program ekle', 'Program'],
     ]);
   });
