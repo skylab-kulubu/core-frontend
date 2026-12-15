@@ -1,6 +1,6 @@
 import { ProblemError } from '@/lib/api/core';
 import type { ManagedGroup, MovePreview } from '@/lib/api/identity';
-import { coreProblemMessage, groupDeleteProblemMessage } from '@/lib/core-problems';
+import { coreProblemMessage, groupDeleteProblemMessage, recordKinds } from '@/lib/core-problems';
 import { flattenManagedGroups, type ManagedGroupRow } from '@/lib/managed-groups';
 
 /** A Team as the panel names it: its Turkish display name, else its code. */
@@ -78,6 +78,17 @@ const STRUCTURE_MESSAGES: Record<string, string> = {
   audit_unavailable: 'Değişiklik kayda yazılamadı, bu yüzden yapılmadı. Biraz sonra tekrar dene.',
 };
 
+/**
+ * A Leader group's name typed as a code: core opens that Group itself when a Leader is named, so
+ * the reader is sent there instead of to another code.
+ */
+const LEADER_GROUP_CODES: Record<string, string> = {
+  LIDERLER:
+    'Liderler grubu elle açılmaz: ekibin Liderler bölümünden "Lider ata" ile lider atayınca kendiliğinden açılır.',
+  KOORDINATORLER:
+    'Koordinatörler grubu elle açılmaz: ekibin Liderler bölümünden "Lider ata" ile koordinatör atayınca kendiliğinden açılır.',
+};
+
 /** The refusals only a move has (core docs/team-delegation.md "Moving a Team"). */
 const MOVE_MESSAGES: Record<string, string> = {
   privileged_root: 'Yönetim kökleri ve altlarındaki gruplar taşınamaz.',
@@ -90,23 +101,6 @@ const MOVE_MESSAGES: Record<string, string> = {
     'Taşınırsa ekibin ya da altındaki bir grubun rolleri kurala aykırı bir yere düşerdi.',
 };
 
-/** The kinds of core record `code_in_use` names. */
-const RECORD_KINDS: Record<string, string> = {
-  event: 'etkinlik',
-  certificate: 'sertifika',
-  certificate_template: 'sertifika şablonu',
-  certificate_template_binding: 'sertifika şablonu eşleşmesi',
-  event_co_organizer: 'etkinlik ortak düzenleyeni',
-};
-
-function recordKinds(fields: Record<string, unknown>): string {
-  const records = Array.isArray(fields.records) ? fields.records : [];
-  return records
-    .filter((kind): kind is string => typeof kind === 'string')
-    .map((kind) => RECORD_KINDS[kind] ?? kind)
-    .join(', ');
-}
-
 function count(value: unknown): number {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
@@ -115,14 +109,19 @@ function count(value: unknown): number {
 /**
  * A Turkish sentence for a refused Team structure or Leader write: opening
  * a Sub-team, changing its code, naming or removing a Leader, moving it.
- * Codes the panel already words elsewhere fall back to coreProblemMessage.
+ * `code` is the code the reader typed, when there is one: a Leader group's
+ * name says where Leaders are named. Codes the panel already words elsewhere
+ * fall back to coreProblemMessage.
  */
 export function teamStructureMessage(
   error: unknown,
   fallback: string,
   statusText: Partial<Record<number, string>> = {},
+  code?: string,
 ): string {
   if (error instanceof ProblemError && error.code) {
+    const leaderGroup = LEADER_GROUP_CODES[code?.trim().toUpperCase() ?? ''];
+    if (error.code === 'reserved_name' && leaderGroup) return leaderGroup;
     if (error.code === 'code_in_use') {
       const kinds = recordKinds(error.fields);
       return kinds

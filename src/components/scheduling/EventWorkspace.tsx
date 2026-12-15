@@ -43,7 +43,8 @@ import type { Person } from '@/lib/api/identity';
 import { rafflesApi } from '@/lib/api/raffles';
 import { seasonsApi, type Season } from '@/lib/api/seasons';
 import { sessionsApi, type EventSession } from '@/lib/api/sessions';
-import { teamsApi } from '@/lib/api/teams';
+import { teamsApi, type PublicTeam } from '@/lib/api/teams';
+import { teamOptionLabels } from '@/lib/team-options';
 import { ticketsApi, type Ticket } from '@/lib/api/tickets';
 import { urlsApi } from '@/lib/api/urls';
 import {
@@ -221,6 +222,8 @@ export type EventEditorState = {
    */
   pending: EventFormState | null;
   ownerOptions: string[];
+  /** The owner options' labels by Team code ("WEBLAB · Web Geliştirme"). */
+  ownerLabels: Record<string, string>;
   seasons: Season[];
   privileged: boolean;
   /** The form the last refused save was about (`409 form_in_use`): its slot says where it is. */
@@ -297,7 +300,7 @@ function settled<T>(read: Promise<T[]>): Promise<Settled<T>> {
 
 /** The owner-team and season reads `load()` starts with the event, for `loadOptions`. */
 type OptionReads = {
-  teams: Promise<Settled<{ team: string }>>;
+  teams: Promise<Settled<PublicTeam>>;
   seasons: Promise<Settled<Season>> | null;
 };
 
@@ -387,6 +390,7 @@ export function EventWorkspace({
   const [people, setPeople] = useState<Person[]>([]);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [ownerOptions, setOwnerOptions] = useState<string[]>([]);
+  const [ownerLabels, setOwnerLabels] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
   // The form a refused save was about, shown at its slot
@@ -452,7 +456,7 @@ export function EventWorkspace({
     // YK and ADMIN read every event's certificates: their figures start with the event
     const summaryFirst = privileged ? readCertificateSummary(id) : null;
     const optionsRead: OptionReads = {
-      teams: settled(teamsApi.list()),
+      teams: settled(teamsApi.ownerTeams()),
       seasons: privileged ? settled(seasonsApi.list()) : null,
     };
     try {
@@ -587,10 +591,12 @@ export function EventWorkspace({
    */
   async function loadOptions(ev: CoreEvent, started?: OptionReads) {
     const reads: OptionReads = started ?? {
-      teams: settled(teamsApi.list()),
+      teams: settled(teamsApi.ownerTeams()),
       seasons: privileged ? settled(seasonsApi.list()) : null,
     };
+    // Every Team, listed on the sites or not; no Leader or management group
     const { rows: teams, ok: teamsRead } = await reads.teams;
+    setOwnerLabels(teamOptionLabels(teams));
     // core's LEADER teams (a Sub-team led from above included), always with the event's own
     await capabilitiesSettled();
     const leaderTeams = leaderTeamsOf(capabilitiesRef.current.state, groups);
@@ -789,6 +795,7 @@ export function EventWorkspace({
     ready: editBase !== null,
     pending,
     ownerOptions,
+    ownerLabels,
     seasons,
     privileged,
     inUse: editInUse,

@@ -21,7 +21,7 @@ jest.mock('@/components/scheduling/NewEventProvider', () => ({
 jest.mock('@/lib/api/events', () => ({
   eventsApi: { list: jest.fn(), copy: jest.fn(), listCompetitions: jest.fn() },
 }));
-jest.mock('@/lib/api/teams', () => ({ teamsApi: { list: jest.fn() } }));
+jest.mock('@/lib/api/teams', () => ({ teamsApi: { ownerTeams: jest.fn() } }));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 
 const past: CoreEvent = {

@@ -109,6 +109,20 @@ describe('movePreviewRows', () => {
 });
 
 describe('teamStructureMessage', () => {
+  it('sends a Leader group’s name to Lider ata', () => {
+    const reserved = new ProblemError(422, 'Unprocessable', { code: 'reserved_name' });
+    expect(teamStructureMessage(reserved, 'x', {}, 'liderler ')).toBe(
+      'Liderler grubu elle açılmaz: ekibin Liderler bölümünden "Lider ata" ile lider atayınca kendiliğinden açılır.',
+    );
+    expect(teamStructureMessage(reserved, 'x', {}, 'KOORDINATORLER')).toBe(
+      'Koordinatörler grubu elle açılmaz: ekibin Liderler bölümünden "Lider ata" ile koordinatör atayınca kendiliğinden açılır.',
+    );
+    // Another reserved code keeps the plain answer
+    expect(teamStructureMessage(reserved, 'x', {}, 'YK')).toBe(
+      'Bu kod ayrılmış; başka bir kod seç.',
+    );
+  });
+
   it('words core’s structure refusals', () => {
     expect(
       teamStructureMessage(new ProblemError(422, 'Unprocessable', { code: 'reserved_name' }), 'x'),

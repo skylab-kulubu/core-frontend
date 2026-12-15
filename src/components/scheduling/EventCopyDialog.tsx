@@ -20,6 +20,7 @@ import { DatePicker } from '@/components/forms/DatePicker';
 import { CheckboxRow } from '@/components/scheduling/use-event-status-actions';
 import { eventsApi, type CoreEvent, type EventCopy } from '@/lib/api/events';
 import { teamsApi } from '@/lib/api/teams';
+import { teamOptionLabels } from '@/lib/team-options';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { ProblemError } from '@/lib/api/core';
 import { coreProblemMessage } from '@/lib/core-problems';
@@ -65,6 +66,7 @@ export function EventCopyDialog({
   const [start, setStart] = useState(() => defaultCopyStart(source.startDate));
   const [team, setTeam] = useState(source.ownerTeam);
   const [allTeams, setAllTeams] = useState<string[]>([]);
+  const [teamLabels, setTeamLabels] = useState<Record<string, string>>({});
   const [competitionCount, setCompetitionCount] = useState(0);
   const [withDoorStaff, setWithDoorStaff] = useState(false);
   const [withCompetitions, setWithCompetitions] = useState(false);
@@ -96,10 +98,13 @@ export function EventCopyDialog({
   useEffect(() => {
     if (!otherTeamsCreate) return;
     let cancelled = false;
+    // Every Team, listed on the sites or not; no Leader or management group
     void teamsApi
-      .list()
+      .ownerTeams()
       .then((rows) => {
-        if (!cancelled) setAllTeams(rows.map((row) => row.team));
+        if (cancelled) return;
+        setAllTeams(rows.map((row) => row.team));
+        setTeamLabels(teamOptionLabels(rows));
       })
       .catch(() => undefined);
     return () => {
@@ -209,7 +214,7 @@ export function EventCopyDialog({
                 <Select value={target} onChange={(e) => setTeam(e.target.value)}>
                   {targets.map((row) => (
                     <option key={row || 'none'} value={row}>
-                      {row || 'Yok'}
+                      {row ? (teamLabels[row] ?? row) : 'Yok'}
                     </option>
                   ))}
                 </Select>
