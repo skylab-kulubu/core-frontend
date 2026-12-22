@@ -222,7 +222,7 @@ export default function AppPage() {
       from: 'sm',
       header: 'Rol',
       cell: (row) => (
-        <span className="text-secondary-foreground truncate text-[13px]/5" title={row.role}>
+        <span className="text-secondary-foreground text-[13px]/5 wrap-anywhere" title={row.role}>
           {roleName(row.role, clientId)}
         </span>
       ),
