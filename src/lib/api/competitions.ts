@@ -27,7 +27,13 @@ export type Entrant = {
   displayName: string;
   members: CompetitionMember[];
   createdAt: string;
+  /** Of the last change of `status`; absent without one. */
+  statusReason?: string;
+  statusChangedAt?: string;
 };
+
+/** Out of the ranking (`withdrawn`, `disqualified`) and back into it. */
+export type EntrantMove = 'withdraw' | 'disqualify' | 'reinstate';
 
 /** A ledger row: a score as written, revoked rows kept. */
 export type CompetitionEntry = {
@@ -177,6 +183,11 @@ export const competitionsApi = {
   entries: (id: string) => coreFetch<CompetitionEntry[]>(`${competition(id)}/entries`),
   /** Everyone added, those withdrawn or disqualified too (the leaderboard leaves them out). */
   entrants: (id: string) => coreFetch<Entrant[]>(`${competition(id)}/entrants`),
+  moveEntrant: (id: string, entrantId: string, move: EntrantMove, reason: string) =>
+    coreFetch<Entrant>(`${competition(id)}/entrants/${encodeURIComponent(entrantId)}/${move}`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
   /** Oldest first, revoked ones too; past the read cache, which would hide another manager's. */
   adjustments: (id: string) =>
     coreFetch<Adjustment[]>(`${competition(id)}/adjustments`, { cache: 'no-store' }),

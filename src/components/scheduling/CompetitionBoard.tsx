@@ -59,9 +59,15 @@ import {
   AdjustmentDrawer,
   CompetitionRecord,
   ScoreAdjustment,
-  useEntrantNames,
+  namesOf,
   type AdjustTarget,
 } from '@/components/scheduling/CompetitionAdjustments';
+import {
+  EntrantsOut,
+  outItems,
+  useEntrantMove,
+  useEntrants,
+} from '@/components/scheduling/CompetitionEntrants';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -812,7 +818,14 @@ export function CompetitionBoard({
   // Penalties are written only over a core that tells the raw score: over an older one the cell
   // would correct the score with the penalty in it
   const adjustable = rows.some((row) => row.rawScore !== undefined);
-  const nameOf = useEntrantNames(openId, rows, history || adjusting !== null);
+  const entrants = useEntrants(openId, board);
+  const nameOf = namesOf(entrants.all, rows);
+  const askMove = useEntrantMove({
+    competitionId: openId,
+    confirm,
+    onDone: () => Promise.all([loadBoard(), entrants.read()]),
+    place: () => entrants.place.current ?? boardFocus.place.current,
+  });
   const leaders = scored
     .slice(0, 8)
     .map((row) => ({ key: row.entrantId, label: row.displayName, value: row.score ?? 0 }));
@@ -891,6 +904,9 @@ export function CompetitionBoard({
                       Puanı geri al…
                     </MenuItem>
                   ) : null}
+                  {adjustable
+                    ? outItems({ id: row.entrantId, displayName: row.displayName }, askMove)
+                    : null}
                 </RowMenu>
               ) : null,
           } satisfies DataListColumn<LeaderboardRow>,
@@ -1045,7 +1061,7 @@ export function CompetitionBoard({
                   />
                 ) : board ? (
                   <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                    Henüz katılımcı yok
+                    {entrants.out.length ? 'Sıralamada kimse yok' : 'Henüz katılımcı yok'}
                   </p>
                 ) : (
                   <PageSkeleton variant="list" />
@@ -1067,6 +1083,14 @@ export function CompetitionBoard({
             </div>
           )}
 
+          {board ? (
+            <EntrantsOut
+              entrants={entrants}
+              known={adjustable || !rows.length}
+              editable={editable}
+              onMove={askMove}
+            />
+          ) : null}
           {history ? (
             <div ref={historyFocus.place} tabIndex={-1} className="outline-hidden">
               <ObjectCard title="Puan geçmişi">
