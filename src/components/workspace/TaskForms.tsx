@@ -11,7 +11,11 @@ import { Switch } from '@/components/chrome/Switch';
 import { TextArea } from '@/components/chrome/TextArea';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { ScopePicker } from '@/components/workspace/MeetingForms';
-import { peopleInScope, type RosterPerson } from '@/components/workspace/team-roster';
+import {
+  peopleInScope,
+  useSubTeamsOf,
+  type RosterPerson,
+} from '@/components/workspace/team-roster';
 import {
   workspacesApi,
   type SubmissionType,
@@ -178,6 +182,9 @@ export function TaskDrawer({
   const dirty = useDirtySince(open, form);
   const notify = useNotify();
   const published = task?.status === 'published';
+  const full = useSubTeamsOf(summary, roster, open && !published);
+  // Whoever is outside a narrower scope is not sent; a wider one brings them back
+  const people = peopleInScope(full ?? [], form.scope, form.people);
 
   // Each opening starts from the task as it is then
   const [shownOpen, setShownOpen] = useState(open);
@@ -191,7 +198,7 @@ export function TaskDrawer({
   }
 
   async function save(publish: boolean) {
-    const result = taskBody(form, { published, now: new Date() });
+    const result = taskBody({ ...form, people }, { published, now: new Date() });
     if ('error' in result) {
       setError(result.error);
       return;
@@ -302,10 +309,7 @@ export function TaskDrawer({
             <ScopePicker
               summary={summary}
               value={form.scope}
-              // A narrower scope drops the people named outside it
-              onChange={(scope) =>
-                set({ scope, people: peopleInScope(roster, scope, form.people) })
-              }
+              onChange={(scope) => set({ scope })}
             />
             <Switch
               checked={form.named}
@@ -314,10 +318,10 @@ export function TaskDrawer({
             />
             {form.named ? (
               <PeoplePicker
-                roster={roster}
+                roster={full ?? roster}
                 scope={form.scope}
-                value={form.people}
-                onChange={(people) => set({ people })}
+                value={people}
+                onChange={(named) => set({ people: named })}
               />
             ) : null}
             <Switch

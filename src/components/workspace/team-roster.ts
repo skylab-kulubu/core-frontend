@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { identityApi, type Person } from '@/lib/api/identity';
 import type { WorkspaceSummary } from '@/lib/api/workspaces';
 import { workspaceTeamName } from '@/lib/team-workspace';
@@ -97,4 +97,38 @@ export function peopleInScope(
   return people.filter((id) =>
     roster.find((person) => person.id === id)?.subTeams.some((sub) => scope.includes(sub)),
   );
+}
+
+/**
+ * `roster` with everyone's every Sub-team: the Team's roster names one for a person who sits in
+ * two, so each Sub-team the reader manages is read on its own. Null until all are, and when one
+ * cannot be: nobody is then taken for outside the scope by mistake.
+ */
+export function useSubTeamsOf(
+  summary: Pick<WorkspaceSummary, 'subTeams'>,
+  roster: readonly RosterPerson[],
+  enabled: boolean,
+): RosterPerson[] | null {
+  const [read, setRead] = useState<{ id: string; people: Person[] }[] | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const managed = summary.subTeams.filter((sub) => sub.canManage);
+    void Promise.all(
+      managed.map(({ id }) => identityApi.members(id).then((people) => ({ id, people }))),
+    )
+      .catch(() => null)
+      .then((rosters) => live && setRead(rosters));
+    return () => {
+      live = false;
+    };
+  }, [summary, enabled]);
+  return useMemo(() => {
+    if (!read) return null;
+    const map = new Map(
+      roster.map((person) => [person.id, { ...person, subTeams: [...person.subTeams] }]),
+    );
+    for (const { id, people } of read) for (const person of people) add(map, person, id);
+    return [...map.values()];
+  }, [read, roster]);
 }

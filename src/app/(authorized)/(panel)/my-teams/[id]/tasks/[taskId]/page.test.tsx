@@ -31,6 +31,7 @@ jest.mock('@/components/workspace/TeamWorkspace', () => ({
 }));
 jest.mock('@/components/workspace/team-roster', () => ({
   ...jest.requireActual('@/components/workspace/team-roster'),
+  useSubTeamsOf: () => null,
   useTeamRoster: () => [
     { id: 'u1', name: 'Ege Kurt', subTeams: ['cv'] },
     { id: 'u2', name: 'Elif Tan', subTeams: ['rl'] },
