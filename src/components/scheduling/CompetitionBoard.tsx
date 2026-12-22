@@ -88,7 +88,7 @@ function scoreProblem(err: unknown): string {
     if (err.code === 'own_entrant') return 'Kendi puanını yazamazsın; başka bir yönetici yazar.';
     if (err.code === 'invalid_points') return 'Puan en çok üç ondalıklı bir sayı olmalı.';
     if (err.code === 'competition_status') return 'Yarışmanın durumu buna izin vermiyor.';
-    if (err.code === 'score_changed')
+    if (err.code === 'score_changed' || err.code === 'competition_conflict')
       return 'Bu arada başka biri puanı değiştirdi; tablo yenilendi.';
   }
   return coreProblemMessage(err, 'Puan yazılamadı');
@@ -103,10 +103,19 @@ function revokeProblem(err: unknown): string {
   if (err instanceof ProblemError) {
     if (err.code === 'own_entrant') return 'Kendi puanını geri alamazsın; başka bir yönetici alır.';
     if (err.code === 'competition_status') return 'Yarışmanın durumu buna izin vermiyor.';
-    if (err.status === 409) return 'Bu puan zaten geri alınmış; tablo yenilendi.';
+    if (err.code === 'competition_conflict')
+      return 'Bu puan bu arada değişti ya da geri alındı; tablo yenilendi.';
+    // A core before that code answers a bare 409
+    if (err.status === 409 && !err.code) return 'Bu puan zaten geri alınmış; tablo yenilendi.';
   }
   return coreProblemMessage(err, 'Puan geri alınamadı');
 }
+
+/** A question asked without its reason says so; anything else is core's reason. */
+const askedProblem = (fallback: string) => (err: unknown) =>
+  err instanceof Error && err.message === REASON_REQUIRED
+    ? `${REASON_REQUIRED}.`
+    : coreProblemMessage(err, fallback);
 
 /** One row's score cell: typed in place; changing a written score asks why. */
 function ScoreCell({
@@ -547,9 +556,9 @@ export function CompetitionBoard({
       ),
       actionLabel: 'Puanı düzelt',
       destructive: false,
-      failure: 'Puan düzeltilemedi',
+      failure: askedProblem('Puan düzeltilemedi'),
       onConfirm: async () => {
-        if (!reason.current.trim()) throw new Error('Neden gerekli');
+        if (!reason.current.trim()) throw new Error(REASON_REQUIRED);
         await write(reason.current.trim());
         settle();
       },
@@ -589,9 +598,9 @@ export function CompetitionBoard({
         </label>
       ),
       actionLabel: 'Yarışmayı iptal et',
-      failure: 'Yarışma iptal edilemedi',
+      failure: askedProblem('Yarışma iptal edilemedi'),
       onConfirm: async () => {
-        if (!reason.current.trim()) throw new Error('Neden gerekli');
+        if (!reason.current.trim()) throw new Error(REASON_REQUIRED);
         replaceCompetition(await competitionsApi.cancel(current.id, reason.current.trim()));
       },
     });

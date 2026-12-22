@@ -283,7 +283,7 @@ describe('DoorWalkIn', () => {
         code: 'walk_in_rate_limited',
         fields: { retryAfterSeconds: 30 },
       }),
-      'Çok fazla kayıt; biraz sonra dene.',
+      'Çok fazla kayıt; 30 saniye sonra dene.',
       'bg-destructive/15',
     ],
     [

@@ -218,6 +218,44 @@ describe('CompetitionBoard', () => {
     await waitFor(() => expect(api.leaderboard).toHaveBeenCalledTimes(2));
   });
 
+  it.each([
+    ['competition_conflict', 'Bu puan bu arada değişti ya da geri alındı; tablo yenilendi.'],
+    [undefined, 'Bu puan zaten geri alınmış; tablo yenilendi.'],
+    ['event_cancelled', 'Etkinlik iptal edilmiş.'],
+  ])('says why a score was not taken back: 409 %s', async (code, text) => {
+    api.revoke.mockRejectedValue(new ProblemError(409, 'Conflict', { code }));
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await user.click(await screen.findByRole('button', { name: 'Ada Lovelace: eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Puanı geri al…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.type(within(dialog).getByLabelText('Neden'), 'Yanlış kişi');
+    await user.click(within(dialog).getByRole('button', { name: 'Puanı geri al' }));
+    expect(await within(dialog).findByText(text)).toBeInTheDocument();
+  });
+
+  it('says the reason is missing in the cancel question, then core’s own refusal', async () => {
+    api.cancel.mockRejectedValue(
+      new ProblemError(400, 'Bad Request', {
+        code: 'competition_invalid',
+        fields: { reason: 'reason_too_long' },
+      }),
+    );
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'İptal et…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Yarışmayı iptal et' }));
+    expect(await within(dialog).findByText('Neden gerekli.')).toBeInTheDocument();
+    expect(api.cancel).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByLabelText('Neden'), 'Hava');
+    await user.click(within(dialog).getByRole('button', { name: 'Yarışmayı iptal et' }));
+    expect(
+      await within(dialog).findByText('Neden en çok 1000 karakter olabilir.'),
+    ).toBeInTheDocument();
+  });
+
   it('offers no score menu to a row without a score, nor to who does not manage', async () => {
     const { unmount } = render(<CompetitionBoard eventId="e1" canManage />);
     await screen.findByRole('button', { name: 'Ada Lovelace: eylemler' });
