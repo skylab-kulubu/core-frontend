@@ -2,7 +2,9 @@
 
 import { tokenTag, type ForwardedRequest } from '@/lib/bff/forward';
 import { forwardToProduct, MAX_PRODUCT_BODY_BYTES } from '@/lib/bff/product';
-import type { ProductTokens } from '@/lib/bff/product-tokens';
+import { createProductTokens, type ProductTokens } from '@/lib/bff/product-tokens';
+import { saveEnv } from '@/test/server/env';
+import { accessToken } from '@/test/server/jwt';
 
 const UPSTREAM = { api: 'skynotify' as const, url: 'https://notify.test/v1/mail_tasks' };
 const SESSION = 'panel.token.sig';
@@ -25,6 +27,7 @@ function tokens(first: string | null, renewed: string | null = null) {
   return {
     get: jest.fn(async () => first),
     renew: jest.fn(async () => renewed),
+    standRefused: jest.fn(),
     drop: jest.fn(),
     clear: jest.fn(),
     size: jest.fn(() => 0),
@@ -140,6 +143,31 @@ describe('forwardToProduct', () => {
     expect(response.status).toBe(401);
     expect(response.headers.get('x-admin-token-tag')).toBe(tokenTag(SESSION));
     expect(seen).toHaveLength(2);
+  });
+
+  it('calls once and trades nothing while a lasting refusal stands', async () => {
+    const restore = saveEnv('OAUTH2_CLIENT_ID');
+    process.env.OAUTH2_CLIENT_ID = 'admin';
+    let made = 0;
+    const exchange = jest.fn(async () => {
+      made += 1;
+      const claims = { aud: 'skynotify', azp: 'admin', jti: `p${made}` };
+      return { accessToken: accessToken(300, claims), expiresIn: 300 };
+    });
+    const held = createProductTokens(exchange);
+    const session = accessToken(300);
+    const { seen, fetchImpl } = product(unauthorized);
+    const ask = () => forwardToProduct(incoming('GET'), UPSTREAM, session, held, fetchImpl);
+
+    expect((await ask()).status).toBe(401);
+    expect([seen.length, made]).toEqual([2, 2]);
+    for (let i = 0; i < 3; i += 1) {
+      const response = await ask();
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ code: 'server.unauthorized' });
+    }
+    expect([seen.length, made]).toEqual([5, 2]);
+    restore();
   });
 
   it('answers 503 when Keycloak gives no second token', async () => {

@@ -79,7 +79,8 @@ async function wholeBody(
  * and the tag of the panel's own token: the page reads a new tag as a renewed session. A 401 means
  * the product no longer takes the token; the call goes out once more with a new one, and what the
  * product says then is the answer. A product checks the token before anything else, so nothing was
- * done the first time.
+ * done the first time. When it refuses the new token as well, the session's next calls go out once
+ * and no token is asked for until the refusal has stood a while.
  */
 export async function forwardToProduct(
   request: ForwardedRequest,
@@ -124,7 +125,12 @@ export async function forwardToProduct(
 
   const first = await send(token);
   if (first.status !== 401) return first;
-  await first.body?.cancel().catch(() => undefined);
   const renewed = await tokens.renew(upstream.api, sessionToken, token);
-  return renewed ? send(renewed) : unreachable();
+  // The product refused a fresh token moments ago: it is the person it refuses
+  if (renewed === token) return first;
+  await first.body?.cancel().catch(() => undefined);
+  if (!renewed) return unreachable();
+  const second = await send(renewed);
+  if (second.status === 401) tokens.standRefused(upstream.api, sessionToken, renewed);
+  return second;
 }
