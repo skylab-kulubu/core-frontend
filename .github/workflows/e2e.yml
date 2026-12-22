@@ -7,9 +7,10 @@ name: E2E
 # pages' accessibility with axe (WCAG 2.2 AA, dark and light theme; a11y.spec.ts) and what each
 # role (YK, DK, a Team's Leader, door staff) is offered: menu, events, write buttons
 # (roles.spec.ts), and a product's module loaded into the panel (panel-modules.spec.ts, with the small
-# module of tests/e2e/module), and the binding content security policy on the map, the door's
-# camera, a certificate's PDF and the charts (csp.spec.ts). Chromium alone; a pull request runs it when the BFF, auth, the API client, the
-# editor, the shell, the pages these specs read, the role rules or the dependencies change, main
+# module of tests/e2e/module), the binding content security policy on the map, the door's camera, a
+# certificate's PDF and the charts (csp.spec.ts), and a tab older than the server
+# (version-skew.spec.ts). Chromium alone; a pull request runs it when the BFF, auth, the API client,
+# the editor, the shell, the pages these specs read, the role rules or the dependencies change, main
 # always. Apart from the Jest check, beside it.
 on:
   pull_request:
@@ -33,6 +34,11 @@ on:
       - 'packages/panel-modul/src/**'
       - 'src/components/chrome/**'
       - 'src/app/layout.tsx'
+      - 'src/app/global-error.tsx'
+      - 'src/app/(authorized)/error.tsx'
+      - 'src/components/common/ErrorBoundary.tsx'
+      - 'src/lib/version-skew.ts'
+      - 'src/lib/reload-page.ts'
       - 'src/app/login/**'
       - 'src/app/(authorized)/(panel)/dashboard/page.tsx'
       - 'src/app/(authorized)/(panel)/events/page.tsx'
@@ -127,7 +133,7 @@ jobs:
           cat next.log
           exit 1
       - name: Playwright
-        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/bff-product.spec.ts tests/e2e/a11y.spec.ts tests/e2e/roles.spec.ts tests/e2e/panel-modules.spec.ts tests/e2e/csp.spec.ts --project=chromium --workers=1
+        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/bff-product.spec.ts tests/e2e/a11y.spec.ts tests/e2e/roles.spec.ts tests/e2e/panel-modules.spec.ts tests/e2e/csp.spec.ts tests/e2e/version-skew.spec.ts --project=chromium --workers=1
       - name: Report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
