@@ -133,6 +133,9 @@ const CODE_MESSAGES: Record<string, string> = {
   ticket_checked_in: 'Girişi olan bilet iptal edilemez; önce girişi geri al.',
   ticket_in_competition: 'Kişi yarışmada; önce yarışmadan çıkar.',
   ticket_status_unavailable: 'Bilet durumuna şu an ulaşılamıyor; yöneticiye haber ver.',
+  event_invalid: 'Etkinlik bilgileri geçersiz; alanları denetleyip tekrar dene.',
+  ticket_request_invalid: 'Bilet isteği geçersiz; bilgileri denetleyip tekrar dene.',
+  certificate_invalid: 'Sertifika bilgileri geçersiz; alanları denetleyip tekrar dene.',
   ticket_query_required: 'Aramak için e-posta ya da kişi gerekli.',
   request_key_too_long: 'İstek geçersiz; sayfayı yenileyip tekrar dene.',
   user_id_invalid: 'Kişi geçersiz; listeden yeniden seç.',
@@ -491,8 +494,19 @@ const PARAM_NAMES: Record<string, string> = {
   userId: 'kişi',
   seasonId: 'sezon',
   raffleId: 'çekiliş',
+  mediaId: 'dosya',
+  jobId: 'gönderim',
   template: 'şablon',
   status: 'durum',
+  season: 'sezon',
+  series: 'toplantı serisi',
+  scope: 'kapsam',
+  from: 'başlangıç',
+  to: 'bitiş',
+  limit: 'liste uzunluğu',
+  lifecycle: 'arşiv',
+  drafts: 'taslaklar',
+  max: 'önizleme boyutu',
 };
 
 function paramName(value: unknown): string {
@@ -515,6 +529,34 @@ const EVENT_FIELD_LABELS: Record<string, string> = {
   attendanceRecordedMail: 'Katılım postası',
   notifyTicketHolders: 'Bilet sahiplerine bildir',
   formResponsesAutoTicket: 'Otomatik bilet gönder',
+  posterId: 'Video kapağı',
+};
+
+/** The Team workspace fields `workspace_invalid` names, as the panel labels them. */
+const WORKSPACE_FIELD_LABELS: Record<string, string> = {
+  title: 'Başlık',
+  description: 'Açıklama',
+  agenda: 'Gündem',
+  startsAt: 'Gün ve saat',
+  endsAt: 'Bitiş',
+  durationMinutes: 'Süre',
+  location: 'Yer',
+  onlineUrl: 'Çevrim içi bağlantı',
+  weekday: 'Gün',
+  startTime: 'Saat',
+  startsOn: 'Başlangıç günü',
+  endsOn: 'Bitiş günü',
+  dueAt: 'Son tarih',
+  closeAt: 'Teslim kapanışı',
+  submissionType: 'Teslim türü',
+  maxScore: 'Puan üst sınırı',
+  score: 'Puan',
+  comment: 'Yorum',
+  body: 'Mesaj',
+  note: 'Not',
+  text: 'Metin',
+  files: 'Dosyalar',
+  links: 'Bağlantılar',
 };
 
 const RELOAD_AND_SAVE = 'sayfayı yenileyip tekrar kaydet.';
@@ -674,6 +716,13 @@ export function coreProblemMessage(
     case 'field_required': {
       const label = EVENT_FIELD_LABELS[text(fields.field)];
       return label ? `${label} gerekli.` : 'Zorunlu bir alan boş; alanları denetle.';
+    }
+    case 'workspace_invalid': {
+      if (!fields.field) return 'Değişen bir şey yok.';
+      const label = WORKSPACE_FIELD_LABELS[text(fields.field)];
+      return label
+        ? `${label} geçersiz; düzeltip tekrar dene.`
+        : 'Gönderilen bilgiler geçersiz; alanları denetle.';
     }
     case 'field_not_nullable': {
       const label = EVENT_FIELD_LABELS[text(fields.field)];
