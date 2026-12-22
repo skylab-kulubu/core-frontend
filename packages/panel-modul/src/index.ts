@@ -12,6 +12,7 @@ export {
   useModuleNavigate,
   useModulePathname,
   useModuleSearchParams,
+  useModuleTitle,
   usePanelContext,
 } from './context.js';
 export { Link, type LinkProps } from './link.js';

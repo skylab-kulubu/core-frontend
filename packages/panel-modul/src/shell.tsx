@@ -30,6 +30,10 @@ export type PanelContextOptions = Readonly<{
    */
   send(url: string, init: RequestInit, headers: Record<string, string>): Promise<Response>;
   reportError: PanelContext['reportError'];
+  /** Names the open page in the tab and the trail; `null` gives the section's own name back. */
+  setTitle: PanelContext['setTitle'];
+  /** The other products' addresses in this environment, by name: `{ forms: 'https://…' }`. */
+  products: Readonly<Record<string, string | undefined>>;
 }>;
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -37,23 +41,38 @@ const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Set by the panel or its server; a module's own value never goes out. */
 const NOT_THE_MODULES = ['authorization', 'cookie', 'x-admin-request'];
 
+/** Who hears a context's `refreshMenu`: the useModuleMenu that draws the same module's menu. */
+const menuListeners = new WeakMap<PanelContext['refreshMenu'], Set<() => void>>();
+
+function webAddress(address: string | undefined): string | null {
+  if (!address || !URL.canParse(address)) return null;
+  return /^https?:$/.test(new URL(address).protocol) ? address : null;
+}
+
 /**
- * The context the panel gives a module, with the address checks in it. Keep it in a `useMemo`: its
- * functions are new on every call. For a theme change spread it (`{ ...ctx, theme }`), which keeps
- * them.
+ * The context the panel gives a module, frozen and with the address checks in it. One per module,
+ * for its menu and its pages alike, kept in a `useMemo`: its functions are new on every call. A
+ * theme change goes through `withTheme`, which keeps them.
  */
 export function createPanelContext(options: PanelContextOptions): PanelContext {
-  const { prefix, product, user, theme, navigate, send, reportError } = options;
+  const { prefix, product, user, theme, navigate, send, reportError, setTitle, products } = options;
   if (!prefix.startsWith('/') || !NAME.test(prefix.slice(1))) {
     throw new Error(`panel module prefix must be one segment like /notify: ${prefix}`);
   }
   if (!NAME.test(product)) throw new Error(`panel module product is not a name: ${product}`);
   const api = `/api/bff/${product}`;
 
-  return {
-    user,
+  const listeners = new Set<() => void>();
+  const refreshMenu = () => listeners.forEach((listener) => listener());
+  menuListeners.set(refreshMenu, listeners);
+
+  return Object.freeze<PanelContext>({
+    user: Object.freeze({ ...user }),
     theme,
     reportError,
+    refreshMenu,
+    setTitle,
+    productUrl: (name) => (Object.hasOwn(products, name) ? webAddress(products[name]) : null),
     href: (to) => addressUnder(prefix, to, true),
     navigate: (to, { replace = false, scroll = true } = {}) =>
       navigate(addressUnder(prefix, to, true), { replace, scroll }),
@@ -69,7 +88,12 @@ export function createPanelContext(options: PanelContextOptions): PanelContext {
         Object.fromEntries(headers),
       );
     },
-  };
+  });
+}
+
+/** The same context in another theme; its functions stay the same ones. */
+export function withTheme(ctx: PanelContext, theme: PanelContext['theme']): PanelContext {
+  return ctx.theme === theme ? ctx : Object.freeze({ ...ctx, theme });
 }
 
 /**
@@ -109,57 +133,73 @@ export type ModuleMenuState =
 
 const LOADING: ModuleMenuState = { status: 'loading' };
 
+/** The menu's links, without those to an address outside the module (reported). Rejects if there are none to read. */
+async function readLinks(menu: PanelModuleMenu, ctx: PanelContext) {
+  const links: unknown = await menu.links(ctx);
+  if (!Array.isArray(links)) throw new TypeError(`menu ${menu.section.id}: links is not a list`);
+  return (links as PanelModuleLink[]).filter((link) => {
+    try {
+      ctx.href(link.path);
+      return true;
+    } catch (error) {
+      ctx.reportError(error, { menu: menu.section.id });
+      return false;
+    }
+  });
+}
+
 /**
  * A module's menu for the panel to draw: `loading` until its links are known, `failed` when they
- * could not be read (reported), and `retry` to ask again. A link to an address outside the module is
- * left out and reported. A theme change does not ask again.
+ * could not be read (reported), and `retry` to ask again. The module's own `ctx.refreshMenu()` asks
+ * again too; links already on screen stay until the new ones come, also when those fail. A theme
+ * change does not ask again.
  */
 export function useModuleMenu(
   menu: PanelModuleMenu,
   ctx: PanelContext,
 ): ModuleMenuState & { retry(): void } {
-  const [attempt, setAttempt] = useState(0);
   const latest = useRef(ctx);
   useEffect(() => {
     latest.current = ctx;
   }, [ctx]);
 
-  // The answer belongs to one asking: another menu, person or attempt starts at `loading`
-  const { bff } = ctx;
-  const asking = useMemo(() => ({ menu, bff, attempt }), [menu, bff, attempt]);
-  const [answer, setAnswer] = useState<{ asking: object; state: ModuleMenuState } | null>(null);
+  // An answer belongs to one menu and one context's functions; for others it starts at `loading`
+  const { refreshMenu } = ctx;
+  const source = useMemo(() => ({ menu, refreshMenu }), [menu, refreshMenu]);
+  const [attempt, setAttempt] = useState(0);
+  const [answer, setAnswer] = useState<{ source: object; state: ModuleMenuState } | null>(null);
 
   useEffect(() => {
     let current = true;
-    const { reportError, href } = latest.current;
-    const info = { menu: asking.menu.section.id };
-    (async () => asking.menu.links(latest.current))().then(
-      (links) => {
-        if (!current) return;
-        const own = links.filter((link) => {
-          try {
-            href(link.path);
-            return true;
-          } catch (error) {
-            reportError(error, info);
-            return false;
-          }
-        });
-        setAnswer({ asking, state: { status: 'ready', links: own } });
-      },
+    readLinks(source.menu, latest.current).then(
+      (links) => current && setAnswer({ source, state: { status: 'ready', links } }),
       (error: unknown) => {
         if (!current) return;
-        reportError(error, info);
-        setAnswer({ asking, state: { status: 'failed' } });
+        latest.current.reportError(error, { menu: source.menu.section.id });
+        setAnswer((held) =>
+          held?.source === source && held.state.status === 'ready'
+            ? held
+            : { source, state: { status: 'failed' } },
+        );
       },
     );
     return () => {
       current = false;
     };
-  }, [asking]);
+  }, [source, attempt]);
 
-  const retry = useCallback(() => setAttempt((count) => count + 1), []);
-  return { ...(answer?.asking === asking ? answer.state : LOADING), retry };
+  const retry = useCallback(() => {
+    setAnswer((held) => (held?.state.status === 'ready' ? held : null));
+    setAttempt((count) => count + 1);
+  }, []);
+
+  useEffect(() => {
+    const listeners = menuListeners.get(refreshMenu);
+    listeners?.add(retry);
+    return () => void listeners?.delete(retry);
+  }, [refreshMenu, retry]);
+
+  return { ...(answer?.source === source ? answer.state : LOADING), retry };
 }
 
 /** Goes around the module's `./app`: the module's hooks and Link read from it. */

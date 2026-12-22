@@ -1,6 +1,6 @@
 {
   "name": "@skylab-kulubu/panel-modul",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "SKY LAB yönetim paneli ile panelin çalışırken yüklediği ürün modülleri arasındaki sözleşme.",
   "author": "SKY LAB Kulübü",
   "type": "module",

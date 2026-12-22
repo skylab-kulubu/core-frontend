@@ -2,7 +2,7 @@
 
 SKY LAB yönetim paneli (kabuk), bir ürünün yönetim ekranlarını o ürünün kendi derlemesinden, tarayıcıda çalışırken yükler. Bu paket ikisi arasındaki tek bağdır: modülün panele ne verdiğini, panelin modüle ne verdiğini tanımlar.
 
-Panel ve bütün modüller paketin **tek kopyasını** kullanır; kopyayı panel verir. React da öyledir: paket React'i içermez, `peerDependencies`'te ister.
+Panel ve bütün modüller paketin **aynı kopyasını** kullanır; kopyayı panel verir. React da öyledir: paket React'i içermez, `peerDependencies`'te ister.
 
 ## Modül ne verir
 
@@ -45,23 +45,31 @@ export default App;
 
 - Cevap gelene kadar bölümün adı ve bir iskelet görünür.
 - Söz reddedilirse ya da işlev hata fırlatırsa bölümde "Yüklenemedi · Yeniden dene" kartı çıkar; düğme `links`'i yeniden çağırır. Bu yüzden API'nin cevabı kullanılamıyorsa hata fırlatın. Boş liste "bu kişinin açabileceği sayfa yok" demektir.
+- `ctx.refreshMenu()` sonrasındaki hata kart göstermez; eski liste kalır, hata bildirilir.
+
+Bağlantıya `group` yazılırsa (`group: 'Yönetim'`) aynı gruptakiler bölümün içinde o başlığın altında birlikte çizilir.
 
 ## Panel ne verir
 
 `ctx` (`PanelContext`) iki dosyaya da gelir; bileşenler `usePanelContext()` ile de okur.
 
-| Alan                                   | Ne yapar                                                              |
-| -------------------------------------- | --------------------------------------------------------------------- |
-| `user`                                 | Oturumdaki kişinin kimliği ve adı                                     |
-| `navigate(to, { replace?, scroll? }?)` | Modülün bir sayfasını açar                                            |
-| `href(to)`                             | Sayfanın paneldeki adresi: `/sends` → `/notify/sends`                 |
-| `bff(path, init?)`                     | Ürünün kendi API'sini panelin sunucusu üzerinden çağırır: `/v1/sends` |
-| `reportError(error, info?)`            | Hatayı modülün adıyla panele bildirir                                 |
-| `theme`                                | `light` ya da `dark`                                                  |
+| Alan                                   | Ne yapar                                                                                                   |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `user`                                 | Oturumdaki kişinin kimliği ve adı                                                                          |
+| `navigate(to, { replace?, scroll? }?)` | Modülün bir sayfasını açar                                                                                 |
+| `href(to)`                             | Sayfanın paneldeki adresi: `/sends` → `/notify/sends`                                                      |
+| `bff(path, init?)`                     | Ürünün kendi API'sini panelin sunucusu üzerinden çağırır: `/v1/sends`                                      |
+| `refreshMenu()`                        | Menünün bağlantılarını yeniden sorar (örneğin bir onaydan sonra); yenisi gelene kadar eskisi ekranda kalır |
+| `setTitle(title)`                      | Açık sayfanın sekmedeki ve panelin üst yolundaki adı; `null` geri alır. Bileşende `useModuleTitle(title)`  |
+| `productUrl(product)`                  | Başka bir ürünün bu ortamdaki adresi (`'forms'`); panel bilmiyorsa `null`, o zaman bağlantı çizilmez       |
+| `reportError(error, info?)`            | Hatayı modülün adıyla panele bildirir                                                                      |
+| `theme`                                | `light` ya da `dark`                                                                                       |
 
-Yardımcılar: `Link`, `useModuleNavigate`, `useModulePathname`, `useModuleSearchParams`, `usePanelContext`, `CONTRACT_MAJOR`.
+`ctx` dondurulmuştur; modül değiştiremez.
 
-**Adresler her zaman modülün kökünden yazılır** (`/`, `/sends/42?tab=opens`); önek yazılmaz, modül önekini bilmez. Değerler `encodeURIComponent` ile yazılır.
+Yardımcılar: `Link`, `useModuleNavigate`, `useModulePathname`, `useModuleSearchParams`, `useModuleTitle`, `usePanelContext`, `CONTRACT_MAJOR`.
+
+**Adresler her zaman modülün kökünden yazılır** (`/`, `/sends/42?tab=opens`); önek yazılmaz, modül önekini bilmez. Değerler `encodeURIComponent` ile yazılır. İçinde `/` ya da ters eğik çizgi geçebilen bir değer yola yazılamaz: `encodeURIComponent` onu `%2F` yapar, kodlanmış eğik çizgi de reddedilir. Böyle bir değer sorguya konur: `/people?id=a%2Fb`.
 
 ## Modül ne yapamaz
 
@@ -69,6 +77,8 @@ Yardımcılar: `Link`, `useModuleNavigate`, `useModulePathname`, `useModuleSearc
 - **Kendi öneki ve kendi API yolu dışına çıkamaz.** `//adres`, `..`, `%2f` gibi kodlanmış eğik çizgi, `javascript:` ve tam adresler reddedilir: `navigate` ile `href` `PanelModuleAddressError` fırlatır, `bff` aynı hatayla reddeder, `Link` adressiz çizilir ve hatayı bildirir. Başka bir siteye ya da panelin başka bir sayfasına bağlantı sıradan `<a href>` ile verilir.
 - **`next/*` ve panelin kendi kodunu içe aktarmaz.** `@skylab-kulubu/panel-modul/shell` de panelindir.
 - **React'i, `react-dom`'u, skylcn-ui'yi ve bu paketi paketlemez**; hepsini panelden alır.
+- **Başka bir ürünün adresini kendi yazmaz**; `productUrl` ile sorar, çünkü adres ortama göre değişir.
+- **`document.title` yazmaz**; panel onu geri yazar. `useModuleTitle` kullanılır.
 - `window.location` ve `window.history`'ye adres yazarken `ctx.href(...)` kullanır; önek yalnız oradan gelir.
 
 Bu denetimler yanlışlığı önler, düşman kodu durdurmaz: modül panelin sayfasında çalışır. Bu yüzden panel yalnız kulübün kendi depolarından derlenen modülleri yükler.
@@ -86,10 +96,16 @@ pluginModuleFederation({
     'react/jsx-runtime': fromShell,
     'react-dom': fromShell,
     '@skylab-kulubu/skylcn-ui': fromShell,
-    '@skylab-kulubu/panel-modul': fromShell,
+    '@skylab-kulubu/panel-modul': {
+      singleton: false,
+      import: false,
+      requiredVersion: '^1.0.0',
+    },
   },
 });
 ```
+
+React ve skylcn-ui'nin panelde tek sürümü vardır. Bu paketin ana sürüm geçişinde ise iki sürümü olur. `singleton: true` ve `requiredVersion: false` yazan modül o sırada kendisinin olmayan sürümü alabilir ve panelin çevresine koyduğu bağlamı bulamaz. Aralık yazan modül kendi ana sürümünün kopyasını alır; panel o sürümü vermiyorsa modül yüklenmez.
 
 ### `next/link` ve `next/navigation`
 
@@ -129,7 +145,7 @@ render(
 
 ## Panel tarafı (`/shell`)
 
-- `createPanelContext(...)`: bağlamı kurar; adres denetimleri buradadır. `useMemo` içinde tutulur. Tema değişince `{ ...ctx, theme }` yeter, işlevler aynı kalır.
+- `createPanelContext(...)`: bağlamı kurar; adres denetimleri buradadır. `useMemo` içinde tutulur. Modül başına tek bağlam kurulur; menü ve sayfalar aynısını alır, `refreshMenu` öyle çalışır. Tema `withTheme(ctx, theme)` ile değişir, işlevler aynı kalır.
 - `moduleLocation(prefix, pathname, search)`: açık sayfanın modüldeki yeri; modülün adresi değilse `null` (404).
 - `PanelModuleProvider`: `./app`'in çevresine konur.
 - `useModuleMenu(menu, ctx)`: menünün durumu (`loading`, `ready`, `failed`), bağlantıları ve `retry`.
@@ -143,7 +159,7 @@ Bu sürüm yalnız paketindir. Bir modül derlemesinin yolu SemVer taşımaz, de
 
 - **Yama:** davranışı değiştirmeyen düzeltme.
 - **Ara sürüm:** yeni isteğe bağlı alan, yeni yardımcı. Eski modül yeni panelde olduğu gibi çalışır. Yeni bir yardımcıyı kullanan modül, panel o sürüme geçtikten sonra yayımlanır: çalışan kopya panelinkidir.
-- **Ana sürüm:** var olan bir modülü bozan her değişiklik (alan kaldırmak, anlamını değiştirmek, zorunlu alan eklemek). Panel yeni ana sürüme geçerken eskisini bir yayın boyunca birlikte taşır; modüller o arada geçer, sonra eski sürüm kalkar.
+- **Ana sürüm:** var olan bir modülü bozan her değişiklik (alan kaldırmak, anlamını değiştirmek, zorunlu alan eklemek). Panel yeni ana sürüme geçerken eskisini bir yayın boyunca birlikte taşır; modüller o arada geçer, sonra eski sürüm kalkar. Bunun için panel iki sürümü de kurar, paylaşılan `@skylab-kulubu/panel-modul` anahtarına ikisini de kendi `version`'ıyla verir ve her modülü kendi ana sürümünün `createPanelContext`'i ve `PanelModuleProvider`'ıyla sarar. Module Federation çalışma anı (2.9.7) bir anahtarın yalnız ilk sürümünü hemen kaydeder; panel ilk modülden önce `initializeSharing('default', { strategy: 'loaded-first' })` çağırarak ikisini de kaydettirir.
 
 Her değişiklik bir Changesets kaydıyla gelir: `pnpm changeset`.
 
@@ -153,3 +169,7 @@ Her değişiklik bir Changesets kaydıyla gelir: `pnpm changeset`.
 pnpm --filter @skylab-kulubu/panel-modul check   # tipler, testler, derleme
 pnpm --filter @skylab-kulubu/panel-modul pack    # yayımlanacak paketin kendisi
 ```
+
+## Lisans
+
+Henüz seçilmedi; ilk yayından önce belirlenecek.

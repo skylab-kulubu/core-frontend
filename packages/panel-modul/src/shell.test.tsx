@@ -5,6 +5,7 @@ import {
   createPanelContext,
   moduleLocation,
   type PanelContextOptions,
+  withTheme,
 } from './shell.js';
 
 const RESPONSE = { status: 200 } as Response;
@@ -20,6 +21,8 @@ function setUp(options: Partial<PanelContextOptions> = {}) {
     navigate,
     send,
     reportError: jest.fn(),
+    setTitle: jest.fn(),
+    products: {},
     ...options,
   });
   return { ctx, navigate, send };
@@ -91,8 +94,43 @@ describe('createPanelContext', () => {
 
   it('has nothing beyond the contract, so no token', () => {
     expect(Object.keys(setUp().ctx).sort()).toEqual(
-      ['bff', 'href', 'navigate', 'reportError', 'theme', 'user'].sort(),
+      [
+        'bff',
+        'href',
+        'navigate',
+        'productUrl',
+        'refreshMenu',
+        'reportError',
+        'setTitle',
+        'theme',
+        'user',
+      ].sort(),
     );
+  });
+
+  it('cannot be changed by a module, in either theme', () => {
+    const { ctx } = setUp();
+    const light = withTheme(ctx, 'light');
+    expect(light).toEqual({ ...ctx, theme: 'light' });
+    expect(withTheme(ctx, 'dark')).toBe(ctx);
+    for (const given of [ctx, light]) {
+      expect(Object.isFrozen(given)).toBe(true);
+      expect(Object.isFrozen(given.user)).toBe(true);
+    }
+  });
+
+  it("gives another product's address only when the panel knows a web address", () => {
+    const { ctx } = setUp({
+      products: {
+        forms: 'https://forms.example/admin',
+        bad: 'javascript:alert(1)',
+        none: undefined,
+      },
+    });
+    expect(ctx.productUrl('forms')).toBe('https://forms.example/admin');
+    for (const name of ['bad', 'none', 'mail', 'constructor', '']) {
+      expect(ctx.productUrl(name)).toBeNull();
+    }
   });
 
   it.each(['notify', '/', '/a/b', '//evil.example', '/..', '/Notify'])(
@@ -134,6 +172,5 @@ describe('carriesContract', () => {
 });
 
 it("is the package's own major version", () => {
-  // 0.0.0 until the first release
-  if (version !== '0.0.0') expect(Number(version.split('.')[0])).toBe(CONTRACT_MAJOR);
+  expect(Number(version.split('.')[0])).toBe(CONTRACT_MAJOR);
 });

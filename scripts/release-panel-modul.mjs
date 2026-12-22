@@ -24,9 +24,7 @@ const tagged = execFileSync('git', ['ls-remote', '--tags', 'origin', `refs/tags/
   encoding: 'utf8',
 }).trim();
 
-if (version === '0.0.0') {
-  console.log(`${name} has no version yet; a changeset gives it one`);
-} else if (published === version) {
+if (published === version) {
   console.log(`${tag} is already on npm`);
 } else if (tagged) {
   console.log(`${tag} is staged; approve it on npmjs.com under Staged Packages`);

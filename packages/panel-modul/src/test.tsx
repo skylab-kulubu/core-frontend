@@ -4,8 +4,14 @@
 // menu, its page and answers in place of the product's API.
 import { useMemo, useState } from 'react';
 import { addressUnder } from './address.js';
-import type { PanelContext, PanelModuleApp, PanelModuleMenu } from './contract.js';
-import { createPanelContext, moduleLocation, PanelModuleProvider, useModuleMenu } from './shell.js';
+import type { PanelContext, PanelModuleApp, PanelModuleLink, PanelModuleMenu } from './contract.js';
+import {
+  createPanelContext,
+  moduleLocation,
+  PanelModuleProvider,
+  useModuleMenu,
+  withTheme,
+} from './shell.js';
 
 /**
  * Answers the module's API calls. `path` is as the module wrote it (`/v1/sends?page=2`). A Response
@@ -27,6 +33,10 @@ export type PanelTestShellProps = Readonly<{
   onNavigate?(href: string, options: { replace: boolean; scroll: boolean }): void;
   /** Hears what the module reports; written to the console without it. */
   onError?: PanelContext['reportError'];
+  /** Hears the names the module gives its pages. */
+  onTitle?: PanelContext['setTitle'];
+  /** The other products' addresses the module may ask for: `{ forms: 'https://forms.example' }`. */
+  products?: Readonly<Record<string, string>>;
   theme?: PanelContext['theme'];
 }>;
 
@@ -49,12 +59,14 @@ async function answer(api: TestApi | undefined, path: string, init: RequestInit)
 
 export function PanelTestShell(props: PanelTestShellProps) {
   const { app: App, menu, theme = 'dark' } = props;
-  const [{ prefix, api, user, onNavigate, onError }] = useState(() => ({
+  const [{ prefix, api, user, onNavigate, onError, onTitle, products }] = useState(() => ({
     prefix: props.prefix ?? '/modul',
     api: props.api,
     user: props.user ?? { id: 'test-user', name: 'Deneme Kişisi' },
     onNavigate: props.onNavigate,
     onError: props.onError,
+    onTitle: props.onTitle,
+    products: props.products ?? {},
   }));
   const [href, setHref] = useState(() => addressUnder(prefix, props.at ?? '/', true));
 
@@ -70,11 +82,13 @@ export function PanelTestShell(props: PanelTestShellProps) {
           onNavigate?.(next, options);
         },
         send: (url, init, headers) => answer(api, url.slice(API.length), { ...init, headers }),
+        setTitle: onTitle ?? (() => {}),
+        products,
         reportError: onError ?? ((error, info) => console.error('panel module error', error, info)),
       }),
-    [prefix, api, user, onNavigate, onError],
+    [prefix, api, user, onNavigate, onError, onTitle, products],
   );
-  const ctx = useMemo((): PanelContext => ({ ...base, theme }), [base, theme]);
+  const ctx = useMemo(() => withTheme(base, theme), [base, theme]);
 
   const location = useMemo(() => {
     const url = new URL(href, 'https://panel.invalid');
@@ -91,6 +105,10 @@ export function PanelTestShell(props: PanelTestShellProps) {
 
 function TestMenu({ menu, ctx }: { menu: PanelModuleMenu; ctx: PanelContext }) {
   const state = useModuleMenu(menu, ctx);
+  const groups = new Map<string | undefined, PanelModuleLink[]>();
+  for (const link of state.status === 'ready' ? state.links : []) {
+    groups.set(link.group, [...(groups.get(link.group) ?? []), link]);
+  }
   return (
     <nav aria-label={menu.section.label} aria-busy={state.status === 'loading'}>
       {state.status === 'failed' && (
@@ -98,20 +116,31 @@ function TestMenu({ menu, ctx }: { menu: PanelModuleMenu; ctx: PanelContext }) {
           Yüklenemedi <button onClick={state.retry}>Yeniden dene</button>
         </p>
       )}
-      {state.status === 'ready' &&
-        state.links.map(({ path, label, badge }) => (
-          <a
-            key={path}
-            href={ctx.href(path)}
-            onClick={(event) => {
-              event.preventDefault();
-              ctx.navigate(path);
-            }}
-          >
-            {label}
-            {badge === undefined ? null : ` ${badge}`}
-          </a>
-        ))}
+      {[...groups].map(([group, links]) => {
+        const drawn = links.map((link) => <TestLink key={link.path} link={link} ctx={ctx} />);
+        return group === undefined ? (
+          drawn
+        ) : (
+          <div key={group} role="group" aria-label={group}>
+            {drawn}
+          </div>
+        );
+      })}
     </nav>
+  );
+}
+
+function TestLink({ link, ctx }: { link: PanelModuleLink; ctx: PanelContext }) {
+  return (
+    <a
+      href={ctx.href(link.path)}
+      onClick={(event) => {
+        event.preventDefault();
+        ctx.navigate(link.path);
+      }}
+    >
+      {link.label}
+      {link.badge === undefined ? null : ` ${link.badge}`}
+    </a>
   );
 }

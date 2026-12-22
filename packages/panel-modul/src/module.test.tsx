@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import {
   Link,
   useModuleNavigate,
+  useModuleTitle,
   usePanelContext,
   type PanelModuleApp,
   type PanelModuleMenu,
@@ -196,6 +197,85 @@ it('takes links given at once, and one that throws at once as a failure', async 
   rerender(<PanelTestShell menu={throwing} onError={onError} />);
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
   expect(await screen.findByRole('alert')).toBeInTheDocument();
+});
+
+it.each([undefined, null, {}, 'x'])('takes links that are %p as a failure', async (links) => {
+  const onError = jest.fn();
+  const wrong = { ...menu, links: async () => links } as unknown as PanelModuleMenu;
+  render(<PanelTestShell menu={wrong} onError={onError} />);
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(onError).toHaveBeenCalledWith(expect.any(TypeError), { menu: 'notify' });
+});
+
+it('refreshes the menu from a page and keeps the old links until the new ones come', async () => {
+  const user = userEvent.setup();
+  const onError = jest.fn();
+  const asked: { resolve(badge: number): void; reject(error: Error): void }[] = [];
+  const counting: PanelModuleMenu = {
+    ...menu,
+    links: () =>
+      new Promise((resolve, reject) => {
+        asked.push({
+          resolve: (badge) => resolve([{ path: '/approvals', label: 'Onaylar', badge }]),
+          reject,
+        });
+      }),
+  };
+  const App: PanelModuleApp = ({ ctx }) => <button onClick={ctx.refreshMenu}>Onayla</button>;
+  render(<PanelTestShell app={App} menu={counting} onError={onError} />);
+  await act(async () => asked[0]!.resolve(3));
+  expect(screen.getByRole('link', { name: 'Onaylar 3' })).toBeInTheDocument();
+
+  await user.click(screen.getByText('Onayla'));
+  expect(asked).toHaveLength(2);
+  expect(screen.getByRole('link', { name: 'Onaylar 3' })).toBeInTheDocument();
+  await act(async () => asked[1]!.resolve(2));
+  expect(screen.getByRole('link', { name: 'Onaylar 2' })).toBeInTheDocument();
+
+  await user.click(screen.getByText('Onayla'));
+  await act(async () => asked[2]!.reject(new Error('no')));
+  expect(screen.getByRole('link', { name: 'Onaylar 2' })).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(onError).toHaveBeenCalledTimes(1);
+
+  // Of two askings the later one counts
+  await user.click(screen.getByText('Onayla'));
+  await user.click(screen.getByText('Onayla'));
+  await act(async () => asked[4]!.resolve(0));
+  await act(async () => asked[3]!.resolve(9));
+  expect(screen.getByRole('link', { name: 'Onaylar 0' })).toBeInTheDocument();
+});
+
+it('draws the links of a group together', async () => {
+  const grouped: PanelModuleMenu = {
+    ...menu,
+    links: () => [
+      { path: '/', label: 'Özet' },
+      { path: '/templates', label: 'Şablonlar', group: 'Yönetim' },
+      { path: '/lists', label: 'Listeler', group: 'Yönetim' },
+    ],
+  };
+  render(<PanelTestShell menu={grouped} />);
+  const group = await screen.findByRole('group', { name: 'Yönetim' });
+  expect(within(group).getAllByRole('link')).toHaveLength(2);
+});
+
+it('names the page and takes the name back when it closes', async () => {
+  const user = userEvent.setup();
+  const onTitle = jest.fn();
+  function Named({ title }: { title: string }) {
+    useModuleTitle(title);
+    return null;
+  }
+  const App: PanelModuleApp = ({ path }) => (
+    <>
+      <Named key={path.join()} title={path[0] ?? 'Özet'} />
+      <Link to="/sends">git</Link>
+    </>
+  );
+  render(<PanelTestShell app={App} onTitle={onTitle} />);
+  await user.click(screen.getByText('git'));
+  expect(onTitle.mock.calls).toEqual([['Özet'], [null], ['sends']]);
 });
 
 it('leaves out a menu link outside the module and reports it', async () => {

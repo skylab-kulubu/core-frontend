@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useEffect, useMemo } from 'react';
 import type { PanelContext } from './contract.js';
 
 /** The open page, from the module's root. */
@@ -46,4 +46,14 @@ export function useModulePathname(): string {
 export function useModuleSearchParams(): URLSearchParams {
   const { search } = usePanelModule().location;
   return useMemo(() => new URLSearchParams(search), [search]);
+}
+
+/** Names the open page in the browser tab and the panel's trail while the component is on screen. */
+export function useModuleTitle(title: string | null | undefined): void {
+  const { setTitle } = usePanelModule().ctx;
+  useEffect(() => {
+    if (!title) return;
+    setTitle(title);
+    return () => setTitle(null);
+  }, [setTitle, title]);
 }

@@ -32,6 +32,22 @@ export type PanelContext = Readonly<{
   bff(path: string, init?: RequestInit): Promise<Response>;
   /** Records an error with the panel, under the module's name and version. */
   reportError(error: unknown, info?: Record<string, string>): void;
+  /**
+   * Asks the module's `./menu` for its links again, after something that changes them (an approval
+   * given, a count gone down). The links on screen stay until the new ones are there.
+   */
+  refreshMenu(): void;
+  /**
+   * Names the open page in the browser tab and the panel's trail; `null` takes the name back. A
+   * component uses `useModuleTitle`, which takes it back by itself. The panel writes the tab's title,
+   * so a module's own `document.title` would not stay.
+   */
+  setTitle(title: string | null): void;
+  /**
+   * Another product's address in this environment (`productUrl('forms')`), or null when the panel
+   * knows none; then draw no link. A module never writes a product's host itself.
+   */
+  productUrl(product: string): string | null;
   theme: 'light' | 'dark';
 }>;
 
@@ -42,6 +58,8 @@ export type PanelModuleLink = Readonly<{
   /** A lucide icon's name (`send`); the panel draws none for a name it does not know. */
   icon?: string;
   badge?: number;
+  /** A heading inside the section: links of one group are drawn together, where its first stands. */
+  group?: string;
 }>;
 
 /**
