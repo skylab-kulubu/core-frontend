@@ -91,7 +91,7 @@ function Idea({
   );
 }
 
-/** A choice: its share of the voters, and the reader's own box. */
+/** A choice: its share of the voters, and the reader's own box, or button where only one goes. */
 function Choice({
   poll,
   option,
@@ -105,20 +105,20 @@ function Choice({
 }) {
   const id = useId();
   const chosen = option.mine === 1;
+  const ticks = poll.can.vote && poll.kind === 'multi';
   const count = option.result?.support ?? 0;
   const share = poll.voters ? Math.round((count / poll.voters) * 100) : 0;
   return (
     <li className={cn(CARD, chosen && 'border-skylab-400')}>
       <div className="flex min-w-0 items-start justify-between gap-2">
-        {poll.can.vote ? (
+        {ticks ? (
           <label
             htmlFor={id}
             className="text-foreground-strong flex min-w-0 flex-1 items-start gap-2 font-medium break-words"
           >
             <input
               id={id}
-              type={poll.kind === 'single' ? 'radio' : 'checkbox'}
-              name={`oy-${poll.id}`}
+              type="checkbox"
               className="accent-skylab-400 mt-1 size-4 shrink-0"
               checked={chosen}
               onChange={(event) => onVote(option.id, event.target.checked ? 1 : null)}
@@ -136,8 +136,20 @@ function Choice({
         <Progress value={share} label={`${count} oy`} showValue aria-valuetext={`%${share}`} />
       ) : null}
       <About option={option} />
-      {!poll.can.vote && chosen ? (
+      {chosen && !ticks ? (
         <p className={cn('text-foreground', TEXT_SECONDARY)}>Bunu seçtin</p>
+      ) : null}
+      {/* Not radios: an arrow key would vote for each one it passes */}
+      {poll.can.vote && !ticks ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className={cn(BUTTON_TEXT, 'self-start')}
+          aria-label={`${option.title}: ${chosen ? 'oyumu geri al' : 'oy ver'}`}
+          onClick={() => onVote(option.id, chosen ? null : 1)}
+        >
+          {chosen ? 'Oyumu geri al' : 'Oy ver'}
+        </Button>
       ) : null}
     </li>
   );
@@ -157,32 +169,12 @@ export function PollOptions({
   /** What the reader may do with an option, beside its title. */
   action: (option: PollOption) => ReactNode;
 }) {
-  const chosen = poll.options.find((option) => option.mine === 1);
   const Row = poll.kind === 'ideas' ? Idea : Choice;
   return (
-    <div className="flex flex-col gap-3">
-      <ul aria-label={poll.kind === 'ideas' ? 'Fikirler' : 'Seçenekler'} className="space-y-3">
-        {poll.options.map((option) => (
-          <Row
-            key={option.id}
-            poll={poll}
-            option={option}
-            onVote={onVote}
-            action={action(option)}
-          />
-        ))}
-      </ul>
-      {/* A radio cannot be cleared by itself */}
-      {poll.kind === 'single' && poll.can.vote && chosen ? (
-        <Button
-          size="sm"
-          variant="outline"
-          className={cn(BUTTON_TEXT, 'self-start')}
-          onClick={() => onVote(chosen.id, null)}
-        >
-          Oyumu geri al
-        </Button>
-      ) : null}
-    </div>
+    <ul aria-label={poll.kind === 'ideas' ? 'Fikirler' : 'Seçenekler'} className="space-y-3">
+      {poll.options.map((option) => (
+        <Row key={option.id} poll={poll} option={option} onVote={onVote} action={action(option)} />
+      ))}
+    </ul>
   );
 }

@@ -34,11 +34,13 @@ import {
   useTeamWorkspace,
 } from '@/components/workspace/TeamWorkspace';
 import { usePoll } from '@/components/workspace/use-poll';
-import { workspacesApi, type PollOption } from '@/lib/api/workspaces';
+import { ProblemError } from '@/lib/api/core';
+import { WORKSPACE_PROBLEMS, workspacesApi, type PollOption } from '@/lib/api/workspaces';
 import {
   POLL_KIND_LABELS,
   POLL_PRIVACY,
   VOTES,
+  answerLost,
   pollChip,
   pollHref,
   pollProblemMessage,
@@ -71,6 +73,8 @@ export default function PollPage() {
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false);
   const [deciding, setDeciding] = useState(false);
+  // Typed for a close that came too late: the decision's drawer opens with it
+  const [draft, setDraft] = useState<string | null>(null);
   const [toTask, setToTask] = useState<PollOption | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const outcome = useRef('');
@@ -94,6 +98,21 @@ export default function PollPage() {
   const ideas = poll.kind === 'ideas';
   const word = ideas ? 'Fikir' : 'Seçenek';
 
+  /** A refused command, or one whose answer was lost, may mean another poll: it is read again. */
+  async function tried<T>(command: Promise<T>): Promise<T> {
+    try {
+      return await command;
+    } catch (cause) {
+      void load();
+      throw cause;
+    }
+  }
+
+  function doneDeciding() {
+    setDeciding(false);
+    setDraft(null);
+  }
+
   function close() {
     outcome.current = '';
     asked.current += 1;
@@ -103,8 +122,25 @@ export default function PollPage() {
       content: <OutcomeField key={asked.current} onChange={(text) => (outcome.current = text)} />,
       actionLabel: 'Oylamayı kapat',
       failure: (cause) => pollProblemMessage(cause, 'Kapatılamadı'),
+      // The decision's drawer may open next: the focus is its own
+      closesDrawer: true,
       onConfirm: async () => {
-        await workspacesApi.closePoll(teamId, pollId, outcome.current);
+        const typed = outcome.current.trim();
+        try {
+          await workspacesApi.closePoll(teamId, pollId, typed);
+        } catch (cause) {
+          const read = await load();
+          const closedSince =
+            (cause instanceof ProblemError && cause.code === WORKSPACE_PROBLEMS.pollClosed) ||
+            (answerLost(cause) && read?.status === 'closed');
+          if (!closedSince) throw cause;
+          // By its date, by somebody else, or by a close whose answer was lost
+          if (typed && typed !== read?.outcome) {
+            setDraft(typed);
+            setDeciding(true);
+            return;
+          }
+        }
         notify.success('Oylama kapandı');
         await load();
       },
@@ -118,11 +154,11 @@ export default function PollPage() {
       actionLabel: 'Arşivle',
       failure: (cause) => pollProblemMessage(cause, 'Arşivlenemedi'),
       onConfirm: async () => {
-        await workspacesApi.archivePoll(teamId, pollId);
+        await tried(workspacesApi.archivePoll(teamId, pollId));
         notify.undoable(
           'Oylama arşivlendi',
           async () => {
-            await workspacesApi.restorePoll(teamId, pollId);
+            await tried(workspacesApi.restorePoll(teamId, pollId));
             await load();
           },
           'Oylama arşivden çıktı',
@@ -135,7 +171,7 @@ export default function PollPage() {
   async function restore() {
     setActionError(null);
     try {
-      await workspacesApi.restorePoll(teamId, pollId);
+      await tried(workspacesApi.restorePoll(teamId, pollId));
       notify.success('Oylama arşivden çıktı');
       await load();
     } catch (cause) {
@@ -150,7 +186,7 @@ export default function PollPage() {
       actionLabel: 'Kaldır',
       failure: (cause) => pollProblemMessage(cause, 'Kaldırılamadı'),
       onConfirm: async () => {
-        await workspacesApi.removePollOption(teamId, pollId, option.id);
+        await tried(workspacesApi.removePollOption(teamId, pollId, option.id));
         notify.success(`${word} kaldırıldı`);
         await load();
       },
@@ -297,6 +333,7 @@ export default function PollPage() {
           setAdding(false);
           void load();
         }}
+        onFailed={() => void load()}
       />
       {manages && summary ? (
         <PollDrawer
@@ -308,29 +345,33 @@ export default function PollPage() {
             replace(saved);
             setSettings(false);
           }}
+          onFailed={() => void load()}
         />
       ) : null}
       {manages ? (
         <>
           <OutcomeDrawer
             open={deciding}
-            onClose={() => setDeciding(false)}
+            onClose={doneDeciding}
             teamId={teamId}
             poll={poll}
+            draft={draft}
             onSaved={(saved) => {
               replace(saved);
-              setDeciding(false);
+              doneDeciding();
             }}
+            onFailed={() => void load()}
           />
           <OptionTaskDrawer
             option={toTask}
             onClose={() => setToTask(null)}
             teamId={teamId}
             pollId={pollId}
-            onMade={(task) => {
+            onMade={(taskId) => {
               notify.success('Taslak görev açıldı');
-              router.push(taskHref(teamId, task.id));
+              router.push(taskHref(teamId, taskId));
             }}
+            onFailed={() => void load()}
           />
         </>
       ) : null}

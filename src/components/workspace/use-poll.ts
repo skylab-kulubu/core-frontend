@@ -14,6 +14,7 @@ type Waiting = { key: number; optionId: string; value: VoteValue };
  * answer never brings an older state back; what is shown is core's last answer with the votes
  * still on their way over it. A refused vote is only taken off: the choice before it shows again,
  * and the poll is read once more, since an answer lost on the network may have been written.
+ * Votes still waiting would go with the tab: the browser asks before it closes.
  */
 export function usePoll(teamId: string, pollId: string) {
   const [read, setRead] = useState<Poll | null>(null);
@@ -23,24 +24,38 @@ export function usePoll(teamId: string, pollId: string) {
   const line = useRef<Promise<void>>(Promise.resolve());
   const keys = useRef(0);
 
+  const voting = waiting.length > 0;
+  useEffect(() => {
+    if (!voting) return;
+    const ask = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // Older browsers ask only when returnValue is set
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [voting]);
+
   const enqueue = useCallback((job: () => Promise<void>) => {
     line.current = line.current.then(job, job);
     return line.current;
   }, []);
 
-  const load = useCallback(
-    () =>
-      enqueue(async () => {
-        if (!teamId) return;
-        try {
-          setRead(await workspacesApi.getPoll(teamId, pollId));
-          setError(null);
-        } catch (cause) {
-          setError(pollProblemMessage(cause, 'Oylama yüklenemedi'));
-        }
-      }),
-    [teamId, pollId, enqueue],
-  );
+  /** Reads the poll again and answers it, or null when it could not be read. */
+  const load = useCallback(async (): Promise<Poll | null> => {
+    let answer: Poll | null = null;
+    await enqueue(async () => {
+      if (!teamId) return;
+      try {
+        answer = await workspacesApi.getPoll(teamId, pollId);
+        setRead(answer);
+        setError(null);
+      } catch (cause) {
+        setError(pollProblemMessage(cause, 'Oylama yüklenemedi'));
+      }
+    });
+    return answer;
+  }, [teamId, pollId, enqueue]);
 
   useEffect(() => {
     void load();

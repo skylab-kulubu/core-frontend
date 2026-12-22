@@ -258,6 +258,18 @@ export function optionBody(form: Required<PollOptionInput>): Checked<PollOptionI
   return { body: { title, description: form.description, link } };
 }
 
+/** The option core keeps for `sent`: outer blanks and line ends aside. */
+export function sameOption(sent: PollOptionInput, kept: PollOptionInput): boolean {
+  const clean = ({ title, description = '', link = '' }: PollOptionInput) =>
+    [title, description.replace(/\r\n?/g, '\n'), link].map((text) => text.trim()).join('\0');
+  return clean(sent) === clean(kept);
+}
+
+/** No answer came, or a gateway's instead of core's: what was sent may have been written. */
+export function answerLost(error: unknown): boolean {
+  return !(error instanceof ProblemError) || error.status >= 500;
+}
+
 /** What core refused, in Turkish. */
 export function pollProblemMessage(error: unknown, fallback: string): string {
   if (error instanceof ProblemError) {

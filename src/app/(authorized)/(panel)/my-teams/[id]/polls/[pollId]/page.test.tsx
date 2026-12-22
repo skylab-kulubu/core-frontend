@@ -169,17 +169,36 @@ describe('voting', () => {
     expect(screen.queryByText(/puan/)).not.toBeInTheDocument();
   });
 
-  it('chooses one, and takes it back', async () => {
+  it('asks before the tab closes while a vote is on its way', async () => {
+    const closing = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await open(poll());
+    expect(closing()).toBe(false);
+    const answer = held<Poll>();
+    api.vote.mockReturnValue(answer.promise);
+    await userEvent.click(idea('Drone').getByRole('button', { name: 'Destek' }));
+    expect(closing()).toBe(true);
+    await act(async () => answer.give(applyVote(poll(), 'o1', 1)));
+    expect(closing()).toBe(false);
+  });
+
+  it('chooses one with a button of its own, and takes it back', async () => {
     await open(choice('single'));
-    expect(screen.getByRole('radio', { name: 'Salı' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Salı: oyumu geri al' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     api.vote.mockImplementation(async (_team, _poll, id, value) =>
       applyVote(choice('single'), id, value),
     );
-    await userEvent.click(screen.getByRole('radio', { name: 'Perşembe' }));
-    expect(screen.getByRole('radio', { name: 'Perşembe' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Salı' })).not.toBeChecked();
-    await userEvent.click(screen.getByRole('button', { name: 'Oyumu geri al' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Perşembe: oy ver' }));
+    expect(api.vote).toHaveBeenLastCalledWith('airlab', 'p1', 'o2', 1);
+    expect(screen.getAllByText('Bunu seçtin')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Salı: oy ver' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Perşembe: oyumu geri al' }));
     await waitFor(() => expect(api.vote).toHaveBeenLastCalledWith('airlab', 'p1', 'o2', null));
+    expect(screen.queryByText('Bunu seçtin')).not.toBeInTheDocument();
   });
 
   it('chooses several', async () => {
@@ -190,7 +209,7 @@ describe('voting', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Perşembe' }));
     expect(screen.getByRole('checkbox', { name: 'Salı' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Perşembe' })).toBeChecked();
-    expect(screen.queryByRole('button', { name: 'Oyumu geri al' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /oyumu geri al/ })).not.toBeInTheDocument();
   });
 
   it('gives no vote to a manager outside the scope', async () => {
@@ -237,11 +256,151 @@ it('lets a member add an idea, and says when theirs are ten', async () => {
       link: '',
     }),
   );
-  await waitFor(() => expect(api.getPoll).toHaveBeenCalledTimes(2));
+  // Once after the refusal, once after it was added
+  await waitFor(() => expect(api.getPoll).toHaveBeenCalledTimes(3));
+});
+
+describe('an idea whose answer was lost', () => {
+  const landed = poll({
+    options: [...poll().options, option({ id: 'o3', title: 'Roket', result: null })],
+  });
+
+  async function addRocket() {
+    await open(poll());
+    await userEvent.click(screen.getByRole('button', { name: 'Fikir ekle' }));
+    const drawer = within(await screen.findByRole('dialog', { name: 'Fikir ekle' }));
+    fireEvent.change(drawer.getByLabelText('Başlık'), { target: { value: 'Roket ' } });
+    api.addPollOption.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    return drawer;
+  }
+
+  it('is taken as added when core has it', async () => {
+    const drawer = await addRocket();
+    api.getPoll.mockResolvedValue(landed);
+    await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'Roket' })).toBeInTheDocument();
+    expect(api.addPollOption).toHaveBeenCalledTimes(1);
+  });
+
+  it('is looked for before it is sent again', async () => {
+    const drawer = await addRocket();
+    api.getPoll.mockRejectedValue(new TypeError('Failed to fetch'));
+    await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
+    expect(await drawer.findByRole('alert')).toHaveTextContent('Eklenemedi');
+    api.getPoll.mockResolvedValue(landed);
+    await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.addPollOption).toHaveBeenCalledTimes(1);
+  });
+
+  it('is sent again when core does not have it', async () => {
+    const drawer = await addRocket();
+    await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
+    expect(await drawer.findByRole('alert')).toBeInTheDocument();
+    api.addPollOption.mockResolvedValue(landed);
+    await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.addPollOption).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('a manager', () => {
   beforeEach(() => workspace('leader'));
+
+  const CLOSED = {
+    status: 'closed' as const,
+    closedAt: '2026-12-02T09:00:00Z',
+    can: { manage: true, vote: false, addOption: false },
+  };
+
+  async function closeWith(text: string, cause: unknown, read: Poll) {
+    await open(poll({ can: MANAGER }));
+    await userEvent.click(screen.getByRole('button', { name: 'Oylamayı kapat' }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    fireEvent.change(dialog.getByLabelText('Karar (isteğe bağlı)'), { target: { value: text } });
+    api.closePoll.mockRejectedValue(cause);
+    api.getPoll.mockResolvedValue(read);
+    await userEvent.click(dialog.getByRole('button', { name: 'Oylamayı kapat' }));
+  }
+  const alreadyClosed = new ProblemError(409, 'Conflict', { code: 'poll_closed' });
+
+  it('keeps the decision typed for a poll that closed meanwhile, to be saved on its own', async () => {
+    await closeWith(
+      'Drone yapılacak',
+      alreadyClosed,
+      poll({ ...CLOSED, outcome: 'Kol yapılacak' }),
+    );
+    const drawer = within(await screen.findByRole('dialog', { name: 'Karar' }));
+    expect(drawer.getByLabelText('Karar metni')).toHaveValue('Drone yapılacak');
+    expect(drawer.getByText(/Kararın henüz kaydedilmedi/)).toBeInTheDocument();
+    expect(drawer.getByText('Kol yapılacak')).toBeInTheDocument();
+    const saved = poll({ ...CLOSED, outcome: 'Drone yapılacak' });
+    api.updatePoll.mockResolvedValue(saved);
+    await userEvent.click(drawer.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(api.updatePoll).toHaveBeenCalledWith('airlab', 'p1', { outcome: 'Drone yapılacak' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText('Drone yapılacak')).toBeInTheDocument();
+  });
+
+  it('asks before that decision is dropped', async () => {
+    await closeWith('Drone yapılacak', alreadyClosed, poll(CLOSED));
+    await screen.findByRole('dialog', { name: 'Karar' });
+    await userEvent.keyboard('{Escape}');
+    expect(await screen.findByText('Kaydedilmemiş değişiklikler silinsin mi?')).toBeInTheDocument();
+  });
+
+  it('takes its own close whose answer was lost as done', async () => {
+    await closeWith(
+      'Drone yapılacak',
+      new TypeError('Failed to fetch'),
+      poll({ ...CLOSED, outcome: 'Drone yapılacak' }),
+    );
+    expect(await screen.findByRole('button', { name: 'Kararı düzenle' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('reads the poll again when an option could not be taken out', async () => {
+    await open(poll({ can: MANAGER }));
+    await userEvent.click(screen.getByRole('button', { name: 'Drone: eylemler' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Kaldır' }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    api.removePollOption.mockRejectedValue(new TypeError('Failed to fetch'));
+    api.getPoll.mockResolvedValue(poll({ can: MANAGER, options: [poll().options[1]] }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Kaldır' }));
+    expect(await dialog.findByRole('alert')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Drone')).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ['opens the task whose answer was lost', new TypeError('Failed to fetch')],
+    [
+      'links to the task somebody else made',
+      new ProblemError(409, 'Conflict', { code: 'option_has_task' }),
+    ],
+  ])('%s', async (_, cause) => {
+    await open(poll({ ...CLOSED, options: [option()] }));
+    await userEvent.click(screen.getByRole('button', { name: 'Drone: göreve çevir' }));
+    const drawer = within(await screen.findByRole('dialog', { name: 'Göreve çevir' }));
+    fireEvent.change(drawer.getByRole('textbox', { name: 'Son tarih' }), {
+      target: { value: '15.12.2026 23:59' },
+    });
+    api.optionToTask.mockRejectedValue(cause);
+    api.getPoll.mockResolvedValue(poll({ ...CLOSED, options: [option({ taskId: 't10' })] }));
+    await userEvent.click(drawer.getByRole('button', { name: 'Taslak görev aç' }));
+    if (cause instanceof ProblemError) {
+      expect(await drawer.findByRole('alert')).toHaveTextContent('zaten görevi var');
+      expect(
+        await screen.findByRole('link', { name: 'Drone: görevi aç', hidden: true }),
+      ).toHaveAttribute('href', '/my-teams/airlab/tasks/t10');
+      expect(mockPush).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/my-teams/airlab/tasks/t10'));
+    }
+  });
 
   it('changes one weight without touching the others', async () => {
     await open(poll({ can: MANAGER }));

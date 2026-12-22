@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@skylab-kulubu/skylcn-ui';
-import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
@@ -11,12 +11,13 @@ import { Switch } from '@/components/chrome/Switch';
 import { TextArea } from '@/components/chrome/TextArea';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { ScopePicker, initialScope } from '@/components/workspace/MeetingForms';
+import { TaskText } from '@/components/workspace/TaskText';
 import {
   workspacesApi,
   type Poll,
   type PollKind,
   type PollOption,
-  type Task,
+  type PollOptionInput,
   type WorkspaceSummary,
 } from '@/lib/api/workspaces';
 import {
@@ -28,11 +29,13 @@ import {
   POLL_TITLE_MAX,
   POLL_WEIGHT_MAX,
   VOTES,
+  answerLost,
   newPollBody,
   optionBody,
   pollChanges,
   pollForm,
   pollProblemMessage,
+  sameOption,
 } from '@/lib/team-polls';
 import { LINK_MAX } from '@/lib/team-tasks';
 import { istanbulLocalToIso } from '@/lib/team-workspace';
@@ -91,8 +94,10 @@ function FormDrawer<T>({
   title,
   action,
   initial,
+  unsaved = false,
   failure,
   onSend,
+  onFailed,
   children,
 }: {
   open: boolean;
@@ -101,9 +106,13 @@ function FormDrawer<T>({
   action: string;
   /** What each opening starts from. */
   initial: () => T;
+  /** What it starts from was typed elsewhere and is not saved: closing asks. */
+  unsaved?: boolean;
   failure: string;
   /** Sends it, told what the form opened with; a text it answers is what to correct first. */
   onSend: (form: T, start: T) => Promise<string | void>;
+  /** core refused it, or its answer was lost: what is on the page may be old. */
+  onFailed: () => void;
   children: (form: T, setForm: (form: T) => void) => ReactNode;
 }) {
   const [form, setForm] = useState<T>(initial);
@@ -133,13 +142,14 @@ function FormDrawer<T>({
       if (correct) setError(correct);
     } catch (cause) {
       setError(pollProblemMessage(cause, failure));
+      onFailed();
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Drawer open={open} onClose={onClose} title={title} dirty={dirty}>
+    <Drawer open={open} onClose={onClose} title={title} dirty={dirty || unsaved}>
       <form
         className="space-y-3"
         onSubmit={(event) => {
@@ -169,12 +179,14 @@ export function PollDrawer({
   summary,
   poll = null,
   onSaved,
+  onFailed,
 }: {
   open: boolean;
   onClose: () => void;
   summary: WorkspaceSummary;
   poll?: Poll | null;
   onSaved: (poll: Poll) => void;
+  onFailed: () => void;
 }) {
   const notify = useNotify();
   const teamId = summary.team.id;
@@ -199,6 +211,7 @@ export function PollDrawer({
           onSaved(saved);
         } else onClose();
       }}
+      onFailed={onFailed}
     >
       {(form, setForm) => {
         const ideas = form.kind === 'ideas';
@@ -303,22 +316,52 @@ export function PollDrawer({
   );
 }
 
-/** One more idea or choice on an open poll (core POST …/options). */
+/**
+ * One more idea or choice on an open poll (core POST …/options). When the answer is lost, the
+ * poll is read before the same one goes again, so it is not added twice.
+ */
 export function OptionDrawer({
   open,
   onClose,
   teamId,
   poll,
   onAdded,
+  onFailed,
 }: {
   open: boolean;
   onClose: () => void;
   teamId: string;
-  poll: Pick<Poll, 'id' | 'kind'>;
+  poll: Pick<Poll, 'id' | 'kind' | 'options'>;
   onAdded: () => void;
+  onFailed: () => void;
 }) {
   const notify = useNotify();
   const word = poll.kind === 'ideas' ? 'Fikir' : 'Seçenek';
+  // The one whose answer never came, and the options that were there before it
+  const lost = useRef<{ body: PollOptionInput; known: Set<string> } | null>(null);
+
+  async function landed(): Promise<boolean> {
+    const sent = lost.current;
+    if (!sent) return false;
+    const read = await workspacesApi.getPoll(teamId, poll.id);
+    return read.options.some(
+      (option) => !sent.known.has(option.id) && sameOption(sent.body, option),
+    );
+  }
+
+  async function add(body: PollOptionInput) {
+    if (lost.current && sameOption(lost.current.body, body)) {
+      if (await landed()) return;
+    } else lost.current = null;
+    try {
+      await workspacesApi.addPollOption(teamId, poll.id, body);
+    } catch (cause) {
+      if (!answerLost(cause)) throw cause;
+      lost.current ??= { body, known: new Set(poll.options.map((option) => option.id)) };
+      if (!(await landed().catch(() => false))) throw cause;
+    }
+  }
+
   return (
     <FormDrawer
       open={open}
@@ -330,10 +373,12 @@ export function OptionDrawer({
       onSend={async (form) => {
         const result = optionBody(form);
         if ('error' in result) return result.error;
-        await workspacesApi.addPollOption(teamId, poll.id, result.body);
+        await add(result.body);
+        lost.current = null;
         notify.success(`${word} eklendi`);
         onAdded();
       }}
+      onFailed={onFailed}
     >
       {(form, setForm) => (
         <>
@@ -371,14 +416,28 @@ export function OptionTaskDrawer({
   teamId,
   pollId,
   onMade,
+  onFailed,
 }: {
   /** The option to turn into a task; none while closed. */
   option: PollOption | null;
   onClose: () => void;
   teamId: string;
   pollId: string;
-  onMade: (task: Task) => void;
+  onMade: (taskId: string) => void;
+  onFailed: () => void;
 }) {
+  async function make(optionId: string, dueAt: string): Promise<string> {
+    try {
+      return (await workspacesApi.optionToTask(teamId, pollId, optionId, dueAt)).id;
+    } catch (cause) {
+      if (!answerLost(cause)) throw cause;
+      const read = await workspacesApi.getPoll(teamId, pollId).catch(() => null);
+      const made = read?.options.find((row) => row.id === optionId)?.taskId;
+      if (!made) throw cause;
+      return made;
+    }
+  }
+
   return (
     <FormDrawer
       open={option !== null}
@@ -391,8 +450,9 @@ export function OptionTaskDrawer({
         const dueAt = istanbulLocalToIso(local);
         if (!dueAt) return 'Son tarihi yaz.';
         if (new Date(dueAt).getTime() <= Date.now()) return 'Son tarih gelecekte olmalı.';
-        if (option) onMade(await workspacesApi.optionToTask(teamId, pollId, option.id, dueAt));
+        if (option) onMade(await make(option.id, dueAt));
       }}
+      onFailed={onFailed}
     >
       {(local, setLocal) => (
         <>
@@ -420,19 +480,26 @@ export function OutcomeField({ onChange }: { onChange: (text: string) => void })
   );
 }
 
-/** A closed poll's decision, written or corrected. */
+/**
+ * A closed poll's decision, written or corrected. `draft` is one typed for a close that somebody
+ * else, or the date, was ahead of: it opens here, not saved yet.
+ */
 export function OutcomeDrawer({
   open,
   onClose,
   teamId,
   poll,
+  draft,
   onSaved,
+  onFailed,
 }: {
   open: boolean;
   onClose: () => void;
   teamId: string;
   poll: Pick<Poll, 'id' | 'outcome'>;
+  draft: string | null;
   onSaved: (poll: Poll) => void;
+  onFailed: () => void;
 }) {
   const notify = useNotify();
   return (
@@ -442,21 +509,36 @@ export function OutcomeDrawer({
       title="Karar"
       action="Kaydet"
       failure="Kaydedilemedi"
-      initial={() => poll.outcome}
+      initial={() => draft ?? poll.outcome}
+      unsaved={draft !== null}
       onSend={async (outcome) => {
         const saved = await workspacesApi.updatePoll(teamId, poll.id, { outcome });
         notify.success('Karar kaydedildi');
         onSaved(saved);
       }}
+      onFailed={onFailed}
     >
       {(outcome, setOutcome) => (
-        <LongField
-          label="Karar metni"
-          value={outcome}
-          onChange={setOutcome}
-          rows={6}
-          maxLength={POLL_OUTCOME_MAX}
-        />
+        <>
+          {draft !== null ? (
+            <p className={cn('text-foreground', TEXT_SECONDARY)}>
+              Oylama bu arada kapandı. Kararın henüz kaydedilmedi.
+            </p>
+          ) : null}
+          {draft !== null && poll.outcome ? (
+            <div className="space-y-1">
+              <FieldLabel>Kayıtlı karar</FieldLabel>
+              <TaskText text={poll.outcome} />
+            </div>
+          ) : null}
+          <LongField
+            label="Karar metni"
+            value={outcome}
+            onChange={setOutcome}
+            rows={6}
+            maxLength={POLL_OUTCOME_MAX}
+          />
+        </>
       )}
     </FormDrawer>
   );

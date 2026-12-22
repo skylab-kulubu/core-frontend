@@ -203,6 +203,7 @@ export default function PollsPage() {
             setAdding(false);
             router.push(pollHref(teamId, poll.id));
           }}
+          onFailed={() => void load()}
         />
       ) : null}
     </div>
