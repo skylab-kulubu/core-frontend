@@ -62,6 +62,8 @@ function within(seconds: number): string {
  */
 export const SINGLE_STEP_MAX_BYTES = 20 * MIB;
 
+const SINGLE_STEP_TOO_LARGE = `Dosya çok büyük: sunucu tek seferde en fazla ${formatBytes(SINGLE_STEP_MAX_BYTES)} kabul ediyor.`;
+
 /**
  * Whether core refused an upload for the file itself (too large, wrong type),
  * so the next file of a batch may still fit. Any 413 counts, with or without
@@ -666,6 +668,8 @@ export function coreProblemMessage(
       return 'Gönderilen bilgiler okunamadı; alanları denetle, sürerse sayfayı yenile.';
     case 'body_too_large': {
       const max = Number(fields.max);
+      // The HTTP server's own ceiling (a file and its form), which an older core answers bare
+      if (max >= SINGLE_STEP_MAX_BYTES) return SINGLE_STEP_TOO_LARGE;
       const limit = max > 0 ? ` (en çok ${formatBytes(max)})` : '';
       return `Gönderilen bilgiler çok uzun${limit}; kısaltıp tekrar dene.`;
     }
@@ -715,9 +719,7 @@ export function coreProblemMessage(
       if (error.status === 413) {
         // Only a bare 413 is the HTTP server's single-step ceiling; a coded
         // one is some other limit this table does not know yet.
-        return error.code
-          ? 'Dosya çok büyük.'
-          : `Dosya çok büyük: sunucu tek seferde en fazla ${formatBytes(SINGLE_STEP_MAX_BYTES)} kabul ediyor.`;
+        return error.code ? 'Dosya çok büyük.' : SINGLE_STEP_TOO_LARGE;
       }
       if (TITLE_MESSAGES[error.title]) return TITLE_MESSAGES[error.title];
       return (

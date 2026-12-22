@@ -8,7 +8,7 @@ import {
 import { certificatesApi } from '@/lib/api/certificates';
 import { teamsApi } from '@/lib/api/teams';
 import { capabilitiesApi } from '@/lib/api/capabilities';
-import { ProblemError } from '@/lib/api/core';
+import { problemFromResponse, ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
 import { backgroundNaturalSize } from '@/lib/background-size';
 // The same golden table as certificate-placement.test.ts (core-backend's copy)
@@ -641,35 +641,42 @@ describe('CertificateTemplateEditor', () => {
     expect(backgroundImage()).toBeNull();
   });
 
-  it('says so when pdf-tools is down, keeps the saved placement and the PDF preview', async () => {
-    const user = userEvent.setup();
-    const down = new ProblemError(503, 'Service Unavailable', { code: 'pdf_tools_unavailable' });
-    (certificatesApi.assetInfo as jest.Mock).mockRejectedValue(down);
-    (certificatesApi.assetPreview as jest.Mock).mockRejectedValue(down);
-    (certificatesApi.updateTemplate as jest.Mock).mockImplementation(async (id, body) => ({
-      id,
-      draftLayout: body.layout,
-    }));
-    withPdfBackground({ backgroundPlacement: { fit: 'contain', x: 0.5, y: 0.5, scale: 1 } });
-    render(<CertificateTemplateEditor templateId="tpl-pdf" />);
+  it.each([
+    ['pdf_tools_unavailable', '{"title":"Service Unavailable","code":"pdf_tools_unavailable"}'],
+    ['no code', '{"title":"Service Unavailable"}'],
+    ['service_unavailable', '{"title":"Service Unavailable","code":"service_unavailable"}'],
+  ])(
+    'says so when pdf-tools is down (%s), keeps the saved placement and the PDF',
+    async (_, body) => {
+      const user = userEvent.setup();
+      const down = problemFromResponse(503, body);
+      (certificatesApi.assetInfo as jest.Mock).mockRejectedValue(down);
+      (certificatesApi.assetPreview as jest.Mock).mockRejectedValue(down);
+      (certificatesApi.updateTemplate as jest.Mock).mockImplementation(async (id, body) => ({
+        id,
+        draftLayout: body.layout,
+      }));
+      withPdfBackground({ backgroundPlacement: { fit: 'contain', x: 0.5, y: 0.5, scale: 1 } });
+      render(<CertificateTemplateEditor templateId="tpl-pdf" />);
 
-    await screen.findByDisplayValue('PDF şablon');
-    expect(await screen.findByText('PDF önizlemesi şu an üretilemiyor.')).toBeInTheDocument();
-    expect(document.querySelector('[data-background-skeleton]')).toBeNull();
-    // The PDF is still seen, in a frame as before
-    expect(screen.getByTitle('PDF arka plan önizlemesi')).toHaveAttribute(
-      'src',
-      expect.stringContaining('sertifika.pdf#page=1'),
-    );
-    expect(screen.queryByLabelText('Yerleşim')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /PDF önizle/ })).toBeEnabled();
+      await screen.findByDisplayValue('PDF şablon');
+      expect(await screen.findByText('PDF önizlemesi şu an üretilemiyor.')).toBeInTheDocument();
+      expect(document.querySelector('[data-background-skeleton]')).toBeNull();
+      // The PDF is still seen, in a frame as before
+      expect(screen.getByTitle('PDF arka plan önizlemesi')).toHaveAttribute(
+        'src',
+        expect.stringContaining('sertifika.pdf#page=1'),
+      );
+      expect(screen.queryByLabelText('Yerleşim')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /PDF önizle/ })).toBeEnabled();
 
-    await user.click(screen.getByRole('button', { name: /Taslağı kaydet/ }));
-    await waitFor(() => expect(certificatesApi.updateTemplate).toHaveBeenCalled());
-    expect(
-      (certificatesApi.updateTemplate as jest.Mock).mock.calls[0][1].layout.backgroundPlacement,
-    ).toEqual({ fit: 'contain', x: 0.5, y: 0.5, scale: 1 });
-  });
+      await user.click(screen.getByRole('button', { name: /Taslağı kaydet/ }));
+      await waitFor(() => expect(certificatesApi.updateTemplate).toHaveBeenCalled());
+      expect(
+        (certificatesApi.updateTemplate as jest.Mock).mock.calls[0][1].layout.backgroundPlacement,
+      ).toEqual({ fit: 'contain', x: 0.5, y: 0.5, scale: 1 });
+    },
+  );
 
   it('reads a PDF again on PDF önizle once pdf-tools is back', async () => {
     const user = userEvent.setup();
