@@ -13,9 +13,9 @@ describe('role labels', () => {
     expect(appRoleName('forms', 'skyforms:access')).toBe('Forms erişimi');
   });
 
-  it('names every client and role the panel assigns or a role group carries', () => {
-    const all = [...pairs.apps, ...pairs.roleGroups].flatMap(({ client, roles }) =>
-      roles.map((role) => ({ client, role })),
+  it('names every client and role the panel assigns, a role group carries or core defines', () => {
+    const all = [...pairs.apps, ...pairs.roleGroups, ...pairs.coreRoles].flatMap(
+      ({ client, roles }) => roles.map((role) => ({ client, role })),
     );
     const unnamed = all.filter(
       ({ client, role }) => appName(client) === client || roleName(role, client) === role,

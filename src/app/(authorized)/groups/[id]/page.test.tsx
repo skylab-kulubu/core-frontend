@@ -1641,6 +1641,43 @@ describe('Group Üyeler: role, term end and when added (Paket 2)', () => {
     expect(await screen.findByText('Üye eklendi: Ada L')).toBeInTheDocument();
   });
 
+  it('names a change made in Keycloak’s console and where it came from', async () => {
+    const byConsole = { id: 'm-1', displayName: '', basis: 'console', client: 'keycloak:master' };
+    (identityApi.groupAudit as jest.Mock).mockResolvedValue({
+      items: [
+        {
+          id: 'k1',
+          occurredAt: '2026-12-20T09:00:00Z',
+          action: 'group.roles',
+          outcome: 'ok',
+          actor: byConsole,
+          via: 'console',
+          group: { id: 'g1', path: '/UYELER/ARGE/WEBLAB', currentPath: '/UYELER/ARGE/WEBLAB' },
+        },
+        {
+          id: 'k2',
+          occurredAt: '2026-12-19T09:00:00Z',
+          action: 'member.add',
+          outcome: 'ok',
+          actor: byConsole,
+          via: 'console',
+          target: { id: 'u-ada', displayName: 'Ada L' },
+          group: {
+            id: 'g-lid',
+            path: '/UYELER/ARGE/WEBLAB/LIDERLER',
+            currentPath: '/UYELER/ARGE/WEBLAB/LIDERLER',
+          },
+        },
+      ],
+      next: null,
+    });
+    render(<GroupPage which="audit" />);
+    expect(await screen.findByText('Roller değişti')).toBeInTheDocument();
+    expect(screen.getByText('Yönetici hesabı · Keycloak konsolu')).toBeInTheDocument();
+    expect(screen.getByText('Üye eklendi: Ada L')).toBeInTheDocument();
+    expect(screen.getByText('Yönetici hesabı · Keycloak konsolu · LIDERLER')).toBeInTheDocument();
+  });
+
   it('warns on a Team without a Leader and leads to its Leaders page', async () => {
     (identityApi.managedGroups as jest.Mock).mockResolvedValue([
       {
