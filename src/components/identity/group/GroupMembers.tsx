@@ -41,6 +41,7 @@ import {
   MEMBER_CANDIDATE_MIN,
   usePickerSearch,
 } from '@/components/identity/use-person-search';
+import { useAuth } from '@/context/AuthContext';
 import { identityApi, type Person } from '@/lib/api/identity';
 import { isLeaderGroupPath } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
@@ -57,20 +58,24 @@ import {
 import { matchesQuery, paginateRows } from '@/lib/list-query';
 import { endLabel, statusKind, statusLabel } from '@/lib/management-terms';
 import { mapLimit } from '@/lib/map-limit';
+import {
+  REMOVALS_AT_ONCE,
+  refusalSummary,
+  removalProblem,
+  removalQuestion,
+  removeEach,
+} from '@/lib/member-removal';
 import { profilePictureSrc } from '@/lib/profile-picture';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useListParams } from '@/lib/ui/use-list-params';
 import { useNotify } from '@/lib/ui/use-notify';
 
-/** core refused some of the confirmed adds; the message says who and why. */
+/** core refused some of the confirmed people; the message says who and why. */
 class MembersRefused extends Error {}
 
 /** No active account matched: the person signs up first (ticket 08; ticket 09's invite replaces it). */
 const NO_CANDIDATE = "Kullanıcı yok. Kişinin önce my.yildizskylab.com'dan kaydolması gerekir.";
-
-const REMOVE_TEXT =
-  'Kişi bu grubun rollerini ve erişimlerini kaybeder. Bu ona e-postayla bildirilir. Yönetim gruplarındaki değişiklik ayrıca yöneticilere bildirilir.';
 
 /** How many member checks (and address reads) run at once for a selection. */
 const CHECKS_AT_ONCE = 3;
@@ -146,6 +151,7 @@ export function GroupMembers() {
     canReadAudit,
     reload,
   } = useGroupWorkspace();
+  const { user } = useAuth();
   const fits = useListFitsScreen();
   const router = useRouter();
   const search = useSearchParams();
@@ -170,6 +176,10 @@ export function GroupMembers() {
     ids: new Set(),
   });
   const [added, setAdded] = useState<Map<string, string>>(new Map());
+  // Why core kept the ones still chosen after a removal
+  const [kept, setKept] = useState<ReadonlyMap<string, string>>(new Map());
+  const [removing, setRemoving] = useState(false);
+  const commands = useRef<HTMLDivElement>(null);
 
   // core's candidate search: names, or a whole address; masked addresses; YTÜ warnings
   const memberSearch = usePickerSearch(
@@ -202,6 +212,18 @@ export function GroupMembers() {
       live = false;
     };
   }, [id, canReadAudit, members]);
+
+  // Leaving halfway would drop the removals not sent yet: the browser asks first
+  useEffect(() => {
+    if (!removing) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // Older browsers ask only when returnValue is set
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [removing]);
 
   const memberIds = useMemo(() => new Set(members.map((m) => m.id)), [members]);
   const roleOf = useMemo(() => {
@@ -361,58 +383,55 @@ export function GroupMembers() {
     });
   }
 
-  function askRemove(m: Person) {
+  /**
+   * Asks, then takes the people out, a few at once. The ones core refuses stay chosen, named in
+   * the question and with the reason on their row, and the question goes on with them.
+   */
+  function askRemove(people: Person[]) {
+    if (!people.length) return;
+    let left = people;
+    const question = () => removalQuestion(left, group, leaders, user?.id);
     confirm({
-      title: `${personName(m)} ${group.name} grubundan çıkarılsın mı?`,
-      description: REMOVE_TEXT,
+      ...question(),
       actionLabel: 'Gruptan çıkar',
       onConfirm: async () => {
-        await identityApi.removeMember(id, m.id);
-        forget([m.id]);
-        notify.success('Üye çıkarıldı');
-        await reload();
-      },
-      failure: 'Üye çıkarılamadı',
-    });
-  }
-
-  /** Takes the chosen ones out in order; the ones core refuses stay chosen and are named. */
-  function askRemoveChosen() {
-    const chosen = paged.slice.filter((m) => selection.selected.has(m.id) && removable(m));
-    if (!chosen.length) return;
-    let left = chosen;
-    confirm({
-      title:
-        chosen.length === 1
-          ? `${personName(chosen[0]!)} ${group.name} grubundan çıkarılsın mı?`
-          : `${chosen.length} kişi ${group.name} grubundan çıkarılsın mı?`,
-      description: REMOVE_TEXT,
-      actionLabel: 'Gruptan çıkar',
-      onConfirm: async () => {
-        const failures: string[] = [];
-        const removed: string[] = [];
-        for (const m of left) {
-          try {
-            await identityApi.removeMember(id, m.id);
-            removed.push(m.id);
-          } catch (err) {
-            failures.push(`${personName(m)}: ${coreProblemMessage(err, 'Üye çıkarılamadı')}`);
-          }
-        }
-        forget(removed);
-        left = left.filter((m) => !removed.includes(m.id));
-        if (removed.length) {
-          notify.success(
-            removed.length === 1 ? 'Üye çıkarıldı' : `${removed.length} üye çıkarıldı`,
+        setRemoving(true);
+        try {
+          const { removed, refused } = await removeEach(
+            left.map((m) => m.id),
+            // core takes a Leader's changes one at a time (429 for a second one)
+            canWrite ? REMOVALS_AT_ONCE : 1,
+            (userId) => identityApi.removeMember(id, userId),
           );
-          // The refused ones stay chosen for another try
-          for (const id of removed) selection.toggle(id);
-          await reload();
+          if (refused.size) {
+            // An answer that got lost may hide a removal: the list says who is out
+            const now = await identityApi.members(id).catch(() => null);
+            for (const userId of now ? [...refused.keys()] : []) {
+              if (now!.some((m) => m.id === userId)) continue;
+              refused.delete(userId);
+              removed.push(userId);
+            }
+          }
+          left = left.filter((m) => refused.has(m.id));
+          const reasons = new Map([...refused].map(([who, err]) => [who, removalProblem(err)]));
+          setKept(reasons);
+          forget(removed);
+          selection.drop(removed);
+          if (removed.length) {
+            notify.success(
+              removed.length === 1 ? 'Üye çıkarıldı' : `${removed.length} üye çıkarıldı`,
+            );
+            await reload();
+          }
+          if (left.length) throw new MembersRefused(refusalSummary(left, reasons));
+        } finally {
+          setRemoving(false);
         }
-        if (failures.length) throw new MembersRefused(failures.join(' '));
       },
-      failure: (err) =>
-        err instanceof MembersRefused ? err.message : coreProblemMessage(err, 'Üye çıkarılamadı'),
+      failure: (err) => (err instanceof MembersRefused ? err.message : removalProblem(err)),
+      afterFailure: question,
+      // The row or the bulk bar that asked is gone
+      focusAfter: () => commands.current?.querySelector('button'),
     });
   }
 
@@ -447,7 +466,14 @@ export function GroupMembers() {
           <Avatar name={personName(m)} email={m.email} src={profilePictureSrc(m)} size="sm" />
           <DataListTitle
             title={personName(m)}
-            subtitle={<span className={`${TEXT_SECONDARY} block truncate`}>{m.email}</span>}
+            subtitle={
+              <span className="min-w-0">
+                <span className={`${TEXT_SECONDARY} block truncate`}>{m.email}</span>
+                {selection.selected.has(m.id) && kept.has(m.id) ? (
+                  <span className="text-destructive block text-[13px]">{kept.get(m.id)}</span>
+                ) : null}
+              </span>
+            }
           />
         </span>
       ),
@@ -541,7 +567,7 @@ export function GroupMembers() {
               </MenuLinkItem>
             ) : null}
             {removable(m) ? (
-              <MenuItem icon={UserMinus} onClick={() => askRemove(m)}>
+              <MenuItem icon={UserMinus} onClick={() => askRemove([m])}>
                 Gruptan çıkar
               </MenuItem>
             ) : null}
@@ -561,15 +587,23 @@ export function GroupMembers() {
 
   return (
     <div className={cn('flex flex-col gap-3', fits && 'md:min-h-0 md:flex-1')}>
-      {selection.count ? (
-        <SelectionBar count={selection.count} onClear={selection.clear}>
-          <Command icon={UserMinus} label="Gruptan çıkar" onClick={askRemoveChosen} />
-        </SelectionBar>
-      ) : memberWrite ? (
-        <CommandBar label="Üye komutları">
-          <Command primary icon={UserPlus} label="Üye ekle" onClick={openPicker} />
-        </CommandBar>
-      ) : null}
+      <div ref={commands} className="contents">
+        {selection.count ? (
+          <SelectionBar count={selection.count} onClear={selection.clear}>
+            <Command
+              icon={UserMinus}
+              label="Gruptan çıkar"
+              onClick={() =>
+                askRemove(paged.slice.filter((m) => selection.selected.has(m.id) && removable(m)))
+              }
+            />
+          </SelectionBar>
+        ) : memberWrite ? (
+          <CommandBar label="Üye komutları">
+            <Command primary icon={UserPlus} label="Üye ekle" onClick={openPicker} />
+          </CommandBar>
+        ) : null}
+      </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1">
           <ListToolbar

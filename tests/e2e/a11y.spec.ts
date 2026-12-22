@@ -159,3 +159,72 @@ test.describe('Erişilebilirlik (axe, WCAG 2.2 AA)', () => {
     }
   }
 });
+
+test('üyeler: 375 genişlikte klavyeyle toplu çıkarma; kalanlar nedeniyle seçili', async ({
+  page,
+  baseURL,
+}) => {
+  const group = { id: 'g1', name: 'WEBLAB', path: '/UYELER/ARGE/WEBLAB' };
+  const member = (id: string, firstName: string) => ({
+    id: `aaaaaaaa-0000-4000-8000-0000000001${id}`,
+    firstName,
+    lastName: 'Karahasanoğlu',
+    email: `${firstName.toLowerCase()}.karahasanoglu@std.yildiz.edu.tr`,
+    sourceGroupPath: group.path,
+  });
+  // The stand-in refuses every write (404) and still lists them: nobody leaves
+  const core = sharedStandIn({
+    '/v1/users/me': {},
+    '/v1/users/me/shell': { products: [] },
+    '/v1/users/me/capabilities': {
+      can: APP_ALL,
+      otherTeams: { can: TEAM_ALL },
+      noOwnerTeam: { can: TEAM_ALL },
+      managedTeams: [],
+    },
+    '/v1/groups/g1': group,
+    '/v1/groups/g1/members': [member('01', 'Abdurrahman'), member('02', 'Beyza')],
+    '/v1/team-audit-records': { items: [], next: null },
+  });
+  await listen(core, PORT);
+  try {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await prefer(page, 'dark');
+    await signIn(page, baseURL!, {
+      id: 'aaaaaaaa-0000-4000-8000-000000000001',
+      first: 'Deneme',
+      last: 'Yönetici',
+      groups: ['/ADMIN'],
+    });
+    await page.goto('/groups/g1/members');
+    const box = page.getByRole('checkbox', { name: 'Abdurrahman Karahasanoğlu seç' });
+    await box.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Tab');
+    const remove = page.getByRole('toolbar').getByRole('button', { name: 'Gruptan çıkar' });
+    await remove.focus();
+    await page.keyboard.press('Enter');
+    const ask = page.getByRole('alertdialog');
+    await expect(ask.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(ask.getByRole('alert')).toContainText('Abdurrahman Karahasanoğlu:');
+    await page.keyboard.press('Escape');
+    await expect(ask).toHaveCount(0);
+    await expect(remove).toBeFocused();
+    await expect(box).toBeChecked();
+    await expect(page.getByText(/^Kayıt bulunamadı/)).toBeVisible();
+    await settle(page);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(WCAG_22_AA)
+      .include('main')
+      .analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html.slice(0, 200)}`)).toEqual([]);
+  } finally {
+    await close(core);
+  }
+});

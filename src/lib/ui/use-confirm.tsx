@@ -68,6 +68,11 @@ export type ConfirmRequest = {
    * drawer, not this dialog, decides where focus goes.
    */
   closesDrawer?: boolean;
+  /**
+   * Where focus goes after a success when the button that asked is gone with what was removed;
+   * back to that button without it.
+   */
+  focusAfter?: () => HTMLElement | null | undefined;
 };
 
 function failureText(request: ConfirmRequest, error: unknown): string {
@@ -187,7 +192,10 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
         role="alertdialog"
         data-slot="confirm-dialog"
         initialFocus={cancel}
-        finalFocus={() => !(succeeded.current && request?.closesDrawer)}
+        finalFocus={() => {
+          if (!succeeded.current) return true;
+          return request?.focusAfter?.() ?? !request?.closesDrawer;
+        }}
       >
         <DialogHeader className="pr-5">
           <DialogTitle>{request?.title ?? ''}</DialogTitle>

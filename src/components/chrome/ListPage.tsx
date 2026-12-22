@@ -457,10 +457,14 @@ export function useRowSelection(resetKey = '') {
         : new Set([...current, ...ids]),
     );
   }, []);
+  /** Leaves these out of the choice, chosen or not: rows that are gone. */
+  const drop = useCallback((ids: readonly string[]) => {
+    setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))));
+  }, []);
   const clear = useCallback(() => setSelected(new Set()), []);
   return useMemo(
-    () => ({ selected, count: selected.size, toggle, toggleAll, clear }),
-    [selected, toggle, toggleAll, clear],
+    () => ({ selected, count: selected.size, toggle, toggleAll, drop, clear }),
+    [selected, toggle, toggleAll, drop, clear],
   );
 }
 
