@@ -203,38 +203,40 @@ function AddEntrants({
   onAdded: () => void;
 }) {
   const [query, setQuery] = useState('');
-  const [rows, setRows] = useState<EntrantCandidate[]>([]);
+  // null until the list is first read: nothing is known of it, so no "0"
+  const [rows, setRows] = useState<EntrantCandidate[] | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [onlyIn, setOnlyIn] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // About the list, not the save: gone once the list is read again
-  const [listNote, setListNote] = useState<{ text: string; failed: boolean } | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  // Someone picked was an entrant already: said until the reader picks again, whatever they
+  // search meanwhile
+  const [taken, setTaken] = useState(false);
   const [saving, setSaving] = useState(false);
   // The search whose answer the list shows; an older one that comes late is left out
   const search = useRef(0);
   const { place, retry } = useRetryFocus();
 
-  /** Reads the list; false when it could not be read, which is then said with a retry. */
-  const read = useCallback(
-    async (failure?: string): Promise<boolean> => {
-      const turn = ++search.current;
-      try {
-        const found = await competitionsApi.candidates(competition.id, query);
-        if (turn === search.current) {
-          setRows(found);
-          setListNote(null);
-        }
-        return true;
-      } catch (err) {
-        if (turn === search.current) {
-          const text = failure ?? coreProblemMessage(err, 'Kayıtlar yüklenemedi');
-          setListNote({ text, failed: true });
-        }
-        return false;
+  const read = useCallback(async () => {
+    const turn = ++search.current;
+    try {
+      const found = await competitionsApi.candidates(competition.id, query);
+      if (turn === search.current) {
+        setRows(found);
+        setListError(null);
       }
-    },
-    [competition.id, query],
-  );
+    } catch (err) {
+      if (turn === search.current) {
+        setListError(coreProblemMessage(err, 'Kayıtlar yüklenemedi'));
+      }
+    }
+  }, [competition.id, query]);
+  // The search as it is now, for a save that ends after the reader typed on
+  const latestRead = useRef(read);
+  useEffect(() => {
+    latestRead.current = read;
+  }, [read]);
 
   useEffect(() => {
     if (!open) return;
@@ -246,24 +248,34 @@ function AddEntrants({
   }, [open, read]);
 
   useEffect(() => {
-    if (!open) {
-      setPicked(new Set());
-      setQuery('');
-      setError(null);
-      setListNote(null);
-    }
+    // Each opening and closing: a save that ends after closing leaves nothing for the next one
+    setPicked(new Set());
+    setQuery('');
+    setError(null);
+    setListError(null);
+    setTaken(false);
   }, [open]);
 
-  const shown = rows.filter((row) => !row.entrant && (!onlyIn || row.checkedIn));
-  const allIn = rows.filter((row) => !row.entrant && row.checkedIn).length;
+  const free = rows?.filter((row) => !row.entrant);
+  const shown = free?.filter((row) => !onlyIn || row.checkedIn) ?? [];
+  const listNote = listError
+    ? taken
+      ? 'Seçilenlerden biri zaten katılımcı; liste yenilenemedi.'
+      : listError
+    : taken
+      ? 'Seçilenlerden biri zaten katılımcı; liste yenilendi, yeniden seç.'
+      : null;
+
+  function pick(ids: ReadonlySet<string>) {
+    setPicked(ids);
+    setTaken(false);
+  }
 
   /** Someone picked was added meanwhile: the list anew, nothing picked. */
   async function pickAgain() {
     setPicked(new Set());
-    if (await read('Seçilenlerden biri zaten katılımcı; liste yenilenemedi.')) {
-      const text = 'Seçilenlerden biri zaten katılımcı; liste yenilendi, yeniden seç.';
-      setListNote({ text, failed: false });
-    }
+    await latestRead.current();
+    setTaken(true);
   }
 
   async function add() {
@@ -307,15 +319,19 @@ function AddEntrants({
             value={onlyIn ? 'in' : 'all'}
             onValueChange={(value) => setOnlyIn(value === 'in')}
             options={[
-              { value: 'in', label: 'Kapıdan girenler', count: allIn },
-              { value: 'all', label: 'Tümü', count: rows.filter((row) => !row.entrant).length },
+              {
+                value: 'in',
+                label: 'Kapıdan girenler',
+                count: free?.filter((row) => row.checkedIn).length,
+              },
+              { value: 'all', label: 'Tümü', count: free?.length },
             ]}
           />
           {shown.length ? (
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setPicked(new Set(shown.map((row) => row.ticketId)))}
+              onClick={() => pick(new Set(shown.map((row) => row.ticketId)))}
             >
               Hepsini seç
             </Button>
@@ -329,9 +345,16 @@ function AddEntrants({
         {listNote ? (
           <div className="flex flex-wrap items-center gap-2">
             <p role="alert" className="text-destructive text-sm">
-              {listNote.text}
+              {listNote}
             </p>
-            {listNote.failed ? <RetryButton onClick={() => retry(() => read())} /> : null}
+            {listError ? (
+              <RetryButton
+                onClick={() => {
+                  setTaken(false);
+                  retry(read);
+                }}
+              />
+            ) : null}
           </div>
         ) : null}
         {shown.length ? (
@@ -343,14 +366,11 @@ function AddEntrants({
                     type="checkbox"
                     className="accent-skylab-400 size-4"
                     checked={picked.has(row.ticketId)}
-                    onChange={() =>
-                      setPicked((current) => {
-                        const next = new Set(current);
-                        if (next.has(row.ticketId)) next.delete(row.ticketId);
-                        else next.add(row.ticketId);
-                        return next;
-                      })
-                    }
+                    onChange={() => {
+                      const next = new Set(picked);
+                      if (!next.delete(row.ticketId)) next.add(row.ticketId);
+                      pick(next);
+                    }}
                   />
                   <span className="text-foreground min-w-0 flex-1 truncate text-sm">
                     {row.displayName}
@@ -361,7 +381,7 @@ function AddEntrants({
               </li>
             ))}
           </ul>
-        ) : listNote?.failed ? null : (
+        ) : listError || !rows ? null : (
           <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
             {onlyIn ? 'Kapıdan giren, eklenmemiş kayıt yok' : 'Eklenmemiş kayıt yok'}
           </p>
@@ -523,12 +543,20 @@ export function CompetitionBoard({
 
   const current = competitions?.find((row) => row.id === openId) ?? null;
 
+  // The read whose answer the ranking shows, of the competition on screen; an older one that
+  // comes late, or a save that ends after another was picked, is left out
+  const boardRead = useRef(0);
+  const boardOf = useRef<string | null>(null);
   const loadBoard = useCallback(async () => {
-    if (!openId) return;
+    if (!openId || boardOf.current !== openId) return;
+    const turn = ++boardRead.current;
     try {
-      setBoard(await competitionsApi.leaderboard(openId));
+      const found = await competitionsApi.leaderboard(openId);
+      if (turn !== boardRead.current) return;
+      setBoard(found);
       setBoardError(null);
     } catch (err) {
+      if (turn !== boardRead.current) return;
       setBoardError(coreProblemMessage(err, 'Sıralama yüklenemedi'));
     }
   }, [openId]);
@@ -540,8 +568,12 @@ export function CompetitionBoard({
     setEntriesError(null);
     setHistory(false);
     setRowError(null);
+    boardOf.current = openId;
     void loadBoard();
-  }, [loadBoard]);
+    return () => {
+      boardRead.current += 1;
+    };
+  }, [openId, loadBoard]);
 
   // The read whose answer the history shows; an older one that comes late is left out
   const entriesRead = useRef(0);
