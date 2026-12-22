@@ -353,6 +353,63 @@ describe('a manager', () => {
     expect(page.queryByText('Tutanak bu arada değişti')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['the same text', 'Benim notum'],
+    ['more typed', 'Benim notum ve fazlası'],
+  ])('says so when somebody published its own lost save: %s', async (_, typed) => {
+    const page = await open(minutes());
+    const notes = page.getByLabelText('Notlar');
+    fireEvent.change(notes, { target: { value: 'Benim notum' } });
+    api.putMinutes.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const save = page.getByRole('button', { name: 'Kaydet' });
+    await userEvent.click(save);
+    expect(await page.findByRole('alert')).toBeInTheDocument();
+    fireEvent.change(notes, { target: { value: typed } });
+    api.putMinutes.mockRejectedValueOnce(changed);
+    api.getMinutes.mockResolvedValue(
+      minutes({ state: 'published', version: 5, notes: 'Benim notum' }),
+    );
+    await userEvent.click(save);
+    expect(await page.findByText('Tutanak bu arada yayımlandı')).toBeInTheDocument();
+    expect(notes).toHaveValue(typed);
+    expect(api.putMinutes).toHaveBeenCalledTimes(2);
+
+    // Saving over the published one is the reader's own choice
+    api.putMinutes.mockResolvedValue(minutes({ state: 'published', version: 6, notes: typed }));
+    await userEvent.click(page.getByRole('button', { name: 'Benimkini kaydet' }));
+    expect(api.putMinutes).toHaveBeenLastCalledWith(
+      'airlab',
+      'm1',
+      expect.objectContaining({ version: 5, notes: typed }),
+    );
+  });
+
+  it('forgets its lost save once another text was taken', async () => {
+    const page = await open(minutes());
+    const notes = page.getByLabelText('Notlar');
+    fireEvent.change(notes, { target: { value: 'Benim notum' } });
+    api.putMinutes.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const save = page.getByRole('button', { name: 'Kaydet' });
+    await userEvent.click(save);
+    expect(await page.findByRole('alert')).toBeInTheDocument();
+
+    api.putMinutes.mockRejectedValueOnce(changed);
+    api.getMinutes.mockResolvedValue(minutes({ version: 5, notes: 'Onun notu' }));
+    await userEvent.click(save);
+    await userEvent.click(await page.findByRole('button', { name: 'Günceli al' }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Değişiklikleri sil' }));
+    await waitFor(() => expect(notes).toHaveValue('Onun notu'));
+
+    // Somebody else now writes the very words of the save that was lost
+    fireEvent.change(notes, { target: { value: 'Başka bir not' } });
+    api.putMinutes.mockRejectedValueOnce(changed);
+    api.getMinutes.mockResolvedValue(minutes({ version: 6, notes: 'Benim notum' }));
+    await userEvent.click(save);
+    expect(await page.findByText('Tutanak bu arada değişti')).toBeInTheDocument();
+    expect(api.putMinutes).toHaveBeenCalledTimes(3);
+  });
+
   it('takes its own publishing whose answer was lost as done', async () => {
     const page = await open(minutes());
     api.publishMinutes.mockRejectedValue(
