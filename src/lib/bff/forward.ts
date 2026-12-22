@@ -67,13 +67,19 @@ const TITLES: Record<number, string> = {
   504: 'Gateway Timeout',
 };
 
-/** An answer of the BFF itself, as problem+json (RFC 9457), never the API's or Keycloak's words. */
-export function bffProblem(status: number, allow?: readonly string[]): Response {
+/**
+ * An answer of the BFF itself, as problem+json (RFC 9457), never the API's or Keycloak's words.
+ * `code` names the reason where the page has to tell it from the API's own answer of that status.
+ */
+export function bffProblem(status: number, allow?: readonly string[], code?: string): Response {
   const headers = dataHeaders();
   if (allow) headers.set('Allow', allow.join(', '));
   headers.set('Content-Type', 'application/problem+json');
   const title = TITLES[status] ?? 'Error';
-  return new Response(JSON.stringify({ type: 'about:blank', title, status }), { status, headers });
+  return new Response(JSON.stringify({ type: 'about:blank', title, status, code }), {
+    status,
+    headers,
+  });
 }
 
 /**
@@ -88,7 +94,7 @@ export function tokenTag(accessToken: string): string {
  * An abort signal that fires once `timeoutMs` pass without `touch()` (UPSTREAM_TIMEOUT_MS);
  * `stop()` ends the watch when the call is over.
  */
-function activityTimeout(timeoutMs: number) {
+export function activityTimeout(timeoutMs: number) {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stop = () => clearTimeout(timer);
@@ -151,6 +157,15 @@ export type ForwardedRequest = {
   signal: AbortSignal;
 };
 
+export type ForwardOptions = {
+  /** The token the answer's tag names, when it is not the one that goes out (product.ts). */
+  tagged?: string;
+  /** Answer headers that pass beside RESPONSE_HEADERS. */
+  alsoPass?: readonly string[];
+  /** The code of the problem when the API gives no answer (502, 504). */
+  unreachableCode?: string;
+};
+
 /**
  * Sends `request` to `upstream` as the signed-in admin and streams the answer back: its status and
  * body as the API gave them, with RESPONSE_HEADERS and the token's tag. A redirect is not followed
@@ -164,6 +179,7 @@ export async function forward(
   accessToken: string,
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
   timeoutMs: number = UPSTREAM_TIMEOUT_MS,
+  { tagged = accessToken, alsoPass = [], unreachableCode }: ForwardOptions = {},
 ): Promise<Response> {
   const method = request.method.toUpperCase();
   const headers = new Headers();
@@ -176,7 +192,7 @@ export async function forward(
   const failed = (status: number, error?: unknown) => {
     const name = error instanceof Error ? error.name : undefined;
     console.warn('BFF: call failed:', { api: upstream.api, method, status, error: name });
-    return bffProblem(status);
+    return bffProblem(status, undefined, status >= 500 ? unreachableCode : undefined);
   };
 
   const declared = request.headers.get('content-length');
@@ -219,11 +235,11 @@ export async function forward(
   }
 
   const out = dataHeaders();
-  for (const name of RESPONSE_HEADERS) {
+  for (const name of [...RESPONSE_HEADERS, ...alsoPass]) {
     const value = response.headers.get(name);
     if (value !== null) out.set(name, value);
   }
-  out.set(TOKEN_TAG_HEADER, tokenTag(accessToken));
+  out.set(TOKEN_TAG_HEADER, tokenTag(tagged));
   // Statuses that carry no body (a Response with one would throw), and HEAD
   const empty = method === 'HEAD' || [204, 205, 304].includes(response.status);
   if (empty || !response.body) {

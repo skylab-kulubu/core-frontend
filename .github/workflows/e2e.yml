@@ -79,6 +79,8 @@ jobs:
       E2E_CORE_PORT: '48701'
       # A page of another site (127.0.0.1 is not the same site as localhost)
       E2E_OTHER_SITE_PORT: '48703'
+      # A product and Keycloak's token endpoint, for the calls of a product's module
+      E2E_PRODUCT_PORT: '48704'
       PLAYWRIGHT_BASE_URL: http://localhost:3100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,6 +106,10 @@ jobs:
         env:
           AUTH_COOKIE_SECURE: 'false'
           CSP_ENFORCE: 'true'
+          # bff-product.spec.ts plays both; no redirect address, so no login goes there
+          OAUTH2_ISSUER: http://127.0.0.1:48704/realms/e2e
+          OAUTH2_CLIENT_ID: admin
+          SKYNOTIFY_API_URL: http://127.0.0.1:48704/notify
         run: |
           pnpm start -p 3100 > next.log 2>&1 &
           for _ in $(seq 1 60); do
@@ -113,7 +119,7 @@ jobs:
           cat next.log
           exit 1
       - name: Playwright
-        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/a11y.spec.ts tests/e2e/roles.spec.ts tests/e2e/panel-modules.spec.ts --project=chromium --workers=1
+        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/bff-product.spec.ts tests/e2e/a11y.spec.ts tests/e2e/roles.spec.ts tests/e2e/panel-modules.spec.ts --project=chromium --workers=1
       - name: Report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
