@@ -6,7 +6,8 @@ name: E2E
 # editor's revisions (If-Match, 412) across the server. jsdom sees none of that. Also the main
 # pages' accessibility with axe (WCAG 2.2 AA, dark and light theme; a11y.spec.ts) and what each
 # role (YK, DK, a Team's Leader, door staff) is offered: menu, events, write buttons
-# (roles.spec.ts). Chromium alone; a pull request runs it when the BFF, auth, the API client, the
+# (roles.spec.ts), and a product's module loaded into the panel (panel-modules.spec.ts, with the small
+# module of tests/e2e/module). Chromium alone; a pull request runs it when the BFF, auth, the API client, the
 # editor, the shell, the pages these specs read, the role rules or the dependencies change, main
 # always. Apart from the Jest check, beside it.
 on:
@@ -22,6 +23,13 @@ on:
       - 'src/components/news/**'
       - 'src/lib/api/news.ts'
       - 'src/components/layout/**'
+      - 'src/components/modules/**'
+      - 'src/lib/modules/**'
+      - 'src/lib/shell-apps.ts'
+      - 'src/lib/use-shell-apps.ts'
+      - 'src/app/(authorized)/\[module\]/**'
+      - 'src/app/(authorized)/not-found.tsx'
+      - 'packages/panel-modul/src/**'
       - 'src/components/chrome/**'
       - 'src/app/layout.tsx'
       - 'src/app/login/**'
@@ -83,6 +91,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Chromium
         run: pnpm exec playwright install --with-deps chromium
+      - name: Example module
+        # Its own packages, apart from the panel's: only this job builds a module
+        run: |
+          pnpm --dir tests/e2e/module install --ignore-workspace --frozen-lockfile
+          pnpm --dir tests/e2e/module build
       - name: Build
         run: pnpm build
       - name: Start
@@ -98,7 +111,7 @@ jobs:
           cat next.log
           exit 1
       - name: Playwright
-        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/a11y.spec.ts tests/e2e/roles.spec.ts --project=chromium --workers=1
+        run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/a11y.spec.ts tests/e2e/roles.spec.ts tests/e2e/panel-modules.spec.ts --project=chromium --workers=1
       - name: Report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,0 +1,7 @@
+/* Reaches past the module on purpose: the panel must not wear it once the module is left */
+h1 {
+  letter-spacing: 7px;
+}
+.example-page h1 {
+  letter-spacing: normal;
+}
