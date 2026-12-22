@@ -19,7 +19,7 @@ type Kept = {
 // One read per person a minute, in the page's memory, shared by every sidebar drawn meanwhile
 const kept = new Map<string, Kept>();
 
-/** Drops every kept answer (tests). */
+/** Drops every kept answer: the next read asks core again. */
 export function forgetShellApps(): void {
   kept.clear();
 }

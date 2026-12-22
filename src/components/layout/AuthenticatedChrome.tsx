@@ -9,10 +9,18 @@ import {
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { NewEventProvider } from '@/components/scheduling/NewEventProvider';
+import { ModuleHostProvider } from '@/components/modules/ModuleHostProvider';
+import { ModuleLeftovers } from '@/components/modules/ModuleLeftovers';
 import { useAuth } from '@/context/AuthContext';
 import { CapabilitiesProvider } from '@/lib/capabilities-context';
-import { chromeCrumbs, chromeDocumentTitle } from '@/lib/chrome-breadcrumbs';
+import {
+  chromeCrumbs,
+  chromeDocumentTitle,
+  documentTitle,
+  type ChromeCrumb,
+} from '@/lib/chrome-breadcrumbs';
 import { isFocusPath } from '@/lib/event-workspace';
+import { useOpenModule } from '@/lib/modules/host';
 import type { UserDto } from '@/types/api';
 import { AdminSearch, SearchTrigger } from './AdminSearch';
 import { AdminSidebar } from './AdminSidebar';
@@ -36,13 +44,18 @@ type AuthenticatedChromeProps = Readonly<{
 export const TRAIL_GIVES_WAY =
   '[&_ol>li:first-child:nth-last-child(2)]:shrink-0 [&_ol>li:last-child:nth-child(2)]:min-w-0 [&_ol>li:last-child:nth-child(2)]:shrink';
 
+/** A runtime module's trail: the product, then the page's name once the module has given it. */
+function useModuleCrumbs(pathname: string): ChromeCrumb[] | null {
+  const open = useOpenModule(pathname);
+  if (!open) return null;
+  const product = { href: open.prefix, label: open.name };
+  return open.title ? [product, { href: pathname, label: open.title }] : [product];
+}
+
 function ChromeTrail({ pathname }: { pathname: string }) {
-  return (
-    <Breadcrumbs
-      className={TRAIL_GIVES_WAY}
-      items={chromeCrumbs(pathname, useChromeCrumbNames())}
-    />
-  );
+  const names = useChromeCrumbNames();
+  const items = useModuleCrumbs(pathname) ?? chromeCrumbs(pathname, names);
+  return <Breadcrumbs className={TRAIL_GIVES_WAY} items={items} />;
 }
 
 /**
@@ -67,7 +80,11 @@ function TopBar({ pathname }: { pathname: string }) {
 
 /** Names the browser tab after the page, its record's name once the page has read it. */
 function DocumentTitle({ pathname }: { pathname: string }) {
-  const title = chromeDocumentTitle(pathname, useChromeCrumbNames());
+  const names = useChromeCrumbNames();
+  const inModule = useModuleCrumbs(pathname);
+  const title = inModule
+    ? documentTitle(inModule.map((crumb) => crumb.label))
+    : chromeDocumentTitle(pathname, names);
   useEffect(() => {
     const apply = () => {
       if (document.title !== title) document.title = title;
@@ -87,7 +104,9 @@ export function AuthenticatedChrome({ children, sidebarUser }: AuthenticatedChro
   const current = user ?? sidebarUser;
   return (
     <CapabilitiesProvider userId={current.id}>
-      <SignedInChrome current={current}>{children}</SignedInChrome>
+      <ModuleHostProvider user={current}>
+        <SignedInChrome current={current}>{children}</SignedInChrome>
+      </ModuleHostProvider>
     </CapabilitiesProvider>
   );
 }
@@ -101,7 +120,7 @@ function SignedInChrome({ children, current }: { children: React.ReactNode; curr
     <ChromeNavigationProvider value={navigationContext}>
       <ControlSizeProvider size="lg">
         <ExpiredTermsBanner />
-        {children}
+        <ModuleLeftovers>{children}</ModuleLeftovers>
       </ControlSizeProvider>
     </ChromeNavigationProvider>
   );

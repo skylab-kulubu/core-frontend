@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
+import { DEV_VERSION } from './src/lib/modules/registry';
 
 // Off unless the image is built with the playground (see the Dockerfile)
 const includePlayground = process.env.NEXT_PUBLIC_INCLUDE_PLAYGROUND === 'true';
@@ -77,6 +78,25 @@ const BROWSER_URLS = [
   'NEXT_PUBLIC_GITHUB_ACTIVITY_URL',
 ];
 
+/**
+ * Runtime modules served by their own dev server: `PANEL_MODULES_DEV=notify=http://localhost:3105`
+ * (comma-separated). That build takes the place of the one core names for the app, at an address
+ * of the panel's own origin as in production, without a digest (lib/modules/registry.ts).
+ */
+function devModules() {
+  const rows = (process.env.PANEL_MODULES_DEV ?? '')
+    .split(',')
+    .map((row) => row.trim().match(/^([a-z][a-z0-9-]{0,31})=(https?:\/\/localhost:\d+)\/?$/))
+    .filter((row) => row !== null);
+  return {
+    env: { NEXT_PUBLIC_PANEL_MODULES_DEV: rows.map(([, id]) => id).join(',') },
+    rewrites: rows.map(([, id, server]) => ({
+      source: `/_mf/${id}/${DEV_VERSION}/:path*`,
+      destination: `${server}/:path*`,
+    })),
+  };
+}
+
 export default function config(phase: string): NextConfig {
   if (phase !== PHASE_DEVELOPMENT_SERVER) return nextConfig;
   for (const name of BROWSER_URLS) {
@@ -87,12 +107,15 @@ export default function config(phase: string): NextConfig {
       );
     }
   }
+  const modules = devModules();
+  const forwarded = [sandboxApi, ...modules.rewrites];
   return {
     ...nextConfig,
+    env: modules.env,
     async rewrites() {
       const own = await nextConfig.rewrites!();
-      if (Array.isArray(own)) return [...own, sandboxApi];
-      return { ...own, afterFiles: [...(own.afterFiles ?? []), sandboxApi] };
+      if (Array.isArray(own)) return [...own, ...forwarded];
+      return { ...own, afterFiles: [...(own.afterFiles ?? []), ...forwarded] };
     },
   };
 }
