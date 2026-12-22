@@ -1,9 +1,19 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import type http from 'node:http';
 import { extname, join } from 'node:path';
-import { APP_ALL, close, listen, prefer, signIn, standInCore, TEAM_ALL } from './support/stand-in';
+import {
+  APP_ALL,
+  close,
+  listen,
+  prefer,
+  settle,
+  signIn,
+  standInCore,
+  TEAM_ALL,
+} from './support/stand-in';
 
 /**
  * The panel as the host of a product's module (packages/panel-modul), in a real browser: a small
@@ -279,6 +289,8 @@ test.describe('Modül', () => {
   test('kapanırken bozulan modül paneli götürmez; stili ve adı arkasında kalmaz', async ({
     page,
   }) => {
+    const logged: string[] = [];
+    page.on('console', (message) => logged.push(message.text()));
     await page.goto('/notify/breaks-when-left');
     await expect(page).toHaveTitle('Notify · Bırakırken bozulan · SKY LAB');
     await expect(page.locator('link[rel="stylesheet"][href*="/_mf/notify/"]')).toHaveCount(1);
@@ -289,6 +301,7 @@ test.describe('Modül', () => {
     await expect(page).toHaveTitle(/^Kullanıcılar/);
     await expect(users).not.toHaveCSS('letter-spacing', '7px');
     await expect(page.getByText('Beklenmeyen bir hata oluştu')).toHaveCount(0);
+    expect(logged.some((line) => line.includes('failed while closing'))).toBe(true);
 
     await nav(page).getByRole('link', { name: 'Gönderimler' }).click();
     await expect(heading(page, 'Gönderimler')).toBeVisible();
@@ -318,6 +331,36 @@ test.describe('Modül', () => {
     await card.getByRole('button', { name: 'Yeniden dene' }).click();
     await expect.poll(() => asked.some((path) => path.includes('sha-9f8e7d6'))).toBe(true);
   });
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`kart ve menü erişilebilir (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
+      page,
+    }) => {
+      await prefer(page, theme);
+      const violations = async () => {
+        await settle(page);
+        const { violations: found } = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+          .analyze();
+        return (
+          found
+            .flatMap(({ id, nodes }) => nodes.map(({ html }) => `${id}: ${html}`))
+            // skylcn-ui's own switcher, as a11y.spec.ts knows it
+            .filter((line) => !line.includes('aria-label="Kulüp konsolları"'))
+        );
+      };
+      await page.goto('/notify/sends/0');
+      await expect(nav(page).getByRole('link', { name: 'Kişiler' })).toBeVisible();
+      await expect(heading(page, 'Bahar tanışması')).toBeVisible();
+      expect(await violations()).toEqual([]);
+
+      live = record(undefined, { contract: 2 });
+      await page.reload();
+      await expect(page.getByRole('alert').filter({ hasText: 'Notify yüklenemedi' })).toBeVisible();
+      await expect(failedMenu(page)).toBeVisible();
+      expect(await violations()).toEqual([]);
+    });
+  }
 
   test('modülü olmayan kişi modül çalıştırıcısını indirmez', async ({ page }) => {
     live = undefined;

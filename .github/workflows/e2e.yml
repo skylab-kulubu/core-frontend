@@ -99,9 +99,11 @@ jobs:
       - name: Build
         run: pnpm build
       - name: Start
-        # Plain cookie names over http (the specs sign in with them)
+        # Plain cookie names over http (the specs sign in with them); the policy binds, as in
+        # production
         env:
           AUTH_COOKIE_SECURE: 'false'
+          CSP_ENFORCE: 'true'
         run: |
           pnpm start -p 3100 > next.log 2>&1 &
           for _ in $(seq 1 60); do

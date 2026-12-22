@@ -186,7 +186,7 @@ function Group({ label, rows }: { label: string; rows: ReactNode }) {
     <div role="group" aria-label={label} className="flex flex-col gap-1">
       <span
         aria-hidden
-        className="text-muted-foreground/80 truncate px-2.5 pt-2 text-xs transition-opacity group-data-collapsed/sidebar:opacity-0"
+        className="text-muted-foreground truncate px-2.5 pt-2 text-xs transition-opacity group-data-collapsed/sidebar:opacity-0"
       >
         {label}
       </span>
