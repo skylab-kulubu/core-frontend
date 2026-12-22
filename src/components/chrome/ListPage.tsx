@@ -469,6 +469,8 @@ export function useRowSelection(resetKey = '') {
 }
 
 const CHECKBOX = 'accent-skylab-400 size-3.5 shrink-0';
+/** 24px around the box: a near miss would open the row's link under it. */
+const CHECKBOX_AREA = 'grid size-6 place-items-center';
 
 /**
  * A DataList column of checkboxes: one per row and one in the header for the rows
@@ -481,7 +483,7 @@ export function selectionColumn<T>({
   nameOf,
 }: {
   selection: ReturnType<typeof useRowSelection>;
-  /** The ids of the rows on the page shown, for the header's box. */
+  /** The ids of the rows on the page shown that can be chosen; the others have no box. */
   pageIds: readonly string[];
   idOf: (row: T) => string;
   /** Names each box for screen readers: "<name> seç". */
@@ -495,27 +497,32 @@ export function selectionColumn<T>({
     label: 'Seç',
     interactive: true,
     header: (
-      <input
-        type="checkbox"
-        className={CHECKBOX}
-        aria-label="Sayfadakilerin hepsini seç"
-        checked={all}
-        // Some of the page chosen: neither ticked nor empty
-        ref={(box) => {
-          if (box) box.indeterminate = some;
-        }}
-        onChange={() => selection.toggleAll(pageIds)}
-      />
+      <label className={CHECKBOX_AREA}>
+        <input
+          type="checkbox"
+          className={CHECKBOX}
+          aria-label="Sayfadakilerin hepsini seç"
+          checked={all}
+          // Some of the page chosen: neither ticked nor empty
+          ref={(box) => {
+            if (box) box.indeterminate = some;
+          }}
+          onChange={() => selection.toggleAll(pageIds)}
+        />
+      </label>
     ),
-    cell: (row) => (
-      <input
-        type="checkbox"
-        className={CHECKBOX}
-        aria-label={`${nameOf(row)} seç`}
-        checked={selection.selected.has(idOf(row))}
-        onChange={() => selection.toggle(idOf(row))}
-      />
-    ),
+    cell: (row) =>
+      pageIds.includes(idOf(row)) ? (
+        <label className={CHECKBOX_AREA}>
+          <input
+            type="checkbox"
+            className={CHECKBOX}
+            aria-label={`${nameOf(row)} seç`}
+            checked={selection.selected.has(idOf(row))}
+            onChange={() => selection.toggle(idOf(row))}
+          />
+        </label>
+      ) : null,
   };
 }
 

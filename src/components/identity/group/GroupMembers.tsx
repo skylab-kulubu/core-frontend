@@ -468,9 +468,17 @@ export function GroupMembers() {
             title={personName(m)}
             subtitle={
               <span className="min-w-0">
-                <span className={`${TEXT_SECONDARY} block truncate`}>{m.email}</span>
+                <span className={`${TEXT_SECONDARY} block truncate`}>
+                  {/* A phone has no room for the role column */}
+                  {columns.isShown('role') && roleOf(m) !== 'member' ? (
+                    <span className="sm:hidden">{`${MEMBER_ROLE_LABELS[roleOf(m)]} · `}</span>
+                  ) : null}
+                  {m.email}
+                </span>
                 {selection.selected.has(m.id) && kept.has(m.id) ? (
-                  <span className="text-destructive block text-[13px]">{kept.get(m.id)}</span>
+                  <span className="text-destructive block text-[13px] break-words">
+                    {kept.get(m.id)}
+                  </span>
                 ) : null}
               </span>
             }
@@ -483,6 +491,7 @@ export function GroupMembers() {
           {
             id: 'role',
             width: '7.5rem',
+            from: 'sm' as const,
             header: 'Rol',
             cell: (m: Person) => {
               const role = roleOf(m);

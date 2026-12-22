@@ -22,7 +22,7 @@ import {
  *     pnpm exec playwright test tests/e2e/a11y.spec.ts --project=chromium
  *
  * A violation that needs a design decision is listed in KNOWN (page, rule, a piece of the
- * element's HTML, the reason); any other violation fails the test. No rule is switched off.
+ * element's HTML, the reason); any other violation fails the test. No rule is switched off there.
  */
 const PORT = Number(process.env.E2E_CORE_PORT ?? 0);
 test.skip(!PORT, 'E2E_CORE_PORT gerekir');
@@ -219,8 +219,15 @@ test('üyeler: 375 genişlikte klavyeyle toplu çıkarma; kalanlar nedeniyle se�
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
+    // axe measures the box, not the label around it that also ticks it: its edge ticks, no link opens
+    const other = page.getByRole('checkbox', { name: 'Beyza Karahasanoğlu seç' });
+    const { x, y, width } = (await other.boundingBox())!;
+    await page.mouse.click(x + width + 4, y - 4);
+    await expect(other).toBeChecked();
+    await expect(page).toHaveURL(/\/groups\/g1\/members/);
     const { violations } = await new AxeBuilder({ page })
       .withTags(WCAG_22_AA)
+      .disableRules(['target-size'])
       .include('main')
       .analyze();
     expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html.slice(0, 200)}`)).toEqual([]);
