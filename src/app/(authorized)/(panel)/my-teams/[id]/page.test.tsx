@@ -322,3 +322,40 @@ it('has no link to every task from a Sub-team’s figure, and says a card is not
   await user.click(screen.getByRole('button', { name: 'Cem Örnek' }));
   expect(await screen.findByText('Bu kişinin kartını göremezsin.')).toBeInTheDocument();
 });
+
+it('keeps the running period’s attention list on a page left open for hours', async () => {
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  workspace('leader');
+  render(<MyTeamPage />);
+  expect(await screen.findByText('Dikkat isteyen üyeler')).toBeInTheDocument();
+  const opened = Date.now();
+  try {
+    jest.setSystemTime(opened + 2 * 3_600_000);
+    await user.click(screen.getByRole('button', { name: 'Ada Örnek' }));
+    await screen.findByRole('dialog');
+    expect(screen.getByText('Dikkat isteyen üyeler')).toBeInTheDocument();
+    expect(screen.getByText('Son 28 günde 9 aktif')).toBeInTheDocument();
+  } finally {
+    jest.setSystemTime(opened);
+  }
+});
+
+it('tells whoever reads every card that the person has no record', async () => {
+  api.progress.mockRejectedValue(new ProblemError(404, 'Not Found'));
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  workspace('leader');
+  render(<MyTeamPage />);
+  await user.click(await screen.findByRole('button', { name: 'Cem Örnek' }));
+  expect(await screen.findByText('Bu kişinin bu dönemde kaydı yok.')).toBeInTheDocument();
+});
+
+it('keeps the day boxes when a link’s only day is cleared', async () => {
+  window.history.replaceState(null, '', '/my-teams/airlab?from=2026-11-01');
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  workspace('leader');
+  render(<MyTeamPage />);
+  await user.clear(await screen.findByLabelText('İlk gün'));
+  await waitFor(() => expect(api.report).toHaveBeenLastCalledWith('airlab', {}));
+  expect(screen.getByLabelText('İlk gün')).toHaveValue('');
+  expect(screen.getByLabelText('Son gün')).toBeInTheDocument();
+});

@@ -121,7 +121,7 @@ export function AssignmentRows({
 
 type CardState =
   | { kind: 'loading' }
-  | { kind: 'ready'; progress: MemberProgress }
+  | { kind: 'ready'; progress: MemberProgress; past: boolean }
   | { kind: 'failed'; message: string };
 
 /**
@@ -133,6 +133,7 @@ export function MemberCard({
   userId,
   name,
   period,
+  whole,
   onClose,
   onPrev,
   onNext,
@@ -143,6 +144,8 @@ export function MemberCard({
   /** Their name as the board knows it; without it the card's own answer names them. */
   name?: string;
   period: PeriodQuery;
+  /** The reader reads everybody's card: a missing one has no record, it is not kept from them. */
+  whole: boolean;
   onClose: () => void;
   onPrev?: () => void;
   onNext?: () => void;
@@ -157,17 +160,19 @@ export function MemberCard({
     setState({ kind: 'loading' });
     try {
       const progress = await workspaceReportApi.progress(teamId, userId, { season, from, to });
-      if (mine === round.current) setState({ kind: 'ready', progress });
+      if (mine === round.current) {
+        setState({ kind: 'ready', progress, past: isPast(progress.period, new Date()) });
+      }
     } catch (cause) {
       if (mine !== round.current) return;
       setState({
         kind: 'failed',
         message: coreProblemMessage(cause, 'Üye kartı yüklenemedi', {
-          404: 'Bu kişinin kartını göremezsin.',
+          404: whole ? 'Bu kişinin bu dönemde kaydı yok.' : 'Bu kişinin kartını göremezsin.',
         }),
       });
     }
-  }, [teamId, userId, season, from, to]);
+  }, [teamId, userId, season, from, to, whole]);
 
   useEffect(() => {
     void load();
@@ -196,7 +201,7 @@ export function MemberCard({
           <ObjectCard title="Devam">
             <AttendanceFigures
               attendance={progress.attendance}
-              past={isPast(progress.period, now)}
+              past={state.kind === 'ready' && state.past}
             />
           </ObjectCard>
           <ObjectCard title="Toplantılar">

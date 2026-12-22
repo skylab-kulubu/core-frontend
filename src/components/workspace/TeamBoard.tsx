@@ -72,7 +72,8 @@ function useBoardFilters(): [BoardFilters, (change: Partial<BoardFilters>) => vo
   return [filters, set];
 }
 
-type Held = { report: TeamReport; query: ReportQuery };
+/** `past` is told once, when the answer comes: a page left open does not turn its period old. */
+type Held = { report: TeamReport; query: ReportQuery; past: boolean };
 
 /**
  * The Team's board for whom reads its report: figures against the weeks before, the weekly
@@ -132,7 +133,7 @@ export function TeamBoard({
     try {
       const report = await workspaceReportApi.report(teamId, query);
       if (mine !== round.current) return;
-      heldNow.current = { report, query };
+      heldNow.current = { report, query, past: isPast(report.period, new Date()) };
       setHeld(heldNow.current);
     } catch (cause) {
       if (mine !== round.current) return;
@@ -186,7 +187,7 @@ export function TeamBoard({
   const report = held?.report ?? null;
   const period = report?.period;
   const people = report?.people ?? [];
-  const past = period ? isPast(period, new Date()) : false;
+  const past = held?.past ?? false;
   const open = panelNeighbours(people, panel, (person) => person.userId);
 
   const byDays = range || Boolean(from || to);
@@ -211,6 +212,12 @@ export function TeamBoard({
   function pickPeriod(value: string) {
     setRange(value === RANGE);
     setFilters(value === RANGE ? { season: '' } : { season: value, from: '', to: '' });
+  }
+
+  /** The day boxes stay while a day is cleared, also where a link brought them. */
+  function pickDay(change: Partial<BoardFilters>) {
+    setRange(true);
+    setFilters({ season: '', ...change });
   }
 
   return (
@@ -252,7 +259,7 @@ export function TeamBoard({
                 className="w-36"
                 value={from}
                 max={to || undefined}
-                onChange={(event) => setFilters({ season: '', from: event.target.value })}
+                onChange={(event) => pickDay({ from: event.target.value })}
               />
               <Field
                 type="date"
@@ -260,7 +267,7 @@ export function TeamBoard({
                 className="w-36"
                 value={to}
                 min={from || undefined}
-                onChange={(event) => setFilters({ season: '', to: event.target.value })}
+                onChange={(event) => pickDay({ to: event.target.value })}
               />
             </>
           ) : null}
@@ -307,6 +314,7 @@ export function TeamBoard({
         userId={panel}
         name={open.row ? personName(open.row) : undefined}
         period={query}
+        whole={whole}
         onClose={() => setList({ panel: null })}
         onPrev={open.prev ? () => setList({ panel: open.prev }) : undefined}
         onNext={open.next ? () => setList({ panel: open.next }) : undefined}
