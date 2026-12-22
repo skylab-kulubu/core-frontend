@@ -77,10 +77,40 @@ describe('useShellApps', () => {
     await wait(SHELL_FAILURE_TTL_MS);
     expect(get).toHaveBeenCalledTimes(2);
     expect(result.current).toBeNull();
+    // The second failure in a row waits twice as long
+    await wait(SHELL_FAILURE_TTL_MS);
+    expect(get).toHaveBeenCalledTimes(2);
     await wait(SHELL_FAILURE_TTL_MS);
     expect(names(result.current)).toEqual(['admin']);
     await wait(10 * SHELL_TTL_MS);
     expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it('waits a minute at most between failures in a row', async () => {
+    get.mockRejectedValue(new Error('timeout'));
+    renderHook(() => useShellApps('u1'));
+    await wait(0);
+    for (const seconds of [10, 20, 40, 60, 60]) {
+      const asked = get.mock.calls.length;
+      await wait(seconds * 1000 - 1);
+      expect(get).toHaveBeenCalledTimes(asked);
+      await wait(1);
+      expect(get).toHaveBeenCalledTimes(asked + 1);
+    }
+  });
+
+  it('does not ask while the tab is hidden, and asks once it is shown', async () => {
+    const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    get.mockRejectedValueOnce(new Error('timeout'));
+    get.mockResolvedValue(ANSWER);
+    const { result } = renderHook(() => useShellApps('u1'));
+    await wait(10 * SHELL_TTL_MS);
+    expect(get).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await wait(0);
+    expect(names(result.current)).toEqual(['admin']);
+    hidden.mockRestore();
   });
 
   it('shows an answer another part of the page asked for', async () => {

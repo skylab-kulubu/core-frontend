@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { SummaryStrip } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
@@ -78,6 +78,16 @@ const SECTION_ICONS: Record<AppSection, LucideIcon> = {
 
 const RECENT = 3;
 
+// skylcn-ui's list shows a column from xl (1280px) at the latest. Beside the app's menu the names
+// have no room for Atayan there, so it waits for this; Denetim kaydı says who assigned either way
+const BY_FROM = '(min-width: 90rem)';
+const hasRoomForBy = () => window.matchMedia(BY_FROM).matches;
+function onRoomChange(changed: () => void) {
+  const query = window.matchMedia(BY_FROM);
+  query.addEventListener('change', changed);
+  return () => query.removeEventListener('change', changed);
+}
+
 const rowId = (row: AppAssignment) => `${row.type}:${row.id}:${row.role}`;
 
 /**
@@ -106,6 +116,7 @@ export default function AppPage() {
   const [audit, setAudit] = useState<AppAuditEntry[] | null>(null);
   const [auditFailed, setAuditFailed] = useState(false);
   const [adding, setAdding] = useState(false);
+  const roomForBy = useSyncExternalStore(onRoomChange, hasRoomForBy, () => false);
 
   const load = useCallback(async () => {
     try {
@@ -226,12 +237,11 @@ export default function AppPage() {
         <span className="text-secondary-foreground text-sm tabular-nums">{row.members}</span>
       ),
     },
-    ...(data.auditVisible
+    ...(data.auditVisible && roomForBy
       ? [
           {
             id: 'by',
             width: '10rem',
-            from: 'xl' as const,
             header: 'Atayan',
             cell: (row: AppAssignment) => {
               const by = assignedBy(row);
