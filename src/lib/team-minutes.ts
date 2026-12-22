@@ -58,6 +58,16 @@ export function sameMinutes(a: MinutesForm, b: MinutesForm): boolean {
   return a.notes === b.notes && a.decisions === b.decisions && a.chairId === b.chairId;
 }
 
+/** The same text once core has cleaned it: line ends, outer blanks and empty lines aside. */
+export function sameWritten(a: MinutesForm, b: MinutesForm): boolean {
+  const clean = (form: MinutesForm): MinutesForm => ({
+    notes: form.notes.replace(/\r\n?/g, '\n').trim(),
+    decisions: decisionLines(form.decisions).join('\n'),
+    chairId: form.chairId,
+  });
+  return sameMinutes(clean(a), clean(b));
+}
+
 export function emptyMinutes(form: MinutesForm): boolean {
   return !form.notes.trim() && !decisionLines(form.decisions).length;
 }

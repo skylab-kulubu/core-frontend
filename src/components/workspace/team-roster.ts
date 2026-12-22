@@ -71,6 +71,33 @@ export function useTeamRoster(summary: Summary | null, enabled = true): RosterPe
   return roster;
 }
 
+/**
+ * The people of the Sub-teams `scope` names, each roster read on its own: the Team's roster names
+ * one Sub-team for a person who sits in two. One that cannot be read is left out.
+ */
+export function useScopePeople(
+  scope: readonly string[],
+  enabled = true,
+): Pick<RosterPerson, 'id' | 'name'>[] {
+  const [people, setPeople] = useState<RosterPerson[]>([]);
+  const key = scope.join(',');
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const ids = key ? key.split(',') : [];
+    void Promise.all(ids.map((id) => identityApi.members(id).catch(() => []))).then((rosters) => {
+      if (!live) return;
+      const map = new Map<string, RosterPerson>();
+      for (const person of rosters.flat()) add(map, person, undefined);
+      setPeople([...map.values()]);
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, enabled]);
+  return people;
+}
+
 /** "CV, RL": the Sub-teams a person sits in, by name. */
 export function subTeamNames(
   person: RosterPerson | undefined,

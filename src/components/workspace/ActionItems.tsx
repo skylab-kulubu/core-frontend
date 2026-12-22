@@ -180,9 +180,7 @@ export function ActionItemDrawer({
           />
         </label>
         {people.length ? null : (
-          <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-            Ekibin üye listesi okunamadı; kişi seçilemiyor.
-          </p>
+          <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Seçilebilecek kişi yok.</p>
         )}
         {error ? (
           <p role="alert" className="text-destructive text-sm">

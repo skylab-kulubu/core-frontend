@@ -25,10 +25,13 @@ jest.mock('@/components/workspace/TeamWorkspace', () => ({
 const ROSTER = [
   { id: 'u1', name: 'Ada Ateş', subTeams: ['cv'] },
   { id: 'u2', name: 'Berk Koç', subTeams: ['rl'] },
+  { id: 'u3', name: 'Cem Tan', subTeams: ['rl'] },
 ];
+let mockScoped: { id: string; name: string }[] = [];
 jest.mock('@/components/workspace/team-roster', () => ({
   ...jest.requireActual('@/components/workspace/team-roster'),
   useTeamRoster: (_: unknown, enabled: boolean) => (enabled ? ROSTER : []),
+  useScopePeople: (scope: string[]) => (scope.length ? mockScoped : []),
 }));
 jest.mock('@/lib/api/workspaces', () => ({
   ...jest.requireActual('@/lib/api/workspaces'),
@@ -63,6 +66,15 @@ async function open(read: Minutes) {
   return page;
 }
 
+/** An answer held back until the test gives it. */
+function held<T>() {
+  let give!: (value: T) => void;
+  const promise = new Promise<T>((resolve) => {
+    give = resolve;
+  });
+  return { promise, give };
+}
+
 const changed = new ProblemError(409, 'Conflict', { code: 'minutes_changed' });
 
 beforeAll(() => {
@@ -71,6 +83,8 @@ beforeAll(() => {
 afterAll(() => jest.useRealTimers());
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.setSystemTime(new Date('2026-12-02T09:00:00Z'));
+  mockScoped = [];
   workspace('leader');
   api.getMeeting.mockResolvedValue(meeting());
 });
@@ -230,13 +244,126 @@ describe('a manager', () => {
     );
   });
 
-  it('offers only the people of the meeting’s scope for an action item', async () => {
+  it('offers the meeting’s scope and who came for an action item', async () => {
     api.getMeeting.mockResolvedValue(meeting({ scope: ['cv'] }));
+    // In CV and in RL; the Team's roster names only one of them
+    mockScoped = [{ id: 'u9', name: 'Zeynep Uçar' }];
     const page = await open(minutes());
     await userEvent.click(page.getByRole('button', { name: 'Aksiyon maddesi ekle' }));
     const drawer = within(await screen.findByRole('dialog'));
     const options = within(drawer.getByLabelText('Kişi')).getAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['Seç', 'Ada Ateş']);
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Seç',
+      'Ada Ateş',
+      'Berk Koç',
+      'Zeynep Uçar',
+    ]);
+  });
+
+  it('gives no reason it does not know when nobody can be chosen', async () => {
+    api.getMeeting.mockResolvedValue(meeting({ scope: ['cv'] }));
+    mockScoped = [];
+    const page = await open(
+      minutes({ participants: { counts: minutes().participants.counts, people: [] } }),
+    );
+    await userEvent.click(page.getByRole('button', { name: 'Aksiyon maddesi ekle' }));
+    const drawer = within(await screen.findByRole('dialog'));
+    expect(drawer.getByText('Seçilebilecek kişi yok.')).toBeInTheDocument();
+  });
+
+  it('puts an old read failure away once correcting begins', async () => {
+    const page = await open(minutes({ state: 'published' }));
+    api.getMinutes.mockRejectedValueOnce(new ProblemError(503, 'x'));
+    await userEvent.click(page.getByRole('button', { name: 'Yenile' }));
+    expect(await page.findByRole('button', { name: 'Tekrar dene' })).toBeInTheDocument();
+    await userEvent.click(page.getByRole('button', { name: 'Düzenle' }));
+    expect(page.queryByRole('button', { name: 'Tekrar dene' })).not.toBeInTheDocument();
+  });
+
+  it('shows a read that answers late beside the text typed meanwhile', async () => {
+    const page = await open(minutes({ state: 'published' }));
+    const late = held<Minutes>();
+    api.getMinutes.mockReturnValueOnce(late.promise);
+    await userEvent.click(page.getByRole('button', { name: 'Yenile' }));
+    await userEvent.click(page.getByRole('button', { name: 'Düzenle' }));
+    fireEvent.change(page.getByLabelText('Notlar'), { target: { value: 'Yarım not' } });
+    await act(async () => late.give(minutes({ state: 'published', version: 5, notes: 'Onun' })));
+    expect(page.getByLabelText('Notlar')).toHaveValue('Yarım not');
+    expect(page.getByText('Tutanak bu arada değişti')).toBeInTheDocument();
+  });
+
+  it('keeps what is typed after the question was left when publishing answers late', async () => {
+    const page = await open(minutes());
+    const late = held<Minutes>();
+    api.publishMinutes.mockReturnValue(late.promise);
+    await userEvent.click(page.getByRole('button', { name: 'Yayımla' }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Yayımla' }));
+    act(() => void jest.advanceTimersByTime(26_000));
+    await userEvent.click(await dialog.findByRole('button', { name: 'Vazgeç' }));
+    fireEvent.change(page.getByLabelText('Notlar'), { target: { value: 'Sonradan yazdım' } });
+    await act(async () => late.give(minutes({ state: 'published', version: 4 })));
+    expect(await page.findByText('Yayımlandı')).toBeInTheDocument();
+    expect(page.getByLabelText('Notlar')).toHaveValue('Sonradan yazdım');
+    // Its next save is over the published version
+    api.putMinutes.mockResolvedValue(minutes({ state: 'published', version: 5 }));
+    await userEvent.click(page.getByRole('button', { name: 'Kaydet' }));
+    expect(api.putMinutes).toHaveBeenLastCalledWith(
+      'airlab',
+      'm1',
+      expect.objectContaining({ version: 4, notes: 'Sonradan yazdım' }),
+    );
+  });
+
+  it('takes its own save whose answer was lost as saved', async () => {
+    const page = await open(minutes());
+    fireEvent.change(page.getByLabelText('Notlar'), { target: { value: 'Benim notum \n' } });
+    api.putMinutes.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const save = page.getByRole('button', { name: 'Kaydet' });
+    await userEvent.click(save);
+    expect(await page.findByRole('alert')).toBeInTheDocument();
+    api.putMinutes.mockRejectedValueOnce(changed);
+    api.getMinutes.mockResolvedValue(minutes({ version: 4, notes: 'Benim notum' }));
+    await userEvent.click(save);
+    await waitFor(() => expect(page.getByLabelText('Notlar')).toHaveValue('Benim notum'));
+    expect(page.queryByText('Tutanak bu arada değişti')).not.toBeInTheDocument();
+    expect(page.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('saves on over its own lost save when more was typed', async () => {
+    const page = await open(minutes());
+    fireEvent.change(page.getByLabelText('Notlar'), { target: { value: 'Bir' } });
+    api.putMinutes.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const save = page.getByRole('button', { name: 'Kaydet' });
+    await userEvent.click(save);
+    expect(await page.findByRole('alert')).toBeInTheDocument();
+    fireEvent.change(page.getByLabelText('Notlar'), { target: { value: 'Bir iki' } });
+    api.putMinutes
+      .mockRejectedValueOnce(changed)
+      .mockResolvedValueOnce(minutes({ version: 5, notes: 'Bir iki' }));
+    api.getMinutes.mockResolvedValue(minutes({ version: 4, notes: 'Bir' }));
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(api.putMinutes).toHaveBeenLastCalledWith(
+        'airlab',
+        'm1',
+        expect.objectContaining({ version: 4, notes: 'Bir iki' }),
+      ),
+    );
+    expect(page.queryByText('Tutanak bu arada değişti')).not.toBeInTheDocument();
+  });
+
+  it('takes its own publishing whose answer was lost as done', async () => {
+    const page = await open(minutes());
+    api.publishMinutes.mockRejectedValue(
+      new ProblemError(409, 'Conflict', { code: 'minutes_published' }),
+    );
+    api.getMinutes.mockResolvedValue(minutes({ state: 'published', version: 4 }));
+    await userEvent.click(page.getByRole('button', { name: 'Yayımla' }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Yayımla' }));
+    expect(await page.findByRole('button', { name: 'Düzenle' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   });
 
   it('waits for the meeting to begin', async () => {
