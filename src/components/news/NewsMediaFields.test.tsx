@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { NewsAttachmentsField, SCAN_POLL_MS } from '@/components/news/NewsMediaFields';
 import { mediaApi, type Media } from '@/lib/api/media';
 
+jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 jest.mock('@/lib/api/media', () => ({
   mediaApi: { upload: jest.fn(), get: jest.fn(), list: jest.fn() },
 }));

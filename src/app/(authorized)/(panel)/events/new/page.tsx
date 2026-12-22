@@ -23,6 +23,7 @@ import { eventFormIssue } from '@/lib/events-view';
 import { formHandoffFromSearch } from '@/lib/event-forms';
 import {
   clearEventDraft,
+  eventDraftStorage,
   ensureReservedEventId,
   restoreEventEditor,
   writeEventDraft,
@@ -69,13 +70,12 @@ function NewEventPageContent() {
   const guard = useUnsavedChanges(dirty && !saving, {
     // "Değişiklikleri sil" drops the kept draft too: the next visit starts empty
     onDiscard: () => {
-      if (typeof window !== 'undefined') clearEventDraft(sessionStorage, window.location.href);
+      clearEventDraft(eventDraftStorage(user?.id), window.location.href);
     },
   });
 
   function persist(next: EventFormState) {
-    if (typeof window === 'undefined') return;
-    writeEventDraft(sessionStorage, window.location.href, next);
+    writeEventDraft(eventDraftStorage(user?.id), window.location.href, next);
   }
 
   function updateForm(next: EventFormState) {
@@ -120,12 +120,15 @@ function NewEventPageContent() {
     const empty = emptyEventForm(privileged ? '' : (leaderTeams[0] ?? ''));
     blank.current = empty;
     const restored = ensureReservedEventId(
-      newEventForm(restoreEventEditor(sessionStorage, window.location.href, empty, handoff), empty),
+      newEventForm(
+        restoreEventEditor(eventDraftStorage(user?.id), window.location.href, empty, handoff),
+        empty,
+      ),
     );
     setForm(restored);
     persist(restored);
     setReady(true);
-  }, [searchParams, privileged, capabilitiesReady]);
+  }, [searchParams, privileged, capabilitiesReady, user?.id]);
 
   if (!capabilitiesReady) return <PageSkeleton variant="detail" />;
   if (!canCreate) {
@@ -163,8 +166,7 @@ function NewEventPageContent() {
             setError(null);
             try {
               const id = await saveEventWithSeason(form);
-              if (typeof window !== 'undefined')
-                clearEventDraft(sessionStorage, window.location.href);
+              clearEventDraft(eventDraftStorage(user?.id), window.location.href);
               notify.success('Etkinlik oluşturuldu');
               guard.allowLeave();
               router.push(`/events/${id}`);
