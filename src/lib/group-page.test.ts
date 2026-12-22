@@ -152,12 +152,17 @@ describe('the audit record in words', () => {
     expect(auditByline({ actor: actor('console', 'Ada L'), via: 'console' })).toBe(
       'Ada L · Keycloak konsolu',
     );
-    // An account of Keycloak's own: core knows no name for it
+    // An account of Keycloak's administrators: core knows no name for it
     expect(auditByline({ actor: actor('console', '', 'keycloak:master'), via: 'console' })).toBe(
       'Yönetici hesabı · Keycloak konsolu',
     );
+    // A service account, or a person core has never seen
+    expect(auditByline({ actor: actor('console', '', 'keycloak:realm'), via: 'console' })).toBe(
+      'Adsız hesap · Keycloak konsolu',
+    );
+    // An automation: nobody sat at the console
     expect(auditByline({ actor: actor('console', '', 'keycloak:reconcile'), via: 'console' })).toBe(
-      'Sistem · Keycloak konsolu',
+      'Sistem',
     );
     expect(auditByline({ actor: actor('system') })).toBe('Sistem');
   });

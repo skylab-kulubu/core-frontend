@@ -250,13 +250,18 @@ const AUDIT_BASES: Record<string, string> = {
   system: 'Sistem',
   event_editor: 'Etkinliği düzenleyen',
   door_staff: 'Kapı görevlisi',
-  console: 'Yönetici hesabı',
+  // A service account, or a person core has never seen: the row does not say which
+  console: 'Adsız hesap',
 };
+
+/** What signed in to Keycloak for a console row: its own administrators' realm, or an automation. */
+const KEYCLOAK_ADMINS = 'keycloak:master';
+const KEYCLOAK_AUTOMATION = 'keycloak:reconcile';
 
 export function auditActorLabel(actor: TeamAuditRecord['actor']): string {
   if (actor?.displayName) return actor.displayName;
-  // An automation of Keycloak's own set-up, not a person at its console
-  if (actor?.client === 'keycloak:reconcile') return AUDIT_BASES.system!;
+  if (actor?.client === KEYCLOAK_AUTOMATION) return 'Sistem';
+  if (actor?.client === KEYCLOAK_ADMINS) return 'Yönetici hesabı';
   return AUDIT_BASES[actor?.basis ?? ''] ?? 'Bilinmeyen kişi';
 }
 
@@ -275,7 +280,9 @@ export function auditViaLabel(via: string | null | undefined): string | null {
 
 /** Who made a change and, when not directly in the panel, from where: "Ada L · Davet". */
 export function auditByline(row: Pick<TeamAuditRecord, 'actor' | 'via'>): string {
-  return [auditActorLabel(row.actor), auditViaLabel(row.via)].filter(Boolean).join(' · ');
+  // Nobody sat at the console for an automation's change
+  const via = row.actor?.client === KEYCLOAK_AUTOMATION ? null : auditViaLabel(row.via);
+  return [auditActorLabel(row.actor), via].filter(Boolean).join(' · ');
 }
 
 const AUDIT_OUTCOMES: Record<TeamAuditRecord['outcome'], string> = {
