@@ -34,8 +34,9 @@ function markReload(): boolean {
 /**
  * Loads the page again, once, when it is older than the server; true when it does. Otherwise the
  * caller's error screen stays: a second failure within five minutes, storage closed (nothing would
- * stop a loop), no connection, any other error. The reload is an ordinary one, so a form's
- * `beforeunload` question is still asked.
+ * stop a loop), no connection, any other error.
+ * The error screen has already taken the place of what broke, a form in it included; only a form
+ * mounted outside it can still have the browser ask (`beforeunload`).
  */
 export function recoverFromVersionSkew(error: unknown, reload: () => void): boolean {
   if (!isVersionSkew(error) || window.navigator.onLine === false || !markReload()) return false;
