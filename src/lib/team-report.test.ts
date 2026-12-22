@@ -21,9 +21,9 @@ it('asks core for whole days in Istanbul, the last one included', () => {
   });
 });
 
-it('leaves a day it cannot read out of the filters', () => {
+it('leaves out a day it cannot read, and the Season beside a day it can', () => {
   expect(readBoardFilters(new URLSearchParams('from=dün&to=2026-11-30&season=s1'))).toEqual({
-    season: 's1',
+    season: '',
     from: '',
     to: '2026-11-30',
     scope: '',

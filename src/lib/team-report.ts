@@ -34,10 +34,13 @@ export function readBoardFilters(params: Pick<URLSearchParams, 'get'>): BoardFil
     const value = params.get(key) ?? '';
     return DAY.test(value) ? value : '';
   };
+  const from = day('from');
+  const to = day('to');
   return {
-    season: params.get('season') ?? '',
-    from: day('from'),
-    to: day('to'),
+    // Days stand in place of a Season: both would count only what is in the two
+    season: from || to ? '' : (params.get('season') ?? ''),
+    from,
+    to,
     scope: params.get('scope') ?? '',
   };
 }
@@ -96,10 +99,18 @@ export function changeText(
     : { text: `−${-points} puan`, tone: 'negative' };
 }
 
-/** "Son 4 hafta %90, önceki 4 hafta %85". */
-export function trendText(trend: Pick<AttendanceTrend, 'recent' | 'previous'>): string | null {
+/** Whether the period is over: core counts it as of its end, not of now (an hour for the clocks). */
+export function isPast(period: Pick<ReportPeriod, 'asOf'>, now: Date): boolean {
+  return now.getTime() - new Date(period.asOf).getTime() > 3_600_000;
+}
+
+/** "Son 4 hafta %90, önceki 4 hafta %85"; of a period that is over, its last four weeks. */
+export function trendText(
+  trend: Pick<AttendanceTrend, 'recent' | 'previous'>,
+  past = false,
+): string | null {
   if (trend.recent.rate === null) return null;
-  const recent = `Son 4 hafta ${percentText(trend.recent.rate)}`;
+  const recent = `${past ? 'Dönemin son 4 haftası' : 'Son 4 hafta'} ${percentText(trend.recent.rate)}`;
   return trend.previous.rate === null
     ? recent
     : `${recent}, önceki 4 hafta ${percentText(trend.previous.rate)}`;

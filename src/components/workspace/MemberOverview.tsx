@@ -11,6 +11,7 @@ import { CheckInForm } from '@/components/workspace/CheckInForm';
 import { AssignmentRows, TaskFigures } from '@/components/workspace/MemberCard';
 import { useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
 import { useAuth } from '@/context/AuthContext';
+import { ProblemError } from '@/lib/api/core';
 import { workspaceReportApi, type MemberProgress } from '@/lib/api/workspace-report';
 import { seasonsApi } from '@/lib/api/seasons';
 import { workspacesApi, type AttendanceRate, type Meeting } from '@/lib/api/workspaces';
@@ -47,6 +48,7 @@ export function MemberOverview() {
   const [now, setNow] = useState(() => new Date());
   const userId = useAuth().user?.id;
   const [progress, setProgress] = useState<MemberProgress | null>(null);
+  const [noCard, setNoCard] = useState(false);
   const [progressError, setProgressError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -83,7 +85,12 @@ export function MemberOverview() {
         setProgress(answer);
         setProgressError(null);
       })
-      .catch((cause) => live && setProgressError(coreProblemMessage(cause, 'Yüklenemedi')));
+      .catch((cause) => {
+        if (!live) return;
+        // An older core has no cards: the overview stays as it was
+        if (cause instanceof ProblemError && cause.status === 404) setNoCard(true);
+        else setProgressError(coreProblemMessage(cause, 'Yüklenemedi'));
+      });
     return () => {
       live = false;
     };
@@ -167,27 +174,29 @@ export function MemberOverview() {
           )}
         </ObjectCard>
       </div>
-      <ObjectCard title="Görevlerim" href={tasksHref(teamId)} linkLabel="Hepsi">
-        {progressError ? (
-          <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
-            {progressError}
-          </p>
-        ) : !progress ? (
-          <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>Yükleniyor…</p>
-        ) : progress.period.noSeason ? (
-          <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Bugün dönem yok.</p>
-        ) : (
-          <>
-            <TaskFigures tasks={progress.tasks} />
-            <AssignmentRows
-              teamId={teamId}
-              assignments={progress.assignments}
-              limit={HISTORY}
-              now={now}
-            />
-          </>
-        )}
-      </ObjectCard>
+      {noCard ? null : (
+        <ObjectCard title="Görevlerim" href={tasksHref(teamId)} linkLabel="Hepsi">
+          {progressError ? (
+            <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
+              {progressError}
+            </p>
+          ) : !progress ? (
+            <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>Yükleniyor…</p>
+          ) : progress.period.noSeason ? (
+            <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Bugün dönem yok.</p>
+          ) : (
+            <>
+              <TaskFigures tasks={progress.tasks} />
+              <AssignmentRows
+                teamId={teamId}
+                assignments={progress.assignments}
+                limit={HISTORY}
+                now={now}
+              />
+            </>
+          )}
+        </ObjectCard>
+      )}
       <ObjectCard title="Yoklama geçmişim">
         {held.length ? (
           <ul className="divide-border-subtle flex flex-col divide-y">

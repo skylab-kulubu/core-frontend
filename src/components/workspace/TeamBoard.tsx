@@ -15,6 +15,7 @@ import { AttendanceMatrix } from '@/components/workspace/AttendanceMatrix';
 import { MemberCard } from '@/components/workspace/MemberCard';
 import { TeamReportDownload } from '@/components/workspace/TeamReportDownload';
 import type { TeamWorkspaceValue } from '@/components/workspace/TeamWorkspace';
+import { ProblemError } from '@/lib/api/core';
 import { seasonsApi, type Season } from '@/lib/api/seasons';
 import { workspaceReportApi, type ReportQuery, type TeamReport } from '@/lib/api/workspace-report';
 import { coreProblemMessage } from '@/lib/core-problems';
@@ -22,6 +23,7 @@ import {
   answersQuery,
   attentionText,
   changeText,
+  isPast,
   percentText,
   personName,
   readBoardFilters,
@@ -77,7 +79,14 @@ type Held = { report: TeamReport; query: ReportQuery };
  * attendance, who needs attention, who came to which meeting and how the tasks were handed in.
  * A Sub-team's Leader sees their own Sub-team's.
  */
-export function TeamBoard({ workspace }: { workspace: TeamWorkspaceValue }) {
+export function TeamBoard({
+  workspace,
+  onMissing,
+}: {
+  workspace: TeamWorkspaceValue;
+  /** core has no report for this Team (404: an older core, or the workspace just closed). */
+  onMissing: () => void;
+}) {
   const { teamId, summary } = workspace;
   const role = summary?.role ?? workspace.team.role;
   const whole = readsWholeReport(role);
@@ -89,6 +98,10 @@ export function TeamBoard({ workspace }: { workspace: TeamWorkspaceValue }) {
   const [held, setHeld] = useState<Held | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [seasonsRead, setSeasonsRead] = useState(false);
+  const [named, setNamed] = useState<Pick<Season, 'id' | 'name'> | null>(null);
+  const missing = useRef(onMissing);
+  missing.current = onMissing;
   const heldNow = useRef<Held | null>(null);
   const round = useRef(0);
 
@@ -105,7 +118,8 @@ export function TeamBoard({ workspace }: { workspace: TeamWorkspaceValue }) {
       .list()
       .then((rows) => live && setSeasons(rows ?? []))
       // Without the list the board still reads the Season of now and a range of days
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => live && setSeasonsRead(true));
     return () => {
       live = false;
     };
@@ -124,6 +138,10 @@ export function TeamBoard({ workspace }: { workspace: TeamWorkspaceValue }) {
       if (mine !== round.current) return;
       heldNow.current = null;
       setHeld(null);
+      if (cause instanceof ProblemError && cause.status === 404) {
+        missing.current();
+        return;
+      }
       setError(
         coreProblemMessage(cause, 'Ekip raporu yüklenemedi', {
           403: 'Bu raporu görmeye yetkin yok.',
@@ -151,20 +169,44 @@ export function TeamBoard({ workspace }: { workspace: TeamWorkspaceValue }) {
     void load();
   }, [ready, teamId, query, load]);
 
+  // An archived Season is not in the list; the address may still name one
+  const unlisted = seasonsRead && season && !seasons.some((row) => row.id === season) ? season : '';
+  useEffect(() => {
+    if (!unlisted) return;
+    let live = true;
+    seasonsApi
+      .get(unlisted)
+      .then((row) => live && setNamed(row))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [unlisted]);
+
   const report = held?.report ?? null;
   const period = report?.period;
   const people = report?.people ?? [];
+  const past = period ? isPast(period, new Date()) : false;
   const open = panelNeighbours(people, panel, (person) => person.userId);
+
+  const byDays = range || Boolean(from || to);
 
   /** The card's link names its Season: without one a former member's card may not be found. */
   function openCard(userId: string) {
-    if (!season && !from && !to && period?.seasonId) setFilters({ season: period.seasonId });
+    if (!season && !byDays && period?.seasonId) setFilters({ season: period.seasonId });
     setList({ panel: userId });
   }
 
-  const byDays = range || Boolean(from || to);
   const seasonValue = byDays ? RANGE : season || period?.seasonId || '';
   const listed = seasons.some((row) => row.id === seasonValue);
+
+  const unlistedLabel = period?.noSeason
+    ? 'Dönem seç'
+    : !season
+      ? 'Bu dönem'
+      : named?.id === season
+        ? named.name
+        : 'Seçili dönem';
 
   function pickPeriod(value: string) {
     setRange(value === RANGE);
@@ -194,9 +236,7 @@ export function TeamBoard({ workspace }: { workspace: TeamWorkspaceValue }) {
             value={seasonValue}
             onChange={(event) => pickPeriod(event.target.value)}
           >
-            {listed || byDays ? null : (
-              <option value={seasonValue}>{period?.noSeason ? 'Dönem seç' : 'Bu dönem'}</option>
-            )}
+            {listed || byDays ? null : <option value={seasonValue}>{unlistedLabel}</option>}
             {seasons.map((row) => (
               <option key={row.id} value={row.id}>
                 {row.name}
@@ -212,7 +252,7 @@ export function TeamBoard({ workspace }: { workspace: TeamWorkspaceValue }) {
                 className="w-36"
                 value={from}
                 max={to || undefined}
-                onChange={(event) => setFilters({ from: event.target.value })}
+                onChange={(event) => setFilters({ season: '', from: event.target.value })}
               />
               <Field
                 type="date"
@@ -220,7 +260,7 @@ export function TeamBoard({ workspace }: { workspace: TeamWorkspaceValue }) {
                 className="w-36"
                 value={to}
                 min={from || undefined}
-                onChange={(event) => setFilters({ to: event.target.value })}
+                onChange={(event) => setFilters({ season: '', to: event.target.value })}
               />
             </>
           ) : null}
@@ -245,14 +285,15 @@ export function TeamBoard({ workspace }: { workspace: TeamWorkspaceValue }) {
           className={cn('flex min-w-0 flex-col gap-4', loading && 'opacity-60')}
           aria-busy={loading}
         >
-          <Figures report={report} teamId={teamId} />
+          <Figures report={report} teamId={teamId} past={past} />
           <div className="grid min-w-0 gap-4 lg:grid-cols-3">
-            <div className="min-w-0 lg:col-span-2">
+            <div className={cn('min-w-0', past ? 'lg:col-span-3' : 'lg:col-span-2')}>
               <ChartBoundary title="Haftalık devam">
                 <WeeklyAttendance weeks={report.attendance.weeks} />
               </ChartBoundary>
             </div>
-            <AttentionCard report={report} onPerson={openCard} />
+            {/* Who needs a Leader now; a period that is over has nobody to call */}
+            {past ? null : <AttentionCard report={report} onPerson={openCard} />}
           </div>
           <AttendanceMatrix meetings={report.meetings} people={report.people} onPerson={openCard} />
           <ChartBoundary title="Görev teslimleri">
@@ -288,20 +329,24 @@ function BoardSkeleton() {
 }
 
 /** The figures, each against what it is a part of or the weeks before. */
-function Figures({ report, teamId }: { report: TeamReport; teamId: string }) {
+function Figures({ report, teamId, past }: { report: TeamReport; teamId: string; past: boolean }) {
   const { members, attendance, tasks } = report;
   const change = changeText(attendance.change);
   const trend = weekPoints(attendance.weeks).map((point) => point.rate);
   const counted = tasks.onTime + tasks.late + tasks.missing;
   return (
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <StatCard label="Üye" value={members.total} hint={`Son 28 günde ${members.active} aktif`} />
+      <StatCard
+        label="Üye"
+        value={members.total}
+        hint={past ? 'Bugünkü üyeler' : `Son 28 günde ${members.active} aktif`}
+      />
       <StatCard
         label="Devam oranı"
         value={percentText(attendance.rate)}
         delta={change?.text}
         deltaTone={change?.tone}
-        hint={trendText(attendance) ?? 'Son 4 haftada oran yok'}
+        hint={trendText(attendance, past) ?? (past ? undefined : 'Son 4 haftada oran yok')}
         trend={trend.length > 1 ? trend : undefined}
       />
       <StatCard
@@ -317,7 +362,8 @@ function Figures({ report, teamId }: { report: TeamReport; teamId: string }) {
         label="Açık görev"
         value={tasks.open}
         hint={`${tasks.pending} teslim bekleniyor`}
-        href={tasksHref(teamId)}
+        // Görevler lists the whole Team's: no link from a Sub-team's figure
+        href={report.scope ? undefined : tasksHref(teamId)}
       />
     </div>
   );

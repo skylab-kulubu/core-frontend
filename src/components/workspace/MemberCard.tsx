@@ -15,7 +15,7 @@ import {
   type TaskTally,
 } from '@/lib/api/workspace-report';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { personName, trendText } from '@/lib/team-report';
+import { isPast, personName, trendText } from '@/lib/team-report';
 import { taskHref, taskStateChip, taskStateLabel } from '@/lib/team-tasks';
 import {
   ATTENDANCE_LABELS,
@@ -27,13 +27,13 @@ import {
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /** The rate as a bar with its counts, and the last four weeks against the four before. */
-function AttendanceFigures({ attendance }: { attendance: AttendanceTrend }) {
+function AttendanceFigures({ attendance, past }: { attendance: AttendanceTrend; past: boolean }) {
   const percent = ratePercent(attendance);
   if (percent === null) {
     return <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Sayılacak toplantı yok.</p>;
   }
   const came = attendance.present + attendance.late;
-  const trend = trendText(attendance);
+  const trend = trendText(attendance, past);
   return (
     <div className="flex flex-col gap-2">
       <Progress
@@ -163,7 +163,7 @@ export function MemberCard({
       setState({
         kind: 'failed',
         message: coreProblemMessage(cause, 'Üye kartı yüklenemedi', {
-          404: 'Bu kişinin bu dönemde kaydı yok.',
+          404: 'Bu kişinin kartını göremezsin.',
         }),
       });
     }
@@ -194,7 +194,10 @@ export function MemberCard({
             <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>Ekipten ayrıldı.</p>
           ) : null}
           <ObjectCard title="Devam">
-            <AttendanceFigures attendance={progress.attendance} />
+            <AttendanceFigures
+              attendance={progress.attendance}
+              past={isPast(progress.period, now)}
+            />
           </ObjectCard>
           <ObjectCard title="Toplantılar">
             {progress.meetings.length ? (

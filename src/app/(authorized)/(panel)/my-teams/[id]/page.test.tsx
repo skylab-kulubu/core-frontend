@@ -55,7 +55,7 @@ jest.mock('@/components/identity/group/GroupOverview', () => ({
   ),
 }));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
-jest.mock('@/lib/api/seasons', () => ({ seasonsApi: { list: jest.fn() } }));
+jest.mock('@/lib/api/seasons', () => ({ seasonsApi: { list: jest.fn(), get: jest.fn() } }));
 jest.mock('@/lib/api/workspace-report', () => ({
   workspaceReportApi: { report: jest.fn(), progress: jest.fn(), download: jest.fn() },
 }));
@@ -130,6 +130,7 @@ it('shows a Leader the figures, the charts and the Group’s facts under them', 
 it('reads the matrix as a table: a status per person and meeting', async () => {
   workspace('reader');
   render(<MyTeamPage />);
+  expect(await screen.findByText('Yoklama geçmişim')).toBeInTheDocument();
   const table = await screen.findByRole('table', { name: 'Üyelerin toplantılardaki yoklaması' });
   const row = within(table).getByRole('row', { name: /Bora Örnek/ });
   expect(
@@ -241,4 +242,83 @@ it('says the report could not be read and reads it again', async () => {
   render(<MyTeamPage />);
   await user.click(await screen.findByRole('button', { name: 'Tekrar dene' }));
   expect(await screen.findByText('Son 28 günde 9 aktif')).toBeInTheDocument();
+});
+
+it('keeps two days free of the Season when a card is opened first', async () => {
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  workspace('leader');
+  render(<MyTeamPage />);
+  await screen.findByText('Son 28 günde 9 aktif');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Dönem' }), 'Tarih aralığı');
+  await user.click(screen.getByRole('button', { name: 'Ada Örnek' }));
+  await screen.findByRole('dialog');
+  expect(new URLSearchParams(window.location.search).get('season')).toBeNull();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await user.type(screen.getByLabelText('Son gün'), '2026-11-30');
+  await waitFor(() =>
+    expect(api.report).toHaveBeenLastCalledWith('airlab', { to: '2026-11-30T21:00:00.000Z' }),
+  );
+});
+
+it('keeps a member’s own summary when core says they are Privileged', async () => {
+  workspace('privileged');
+  const value = (useTeamWorkspace as jest.Mock)();
+  // The menu's answer names them a member; the summary, read later, says privileged
+  const member = { ...value, team: { ...TEAM, role: 'member' } };
+  (useTeamWorkspace as jest.Mock).mockReturnValue({ ...member, summary: null });
+  const { rerender } = render(<MyTeamPage />);
+  const history = await screen.findByText('Yoklama geçmişim');
+  expect(api.report).not.toHaveBeenCalled();
+  (useTeamWorkspace as jest.Mock).mockReturnValue(member);
+  rerender(<MyTeamPage />);
+  expect(await screen.findByText('Son 28 günde 9 aktif')).toBeInTheDocument();
+  expect(history).toBeInTheDocument();
+  expect(workspacesApi.listMeetings).toHaveBeenCalledTimes(1);
+});
+
+it('is the overviews of before while core has no report (404)', async () => {
+  api.report.mockRejectedValue(new ProblemError(404, 'Not Found'));
+  api.progress.mockRejectedValue(new ProblemError(404, 'Not Found'));
+  workspace('leader');
+  const { unmount } = render(<MyTeamPage />);
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: 'Ekip panosu' })).not.toBeInTheDocument(),
+  );
+  expect(screen.getByTestId('group-overview')).toHaveAttribute('data-figures', 'true');
+  unmount();
+
+  workspace('member');
+  render(<MyTeamPage />);
+  expect(await screen.findByText('Yoklama geçmişim')).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText('Görevlerim')).not.toBeInTheDocument());
+});
+
+it('shows a period that is over without today’s attention list', async () => {
+  window.history.replaceState(null, '', '/my-teams/airlab?season=old');
+  (seasonsApi.get as jest.Mock).mockResolvedValue({ id: 'old', name: '2024-2025' });
+  api.report.mockResolvedValue(
+    report({ period: { ...report().period, seasonId: 'old', asOf: '2025-06-30T21:00:00Z' } }),
+  );
+  workspace('leader');
+  render(<MyTeamPage />);
+  expect(await screen.findByText('Bugünkü üyeler')).toBeInTheDocument();
+  expect(screen.queryByText('Dikkat isteyen üyeler')).not.toBeInTheDocument();
+  expect(screen.getByText('Dönemin son 4 haftası %91, önceki 4 hafta %85')).toBeInTheDocument();
+  // An archived Season, not in the list, under its own name
+  await waitFor(() =>
+    expect(screen.getByRole('combobox', { name: 'Dönem' })).toHaveDisplayValue('2024-2025'),
+  );
+});
+
+it('has no link to every task from a Sub-team’s figure, and says a card is not theirs', async () => {
+  api.report.mockResolvedValue(report({ scope: { id: 'cv', code: 'CV', path: '/x' } }));
+  api.progress.mockRejectedValue(new ProblemError(404, 'Not Found'));
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  workspace('subteam_leader');
+  render(<MyTeamPage />);
+  expect(await screen.findByText('Açık görev')).toBeInTheDocument();
+  expect(screen.getByText('Açık görev').closest('a')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Cem Örnek' }));
+  expect(await screen.findByText('Bu kişinin kartını göremezsin.')).toBeInTheDocument();
 });
