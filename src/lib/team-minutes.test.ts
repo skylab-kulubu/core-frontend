@@ -8,6 +8,7 @@ import {
   minutesRefusal,
   rebaseMinutes,
   requestKeys,
+  sameWritten,
 } from '@/lib/team-minutes';
 import { lineName } from '@/lib/team-workspace';
 import { ERASED, REMOVED, minutes } from '@/test/team-minutes';
@@ -140,4 +141,11 @@ describe('minutesProblemMessage', () => {
     });
     expect(minutesProblemMessage(error, 'Olmadı')).toMatch(/Yöneten/);
   });
+});
+
+it('knows its own text as core cleaned it', () => {
+  const typed = { notes: 'bir\r\niki \n', decisions: ' x \n\ny', chairId: 'u1' };
+  expect(sameWritten(typed, { notes: 'bir\niki', decisions: 'x\ny', chairId: 'u1' })).toBe(true);
+  expect(sameWritten(typed, { notes: 'bir\niki', decisions: 'x\ny', chairId: '' })).toBe(false);
+  expect(sameWritten(typed, { notes: 'bir', decisions: 'x\ny', chairId: 'u1' })).toBe(false);
 });

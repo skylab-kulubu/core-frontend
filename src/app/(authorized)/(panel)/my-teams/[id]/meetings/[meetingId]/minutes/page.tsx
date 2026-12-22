@@ -19,7 +19,7 @@ import {
   WorkspaceSummaryNotice,
   useTeamWorkspace,
 } from '@/components/workspace/TeamWorkspace';
-import { peopleInScope, useTeamRoster } from '@/components/workspace/team-roster';
+import { useScopePeople, useTeamRoster } from '@/components/workspace/team-roster';
 import { useAuth } from '@/context/AuthContext';
 import { ProblemError } from '@/lib/api/core';
 import {
@@ -38,6 +38,7 @@ import {
   minutesRefusal,
   rebaseMinutes,
   sameMinutes,
+  sameWritten,
   type MinutesForm,
 } from '@/lib/team-minutes';
 import {
@@ -59,7 +60,17 @@ const CLOCK_MS = 30_000;
 
 type Absence = 'unpublished' | 'off';
 
-const byName = (a: PersonOption, b: PersonOption) => a.name.localeCompare(b.name, 'tr');
+/** Each person once, by name. */
+function everyone(...lists: ReadonlyArray<readonly PersonOption[]>): PersonOption[] {
+  const all = new Map<string, PersonOption>();
+  for (const { id, name } of lists.flat()) if (!all.has(id)) all.set(id, { id, name });
+  return [...all.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+}
+
+/** The form holds text that is not in the minutes it was opened over. */
+function holdsTyping({ minutes, form }: { minutes: Minutes | null; form: MinutesForm }): boolean {
+  return minutes !== null && !sameMinutes(minutesForm(minutes), form);
+}
 
 /** Somebody else wrote, or published, since the version the reader has. */
 function writtenSince(error: unknown): boolean {
@@ -102,6 +113,10 @@ export default function MinutesPage() {
   // A question's answer runs later than the render that asked it: it reads what is there then
   const latest = useRef({ minutes, form });
   latest.current = { minutes, form };
+  // The text of a save whose answer never came: core may hold it
+  const lost = useRef<MinutesForm | null>(null);
+  // The last conflict's newer text was read, so the page shows it
+  const conflictShown = useRef(false);
 
   const take = useCallback((read: Minutes) => {
     const next = minutesForm(read);
@@ -111,6 +126,17 @@ export default function MinutesPage() {
     setNewer(null);
     setFormError(null);
   }, []);
+
+  /** What a read answered: typed text stays, and shows beside a newer one. */
+  const receive = useCallback(
+    (read: Minutes) => {
+      const at = latest.current;
+      if (!holdsTyping(at) || sameWritten(minutesForm(read), at.form)) take(read);
+      else if (read.version === at.minutes?.version) setMinutes(read);
+      else setNewer(read);
+    },
+    [take],
+  );
 
   const load = useCallback(async () => {
     if (!teamId) return;
@@ -126,17 +152,21 @@ export default function MinutesPage() {
       setMeeting(readMeeting);
       setNow(new Date());
       if (typeof readMinutes === 'string') {
+        if (holdsTyping(latest.current)) {
+          setError('Tutanak yüklenemedi');
+          return;
+        }
         setAbsence(readMinutes);
         setMinutes(null);
       } else {
         setAbsence(null);
-        take(readMinutes);
+        receive(readMinutes);
       }
       setError(null);
     } catch (cause) {
       setError(coreProblemMessage(cause, 'Tutanak yüklenemedi'));
     }
-  }, [teamId, meetingId, take]);
+  }, [teamId, meetingId, receive]);
 
   useEffect(() => {
     void load();
@@ -161,36 +191,35 @@ export default function MinutesPage() {
   const guard = useUnsavedChanges(dirty);
 
   const roster = useTeamRoster(summary, writes);
-  const came = minutes?.participants.people;
-  const people = useMemo<PersonOption[]>(() => {
-    if (roster.length) return roster.map(({ id, name }) => ({ id, name }));
-    // Without a roster, who came is who can be named
-    return (came ?? []).flatMap((person) =>
-      person.userId ? [{ id: person.userId, name: lineName(person) }] : [],
-    );
-  }, [roster, came]);
-  const inScope = useMemo(() => {
-    const ids = new Set(
-      peopleInScope(
-        roster,
-        meeting?.scope.filter((id) => id !== teamId) ?? [],
-        people.map((person) => person.id),
+  const scope = useMemo(
+    () => (meeting?.scope ?? []).filter((id) => id !== teamId),
+    [meeting, teamId],
+  );
+  const scoped = useScopePeople(scope, writes);
+  const participants = minutes?.participants.people;
+  const came = useMemo<PersonOption[]>(
+    () =>
+      (participants ?? []).flatMap((person) =>
+        person.userId ? [{ id: person.userId, name: lineName(person) }] : [],
       ),
-    );
-    return people.filter((person) => ids.has(person.id)).sort(byName);
-  }, [people, roster, meeting, teamId]);
+    [participants],
+  );
+  // Who came can always be named, also without a roster
+  const people = useMemo(() => everyone(roster, came), [roster, came]);
+  const assignees = useMemo(
+    () => everyone(scope.length ? scoped : roster, came),
+    [scope, scoped, roster, came],
+  );
   const chair = minutes?.chair;
   const chairs = useMemo(() => {
-    const all = new Map(people.map((person) => [person.id, person]));
+    const named: PersonOption[] = [];
     // The writer may have chaired from outside the Team; who is named already stays
     if (user) {
       const name = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.username;
-      if (!all.has(user.id)) all.set(user.id, { id: user.id, name });
+      named.push({ id: user.id, name });
     }
-    if (chair?.userId && !all.has(chair.userId)) {
-      all.set(chair.userId, { id: chair.userId, name: lineName(chair) });
-    }
-    return [...all.values()].sort(byName);
+    if (chair?.userId) named.push({ id: chair.userId, name: lineName(chair) });
+    return everyone(people, named);
   }, [people, user, chair]);
 
   if (!workspace) return <LeaveForTeamPage />;
@@ -204,26 +233,49 @@ export default function MinutesPage() {
     return <EmptyState kind="first-use" title="Tutanak henüz açık değil" />;
   }
 
-  /** Reads what somebody else saved: beside the typed text, or in its place when none is. */
-  async function readNewer() {
-    const read = await workspacesApi.getMinutes(teamId, meetingId);
-    const at = latest.current;
-    if (at.minutes && !sameMinutes(minutesForm(at.minutes), at.form)) setNewer(read);
-    else take(read);
+  /** core's answer to `sent`: text typed meanwhile stays over it. Answers whether none was. */
+  function settle(answer: Minutes, sent: MinutesForm): boolean {
+    if (sameMinutes(latest.current.form, sent)) {
+      take(answer);
+      return true;
+    }
+    latest.current = { ...latest.current, minutes: answer };
+    setMinutes(answer);
+    setNewer(null);
+    return false;
   }
 
-  /** Writes `typed` over `over`; the answer becomes what is saved. Throws what core refused. */
+  /**
+   * Writes `typed` over `over`; the answer becomes what is saved. Throws what core refused; text
+   * somebody else saved meanwhile is then beside the form. A save whose answer was lost may have
+   * been written: the reader's own text is not somebody else's change.
+   */
   async function write(typed: MinutesForm, over: Minutes): Promise<Minutes> {
     const result = minutesBody(typed, over.version);
     if ('error' in result) throw new Error(result.error);
-    const answer = await workspacesApi.putMinutes(teamId, meetingId, result.body);
-    // Text typed while the save was on its way stays, over the version just written
-    if (sameMinutes(latest.current.form, typed)) take(answer);
-    else {
-      latest.current = { ...latest.current, minutes: answer };
-      setMinutes(answer);
-      setNewer(null);
+    conflictShown.current = false;
+    let answer: Minutes;
+    try {
+      answer = await workspacesApi.putMinutes(teamId, meetingId, result.body);
+    } catch (cause) {
+      if (!(cause instanceof ProblemError) || cause.status >= 500) lost.current = typed;
+      if (!writtenSince(cause)) throw cause;
+      const read = await workspacesApi.getMinutes(teamId, meetingId).catch(() => null);
+      const own = lost.current;
+      if (read && sameWritten(minutesForm(read), typed)) answer = read;
+      else if (read && own && sameWritten(minutesForm(read), own)) {
+        lost.current = null;
+        return write(typed, read);
+      } else {
+        if (read) {
+          receive(read);
+          conflictShown.current = true;
+        }
+        throw cause;
+      }
     }
+    lost.current = null;
+    settle(answer, typed);
     return answer;
   }
 
@@ -240,9 +292,10 @@ export default function MinutesPage() {
       if (sameMinutes(latest.current.form, minutesForm(answer))) setCorrecting(false);
       notify.success('Tutanak kaydedildi');
     } catch (cause) {
-      if (writtenSince(cause)) {
-        await readNewer().catch(() => setFormError(minutesProblemMessage(cause, 'Kaydedilemedi')));
-      } else setFormError(minutesProblemMessage(cause, 'Kaydedilemedi'));
+      // The newer text beside the form says it better
+      if (!writtenSince(cause) || !conflictShown.current) {
+        setFormError(minutesProblemMessage(cause, 'Kaydedilemedi'));
+      }
     } finally {
       setSaving(false);
     }
@@ -268,6 +321,11 @@ export default function MinutesPage() {
       destructive: true,
       onConfirm: () => take(read),
     });
+  }
+
+  function startCorrecting() {
+    setError(null);
+    setCorrecting(true);
   }
 
   function stopCorrecting() {
@@ -304,16 +362,24 @@ export default function MinutesPage() {
       onConfirm: async () => {
         const at = latest.current;
         if (!at.minutes) return;
+        const text = holdsTyping(at) ? await write(at.form, at.minutes) : at.minutes;
+        const sent = minutesForm(text);
+        let answer: Minutes;
         try {
-          const typed = !sameMinutes(minutesForm(at.minutes), at.form);
-          const text = typed ? await write(at.form, at.minutes) : at.minutes;
-          take(await workspacesApi.publishMinutes(teamId, meetingId, text.version));
-          setCorrecting(false);
-          notify.success('Tutanak yayımlandı');
+          answer = await workspacesApi.publishMinutes(teamId, meetingId, text.version);
         } catch (cause) {
-          if (writtenSince(cause)) await readNewer().catch(() => undefined);
-          throw cause;
+          if (!writtenSince(cause)) throw cause;
+          const read = await workspacesApi.getMinutes(teamId, meetingId).catch(() => null);
+          // Published already with this very text: the first answer was lost on the way
+          if (read?.state !== 'published' || !sameWritten(minutesForm(read), sent)) {
+            if (read) receive(read);
+            throw cause;
+          }
+          answer = read;
         }
+        // The question may have been left before the answer came: what was typed since stays open
+        setCorrecting(!settle(answer, sent));
+        notify.success('Tutanak yayımlandı');
       },
     });
   }
@@ -328,7 +394,7 @@ export default function MinutesPage() {
 
   const counts = minutes?.participants.counts;
   const cameCount = (counts?.present ?? 0) + (counts?.late ?? 0);
-  const readsPeople = Boolean(came);
+  const readsPeople = Boolean(participants);
   const nothingWritten = !minutes || (emptyMinutes(form) && !minutes.version);
   // Before anything is written there is nothing to print
   const prints = Boolean(minutes && minutes.state !== 'none');
@@ -349,7 +415,7 @@ export default function MinutesPage() {
             />
           ) : null}
           {writes && published && !correcting ? (
-            <Command icon={Pencil} label="Düzenle" onClick={() => setCorrecting(true)} />
+            <Command icon={Pencil} label="Düzenle" onClick={startCorrecting} />
           ) : null}
           {writes ? (
             <Command icon={ListPlus} label="Aksiyon maddesi ekle" onClick={() => setAdding(true)} />
@@ -470,9 +536,9 @@ export default function MinutesPage() {
                 .map((status) => `${ATTENDANCE_LABELS[status]} ${counts[status] ?? 0}`)
                 .join(' · ')}
             </p>
-            {came?.length ? (
+            {participants?.length ? (
               <ul className={cn('text-secondary-foreground space-y-1', TEXT_SECONDARY)}>
-                {came.map((person, index) => (
+                {participants.map((person, index) => (
                   <li key={person.userId ?? `adsiz-${index}`}>
                     {lineName(person)}
                     {person.status === 'late' ? ' (geç)' : ''}
@@ -490,7 +556,7 @@ export default function MinutesPage() {
           onClose={() => setAdding(false)}
           teamId={teamId}
           meetingId={meetingId}
-          people={inScope}
+          people={assignees}
           onAdded={() => void itemAdded()}
         />
       ) : null}
