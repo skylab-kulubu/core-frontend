@@ -172,7 +172,7 @@ export type ScanRefusal = { kind: 'already' | 'refused'; title: string; text: st
  * core's 409s on the door's ways in (core handlers ticketError): `already_checked_in` (a bare
  * 409 from a core before that code) means "already in"; `ticket_cancelled` and
  * `ticket_waitlisted` refuse a Ticket that is not active (core docs/ticket-cancellation.md);
- * `ambiguous_match` (resolve by name) found two people.
+ * `ambiguous_match` (resolve by name or e-mail) found more than one Ticket.
  * Null for any other answer, and for a 409 whose code the door does not know (a refusal).
  */
 export function doorConflict(error: unknown): ScanRefusal | null {
@@ -196,7 +196,7 @@ export function doorConflict(error: unknown): ScanRefusal | null {
       };
     }
     case 'ambiguous_match':
-      return { kind: 'refused', title: 'Birden fazla kişi', text: coreProblemMessage(error) };
+      return { kind: 'refused', title: 'Birden fazla bilet', text: coreProblemMessage(error) };
     case 'already_checked_in':
     case undefined:
       break;
