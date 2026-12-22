@@ -238,6 +238,7 @@ const AUDIT_ACTIONS: Record<string, string> = {
   'ticket.import.preview': 'İçe aktarma önizlendi',
   'ticket.walk_in': 'Kapıda kayıt yapıldı',
   'ticket.export': 'Rapor indirildi',
+  'workspace.export': 'Ekip raporu indirildi',
   'raffle.draw': 'Çekiliş yapıldı',
   'raffle.forfeit': 'Çekilişte yedek çağrıldı',
   'user.enable': 'Hesap açıldı',

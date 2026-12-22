@@ -8,10 +8,15 @@ import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { AbsenceNotice } from '@/components/workspace/AbsenceNotice';
 import { CheckInForm } from '@/components/workspace/CheckInForm';
+import { AssignmentRows, TaskFigures } from '@/components/workspace/MemberCard';
 import { useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
+import { useAuth } from '@/context/AuthContext';
+import { workspaceReportApi, type MemberProgress } from '@/lib/api/workspace-report';
 import { seasonsApi } from '@/lib/api/seasons';
 import { workspacesApi, type AttendanceRate, type Meeting } from '@/lib/api/workspaces';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { trendText } from '@/lib/team-report';
+import { tasksHref } from '@/lib/team-tasks';
 import {
   attendanceChipKind,
   attendanceLabel,
@@ -31,8 +36,8 @@ type Data = { meetings: Meeting[]; rate: AttendanceRate | undefined };
 
 /**
  * A member's overview of their Team's workspace: the next meeting (with the code field or
- * "Katılamayacağım"), their own rate this Season, and what was written for them at the last
- * meetings. Nobody else's lines.
+ * "Katılamayacağım"), their own rate this Season, how their tasks went, and what was written for
+ * them at the last meetings. Nobody else's lines.
  */
 export function MemberOverview() {
   const workspace = useTeamWorkspace();
@@ -40,6 +45,9 @@ export function MemberOverview() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const userId = useAuth().user?.id;
+  const [progress, setProgress] = useState<MemberProgress | null>(null);
+  const [progressError, setProgressError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!teamId) return;
@@ -64,6 +72,23 @@ export function MemberOverview() {
     void load();
   }, [load]);
 
+  // The person's own card: read apart, so the next meeting does not wait for it
+  useEffect(() => {
+    if (!teamId || !userId) return;
+    let live = true;
+    workspaceReportApi
+      .progress(teamId, userId)
+      .then((answer) => {
+        if (!live) return;
+        setProgress(answer);
+        setProgressError(null);
+      })
+      .catch((cause) => live && setProgressError(coreProblemMessage(cause, 'Yüklenemedi')));
+    return () => {
+      live = false;
+    };
+  }, [teamId, userId]);
+
   if (error) return <EmptyState kind="failed" title={error} onRetry={() => void load()} />;
   if (!data) return <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>Yükleniyor…</p>;
 
@@ -80,6 +105,7 @@ export function MemberOverview() {
     .slice(0, HISTORY);
   const percent = ratePercent(data.rate);
   const came = data.rate ? data.rate.present + data.rate.late : 0;
+  const trend = progress ? trendText(progress.attendance) : null;
   const counted = data.rate ? came + data.rate.absent : 0;
 
   return (
@@ -135,12 +161,33 @@ export function MemberOverview() {
                 aria-valuetext={`%${percent}`}
               />
               <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>
-                Mazeretli toplantılar sayılmaz.
+                {trend ? `${trend}. ` : ''}Mazeretli toplantılar sayılmaz.
               </p>
             </div>
           )}
         </ObjectCard>
       </div>
+      <ObjectCard title="Görevlerim" href={tasksHref(teamId)} linkLabel="Hepsi">
+        {progressError ? (
+          <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
+            {progressError}
+          </p>
+        ) : !progress ? (
+          <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>Yükleniyor…</p>
+        ) : progress.period.noSeason ? (
+          <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Bugün dönem yok.</p>
+        ) : (
+          <>
+            <TaskFigures tasks={progress.tasks} />
+            <AssignmentRows
+              teamId={teamId}
+              assignments={progress.assignments}
+              limit={HISTORY}
+              now={now}
+            />
+          </>
+        )}
+      </ObjectCard>
       <ObjectCard title="Yoklama geçmişim">
         {held.length ? (
           <ul className="divide-border-subtle flex flex-col divide-y">
