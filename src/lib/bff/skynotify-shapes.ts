@@ -1,0 +1,72 @@
+/**
+ * The calls SkyNotify's screens make, method and path (skynotify-frontend, `src/lib`), and nothing
+ * else of its API. The panel holds a token for everyone who signs in, and SkyNotify asks no role for
+ * a person's own routes, so whatever stands here is open to all of them. Left out on purpose: the
+ * person's inbox, devices and e-mail delivery (the account center's and the app's), and what only
+ * services call (`/v1/notifications`, account erasures, tracking withdrawals, form sources being
+ * created, a template written by its key, `/v1/metrics`).
+ *
+ * A new screen that calls something new adds its line here.
+ */
+export type ApiShape = { methods: readonly string[]; path: RegExp };
+
+/** Every id in SkyNotify's paths is a UUID. */
+const ID = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}';
+/** A template's key and a template variable's name, as SkyNotify itself accepts them. */
+const KEY = '[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]';
+const NAME = '[A-Za-z_][A-Za-z0-9_]{0,63}';
+
+const shape = (methods: string, path: string): ApiShape => ({
+  methods: methods.replace('GET', 'GET HEAD').split(' '),
+  path: new RegExp(`^/v1/${path}$`),
+});
+
+export const SKYNOTIFY_SHAPES: readonly ApiShape[] = [
+  // What the person may do, and the Teams they may write to
+  shape('GET', 'me/access'),
+  shape('GET', 'me/team_audiences'),
+
+  // Sends
+  shape('GET POST', 'mail_tasks'),
+  shape('POST', 'mail_tasks/(?:single|form-source|skip-count)'),
+  shape('GET', 'mail_tasks/(?:summary|tracking-mode)'),
+  shape('GET', `mail_tasks/${ID}`),
+  shape('GET', `mail_tasks/${ID}/(?:events|content-views|tracking|tracking/recipients|queue)`),
+  shape('GET', `mail_tasks/${ID}/queue/${ID}(?:/content)?`),
+  shape('POST', `mail_tasks/${ID}/(?:pause|resume|cancel|retry-failed)`),
+  shape('GET', `mail_queue/${ID}`),
+  shape('GET', 'recipients/history'),
+  shape('GET', `form_mail_sources/${ID}`),
+  shape('GET', 'news_sends/availability'),
+  shape('POST', 'news_sends(?:/(?:preview|count|test))?'),
+
+  // Approvals
+  shape('GET POST', 'mail_approvals'),
+  shape('GET', `mail_approvals/${ID}`),
+  shape('POST', `mail_approvals/${ID}/(?:approve|return|reject|accept|decline|resubmit)`),
+
+  // Templates
+  shape('GET POST', 'templates'),
+  shape('GET DELETE', `templates/${ID}`),
+  shape('GET', `templates/by-key/${KEY}`),
+  shape('POST', `templates/${ID}/(?:restore|drafts|required-variables)`),
+  shape('DELETE', `templates/${ID}/required-variables/${NAME}`),
+  shape('PUT DELETE', `templates/${ID}/variable-labels/${NAME}`),
+  shape('PUT', `templates/${ID}/content-sensitive`),
+  shape('GET', `templates/${ID}/content-sensitive/events`),
+  shape('GET', `templates/${ID}/versions(?:/${ID})?`),
+  shape('POST', `templates/${ID}/versions/${ID}/(?:publish|restore|discard)`),
+  shape('GET', 'notification_types'),
+
+  // Lists
+  shape('GET POST', 'mailing_lists'),
+  shape('GET PATCH DELETE', `mailing_lists/${ID}`),
+  shape('POST', `mailing_lists/${ID}/restore`),
+  shape('GET POST', `mailing_lists/${ID}/recipients`),
+  shape('DELETE', `mailing_lists/${ID}/recipients/${ID}`),
+
+  // Addresses mail no longer goes to
+  shape('GET', 'suppressions(?:/(?:bounces|soft-bounces|reactivations))?'),
+  shape('DELETE', `suppressions/${ID}`),
+  shape('POST', `suppressions/${ID}/reactivate`),
+];
