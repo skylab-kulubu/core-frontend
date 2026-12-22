@@ -372,14 +372,27 @@ describe('CompetitionBoard', () => {
       expect(api.leaderboard.mock.calls.filter(([id]) => id === 'c1')).toHaveLength(1);
     });
 
-    it('does not show the first one’s refused score', async () => {
+    it('says the first one’s refused score by its competition’s name', async () => {
       api.score.mockReturnValue(running(undefined) as never);
       await writeScore();
       await act(async () => settleWrite.reject(new ProblemError(503, 'Service Unavailable')));
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Kod yarışı · Grace Hopper: ./);
     });
 
-    it('does not show the first one’s refused status step', async () => {
+    it('writes a score on leaving its cell for another competition, and says it failed', async () => {
+      api.score.mockRejectedValue(new ProblemError(503, 'Service Unavailable'));
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      await user.type(await screen.findByLabelText('Grace Hopper: puan'), '30');
+      await pickSecond(user);
+      expect(api.score).toHaveBeenCalledWith('c1', { entrantId: 'n2', points: 30 });
+      expect(await screen.findByRole('alert')).toHaveTextContent(/^Kod yarışı · Grace Hopper: ./);
+      // Said once: back on its own competition the ranking tells
+      await user.click(screen.getByRole('button', { name: /Kod yarışı/ }));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    });
+
+    it('says the first one’s refused status step by its name, not as the ranking’s', async () => {
       api.move.mockReturnValue(running(undefined) as never);
       const user = userEvent.setup();
       render(<CompetitionBoard eventId="e1" canManage />);
@@ -387,6 +400,7 @@ describe('CompetitionBoard', () => {
       expect(api.move).toHaveBeenCalledTimes(1);
       await pickSecond(user);
       await act(async () => settleWrite.reject(new ProblemError(503, 'Service Unavailable')));
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Kod yarışı · ./);
       expect(screen.getAllByText('Barbara Liskov').length).toBeGreaterThan(0);
       expect(screen.queryByRole('button', { name: 'Tekrar dene' })).not.toBeInTheDocument();
     });
@@ -422,7 +436,7 @@ describe('CompetitionBoard', () => {
     });
   });
 
-  it('leaves a reopened entrants drawer alone when the earlier save is refused', async () => {
+  it('says a refused save on the page, not in the entrants drawer opened since', async () => {
     api.candidates.mockResolvedValue([
       {
         ticketId: 't1',
@@ -453,6 +467,7 @@ describe('CompetitionBoard', () => {
     expect(within(next).queryByRole('alert')).not.toBeInTheDocument();
     expect(within(next).getByRole('checkbox', { name: /Linus T/ })).toBeChecked();
     expect(within(next).getByRole('button', { name: '1 kişiyi ekle' })).toBeEnabled();
+    expect(screen.getByText(/^Katılımcılar eklenmedi: Seçilenlerden biri/)).toBeInTheDocument();
   });
 
   it('says a score history that could not be read, and reads it again', async () => {
