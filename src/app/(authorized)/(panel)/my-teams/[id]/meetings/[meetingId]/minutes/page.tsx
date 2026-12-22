@@ -121,6 +121,7 @@ export default function MinutesPage() {
   const take = useCallback((read: Minutes) => {
     const next = minutesForm(read);
     latest.current = { minutes: read, form: next };
+    lost.current = null;
     setMinutes(read);
     setForm(next);
     setNewer(null);
@@ -248,7 +249,7 @@ export default function MinutesPage() {
   /**
    * Writes `typed` over `over`; the answer becomes what is saved. Throws what core refused; text
    * somebody else saved meanwhile is then beside the form. A save whose answer was lost may have
-   * been written: the reader's own text is not somebody else's change.
+   * been written: the reader's own text is not somebody else's change, unless they published it meanwhile.
    */
   async function write(typed: MinutesForm, over: Minutes): Promise<Minutes> {
     const result = minutesBody(typed, over.version);
@@ -262,13 +263,17 @@ export default function MinutesPage() {
       if (!writtenSince(cause)) throw cause;
       const read = await workspacesApi.getMinutes(teamId, meetingId).catch(() => null);
       const own = lost.current;
-      if (read && sameWritten(minutesForm(read), typed)) answer = read;
-      else if (read && own && sameWritten(minutesForm(read), own)) {
+      // A save never publishes: somebody else did
+      const publishedSince = read?.state === 'published' && over.state !== 'published';
+      if (read && !publishedSince && sameWritten(minutesForm(read), typed)) answer = read;
+      else if (read && !publishedSince && own && sameWritten(minutesForm(read), own)) {
         lost.current = null;
         return write(typed, read);
       } else {
         if (read) {
-          receive(read);
+          // The same words published are news too
+          if (publishedSince) setNewer(read);
+          else receive(read);
           conflictShown.current = true;
         }
         throw cause;
