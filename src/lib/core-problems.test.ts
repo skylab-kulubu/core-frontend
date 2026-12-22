@@ -421,7 +421,7 @@ describe('coreProblemMessage for any core refusal', () => {
     ['request_key_too_long', 400, 'İstek geçersiz; sayfayı yenileyip tekrar dene.'],
     ['user_id_invalid', 400, 'Kişi geçersiz; listeden yeniden seç.'],
     ['already_checked_in', 409, 'Bu kişi bu oturuma zaten girmiş.'],
-    ['ambiguous_match', 409, 'Bu adla birden fazla kayıt var; e-posta ile dene.'],
+    ['ambiguous_match', 409, 'Birden fazla bilet eşleşti; bilet koduyla dene.'],
     ['door_query_required', 400, 'Ad, e-posta ya da bilet kodu yaz.'],
     ['door_target_invalid', 400, 'Kişi geçersiz; listeden yeniden seç.'],
     ['session_not_in_event', 400, 'Bu bilet oturumun etkinliğine ait değil.'],
@@ -479,22 +479,22 @@ describe('coreProblemMessage for any core refusal', () => {
     [
       'certificate_mail_unavailable',
       503,
-      'Sertifika postası şu an gönderilemiyor; biraz sonra tekrar dene.',
+      'Sertifika postası şu an gönderilemiyor; yöneticiye haber ver.',
     ],
     [
       'certificate_queue_unavailable',
       503,
-      'Sertifikalar şu an sıraya alınamıyor ya da okunamıyor; biraz sonra tekrar dene.',
+      'Sertifika üretimi şu an kullanılamıyor; yöneticiye haber ver.',
     ],
     [
       'certificate_templates_unavailable',
       503,
-      'Sertifika şablonlarına şu an ulaşılamıyor; biraz sonra tekrar dene.',
+      'Sertifika şablonları şu an kullanılamıyor; yöneticiye haber ver.',
     ],
     [
       'certificate_fonts_unavailable',
       503,
-      'Sertifika yazı tiplerine şu an ulaşılamıyor; biraz sonra tekrar dene.',
+      'Sertifika yazı tipleri şu an kullanılamıyor; yöneticiye haber ver.',
     ],
     ['template_from_invalid', 400, 'Başlangıç şablonu geçersiz; listeden yeniden seç.'],
     ['template_id_required', 400, 'Şablon seç.'],
@@ -519,7 +519,7 @@ describe('coreProblemMessage for any core refusal', () => {
     [
       'competitor_exists',
       409,
-      'Bu kişinin bu etkinlikte zaten yarışmacı kaydı var (silinmiş kayıt da sayılır); başka bir kişi seç.',
+      'Bu kişinin zaten yarışmacı kaydı var; "Eski yarışmacı kayıtları" listesinden aç. Listede yoksa silinmiştir; yöneticiye haber ver.',
     ],
   ])('says %s in Turkish', (code, status, message) => {
     expect(

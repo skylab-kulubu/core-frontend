@@ -138,7 +138,7 @@ const CODE_MESSAGES: Record<string, string> = {
   user_id_invalid: 'Kişi geçersiz; listeden yeniden seç.',
   // The door: the desk's search, a session's check-in, a scanned SkyPass code
   already_checked_in: 'Bu kişi bu oturuma zaten girmiş.',
-  ambiguous_match: 'Bu adla birden fazla kayıt var; e-posta ile dene.',
+  ambiguous_match: 'Birden fazla bilet eşleşti; bilet koduyla dene.',
   door_query_required: 'Ad, e-posta ya da bilet kodu yaz.',
   door_target_invalid: 'Kişi geçersiz; listeden yeniden seç.',
   session_not_in_event: 'Bu bilet oturumun etkinliğine ait değil.',
@@ -202,13 +202,12 @@ const CODE_MESSAGES: Record<string, string> = {
   ticket_invalid: 'Bu bilete sertifika verilemez; sayfayı yenileyip kişiyi yeniden seç.',
   attendance_rule_required: 'Önce sertifika kuralını seç; kural "Yok" iken sertifika üretilmez.',
   resend_scope_invalid: 'Kimlere yeniden gönderileceği seçilmedi; sayfayı yenileyip tekrar dene.',
-  certificate_mail_unavailable: 'Sertifika postası şu an gönderilemiyor; biraz sonra tekrar dene.',
-  certificate_queue_unavailable:
-    'Sertifikalar şu an sıraya alınamıyor ya da okunamıyor; biraz sonra tekrar dene.',
+  certificate_mail_unavailable: 'Sertifika postası şu an gönderilemiyor; yöneticiye haber ver.',
+  certificate_queue_unavailable: 'Sertifika üretimi şu an kullanılamıyor; yöneticiye haber ver.',
   certificate_templates_unavailable:
-    'Sertifika şablonlarına şu an ulaşılamıyor; biraz sonra tekrar dene.',
+    'Sertifika şablonları şu an kullanılamıyor; yöneticiye haber ver.',
   certificate_fonts_unavailable:
-    'Sertifika yazı tiplerine şu an ulaşılamıyor; biraz sonra tekrar dene.',
+    'Sertifika yazı tipleri şu an kullanılamıyor; yöneticiye haber ver.',
   // Choosing a certificate template for an Event, a team or the club
   template_from_invalid: 'Başlangıç şablonu geçersiz; listeden yeniden seç.',
   template_id_required: 'Şablon seç.',
@@ -228,7 +227,7 @@ const CODE_MESSAGES: Record<string, string> = {
   unknown_entrant: 'Bu kişi artık yarışmanın katılımcısı değil; sayfayı yenile.',
   unknown_stage: 'Yarışmanın bu aşaması bulunamadı; sayfayı yenile.',
   competitor_exists:
-    'Bu kişinin bu etkinlikte zaten yarışmacı kaydı var (silinmiş kayıt da sayılır); başka bir kişi seç.',
+    'Bu kişinin zaten yarışmacı kaydı var; "Eski yarışmacı kayıtları" listesinden aç. Listede yoksa silinmiştir; yöneticiye haber ver.',
   // Certificate templates: saving, preview, publish (core docs/certificate-template-errors.md)
   template_name_invalid: 'Şablon adı gerekli (en çok 160 karakter).',
   template_source_invalid: 'Kaynak bağlantısı geçerli bir http(s) adresi olmalı.',

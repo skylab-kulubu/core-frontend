@@ -293,8 +293,8 @@ describe('doorConflict', () => {
       doorConflict(new ProblemError(409, 'Ambiguous Match', { code: 'ambiguous_match' })),
     ).toEqual({
       kind: 'refused',
-      title: 'Birden fazla kişi',
-      text: 'Bu adla birden fazla kayıt var; e-posta ile dene.',
+      title: 'Birden fazla bilet',
+      text: 'Birden fazla bilet eşleşti; bilet koduyla dene.',
     });
     expect(
       scanRefusal(new ProblemError(409, 'Conflict', { code: 'already_checked_in' })),
