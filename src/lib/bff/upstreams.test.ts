@@ -47,6 +47,25 @@ describe('upstreamFor: core', () => {
     });
   });
 
+  it.each([
+    ['GET', '/v1/workspaces/g1/polls', '?archived=true'],
+    ['POST', '/v1/workspaces/g1/polls', ''],
+    ['GET', '/v1/workspaces/g1/polls/p1', ''],
+    ['PATCH', '/v1/workspaces/g1/polls/p1', ''],
+    ['POST', '/v1/workspaces/g1/polls/p1/close', ''],
+    ['POST', '/v1/workspaces/g1/polls/p1/archive', ''],
+    ['POST', '/v1/workspaces/g1/polls/p1/restore', ''],
+    ['PUT', '/v1/workspaces/g1/polls/p1/vote', ''],
+    ['POST', '/v1/workspaces/g1/polls/p1/options', ''],
+    ['DELETE', '/v1/workspaces/g1/polls/p1/options/o1', ''],
+    ['POST', '/v1/workspaces/g1/polls/p1/options/o1/to-task', ''],
+  ])('passes a poll’s %s %s on', (method, path, search) => {
+    expect(upstreamFor(method, `/api/bff/core${path}`, search, CORE)).toEqual({
+      api: 'core',
+      url: `${CORE}${path}${search}`,
+    });
+  });
+
   it('builds on a base with a path of its own (local development through /sandbox-api)', () => {
     expect(
       upstreamFor('GET', '/api/bff/core/v1/events', '', 'http://localhost:3000/sandbox-api'),
