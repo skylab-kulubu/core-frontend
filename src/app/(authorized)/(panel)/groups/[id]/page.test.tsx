@@ -1719,7 +1719,7 @@ describe('Group Üyeler: role, term end and when added (Paket 2)', () => {
   });
 
   it('does not ask again for a Leader who is still listed as a member after a lost answer', async () => {
-    let now = people;
+    let now: { id: string; sourceGroupPath?: string }[] = people;
     (identityApi.members as jest.Mock).mockImplementation(() => Promise.resolve(now));
     // Cem sits in the Leader group and in the Team: the first removal leaves the Team's membership
     (identityApi.removeMember as jest.Mock).mockImplementation(() => {
