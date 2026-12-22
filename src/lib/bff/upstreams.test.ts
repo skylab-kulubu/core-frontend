@@ -301,6 +301,22 @@ describe('upstreamFor: skynotify', () => {
     });
   });
 
+  it.each([
+    ['no address', 'notify'],
+    ['a host without a scheme', 'skynotify-backend:8080'],
+    ['another scheme', 'ftp://notify.test'],
+    ['credentials', 'https://u:gizli@notify.test'],
+    ['a query', 'https://notify.test?x=1'],
+  ])('cannot reach SkyNotify when its setting holds %s (503)', (_, value) => {
+    process.env.SKYNOTIFY_API_URL = value;
+    expect(upstreamFor('GET', at('/v1/me/access'), '', CORE)).toEqual({
+      refused: 503,
+      broken: 'SKYNOTIFY_API_URL',
+    });
+    // core does not depend on it
+    expect(upstreamFor('GET', '/api/bff/core/v1/events', '', CORE)).toMatchObject({ api: 'core' });
+  });
+
   it('knows no other product', () => {
     for (const name of ['notify', 'skynotify2', 'SKYNOTIFY', 'skycms']) {
       expect(upstreamFor('GET', `/api/bff/${name}/v1/me/access`, '', CORE)).toEqual({

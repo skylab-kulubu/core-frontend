@@ -29,9 +29,13 @@ export type Upstream = { api: BffApi; url: string };
 
 /**
  * 404: no such API or path; 405: the path exists, the method does not (`allow` names the methods
- * it takes, for the `Allow` header RFC 9110 asks of a 405); 400: a path never sent.
+ * it takes, for the `Allow` header RFC 9110 asks of a 405); 400: a path never sent; 503: the
+ * server's setting `broken` holds no address, so the product cannot be reached.
  */
-export type UpstreamRefusal = { refused: 400 | 404 } | { refused: 405; allow: readonly string[] };
+export type UpstreamRefusal =
+  | { refused: 400 | 404 }
+  | { refused: 405; allow: readonly string[] }
+  | { refused: 503; broken: string };
 
 /** The methods the BFF routes pass on. */
 export const BFF_METHODS: readonly string[] = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -93,6 +97,13 @@ function safeProductQuery(search: string): boolean {
   return !/%(?:00|0a|0d)/i.test(search);
 }
 
+/** Whether `value` is an address a path can be put behind: http(s), no credentials, no query. */
+function isBaseAddress(value: string): boolean {
+  if (!URL.canParse(value) || /[?#\s]/.test(value)) return false;
+  const { protocol, username, password } = new URL(value);
+  return /^https?:$/.test(protocol) && !username && !password;
+}
+
 /**
  * SkyNotify's address, without `/v1`: SKYNOTIFY_API_URL when the server has one, else its path under
  * core's host (`/api/skynotify`), where the edge serves it.
@@ -142,6 +153,8 @@ export function upstreamFor(
   if (typeof target !== 'string') return target;
   if (api === 'skynotify') {
     if (!safeProductQuery(search)) return { refused: 400 };
+    const own = process.env.SKYNOTIFY_API_URL;
+    if (own && !isBaseAddress(own)) return { refused: 503, broken: 'SKYNOTIFY_API_URL' };
     base = skynotifyBase(base);
   }
 

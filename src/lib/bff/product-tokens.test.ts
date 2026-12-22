@@ -4,6 +4,7 @@ import {
   createProductTokens,
   FAILURE_KEPT_MS,
   KEPT_AT_MOST_SECONDS,
+  REFUSAL_KEPT_MS,
 } from '@/lib/bff/product-tokens';
 import { saveEnv } from '@/test/server/env';
 import { accessToken } from '@/test/server/jwt';
@@ -151,6 +152,26 @@ describe('product tokens', () => {
     expect(new Set(renewed).size).toBe(1);
     expect(renewed[0]).not.toBe(refused);
     expect(exchange).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for no new token for a while once the product refused a fresh one too', async () => {
+    const exchange = exchanges(good);
+    const tokens = createProductTokens(exchange);
+    const session = accessToken(300);
+    const first = (await tokens.get('skynotify', session))!;
+    const second = (await tokens.renew('skynotify', session, first))!;
+    tokens.standRefused('skynotify', session, second);
+    now += REFUSAL_KEPT_MS - 1;
+    expect(await tokens.renew('skynotify', session, second)).toBe(second);
+    expect(exchange).toHaveBeenCalledTimes(2);
+    // Another session is not held back
+    const other = accessToken(300, { jti: 'other' });
+    const others = (await tokens.get('skynotify', other))!;
+    expect(await tokens.renew('skynotify', other, others)).not.toBe(others);
+    expect(exchange).toHaveBeenCalledTimes(4);
+    now += 1;
+    expect(await tokens.renew('skynotify', session, second)).not.toBe(second);
+    expect(exchange).toHaveBeenCalledTimes(5);
   });
 
   it('forgets a session at sign-out, an exchange still running included', async () => {

@@ -440,6 +440,24 @@ describe('/api/bff/{core|forms}', () => {
       expect(JSON.stringify(jest.mocked(console.warn).mock.calls)).not.toContain(token);
     });
 
+    it('says so in the log when SkyNotify’s address is broken, without the address', async () => {
+      process.env.SKYNOTIFY_API_URL = 'https://u:gizli@notify.test';
+      signedIn({
+        '__Host-auth_token': accessToken(300),
+        '__Host-session_auth_time': signedInAgo(60),
+      });
+      const { forms, upstream } = products(() => traded(notifyToken()));
+
+      const response = await GET(call('GET', ACCESS));
+
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ code: 'module_unreachable' });
+      expect(jest.mocked(console.error).mock.calls).toEqual([
+        ['BFF: a setting holds no usable address:', 'SKYNOTIFY_API_URL'],
+      ]);
+      expect([...forms, ...upstream]).toEqual([]);
+    });
+
     it('trades nothing without a session, past the sign-in limit, or for another site', async () => {
       const { forms, upstream } = products(() => traded(notifyToken()));
       signedIn({});

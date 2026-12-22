@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server';
 import { panelOrigin } from '@/lib/auth/oauth2';
 import { serverSession } from '@/lib/auth/server-access-token';
 import { bffProblem, forward } from '@/lib/bff/forward';
-import { forwardToProduct } from '@/lib/bff/product';
+import { forwardToProduct, MODULE_UNREACHABLE } from '@/lib/bff/product';
 import { csrfRefusal } from '@/lib/bff/request-guard';
 import { BFF_METHODS, upstreamFor } from '@/lib/bff/upstreams';
 
@@ -29,6 +29,11 @@ async function handle(request: NextRequest): Promise<Response> {
   }
   const upstream = upstreamFor(request.method, request.nextUrl.pathname, request.nextUrl.search);
   if ('refused' in upstream) {
+    if (upstream.refused === 503) {
+      // The setting's name, never its value: an address may carry a password
+      console.error('BFF: a setting holds no usable address:', upstream.broken);
+      return bffProblem(503, undefined, MODULE_UNREACHABLE);
+    }
     return bffProblem(upstream.refused, upstream.refused === 405 ? upstream.allow : undefined);
   }
 
