@@ -2,6 +2,7 @@
 
 import { Button, SidebarSection, Skeleton } from '@skylab-kulubu/skylcn-ui';
 import { CircleAlert, RotateCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { StateCard } from '@/components/chrome/StateCard';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
@@ -22,12 +23,22 @@ export function ModuleMenuLoading({ name }: { name: string }) {
   );
 }
 
+type Failed = {
+  name: string;
+  onRetry: () => void | Promise<unknown>;
+  /** Called once it is on screen, with its button (use-focus-after-retry.ts). */
+  onShown?: (button: HTMLButtonElement | null) => void;
+};
+
 /** A module's section that did not load; the row asks again. Its icon stays on the icon rail. */
-export function ModuleMenuFailed({ name, onRetry }: { name: string; onRetry: () => void }) {
+export function ModuleMenuFailed({ name, onRetry, onShown }: Failed) {
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => onShown?.(button.current), [onShown]);
   return (
     <SidebarSection label={name}>
       <div role="status">
         <button
+          ref={button}
           type="button"
           onClick={onRetry}
           title={`${name}: yeniden dene`}
@@ -45,12 +56,31 @@ export function ModuleMenuFailed({ name, onRetry }: { name: string; onRetry: () 
   );
 }
 
-/** A module's page that did not load or broke, in the page's place. */
-export function ModulePageFailed({ name, onRetry }: { name: string; onRetry: () => void }) {
+/** A module's page that did not load or broke, in the page's place; its title is the page's h1. */
+export function ModulePageFailed({ name, onRetry, onShown }: Failed) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => onShown?.(button.current), [onShown]);
   return (
     <div role="alert">
-      <StateCard title={`${name} yüklenemedi`} Icon={CircleAlert} tone="danger">
-        <Button className={BUTTON_TEXT} size="sm" variant="outline" onClick={onRetry}>
+      <StateCard title={`${name} yüklenemedi`} Icon={CircleAlert} tone="danger" level={1}>
+        <Button
+          ref={button}
+          className={BUTTON_TEXT}
+          size="sm"
+          variant="outline"
+          pending={retrying}
+          // The keyboard stays on it meanwhile
+          focusableWhenDisabled
+          onClick={async () => {
+            setRetrying(true);
+            try {
+              await onRetry();
+            } finally {
+              setRetrying(false);
+            }
+          }}
+        >
           <RotateCw className="size-4" aria-hidden />
           Yeniden dene
         </Button>

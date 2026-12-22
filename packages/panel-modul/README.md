@@ -23,7 +23,7 @@ export default {
     const access = await response.json();
     return [
       { path: '/', label: 'Özet', icon: 'layout-dashboard' },
-      ...(access.sends ? [{ path: '/sends', label: 'Gönderimler', icon: 'send' }] : []),
+      ...(access.can['send.read'] ? [{ path: '/sends', label: 'Gönderimler', icon: 'send' }] : []),
     ];
   },
 } satisfies PanelModuleMenu;
