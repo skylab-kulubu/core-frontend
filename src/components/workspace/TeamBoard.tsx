@@ -37,14 +37,14 @@ import { workspaceTeamName } from '@/lib/team-workspace';
 import { useListParams } from '@/lib/ui/use-list-params';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
-const chart = { ssr: false, loading: () => <Skeleton className="h-72 rounded-xl" /> };
+const chartLoading = () => <Skeleton className="h-72 rounded-xl" />;
 const WeeklyAttendance = dynamic(
   () => import('@/components/workspace/TeamReportCharts').then((m) => m.WeeklyAttendance),
-  chart,
+  { ssr: false, loading: chartLoading },
 );
 const TaskDeliveries = dynamic(
   () => import('@/components/workspace/TeamReportCharts').then((m) => m.TaskDeliveries),
-  chart,
+  { ssr: false, loading: chartLoading },
 );
 
 /** The period picker's row for two days in place of a Season. */
