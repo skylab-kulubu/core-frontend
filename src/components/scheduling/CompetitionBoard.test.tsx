@@ -246,8 +246,7 @@ describe('CompetitionBoard', () => {
       .mockResolvedValue([{ id: 'x1', entrantId: 'n1', points: 50, recordedAt: '2026-12-05' }]);
     const user = userEvent.setup();
     render(<CompetitionBoard eventId="e1" canManage />);
-    await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Geçmiş' }));
+    await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByText('Puan yazılmadı')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tekrar dene' }));
