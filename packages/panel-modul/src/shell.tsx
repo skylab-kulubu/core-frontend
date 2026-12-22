@@ -202,7 +202,10 @@ export function useModuleMenu(
   return { ...(answer?.source === source ? answer.state : LOADING), retry };
 }
 
-/** Goes around the module's `./app`: the module's hooks and Link read from it. */
+/**
+ * Goes around the module's `./app`: the module's hooks and Link read from it. When the module
+ * closes, the page's name is taken back, whether or not the module did it.
+ */
 export function PanelModuleProvider({
   ctx,
   location,
@@ -213,5 +216,7 @@ export function PanelModuleProvider({
   children: ReactNode;
 }) {
   const value = useMemo(() => ({ ctx, location }), [ctx, location]);
+  const { setTitle } = ctx;
+  useEffect(() => () => setTitle(null), [setTitle]);
   return <PanelModuleContext.Provider value={value}>{children}</PanelModuleContext.Provider>;
 }

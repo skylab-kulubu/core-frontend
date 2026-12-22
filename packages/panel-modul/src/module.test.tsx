@@ -260,6 +260,17 @@ it('draws the links of a group together', async () => {
   expect(within(group).getAllByRole('link')).toHaveLength(2);
 });
 
+it('takes the name back for a module that left it', () => {
+  const onTitle = jest.fn();
+  const App: PanelModuleApp = ({ ctx }) => {
+    useEffect(() => ctx.setTitle('Özet'), [ctx]);
+    return null;
+  };
+  const { unmount } = render(<PanelTestShell app={App} onTitle={onTitle} />);
+  unmount();
+  expect(onTitle.mock.calls).toEqual([['Özet'], [null]]);
+});
+
 it('names the page and takes the name back when it closes', async () => {
   const user = userEvent.setup();
   const onTitle = jest.fn();

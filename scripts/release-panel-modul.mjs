@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const dir = 'packages/panel-modul';
-const { name, version } = JSON.parse(readFileSync(`${dir}/package.json`, 'utf8'));
+const { name, version, license } = JSON.parse(readFileSync(`${dir}/package.json`, 'utf8'));
 
 let published = '';
 try {
@@ -28,6 +28,9 @@ if (published === version) {
   console.log(`${tag} is already on npm`);
 } else if (tagged) {
   console.log(`${tag} is staged; approve it on npmjs.com under Staged Packages`);
+} else if (!license) {
+  console.error(`${name} has no license; choose one before the first release`);
+  process.exit(1);
 } else {
   execFileSync('npm', ['stage', 'publish', '--access', 'public', '--provenance'], {
     cwd: dir,
