@@ -188,6 +188,62 @@ export async function refreshAccessToken(
   };
 }
 
+/**
+ * Trades the panel's access token for one meant for `audience` alone (Keycloak's Standard Token
+ * Exchange, RFC 8693): the same person and session, with only that API's roles. `scope` names the
+ * optional scopes that bring the audience in; without them Keycloak answers 400 `invalid_request`,
+ * and so does a realm that does not know them yet. Keycloak checks the token it is given, so a
+ * forged one, or one whose session has ended, gets nothing.
+ *
+ * Only the access token and its lifetime come back: `openid` brings an ID token along, which is
+ * dropped here. Any failure throws an error that names only the HTTP status and OAuth error code.
+ */
+export async function exchangeForAudience(
+  accessToken: string,
+  audience: string,
+  scope: string,
+): Promise<{ accessToken: string; expiresIn: number }> {
+  const clientId = oauthClientId();
+  const clientSecret = oauthClientSecret();
+  const tokenUrl = oauthEndpoint('token');
+  if (!clientId || !tokenUrl) {
+    throw new Error('OAuth2 configuration is incomplete');
+  }
+  const bodyParams = new URLSearchParams({
+    grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+    subject_token: accessToken,
+    subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+    audience,
+    scope,
+    client_id: clientId,
+  });
+  if (clientSecret) {
+    bodyParams.append('client_secret', clientSecret);
+  }
+
+  const response = await fetch(tokenUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: bodyParams,
+    redirect: 'error',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    const code = oauthErrorCode(await response.text().catch(() => ''));
+    throw new Error(`Token exchange refused: ${response.status} ${code}`);
+  }
+
+  const data = (await response.json()) as { access_token?: unknown; expires_in?: unknown };
+  if (typeof data.access_token !== 'string' || !data.access_token) {
+    throw new Error('Token exchange answered no access token');
+  }
+  return {
+    accessToken: data.access_token,
+    expiresIn: typeof data.expires_in === 'number' && data.expires_in > 0 ? data.expires_in : 0,
+  };
+}
+
 /** How long sign-out waits for Keycloak before it clears the cookies anyway. */
 const END_SESSION_TIMEOUT_MS = 5000;
 

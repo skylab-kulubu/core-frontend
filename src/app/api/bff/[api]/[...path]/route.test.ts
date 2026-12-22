@@ -11,6 +11,7 @@ import {
 } from '@/test/server/cookie-store';
 import { saveEnv } from '@/test/server/env';
 import { REFRESH_TIMEOUT_MS } from '@/lib/auth/oauth2';
+import { processProductTokens } from '@/lib/bff/product-tokens';
 import { accessToken, idToken } from '@/test/server/jwt';
 
 jest.mock('next/headers', () => ({
@@ -338,6 +339,129 @@ describe('/api/bff/{core|forms}', () => {
     expect(deadlines).toEqual([REFRESH_TIMEOUT_MS]);
     expect(response.status).toBe(503);
     expect(jar.sentNames()).toEqual([]);
+  });
+
+  describe('skynotify', () => {
+    const NOTIFY = 'https://notify.test';
+    const ACCESS = '/api/bff/skynotify/v1/me/access';
+    let restore: () => void;
+
+    /** Stands in for Keycloak's token endpoint (`exchange`), SkyNotify and core. */
+    function products(exchange: (form: URLSearchParams) => Response) {
+      const forms: Record<string, string>[] = [];
+      const upstream: Seen[] = [];
+      global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === TOKEN_ENDPOINT) {
+          const form = new URLSearchParams(String(init?.body));
+          forms.push(Object.fromEntries(form));
+          return exchange(form);
+        }
+        upstream.push({
+          url,
+          method: init?.method ?? 'GET',
+          authorization: new Headers(init?.headers).get('authorization'),
+        });
+        return Response.json({ entry: 'roles' });
+      }) as typeof fetch;
+      return { forms, upstream };
+    }
+
+    const notifyToken = () => accessToken(300, { aud: 'skynotify', azp: 'admin', jti: 'n1' });
+    const traded = (token: string) =>
+      Response.json({ access_token: token, expires_in: 300, id_token: 'the.id.token' });
+    const noScopeYet = () => Response.json({ error: 'invalid_request' }, { status: 400 });
+
+    beforeEach(() => {
+      restore = saveEnv('SKYNOTIFY_API_URL', 'OAUTH2_CLIENT_SECRET');
+      process.env.SKYNOTIFY_API_URL = NOTIFY;
+      process.env.OAUTH2_CLIENT_SECRET = 'client-secret';
+      processProductTokens.clear();
+    });
+
+    afterEach(() => restore());
+
+    it('calls SkyNotify with a token traded for it, once for the calls a page starts together', async () => {
+      const token = accessToken(300);
+      signedIn({ '__Host-auth_token': token, '__Host-session_auth_time': signedInAgo(60) });
+      const forNotify = notifyToken();
+      const { forms, upstream } = products(() => traded(forNotify));
+
+      const responses = await Promise.all([1, 2, 3, 4].map(() => GET(call('GET', ACCESS))));
+
+      expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 200]);
+      expect(forms).toEqual([
+        {
+          grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+          subject_token: token,
+          subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+          audience: 'skynotify',
+          scope: 'openid profile email admin-panel-skynotify-audience admin-panel-skynotify-roles',
+          client_id: 'admin',
+          client_secret: 'client-secret',
+        },
+      ]);
+      expect(upstream).toEqual(
+        Array(4).fill({
+          url: `${NOTIFY}/v1/me/access`,
+          method: 'GET',
+          authorization: `Bearer ${forNotify}`,
+        }),
+      );
+      for (const response of responses) {
+        const seen = JSON.stringify([...response.headers]) + (await response.text());
+        for (const secret of [token, forNotify, 'the.id.token', 'client-secret']) {
+          expect(seen).not.toContain(secret);
+        }
+      }
+    });
+
+    it('says the module cannot be reached when Keycloak trades no token; core stays as it is', async () => {
+      const token = accessToken(300);
+      const jar = signedIn({
+        '__Host-auth_token': token,
+        '__Host-session_auth_time': signedInAgo(60),
+      });
+      const { upstream } = products(noScopeYet);
+
+      const [notify, core] = await Promise.all([
+        GET(call('GET', ACCESS)),
+        GET(call('GET', '/api/bff/core/v1/events')),
+      ]);
+
+      expect(notify.status).toBe(503);
+      expect(await notify.json()).toMatchObject({ code: 'module_unreachable' });
+      expect(core.status).toBe(200);
+      // The session's own token goes to core alone, never to SkyNotify
+      expect(upstream).toEqual([
+        { url: `${CORE}/v1/events`, method: 'GET', authorization: `Bearer ${token}` },
+      ]);
+      expect(jar.sentNames()).toEqual([]);
+      expect(JSON.stringify(jest.mocked(console.warn).mock.calls)).not.toContain(token);
+    });
+
+    it('trades nothing without a session, past the sign-in limit, or for another site', async () => {
+      const { forms, upstream } = products(() => traded(notifyToken()));
+      signedIn({});
+      expect((await GET(call('GET', ACCESS))).status).toBe(401);
+      signedIn({
+        '__Host-auth_token': accessToken(300),
+        '__Host-session_auth_time': signedInAgo(PAST_THE_LIMIT),
+      });
+      expect((await GET(call('GET', ACCESS))).status).toBe(401);
+      signedIn({
+        '__Host-auth_token': accessToken(300),
+        '__Host-session_auth_time': signedInAgo(60),
+      });
+      const sibling = { 'Sec-Fetch-Site': 'same-site' };
+      expect((await GET(call('GET', ACCESS, sibling))).status).toBe(403);
+      const evil = { Origin: 'https://evil.yildizskylab.com' };
+      const write = call('POST', '/api/bff/skynotify/v1/mail_tasks', evil, '{}');
+      expect((await POST(write)).status).toBe(403);
+      expect((await GET(call('GET', '/api/bff/skynotify/v1/me/inbox'))).status).toBe(404);
+      expect(forms).toEqual([]);
+      expect(upstream).toEqual([]);
+    });
   });
 
   it('answers a preflight with 405 and no CORS headers', () => {

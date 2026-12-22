@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import { safePath, upstreamFor } from '@/lib/bff/upstreams';
+import { saveEnv } from '@/test/server/env';
 
 const CORE = 'https://api.yildizskylab.com';
 
@@ -111,6 +112,201 @@ describe('upstreamFor: forms', () => {
     '/v1/events',
   ])('refuses %s: not a shape the panel calls', (path) => {
     expect(upstreamFor('GET', `/api/bff/forms${path}`, '', CORE)).toEqual({ refused: 404 });
+  });
+});
+
+describe('upstreamFor: skynotify', () => {
+  const API = 'https://notify.test';
+  const ID = '0b9f1c52-6a3e-4d6f-9a55-2f1f0c7c1a10';
+  const OTHER = '5d2f7f0e-1111-4222-8333-944455556666';
+  const at = (path: string) => `/api/bff/skynotify${path}`;
+
+  let restore: () => void;
+  beforeEach(() => {
+    restore = saveEnv('SKYNOTIFY_API_URL');
+    process.env.SKYNOTIFY_API_URL = API;
+  });
+  afterEach(() => restore());
+
+  it.each([
+    ['GET', '/v1/me/access'],
+    ['GET', '/v1/me/team_audiences'],
+    ['GET', '/v1/mail_tasks'],
+    ['POST', '/v1/mail_tasks'],
+    ['POST', '/v1/mail_tasks/single'],
+    ['POST', '/v1/mail_tasks/form-source'],
+    ['POST', '/v1/mail_tasks/skip-count'],
+    ['GET', '/v1/mail_tasks/summary'],
+    ['GET', '/v1/mail_tasks/tracking-mode'],
+    ['GET', `/v1/mail_tasks/${ID}`],
+    ['GET', `/v1/mail_tasks/${ID}/events`],
+    ['GET', `/v1/mail_tasks/${ID}/content-views`],
+    ['GET', `/v1/mail_tasks/${ID}/tracking`],
+    ['GET', `/v1/mail_tasks/${ID}/tracking/recipients`],
+    ['GET', `/v1/mail_tasks/${ID}/queue`],
+    ['GET', `/v1/mail_tasks/${ID}/queue/${OTHER}`],
+    ['GET', `/v1/mail_tasks/${ID}/queue/${OTHER}/content`],
+    ['POST', `/v1/mail_tasks/${ID}/pause`],
+    ['POST', `/v1/mail_tasks/${ID}/resume`],
+    ['POST', `/v1/mail_tasks/${ID}/cancel`],
+    ['POST', `/v1/mail_tasks/${ID}/retry-failed`],
+    ['GET', `/v1/mail_queue/${ID}`],
+    ['GET', '/v1/recipients/history'],
+    ['GET', `/v1/form_mail_sources/${ID}`],
+    ['GET', '/v1/news_sends/availability'],
+    ['POST', '/v1/news_sends'],
+    ['POST', '/v1/news_sends/preview'],
+    ['POST', '/v1/news_sends/count'],
+    ['POST', '/v1/news_sends/test'],
+    ['GET', '/v1/mail_approvals'],
+    ['POST', '/v1/mail_approvals'],
+    ['GET', `/v1/mail_approvals/${ID}`],
+    ['POST', `/v1/mail_approvals/${ID}/approve`],
+    ['POST', `/v1/mail_approvals/${ID}/return`],
+    ['POST', `/v1/mail_approvals/${ID}/reject`],
+    ['POST', `/v1/mail_approvals/${ID}/accept`],
+    ['POST', `/v1/mail_approvals/${ID}/decline`],
+    ['POST', `/v1/mail_approvals/${ID}/resubmit`],
+    ['GET', '/v1/templates'],
+    ['POST', '/v1/templates'],
+    ['GET', `/v1/templates/${ID}`],
+    ['DELETE', `/v1/templates/${ID}`],
+    ['GET', '/v1/templates/by-key/free.basic'],
+    ['POST', `/v1/templates/${ID}/restore`],
+    ['POST', `/v1/templates/${ID}/drafts`],
+    ['POST', `/v1/templates/${ID}/required-variables`],
+    ['DELETE', `/v1/templates/${ID}/required-variables/Event_Name1`],
+    ['PUT', `/v1/templates/${ID}/variable-labels/Event_Name1`],
+    ['DELETE', `/v1/templates/${ID}/variable-labels/Event_Name1`],
+    ['PUT', `/v1/templates/${ID}/content-sensitive`],
+    ['GET', `/v1/templates/${ID}/content-sensitive/events`],
+    ['GET', `/v1/templates/${ID}/versions`],
+    ['GET', `/v1/templates/${ID}/versions/${OTHER}`],
+    ['POST', `/v1/templates/${ID}/versions/${OTHER}/publish`],
+    ['POST', `/v1/templates/${ID}/versions/${OTHER}/restore`],
+    ['POST', `/v1/templates/${ID}/versions/${OTHER}/discard`],
+    ['GET', '/v1/notification_types'],
+    ['GET', '/v1/mailing_lists'],
+    ['POST', '/v1/mailing_lists'],
+    ['GET', `/v1/mailing_lists/${ID}`],
+    ['PATCH', `/v1/mailing_lists/${ID}`],
+    ['DELETE', `/v1/mailing_lists/${ID}`],
+    ['POST', `/v1/mailing_lists/${ID}/restore`],
+    ['GET', `/v1/mailing_lists/${ID}/recipients`],
+    ['POST', `/v1/mailing_lists/${ID}/recipients`],
+    ['DELETE', `/v1/mailing_lists/${ID}/recipients/${OTHER}`],
+    ['GET', '/v1/suppressions'],
+    ['GET', '/v1/suppressions/bounces'],
+    ['GET', '/v1/suppressions/soft-bounces'],
+    ['GET', '/v1/suppressions/reactivations'],
+    ['DELETE', `/v1/suppressions/${ID}`],
+    ['POST', `/v1/suppressions/${ID}/reactivate`],
+  ])('passes %s %s on: a screen calls it', (method, path) => {
+    expect(upstreamFor(method, at(path), '', CORE)).toEqual({
+      api: 'skynotify',
+      url: `${API}${path}`,
+    });
+  });
+
+  it('passes the query on as the page wrote it', () => {
+    expect(upstreamFor('GET', at('/v1/mail_tasks'), '?_start=0&_end=20&q=a%20b%26c', CORE)).toEqual(
+      {
+        api: 'skynotify',
+        url: `${API}/v1/mail_tasks?_start=0&_end=20&q=a%20b%26c`,
+      },
+    );
+  });
+
+  it.each([
+    // Open to every person SkyNotify accepts a token from, and no screen of the module's
+    ['GET', '/v1/me/inbox'],
+    ['POST', '/v1/me/inbox/read-all'],
+    ['GET', '/v1/me/devices'],
+    ['PUT', `/v1/me/devices/${ID}`],
+    ['GET', '/v1/me/email-delivery'],
+    ['GET', '/v1/me'],
+    // Services' own
+    ['POST', '/v1/notifications'],
+    ['PUT', `/v1/account-erasures/${ID}`],
+    ['PUT', `/v1/tracking-withdrawals/${ID}`],
+    ['POST', '/v1/form_mail_sources'],
+    ['GET', '/v1/metrics'],
+    // Beside the API
+    ['GET', '/health'],
+    ['GET', '/docs/openapi.json'],
+    ['GET', '/v2/mail_tasks'],
+    ['GET', '/u/token'],
+    // Another spelling, or an id that is none
+    ['GET', '/v1/mail_tasks/'],
+    ['GET', '/v1/Mail_Tasks'],
+    ['GET', '/v1/%6Dail_tasks'],
+    ['GET', '/v1/mail_tasks/1'],
+    ['GET', `/v1/mail_tasks/${ID};x`],
+    ['GET', `/v1/mail_tasks/${ID}/queue/${OTHER}/content/x`],
+    ['GET', '/v1/templates/by-key/Free Basic'.replace(' ', '%20')],
+    // Encoded twice: whole once decoded, so only the known shapes stop it
+    ['GET', '/v1/mail_tasks/%252e%252e'],
+    ['GET', '/v1/mail_tasks/%252e%252e%252fmetrics'],
+    ['GET', `/v1/mail_tasks/${ID}%252fqueue`],
+    ['GET', '/v1/templates/by-key/a%255cb'],
+    ['GET', '/v1/%252e%252e/metrics'],
+  ])('refuses %s %s: no screen calls it (404)', (method, path) => {
+    expect(upstreamFor(method, at(path), '', CORE)).toEqual({ refused: 404 });
+  });
+
+  it.each([
+    '/v1/mail_tasks/../metrics',
+    '/v1/./mail_tasks',
+    '/v1/mail_tasks/%2e%2e/metrics',
+    '/v1/mail_tasks/%2E%2E%2Fmetrics',
+    '/v1/mail_tasks%2f..%2fmetrics',
+    '/v1/mail_tasks/%5c..%5cmetrics',
+    '/v1\\mail_tasks',
+    '//evil.test/v1/mail_tasks',
+    '//v1/mail_tasks',
+    '/v1//mail_tasks',
+    '/v1/mail_tasks%00',
+    '/v1/mail_tasks/%',
+  ])('refuses %s: a path the page never sends (400)', (path) => {
+    expect(upstreamFor('GET', at(path), '', CORE)).toEqual({ refused: 400 });
+  });
+
+  it.each([
+    ['DELETE', '/v1/mail_tasks', ['GET', 'HEAD', 'POST']],
+    ['PATCH', `/v1/templates/${ID}`, ['GET', 'HEAD', 'DELETE']],
+    ['PUT', '/v1/templates/by-key/free.basic', ['GET', 'HEAD']],
+    ['GET', `/v1/mail_tasks/${ID}/cancel`, ['POST']],
+    ['POST', '/v1/me/access', ['GET', 'HEAD']],
+  ])('refuses %s %s: the path takes other methods', (method, path, allow) => {
+    expect(upstreamFor(method, at(path), '', CORE)).toEqual({ refused: 405, allow });
+  });
+
+  it.each([
+    ['a line break', '?q=a%0d%0aX-Evil:%201'],
+    ['a NUL', '?q=%00'],
+    ['broken percent-encoding', '?q=%zz'],
+    ['a raw space', '?q=a b'],
+    ['a fragment', '?q=a#/v1/metrics'],
+    ['a backslash', '?q=a\\b'],
+    ['too long a query', `?q=${'a'.repeat(5000)}`],
+  ])('refuses a query with %s', (_, search) => {
+    expect(upstreamFor('GET', at('/v1/mail_tasks'), search, CORE)).toEqual({ refused: 400 });
+  });
+
+  it('finds SkyNotify under core’s host when the server names no address', () => {
+    delete process.env.SKYNOTIFY_API_URL;
+    expect(upstreamFor('GET', at('/v1/me/access'), '', CORE)).toEqual({
+      api: 'skynotify',
+      url: `${CORE}/api/skynotify/v1/me/access`,
+    });
+  });
+
+  it('knows no other product', () => {
+    for (const name of ['notify', 'skynotify2', 'SKYNOTIFY', 'skycms']) {
+      expect(upstreamFor('GET', `/api/bff/${name}/v1/me/access`, '', CORE)).toEqual({
+        refused: 404,
+      });
+    }
   });
 });
 

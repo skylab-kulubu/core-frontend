@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import { panelOrigin } from '@/lib/auth/oauth2';
 import { serverSession } from '@/lib/auth/server-access-token';
 import { bffProblem, forward } from '@/lib/bff/forward';
+import { forwardToProduct } from '@/lib/bff/product';
 import { csrfRefusal } from '@/lib/bff/request-guard';
 import { BFF_METHODS, upstreamFor } from '@/lib/bff/upstreams';
 
@@ -9,7 +10,8 @@ import { BFF_METHODS, upstreamFor } from '@/lib/bff/upstreams';
  * The panel's calls to core and Forms, on its own origin (ADR-0058): `/api/bff/core/v1/…` and
  * `/api/bff/forms/api/…`. The page never holds a token; this route reads the session from its
  * httpOnly cookies (refreshing it at Keycloak when the access token has expired), puts the access
- * token on the call and streams the answer back.
+ * token on the call and streams the answer back. A product whose screens the panel shows as a module
+ * (`/api/bff/skynotify/v1/…`) is called the same way, with a token meant for it alone (product.ts).
  *
  * In this order, each step before the session is read: the CSRF checks (request-guard.ts, 403),
  * the known APIs and paths (upstreams.ts, 404/405/400), then the session (401 without one, after
@@ -32,7 +34,10 @@ async function handle(request: NextRequest): Promise<Response> {
 
   const session = await serverSession();
   if ('refused' in session) return bffProblem(session.refused);
-  return forward(request, upstream, session.token);
+  if (upstream.api === 'core' || upstream.api === 'forms') {
+    return forward(request, upstream, session.token);
+  }
+  return forwardToProduct(request, { api: upstream.api, url: upstream.url }, session.token);
 }
 
 export const GET = handle;

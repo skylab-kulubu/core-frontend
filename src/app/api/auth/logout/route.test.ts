@@ -9,6 +9,8 @@ import {
   fakeCookieStore,
 } from '@/test/server/cookie-store';
 import { saveEnv } from '@/test/server/env';
+import { processProductTokens } from '@/lib/bff/product-tokens';
+import { accessToken } from '@/test/server/jwt';
 
 jest.mock('next/headers', () => ({
   cookies: jest.fn(),
@@ -67,6 +69,27 @@ describe('OAuth logout route', () => {
   afterEach(() => {
     global.fetch = realFetch;
     jest.restoreAllMocks();
+  });
+
+  it('forgets the product tokens of the session, once Keycloak has ended it', async () => {
+    process.env.AUTH_COOKIE_SECURE = 'true';
+    const session = accessToken(300);
+    const steps: string[] = [];
+    fakeKeycloak(() => {
+      steps.push('keycloak');
+      return new Response(null, { status: 204 });
+    });
+    const drop = jest
+      .spyOn(processProductTokens, 'drop')
+      .mockImplementation(() => void steps.push('drop'));
+    const jar = fakeCookieStore({
+      '__Host-auth_token': session,
+      '__Host-refresh_token': 'refresh-1',
+    });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+    expect((await signOut()).status).toBe(200);
+    expect(drop.mock.calls).toEqual([[session]]);
+    expect(steps).toEqual(['keycloak', 'drop']);
   });
 
   it('expires the __Host- session cookies and the legacy unprefixed ones', async () => {
