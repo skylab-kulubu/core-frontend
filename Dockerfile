@@ -6,7 +6,7 @@ ARG NEXT_PUBLIC_INCLUDE_PLAYGROUND=false
 # this pinned Corepack, which then runs the pnpm version packageManager names.
 ARG COREPACK_VERSION=0.37.0
 
-FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS deps
+FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS deps
 ARG COREPACK_VERSION
 WORKDIR /app
 RUN npm install -g corepack@${COREPACK_VERSION} && corepack enable
@@ -22,7 +22,7 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 # SKYLCN_UI_REF to update it; to remove it for good, drop the two playground
 # stages, their COPY line below, the rewrites in next.config.ts and the
 # Playground entry in AdminSidebar.tsx.
-FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS playground-true
+FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS playground-true
 WORKDIR /src
 ARG COREPACK_VERSION
 RUN apk add --no-cache git && npm install -g corepack@${COREPACK_VERSION} && corepack enable
@@ -45,12 +45,12 @@ RUN git init -q ui && cd ui \
     && mv apps/docs/out/_next /out/playground-assets/_next
 
 # No playground: an empty /out for the final COPY
-FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS playground-false
+FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS playground-false
 RUN mkdir /out
 
 FROM playground-${NEXT_PUBLIC_INCLUDE_PLAYGROUND} AS playground
 
-FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS builder
+FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS builder
 ARG COREPACK_VERSION
 WORKDIR /app
 RUN npm install -g corepack@${COREPACK_VERSION} && corepack enable
@@ -90,7 +90,7 @@ RUN test -n "$NEXT_PUBLIC_API_URL" \
     && test -n "$NEXT_PUBLIC_SHORT_ORIGIN" \
     && pnpm run build
 
-FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
+FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 # Not root: the server runs as nextjs (uid 1001), which owns the app so Next.js
