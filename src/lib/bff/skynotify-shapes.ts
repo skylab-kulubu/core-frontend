@@ -12,9 +12,11 @@ export type ApiShape = { methods: readonly string[]; path: RegExp };
 
 /** Every id in SkyNotify's paths is a UUID. */
 const ID = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}';
-/** A template's key and a template variable's name, as SkyNotify itself accepts them. */
+/** A template's or notification type's key and a variable's name, as SkyNotify accepts them. */
 const KEY = '[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]';
 const NAME = '[A-Za-z_][A-Za-z0-9_]{0,63}';
+/** A notification type's revisions are numbered from 1. */
+const REVISION = '[1-9][0-9]{0,8}';
 
 const shape = (methods: string, path: string): ApiShape => ({
   methods: methods.replace('GET', 'GET HEAD').split(' '),
@@ -28,10 +30,12 @@ export const SKYNOTIFY_SHAPES: readonly ApiShape[] = [
 
   // Sends
   shape('GET POST', 'mail_tasks'),
+  shape('GET', 'mail_tasks\\.csv'),
   shape('POST', 'mail_tasks/(?:single|form-source|skip-count)'),
   shape('GET', 'mail_tasks/(?:summary|tracking-mode)'),
   shape('GET', `mail_tasks/${ID}`),
   shape('GET', `mail_tasks/${ID}/(?:events|content-views|tracking|tracking/recipients|queue)`),
+  shape('GET', `mail_tasks/${ID}/recipients\\.csv`),
   shape('GET', `mail_tasks/${ID}/queue/${ID}(?:/content)?`),
   shape('POST', `mail_tasks/${ID}/(?:pause|resume|cancel|retry-failed)`),
   shape('GET', `mail_queue/${ID}`),
@@ -56,7 +60,13 @@ export const SKYNOTIFY_SHAPES: readonly ApiShape[] = [
   shape('GET', `templates/${ID}/content-sensitive/events`),
   shape('GET', `templates/${ID}/versions(?:/${ID})?`),
   shape('POST', `templates/${ID}/versions/${ID}/(?:publish|restore|discard)`),
+
+  // Notification types; a service writes its own with PUT, no screen does
   shape('GET', 'notification_types'),
+  shape('GET PATCH', `notification_types/${KEY}`),
+  shape('GET', `notification_types/${KEY}/revisions`),
+  shape('POST', `notification_types/${KEY}/revisions/${REVISION}/restore`),
+  shape('POST', `notification_types/${KEY}/inbox/preview`),
 
   // Lists
   shape('GET POST', 'mailing_lists'),
@@ -67,6 +77,7 @@ export const SKYNOTIFY_SHAPES: readonly ApiShape[] = [
 
   // Addresses mail no longer goes to
   shape('GET', 'suppressions(?:/(?:bounces|soft-bounces|reactivations))?'),
+  shape('GET', 'suppressions\\.csv'),
   shape('DELETE', `suppressions/${ID}`),
   shape('POST', `suppressions/${ID}/reactivate`),
 ];
