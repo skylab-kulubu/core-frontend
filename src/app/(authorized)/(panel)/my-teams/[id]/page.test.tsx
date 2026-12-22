@@ -229,7 +229,7 @@ it('downloads the attendance in the board’s period, and says why it could not'
   expect(api.download).toHaveBeenCalledWith('airlab', 'attendance', 'xlsx', {});
 
   api.download.mockRejectedValueOnce(new ProblemError(503, 'x', { code: 'audit_unavailable' }));
-  await user.click(screen.getByRole('button', { name: 'İndir' }));
+  await user.click(await screen.findByRole('button', { name: 'İndir' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Görevler' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Şu an indirilemiyor');
 });
