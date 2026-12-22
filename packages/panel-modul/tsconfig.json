@@ -9,6 +9,7 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "rewriteRelativeImportExtensions": true,
     "esModuleInterop": true,
     "noEmit": true,
     "types": ["jest", "@testing-library/jest-dom"],

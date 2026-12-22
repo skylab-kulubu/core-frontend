@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, type ComponentPropsWithRef, type MouseEvent } from 'react';
-import { usePanelContext } from './context.js';
+import { usePanelContext } from './context.ts';
 
 export type LinkProps = Omit<ComponentPropsWithRef<'a'>, 'href'> & {
   /** One of the module's pages, from its root: `/sends/42`. */

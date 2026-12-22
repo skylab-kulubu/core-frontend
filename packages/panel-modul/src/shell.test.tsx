@@ -1,12 +1,12 @@
 import { version } from '../package.json';
-import { CONTRACT_MAJOR, PanelModuleAddressError } from './index.js';
+import { CONTRACT_MAJOR, PanelModuleAddressError } from './index.ts';
 import {
   carriesContract,
   createPanelContext,
   moduleLocation,
   type PanelContextOptions,
   withTheme,
-} from './shell.js';
+} from './shell.tsx';
 
 const RESPONSE = { status: 200 } as Response;
 

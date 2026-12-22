@@ -8,10 +8,10 @@ import {
   usePanelContext,
   type PanelModuleApp,
   type PanelModuleMenu,
-} from './index.js';
-import NextLink from './next-shim/link.js';
-import { usePathname, useRouter, useSearchParams } from './next-shim/navigation.js';
-import { PanelTestShell } from './test.js';
+} from './index.ts';
+import NextLink from './next-shim/link.tsx';
+import { usePathname, useRouter, useSearchParams } from './next-shim/navigation.ts';
+import { PanelTestShell } from './test.tsx';
 
 const Page: PanelModuleApp = ({ path }) => {
   const query = useSearchParams();

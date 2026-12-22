@@ -2,17 +2,17 @@
 
 // The panel's side of the contract. A module imports nothing from here.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { addressUnder, pathInside } from './address.js';
-import { PanelModuleContext, type ModuleLocation } from './context.js';
+import { addressUnder, pathInside } from './address.ts';
+import { PanelModuleContext, type ModuleLocation } from './context.ts';
 import {
   CONTRACT_MAJOR,
   type PanelContext,
   type PanelModuleLink,
   type PanelModuleMenu,
   type PanelModuleUser,
-} from './contract.js';
+} from './contract.ts';
 
-export type { ModuleLocation } from './context.js';
+export type { ModuleLocation } from './context.ts';
 
 export type PanelContextOptions = Readonly<{
   /** The module's place in the panel, one segment: `/notify`. */
