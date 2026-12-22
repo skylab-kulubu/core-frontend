@@ -1,6 +1,14 @@
 'use client';
 
-import { Link2, Pencil, RefreshCw } from 'lucide-react';
+import {
+  CalendarDays,
+  LayoutDashboard,
+  Link2,
+  Pencil,
+  RefreshCw,
+  Settings2,
+  type LucideIcon,
+} from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
@@ -33,6 +41,12 @@ const SECTION_LABELS: Record<SeasonSection, string> = {
   genel: 'Genel bakış',
   etkinlikler: 'Etkinlikler',
   ayarlar: 'Ayarlar',
+};
+
+const SECTION_ICONS: Record<SeasonSection, LucideIcon> = {
+  genel: LayoutDashboard,
+  etkinlikler: CalendarDays,
+  ayarlar: Settings2,
 };
 
 type Load =
@@ -176,6 +190,7 @@ export default function SeasonPage() {
   const menuItem = (key: SeasonSection, badge?: number) => ({
     href: seasonHref(season.id, key),
     label: SECTION_LABELS[key],
+    icon: SECTION_ICONS[key],
     badge,
   });
 

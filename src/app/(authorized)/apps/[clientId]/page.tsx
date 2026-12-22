@@ -2,7 +2,16 @@
 
 import { CopyButton, DataListTitle, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { Lock, Plus, RefreshCw, X } from 'lucide-react';
+import {
+  History,
+  LayoutDashboard,
+  Lock,
+  Plus,
+  RefreshCw,
+  UserCheck,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
@@ -59,6 +68,12 @@ const SECTION_LABELS: Record<AppSection, string> = {
   genel: 'Genel bakış',
   atamalar: 'Atamalar',
   denetim: 'Denetim kaydı',
+};
+
+const SECTION_ICONS: Record<AppSection, LucideIcon> = {
+  genel: LayoutDashboard,
+  atamalar: UserCheck,
+  denetim: History,
 };
 
 const RECENT = 3;
@@ -283,14 +298,25 @@ export default function AppPage() {
         sections: [
           {
             items: [
-              { href: appHref(app.clientId), label: SECTION_LABELS.genel },
+              {
+                href: appHref(app.clientId),
+                label: SECTION_LABELS.genel,
+                icon: SECTION_ICONS.genel,
+              },
               {
                 href: appHref(app.clientId, 'atamalar'),
                 label: SECTION_LABELS.atamalar,
+                icon: SECTION_ICONS.atamalar,
                 badge: rows.length,
               },
               ...(canAudit
-                ? [{ href: appHref(app.clientId, 'denetim'), label: SECTION_LABELS.denetim }]
+                ? [
+                    {
+                      href: appHref(app.clientId, 'denetim'),
+                      label: SECTION_LABELS.denetim,
+                      icon: SECTION_ICONS.denetim,
+                    },
+                  ]
                 : []),
             ],
           },

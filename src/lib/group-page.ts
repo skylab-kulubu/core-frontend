@@ -1,4 +1,13 @@
 import type { SideNavSection } from '@skylab-kulubu/skylcn-ui';
+import {
+  Crown,
+  History,
+  LayoutDashboard,
+  LayoutGrid,
+  Settings2,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import type { Person, TeamAuditRecord, TeamLeader } from '@/lib/api/identity';
 import type { ManagementTerm } from '@/lib/api/management-memberships';
 import { isLeaderGroupPath, isPrivileged, isTeamGroupPath } from '@/lib/auth/groups';
@@ -14,6 +23,16 @@ export const GROUP_SECTION_LABELS: Record<GroupSection, string> = {
   roles: 'Uygulama rolleri',
   settings: 'Ayarlar',
   audit: 'Denetim kaydı',
+};
+
+/** The icon before each page's name in the menu; the one the panel draws for it elsewhere. */
+export const GROUP_SECTION_ICONS: Record<GroupSection, LucideIcon> = {
+  overview: LayoutDashboard,
+  members: Users,
+  leaders: Crown,
+  roles: LayoutGrid,
+  settings: Settings2,
+  audit: History,
 };
 
 const SEGMENTS: Record<Exclude<GroupSection, 'overview'>, string> = {
@@ -76,7 +95,7 @@ export type GroupPages = {
 };
 
 /** A page of a Team's workspace beside the Group's own pages (Toplantılar, …). */
-export type WorkspacePage = { href: string; label: string; badge?: number };
+export type WorkspacePage = { href: string; label: string; icon: LucideIcon; badge?: number };
 
 /**
  * The Group's menu: its overview, then the Team workspace's pages when it has one, then its
@@ -91,6 +110,7 @@ export function groupMenuSections(
   const item = (section: GroupSection) => ({
     href: groupSectionHref(base, id, section),
     label: GROUP_SECTION_LABELS[section],
+    icon: GROUP_SECTION_ICONS[section],
     badge: pages.counts[section],
   });
   return [

@@ -6,6 +6,7 @@ import { ProblemError } from '@/lib/api/core';
 import { eventsApi } from '@/lib/api/events';
 import { seasonsApi } from '@/lib/api/seasons';
 import { sceneTitle } from '@/test/error-scenes';
+import { itemsWithoutIcon } from '@/test/menu-icons';
 
 let mockSearch = '';
 const mockPush = jest.fn();
@@ -104,6 +105,9 @@ describe('Sezon sayfası', () => {
       'href',
       '/seasons/s1?bolum=etkinlikler',
     );
+    const menu = screen.getAllByRole('navigation', { name: 'Sezon' })[0]!;
+    expect(within(menu).getAllByRole('link')).toHaveLength(3);
+    expect(itemsWithoutIcon(menu)).toEqual([]);
   });
 
   it('shows the season without figures it may not read', async () => {

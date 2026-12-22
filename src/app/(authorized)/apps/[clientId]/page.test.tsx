@@ -6,6 +6,7 @@ import { appsApi, type AppAssignment, type AppAssignments } from '@/lib/api/apps
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { sceneTitle } from '@/test/error-scenes';
+import { itemsWithoutIcon } from '@/test/menu-icons';
 
 // The address is the page's state (?bolum=, ?view=): the hooks write history, this reads it back
 const mockListeners = new Set<() => void>();
@@ -173,6 +174,9 @@ describe('SkyNotify · Kullanıcılar ve gruplar', () => {
     render(<AppAssignmentsPage />);
     expect(await screen.findByText('skynotify')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kimliği kopyala' })).toBeInTheDocument();
+    const menu = screen.getAllByRole('navigation', { name: 'Uygulama' })[0]!;
+    expect(within(menu).getAllByRole('link')).toHaveLength(3);
+    expect(itemsWithoutIcon(menu)).toEqual([]);
     const figures = screen.getByRole('group', { name: 'Atama sayıları' });
     expect(within(figures).getByRole('button', { name: /Grup ataması\s*2/ })).toBeInTheDocument();
     expect(within(figures).getByRole('button', { name: /Kodda tanımlı\s*1/ })).toBeInTheDocument();
