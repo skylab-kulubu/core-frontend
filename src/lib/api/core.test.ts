@@ -131,6 +131,8 @@ describe('problemFromResponse', () => {
     [405, 'method_not_allowed'],
     [500, 'internal_error'],
     [503, 'service_unavailable'],
+    [503, 'account_check_unavailable'],
+    [503, 'groups_unavailable'],
   ])('reads a %i with only its status’s code (%s) as one without a code', (status, code) => {
     expect(answer(status, code).code).toBeUndefined();
     expect(answer(status, code)).toEqual(answer(status));

@@ -645,6 +645,8 @@ describe('CertificateTemplateEditor', () => {
     ['pdf_tools_unavailable', '{"title":"Service Unavailable","code":"pdf_tools_unavailable"}'],
     ['no code', '{"title":"Service Unavailable"}'],
     ['service_unavailable', '{"title":"Service Unavailable","code":"service_unavailable"}'],
+    ['groups_unavailable', '{"title":"Service Unavailable","code":"groups_unavailable"}'],
+    ['account check', '{"title":"Service Unavailable","code":"account_check_unavailable"}'],
   ])(
     'says so when pdf-tools is down (%s), keeps the saved placement and the PDF',
     async (_, body) => {

@@ -42,7 +42,8 @@ export class ProblemError extends Error {
 
 /**
  * core's codes that say no more than their status (docs/problem-codes.md "Any route"): sent where
- * no reason has a code of its own, and by the routes of an older core not at all.
+ * no reason has a code of its own, and by the routes of an older core not at all. The two of the
+ * sign-in gate (the caller's account or Groups could not be read) are as passing as a bare 503.
  */
 const STATUS_CODES: Readonly<Record<number, readonly string[]>> = {
   400: ['bad_request'],
@@ -51,7 +52,7 @@ const STATUS_CODES: Readonly<Record<number, readonly string[]>> = {
   404: ['not_found', 'route_not_found'],
   405: ['method_not_allowed'],
   500: ['internal_error'],
-  503: ['service_unavailable'],
+  503: ['service_unavailable', 'account_check_unavailable', 'groups_unavailable'],
 };
 
 /**

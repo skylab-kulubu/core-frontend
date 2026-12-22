@@ -210,6 +210,8 @@ describe('Certificate fonts: upload', () => {
     ['busy', 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
     [undefined, 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
     ['service_unavailable', 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
+    ['account_check_unavailable', 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
+    ['groups_unavailable', 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
   ])('says %s in a short Turkish line', async (code, status, text) => {
     const user = userEvent.setup();
     (certificatesApi.createFont as jest.Mock).mockRejectedValue(
