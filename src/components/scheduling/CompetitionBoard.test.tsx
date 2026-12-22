@@ -49,6 +49,18 @@ const board = {
   ],
 };
 
+/** Esc with someone picked: the drawer asks, then closes; what is being saved goes on. */
+async function closeDrawer(user: ReturnType<typeof userEvent.setup>) {
+  await user.keyboard('{Escape}');
+  const ask = await screen.findByRole('alertdialog', {
+    name: 'Kaydedilmemiş değişiklikler silinsin mi?',
+  });
+  await user.click(within(ask).getByRole('button', { name: 'Değişiklikleri sil' }));
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'Katılımcı ekle' })).not.toBeInTheDocument(),
+  );
+}
+
 describe('CompetitionBoard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -316,6 +328,131 @@ describe('CompetitionBoard', () => {
     await act(async () => answerFirst(board));
     expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
     expect(screen.getAllByText('Barbara Liskov').length).toBeGreaterThan(0);
+  });
+
+  describe('with a write still running when another competition is picked', () => {
+    const second = { ...competition, id: 'c2', name: 'Bilgi yarışı', status: 'open' as const };
+    const secondBoard = {
+      ...board,
+      competitionId: 'c2',
+      rows: [{ ...board.rows[0], entrantId: 'n9', displayName: 'Barbara Liskov' }],
+    };
+    let settleWrite: { resolve: () => void; reject: (reason: Error) => void };
+    const running = <T,>(value: T) =>
+      new Promise<T>((resolve, reject) => {
+        settleWrite = { resolve: () => resolve(value), reject };
+      });
+
+    beforeEach(() => {
+      api.listByEvent.mockResolvedValue([competition, second]);
+      api.leaderboard.mockImplementation(async (id) => (id === 'c1' ? board : secondBoard));
+    });
+
+    async function pickSecond(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(screen.getByRole('button', { name: /Bilgi yarışı/ }));
+      expect((await screen.findAllByText('Barbara Liskov')).length).toBeGreaterThan(0);
+    }
+
+    async function writeScore() {
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      await user.type(await screen.findByLabelText('Grace Hopper: puan'), '30{Enter}');
+      expect(api.score).toHaveBeenCalledTimes(1);
+      await pickSecond(user);
+    }
+
+    it('does not bring the first ranking back once the score is written', async () => {
+      api.score.mockReturnValue(
+        running({ id: 'x2', entrantId: 'n2', points: 30, recordedAt: '' }) as never,
+      );
+      await writeScore();
+      await act(async () => settleWrite.resolve());
+      expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
+      expect(screen.getAllByText('Barbara Liskov').length).toBeGreaterThan(0);
+      expect(api.leaderboard.mock.calls.filter(([id]) => id === 'c1')).toHaveLength(1);
+    });
+
+    it('does not show the first one’s refused score', async () => {
+      api.score.mockReturnValue(running(undefined) as never);
+      await writeScore();
+      await act(async () => settleWrite.reject(new ProblemError(503, 'Service Unavailable')));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('does not show the first one’s refused status step', async () => {
+      api.move.mockReturnValue(running(undefined) as never);
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      await user.click(await screen.findByRole('button', { name: 'Kapat' }));
+      expect(api.move).toHaveBeenCalledTimes(1);
+      await pickSecond(user);
+      await act(async () => settleWrite.reject(new ProblemError(503, 'Service Unavailable')));
+      expect(screen.getAllByText('Barbara Liskov').length).toBeGreaterThan(0);
+      expect(screen.queryByRole('button', { name: 'Tekrar dene' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the entrants drawer of the second open, with its own list', async () => {
+      const row = {
+        ticketType: 'REGISTERED' as const,
+        checkedIn: true,
+        entrant: false,
+      };
+      api.candidates.mockImplementation(async (id) =>
+        id === 'c1'
+          ? [{ ...row, ticketId: 't1', displayName: 'Linus T' }]
+          : [{ ...row, ticketId: 't2', displayName: 'Ken T' }],
+      );
+      api.addEntrants.mockReturnValue(running([]) as never);
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      await user.click(await screen.findByRole('button', { name: 'Katılımcı ekle' }));
+      const first = await screen.findByRole('dialog', { name: 'Katılımcı ekle' });
+      await user.click(await within(first).findByRole('checkbox', { name: /Linus T/ }));
+      await user.click(within(first).getByRole('button', { name: '1 kişiyi ekle' }));
+      await closeDrawer(user);
+
+      await pickSecond(user);
+      await user.click(screen.getByRole('button', { name: 'Katılımcı ekle' }));
+      const next = await screen.findByRole('dialog', { name: 'Katılımcı ekle' });
+      expect(within(next).queryByText('Linus T')).not.toBeInTheDocument();
+      await user.click(await within(next).findByRole('checkbox', { name: /Ken T/ }));
+      await act(async () => settleWrite.resolve());
+      expect(within(next).getByRole('checkbox', { name: /Ken T/ })).toBeChecked();
+      expect(within(next).getByRole('button', { name: '1 kişiyi ekle' })).toBeEnabled();
+    });
+  });
+
+  it('leaves a reopened entrants drawer alone when the earlier save is refused', async () => {
+    api.candidates.mockResolvedValue([
+      {
+        ticketId: 't1',
+        displayName: 'Linus T',
+        ticketType: 'REGISTERED',
+        checkedIn: true,
+        entrant: false,
+      },
+    ]);
+    let refuse: (reason: Error) => void = () => undefined;
+    api.addEntrants.mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await user.click(await screen.findByRole('button', { name: 'Katılımcı ekle' }));
+    const first = await screen.findByRole('dialog', { name: 'Katılımcı ekle' });
+    await user.click(await within(first).findByRole('checkbox', { name: /Linus T/ }));
+    await user.click(within(first).getByRole('button', { name: '1 kişiyi ekle' }));
+    await closeDrawer(user);
+
+    await user.click(screen.getByRole('button', { name: 'Katılımcı ekle' }));
+    const next = await screen.findByRole('dialog', { name: 'Katılımcı ekle' });
+    await user.click(await within(next).findByRole('checkbox', { name: /Linus T/ }));
+    await act(async () => refuse(new ProblemError(409, 'Conflict', { code: 'ticket_taken' })));
+    expect(within(next).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(next).getByRole('checkbox', { name: /Linus T/ })).toBeChecked();
+    expect(within(next).getByRole('button', { name: '1 kişiyi ekle' })).toBeEnabled();
   });
 
   it('says a score history that could not be read, and reads it again', async () => {

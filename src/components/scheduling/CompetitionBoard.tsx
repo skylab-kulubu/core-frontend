@@ -216,6 +216,8 @@ function AddEntrants({
   const [saving, setSaving] = useState(false);
   // The search whose answer the list shows; an older one that comes late is left out
   const search = useRef(0);
+  // One opening of the drawer: a save that outlives it changes nothing in the next one
+  const opening = useRef(0);
   const { place, retry } = useRetryFocus();
 
   const read = useCallback(async () => {
@@ -248,12 +250,16 @@ function AddEntrants({
   }, [open, read]);
 
   useEffect(() => {
-    // Each opening and closing: a save that ends after closing leaves nothing for the next one
+    // Anew at each opening and closing
     setPicked(new Set());
     setQuery('');
     setError(null);
     setListError(null);
     setTaken(false);
+    setSaving(false);
+    return () => {
+      opening.current += 1;
+    };
   }, [open]);
 
   const free = rows?.filter((row) => !row.entrant);
@@ -271,25 +277,25 @@ function AddEntrants({
     setTaken(false);
   }
 
-  /** Someone picked was added meanwhile: the list anew, nothing picked. */
-  async function pickAgain() {
-    setPicked(new Set());
-    await latestRead.current();
-    setTaken(true);
-  }
-
   async function add() {
+    const turn = opening.current;
+    const here = () => turn === opening.current;
     setSaving(true);
     setError(null);
     try {
       await competitionsApi.addEntrants(competition.id, [...picked]);
       onAdded();
-      onClose();
+      if (here()) onClose();
     } catch (err) {
-      if (err instanceof ProblemError && err.code === 'ticket_taken') await pickAgain();
-      else setError(coreProblemMessage(err, 'Katılımcılar eklenemedi'));
+      if (!here()) return;
+      if (err instanceof ProblemError && err.code === 'ticket_taken') {
+        // Someone picked was added meanwhile: the list anew, nothing picked
+        setPicked(new Set());
+        await latestRead.current();
+        if (here()) setTaken(true);
+      } else setError(coreProblemMessage(err, 'Katılımcılar eklenemedi'));
     } finally {
-      setSaving(false);
+      if (here()) setSaving(false);
     }
   }
 
@@ -621,7 +627,10 @@ export function CompetitionBoard({
         });
         notify.success(`${row.displayName}: ${formatPoints(points)} puan`);
       } catch (err) {
-        setRowError(`${row.displayName}: ${scoreProblem(err)}`);
+        // Another competition may be on screen by now: this is not its error
+        if (boardOf.current === current.id) {
+          setRowError(`${row.displayName}: ${scoreProblem(err)}`);
+        }
       } finally {
         await loadBoard();
       }
@@ -673,7 +682,9 @@ export function CompetitionBoard({
     try {
       replaceCompetition(await competitionsApi.move(current.id, to));
     } catch (err) {
-      setBoardError(coreProblemMessage(err, 'Durum değiştirilemedi'));
+      if (boardOf.current === current.id) {
+        setBoardError(coreProblemMessage(err, 'Durum değiştirilemedi'));
+      }
     }
   }
 
@@ -1047,6 +1058,7 @@ export function CompetitionBoard({
           ) : null}
 
           <AddEntrants
+            key={current.id}
             competition={current}
             open={adding}
             onClose={() => setAdding(false)}
