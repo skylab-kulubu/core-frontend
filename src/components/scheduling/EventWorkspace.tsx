@@ -115,6 +115,8 @@ export type EventPermissions = Readonly<{
   /** Cancelling a ticket and taking it back: who edits the event (core), never DK. */
   canCancelTickets: boolean;
   canDesk: boolean;
+  /** `canDesk` whatever the event's status: a cancelled event's screen links can still be revoked. */
+  canDoor: boolean;
   canCertificates: boolean;
   canReadIssuedCertificates: boolean;
   canIssueCertificate: boolean;
@@ -137,6 +139,7 @@ export function eventPermissions(
     canAssign: canAssignEventTicket(groups, team),
     canCancelTickets: canCancelEventTicket(groups, team),
     canDesk: canDeskCheckIn(groups, team) || doorAccess,
+    canDoor: canDeskCheckIn(groups, team) || doorAccess,
     // Who edits the event sets its certificate rule and template there too
     canCertificates:
       canUseCertificateWorkspace(groups, roles, team) || canWriteEvent(groups, team, 'update'),
@@ -172,6 +175,7 @@ export function withTeamCapabilities(
     canAssign: team('ticket.assign', can.canAssign),
     canCancelTickets: team('event.update', can.canCancelTickets),
     canDesk: doorAccess || team('door.checkIn', can.canDesk),
+    canDoor: doorAccess || team('door.checkIn', can.canDoor),
     // The tab: any certificate decision of the team, or editing the event (its rule and template)
     canCertificates:
       team('certificate.read', can.canCertificates) ||
