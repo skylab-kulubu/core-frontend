@@ -535,6 +535,7 @@ export function CompetitionBoard({
 
   useEffect(() => {
     setBoard(null);
+    setBoardError(null);
     setEntries(null);
     setEntriesError(null);
     setHistory(false);
