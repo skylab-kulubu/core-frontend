@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
-import EventOverviewPage from '@/app/(authorized)/events/[id]/(workspace)/page';
+import EventOverviewPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/page';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { certificatesApi } from '@/lib/api/certificates';
 import { eventDaysApi } from '@/lib/api/eventDays';

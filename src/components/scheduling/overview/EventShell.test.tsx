@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
-import EventOverviewPage from '@/app/(authorized)/events/[id]/(workspace)/page';
-import EventProgramPage from '@/app/(authorized)/events/[id]/(workspace)/program/page';
+import EventOverviewPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/page';
+import EventProgramPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/program/page';
 import { certificatesApi } from '@/lib/api/certificates';
 import { eventsApi } from '@/lib/api/events';
 import {
