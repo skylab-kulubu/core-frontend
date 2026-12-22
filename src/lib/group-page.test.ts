@@ -45,6 +45,17 @@ describe('group pages', () => {
     expect(sections[1]!.items[0]!.badge).toBe(12);
   });
 
+  it('draws an icon beside every page', () => {
+    const items = groupMenuSections('/groups', 'g1', {
+      leaders: true,
+      roles: true,
+      audit: true,
+      counts: {},
+    }).flatMap((section) => section.items);
+    expect(items).toHaveLength(6);
+    expect(items.filter((item) => !item.icon)).toEqual([]);
+  });
+
   it('tells a Group’s kind from its path', () => {
     expect(groupKind('/YK')).toBe('management');
     expect(groupKind('/UYELER/DK')).toBe('management');

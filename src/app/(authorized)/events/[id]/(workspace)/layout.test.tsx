@@ -31,6 +31,7 @@ import {
   workspaceEvent,
   workspaceRouter,
 } from '@/test/event-workspace';
+import { itemsWithoutIcon } from '@/test/menu-icons';
 
 jest.mock('next/navigation', () => jest.requireActual('@/test/event-workspace').navigationModule);
 jest.mock('@/context/AuthContext', () => jest.requireActual('@/test/event-workspace').authModule);
@@ -439,6 +440,16 @@ describe('Event workspace layout', () => {
     await waitFor(() => expect(tab('Çekiliş')).toHaveAttribute('href', '/events/e1/raffles'));
     expect(tab('Çekiliş')).toHaveTextContent('2');
     expect(rafflesApi.list).toHaveBeenCalledWith('e1');
+  });
+
+  it('draws an icon beside every page, which adds nothing to its name', async () => {
+    signInAs(['/UYELER/YK']);
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, fileCount: 2 });
+    (rafflesApi.list as jest.Mock).mockResolvedValue([{ id: 'r1' }]);
+    await renderEventTab(<EventOverviewPage />);
+    await waitFor(() => expect(tabNames()).toHaveLength(10));
+    expect(itemsWithoutIcon(menu())).toEqual([]);
+    expect(item('Ayarlar')).toBeInTheDocument();
   });
 
   it('does not read the raffles for who may not draw them', async () => {

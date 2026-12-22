@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Notice } from '@skylab-kulubu/skylcn-ui';
-import { RotateCw } from 'lucide-react';
+import { ClipboardCheck, MessagesSquare, RotateCw } from 'lucide-react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import {
   createContext,
@@ -20,7 +20,7 @@ import { GroupWorkspace } from '@/components/identity/group/GroupWorkspace';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import { workspacesApi, type WorkspaceSummary, type WorkspaceTeam } from '@/lib/api/workspaces';
 import { useCapabilities } from '@/lib/capabilities-context';
-import type { WorkspacePage } from '@/lib/group-page';
+import { GROUP_SECTION_ICONS, GROUP_SECTION_LABELS, type WorkspacePage } from '@/lib/group-page';
 import { ROLE_LABELS, meetingsHref, workspaceTeamName, workspaceTeams } from '@/lib/team-workspace';
 import { tasksHref } from '@/lib/team-tasks';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
@@ -92,8 +92,8 @@ export function LeaveForTeamPage() {
 /** The workspace's pages for now (Oylamalar, Öğrenme, … come with their own tickets). */
 export function workspacePages(teamId: string): WorkspacePage[] {
   return [
-    { href: meetingsHref(teamId), label: 'Toplantılar' },
-    { href: tasksHref(teamId), label: 'Görevler' },
+    { href: meetingsHref(teamId), label: 'Toplantılar', icon: MessagesSquare },
+    { href: tasksHref(teamId), label: 'Görevler', icon: ClipboardCheck },
   ];
 }
 
@@ -181,7 +181,18 @@ function WorkspaceFrame({ value, children }: { value: TeamWorkspaceValue; childr
       }
       menu={{
         label: 'Ekip',
-        sections: [{ items: [{ href: base, label: 'Genel bakış' }] }, { items: pages }],
+        sections: [
+          {
+            items: [
+              {
+                href: base,
+                label: GROUP_SECTION_LABELS.overview,
+                icon: GROUP_SECTION_ICONS.overview,
+              },
+            ],
+          },
+          { items: pages },
+        ],
         activeHref: open?.href ?? base,
       }}
     >
