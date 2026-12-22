@@ -14,11 +14,14 @@ import {
 import { ClipboardCheck, Download, UserCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { saveFormat, savedFormat } from '@/components/scheduling/exports/ExportMenu';
+import { ProblemError } from '@/lib/api/core';
 import type { ExportFormat } from '@/lib/api/exports';
 import { workspaceReportApi, type ReportQuery, type TeamExport } from '@/lib/api/workspace-report';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 import { useNotify } from '@/lib/ui/use-notify';
+
+const UNAVAILABLE = 'Şu an indirilemiyor. Biraz sonra tekrar dene.';
 
 /** "İndir": the board's attendance or tasks as a file, with the board's period and scope. */
 export function TeamReportDownload({ teamId, query }: { teamId: string; query: ReportQuery }) {
@@ -36,11 +39,14 @@ export function TeamReportDownload({ teamId, query }: { teamId: string; query: R
     try {
       notify.success('İndirildi', await workspaceReportApi.download(teamId, what, format, query));
     } catch (cause) {
+      // core's audit code has words for a message that was not sent; here a file was not made
       setError(
-        coreProblemMessage(cause, 'Dosya hazırlanamadı. Tekrar dene.', {
-          403: 'Bu raporu indirmeye yetkin yok.',
-          503: 'Şu an indirilemiyor. Biraz sonra tekrar dene.',
-        }),
+        cause instanceof ProblemError && cause.code === 'audit_unavailable'
+          ? UNAVAILABLE
+          : coreProblemMessage(cause, 'Dosya hazırlanamadı. Tekrar dene.', {
+              403: 'Bu raporu indirmeye yetkin yok.',
+              503: UNAVAILABLE,
+            }),
       );
     } finally {
       setBusy(false);
