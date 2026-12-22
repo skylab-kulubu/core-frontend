@@ -62,8 +62,13 @@ export function ModulePlace({ prefix, known }: { prefix: string; known?: PanelMo
   }, []);
 
   if (asked === 'missing') notFound();
+  // A page that fits the screen (skylcn-ui's AppShellFill) takes the shell's height through here
   return (
-    <div ref={place} tabIndex={-1} className="outline-hidden">
+    <div
+      ref={place}
+      tabIndex={-1}
+      className="outline-hidden md:has-data-[slot=app-shell-fill]:h-full"
+    >
       {asked === 'asking' ? (
         <PageSkeleton />
       ) : asked === 'unanswered' ? (

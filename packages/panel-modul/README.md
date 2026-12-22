@@ -51,6 +51,8 @@ export default App;
 
 Bağlantıya `group` yazılırsa (`group: 'Yönetim'`) aynı gruptakiler bölümün içinde o başlığın altında birlikte çizilir.
 
+Satırları kendi içinde kayan, ekrana sığan bir liste sayfasının en dıştaki öğesi skylcn-ui'nin `AppShellFill`'idir; panel ona ekranın yüksekliğini verir. Onsuz sayfa bütünüyle kayar.
+
 ## Panel ne verir
 
 `ctx` (`PanelContext`) iki dosyaya da gelir; bileşenler `usePanelContext()` ile de okur.
