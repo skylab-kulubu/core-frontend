@@ -1,0 +1,55 @@
+name: Release panel-modul
+
+# @skylab-kulubu/panel-modul (packages/panel-modul), as skylcn-ui is released. Opens a "Version
+# Packages" pull request from pending changesets; merging it stages the version on npm through
+# trusted publishing (OIDC), so no npm token is kept. A maintainer then approves it on npmjs.com
+# (Staged Packages) with 2FA. The panel's own images are not released here (ghcr.yml).
+# Stays off until the repository variable PANEL_MODUL_RELEASE_ENABLED is set to "true".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/panel-modul/**'
+      - '.changeset/**'
+      - 'scripts/release-panel-modul.mjs'
+      - '.github/workflows/release-panel-modul.yml'
+  workflow_dispatch:
+
+concurrency: release-panel-modul-${{ github.ref }}
+
+permissions: {}
+
+jobs:
+  release:
+    if: vars.PANEL_MODUL_RELEASE_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HUSKY: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          check-latest: true
+          cache: pnpm
+      # npm 12 for trusted publishing and npm stage; no registry-url, whose
+      # placeholder token in .npmrc would keep npm from the OIDC exchange
+      - run: npm install -g npm@12
+      - run: pnpm install --frozen-lockfile
+      - uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        with:
+          version: pnpm version-packages
+          publish: pnpm release:panel-modul
+          title: 'chore: version packages'
+          commit: 'chore: version packages'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Provenance only from CI; a first release from a laptop cannot sign it
+          NPM_CONFIG_PROVENANCE: 'true'

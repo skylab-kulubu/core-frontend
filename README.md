@@ -29,6 +29,7 @@ Next.js 16 (App Router) ile geliştirilmiş SKY LAB yönetim paneli.
   - `lib/api/server-client.ts`: Sunucu tarafı fetch wrapper’ı (cookie/token yönetimi)
   - `lib/auth/oauth2.ts`: OAuth2 URL üretimi, token alma/yenileme
 - `src/components`: Form ve UI bileşenleri
+- `packages/panel-modul`: panel ile panelin çalışırken yüklediği ürün modülleri arasındaki sözleşme paketi (`@skylab-kulubu/panel-modul`); kuralları kendi README'sinde
 
 ## Hızlı Başlangıç
 
