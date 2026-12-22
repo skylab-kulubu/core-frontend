@@ -6,13 +6,13 @@ export {
   type PanelModuleLink,
   type PanelModuleMenu,
   type PanelModuleUser,
-} from './contract.js';
-export { PanelModuleAddressError } from './address.js';
+} from './contract.ts';
+export { PanelModuleAddressError } from './address.ts';
 export {
   useModuleNavigate,
   useModulePathname,
   useModuleSearchParams,
   useModuleTitle,
   usePanelContext,
-} from './context.js';
-export { Link, type LinkProps } from './link.js';
+} from './context.ts';
+export { Link, type LinkProps } from './link.tsx';

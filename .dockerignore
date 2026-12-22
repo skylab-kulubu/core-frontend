@@ -3,6 +3,7 @@
 node_modules
 packages/*/node_modules
 packages/*/dist
+tests/e2e/module
 .next
 coverage
 playwright-report

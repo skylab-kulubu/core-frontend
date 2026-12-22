@@ -3,15 +3,15 @@
 // A panel small enough for a module's own tests and local work: an address in memory, the module's
 // menu, its page and answers in place of the product's API.
 import { useMemo, useState } from 'react';
-import { addressUnder } from './address.js';
-import type { PanelContext, PanelModuleApp, PanelModuleLink, PanelModuleMenu } from './contract.js';
+import { addressUnder } from './address.ts';
+import type { PanelContext, PanelModuleApp, PanelModuleLink, PanelModuleMenu } from './contract.ts';
 import {
   createPanelContext,
   moduleLocation,
   PanelModuleProvider,
   useModuleMenu,
   withTheme,
-} from './shell.js';
+} from './shell.tsx';
 
 /**
  * Answers the module's API calls. `path` is as the module wrote it (`/v1/sends?page=2`). A Response

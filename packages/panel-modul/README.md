@@ -47,6 +47,8 @@ export default App;
 - Söz reddedilirse ya da işlev hata fırlatırsa bölümde "Yüklenemedi · Yeniden dene" kartı çıkar; düğme `links`'i yeniden çağırır. Bu yüzden API'nin cevabı kullanılamıyorsa hata fırlatın. Boş liste "bu kişinin açabileceği sayfa yok" demektir.
 - `ctx.refreshMenu()` sonrasındaki hata kart göstermez; eski liste kalır, hata bildirilir.
 
+`icon` lucide'ın adıdır (`send`); panelin tanıdıkları [icons.ts](../../src/lib/modules/icons.ts)'tedir, yeni ad oraya eklenir.
+
 Bağlantıya `group` yazılırsa (`group: 'Yönetim'`) aynı gruptakiler bölümün içinde o başlığın altında birlikte çizilir.
 
 ## Panel ne verir
@@ -90,6 +92,7 @@ const fromShell = { singleton: true, import: false, requiredVersion: false };
 
 pluginModuleFederation({
   name: 'skynotify',
+  filename: 'remoteEntry.js',
   exposes: { './menu': './src/menu.ts', './app': './src/app.tsx' },
   shared: {
     react: fromShell,
@@ -104,6 +107,8 @@ pluginModuleFederation({
   },
 });
 ```
+
+`name`, ürünün panelin sunucu yolundaki adıdır (`/api/bff/skynotify/…`); panel kapsayıcıyı bu adla arar. Paylaşılanlar `react`, `react/jsx-runtime`, `react-dom`, `@skylab-kulubu/skylcn-ui` (`/charts` ve `/data-table` ile) ve bu pakettir. Çalışan örnek: [tests/e2e/module](../../tests/e2e/module).
 
 React ve skylcn-ui'nin panelde tek sürümü vardır. Bu paketin ana sürüm geçişinde ise iki sürümü olur. `singleton: true` ve `requiredVersion: false` yazan modül o sırada kendisinin olmayan sürümü alabilir ve panelin çevresine koyduğu bağlamı bulamaz. Aralık yazan modül kendi ana sürümünün kopyasını alır; panel o sürümü vermiyorsa modül yüklenmez.
 
@@ -159,7 +164,7 @@ Bu sürüm yalnız paketindir. Bir modül derlemesinin yolu SemVer taşımaz, de
 
 - **Yama:** davranışı değiştirmeyen düzeltme.
 - **Ara sürüm:** yeni isteğe bağlı alan, yeni yardımcı. Eski modül yeni panelde olduğu gibi çalışır. Yeni bir yardımcıyı kullanan modül, panel o sürüme geçtikten sonra yayımlanır: çalışan kopya panelinkidir.
-- **Ana sürüm:** var olan bir modülü bozan her değişiklik (alan kaldırmak, anlamını değiştirmek, zorunlu alan eklemek). Panel yeni ana sürüme geçerken eskisini bir yayın boyunca birlikte taşır; modüller o arada geçer, sonra eski sürüm kalkar. Bunun için panel iki sürümü de kurar, paylaşılan `@skylab-kulubu/panel-modul` anahtarına ikisini de kendi `version`'ıyla verir ve her modülü kendi ana sürümünün `createPanelContext`'i ve `PanelModuleProvider`'ıyla sarar. Module Federation çalışma anı (2.9.7) bir anahtarın yalnız ilk sürümünü hemen kaydeder; panel ilk modülden önce `initializeSharing('default', { strategy: 'loaded-first' })` çağırarak ikisini de kaydettirir.
+- **Ana sürüm:** var olan bir modülü bozan her değişiklik (alan kaldırmak, anlamını değiştirmek, zorunlu alan eklemek). Panel yeni ana sürüme geçerken eskisini bir yayın boyunca birlikte taşır; modüller o arada geçer, sonra eski sürüm kalkar. Bunun için panel iki sürümü de kurar, paylaşılan `@skylab-kulubu/panel-modul` anahtarına ikisini de kendi `version`'ıyla verir ve her modülü kendi ana sürümünün `createPanelContext`'i ve `PanelModuleProvider`'ıyla sarar. Menü de modülün kendi sürümünün `useModuleMenu`'süyle okunur: `refreshMenu`'yü yalnız bağlamı kuran kopya duyar. Module Federation çalışma anı (2.9.7) bir anahtarın yalnız ilk sürümünü hemen kaydeder; panel ilk modülden önce `initializeSharing('default', { strategy: 'loaded-first' })` çağırarak ikisini de kaydettirir.
 
 Her değişiklik bir Changesets kaydıyla gelir: `pnpm changeset`.
 

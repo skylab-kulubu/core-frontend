@@ -2,17 +2,17 @@
 
 // The panel's side of the contract. A module imports nothing from here.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { addressUnder, pathInside } from './address.js';
-import { PanelModuleContext, type ModuleLocation } from './context.js';
+import { addressUnder, pathInside } from './address.ts';
+import { PanelModuleContext, type ModuleLocation } from './context.ts';
 import {
   CONTRACT_MAJOR,
   type PanelContext,
   type PanelModuleLink,
   type PanelModuleMenu,
   type PanelModuleUser,
-} from './contract.js';
+} from './contract.ts';
 
-export type { ModuleLocation } from './context.js';
+export type { ModuleLocation } from './context.ts';
 
 export type PanelContextOptions = Readonly<{
   /** The module's place in the panel, one segment: `/notify`. */
@@ -202,7 +202,10 @@ export function useModuleMenu(
   return { ...(answer?.source === source ? answer.state : LOADING), retry };
 }
 
-/** Goes around the module's `./app`: the module's hooks and Link read from it. */
+/**
+ * Goes around the module's `./app`: the module's hooks and Link read from it. When the module
+ * closes, the page's name is taken back, whether or not the module did it.
+ */
 export function PanelModuleProvider({
   ctx,
   location,
@@ -213,5 +216,7 @@ export function PanelModuleProvider({
   children: ReactNode;
 }) {
   const value = useMemo(() => ({ ctx, location }), [ctx, location]);
+  const { setTitle } = ctx;
+  useEffect(() => () => setTitle(null), [setTitle]);
   return <PanelModuleContext.Provider value={value}>{children}</PanelModuleContext.Provider>;
 }

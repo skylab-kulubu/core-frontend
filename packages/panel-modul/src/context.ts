@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo } from 'react';
-import type { PanelContext } from './contract.js';
+import type { PanelContext } from './contract.ts';
 
 /** The open page, from the module's root. */
 export type ModuleLocation = Readonly<{

@@ -1,4 +1,4 @@
-import { addressUnder, pathInside, PanelModuleAddressError } from './address.js';
+import { addressUnder, pathInside, PanelModuleAddressError } from './address.ts';
 
 const under = (to: string) => addressUnder('/notify', to, true);
 

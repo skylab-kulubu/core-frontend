@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation';
-import SessionsRedirect from '@/app/(authorized)/sessions/page';
-import NewSessionRedirect from '@/app/(authorized)/sessions/new/page';
-import EditSessionRedirect from '@/app/(authorized)/sessions/[id]/edit/page';
-import DeleteSessionRedirect from '@/app/(authorized)/sessions/[id]/delete/page';
+import SessionsRedirect from '@/app/(authorized)/(panel)/sessions/page';
+import NewSessionRedirect from '@/app/(authorized)/(panel)/sessions/new/page';
+import EditSessionRedirect from '@/app/(authorized)/(panel)/sessions/[id]/edit/page';
+import DeleteSessionRedirect from '@/app/(authorized)/(panel)/sessions/[id]/delete/page';
 
 jest.mock('next/navigation', () => ({
   redirect: jest.fn(),

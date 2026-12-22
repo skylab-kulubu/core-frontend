@@ -1,5 +1,6 @@
 import type { ShellApp } from './api/shell';
 import { clubConsoleLinks } from './club-switcher';
+import { moduleOf } from './modules/registry';
 
 /**
  * The launcher on the brand at the top left (skylcn-ui SidebarBrand `consoles`), from core's
@@ -56,12 +57,14 @@ export function shellAppsFrom(body: unknown): ShellApp[] | null {
     seen.add(id);
     const description = text(app.description, 120);
     const icon = text(app.icon, 64);
+    const pages = moduleOf({ id, name }, app.module);
     read.push({
       id,
       name,
       url,
       ...(description ? { description } : {}),
       ...(icon ? { icon } : {}),
+      ...(pages ? { module: pages } : {}),
     });
   }
   return read;

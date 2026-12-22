@@ -8,10 +8,10 @@ import {
   usePanelContext,
   type PanelModuleApp,
   type PanelModuleMenu,
-} from './index.js';
-import NextLink from './next-shim/link.js';
-import { usePathname, useRouter, useSearchParams } from './next-shim/navigation.js';
-import { PanelTestShell } from './test.js';
+} from './index.ts';
+import NextLink from './next-shim/link.tsx';
+import { usePathname, useRouter, useSearchParams } from './next-shim/navigation.ts';
+import { PanelTestShell } from './test.tsx';
 
 const Page: PanelModuleApp = ({ path }) => {
   const query = useSearchParams();
@@ -258,6 +258,17 @@ it('draws the links of a group together', async () => {
   render(<PanelTestShell menu={grouped} />);
   const group = await screen.findByRole('group', { name: 'Yönetim' });
   expect(within(group).getAllByRole('link')).toHaveLength(2);
+});
+
+it('takes the name back for a module that left it', () => {
+  const onTitle = jest.fn();
+  const App: PanelModuleApp = ({ ctx }) => {
+    useEffect(() => ctx.setTitle('Özet'), [ctx]);
+    return null;
+  };
+  const { unmount } = render(<PanelTestShell app={App} onTitle={onTitle} />);
+  unmount();
+  expect(onTitle.mock.calls).toEqual([['Özet'], [null]]);
 });
 
 it('names the page and takes the name back when it closes', async () => {

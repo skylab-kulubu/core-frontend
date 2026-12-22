@@ -1,8 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import AnnouncementHistoryPage from '@/app/(authorized)/announcements/[id]/history/page';
-import NewsHistoryPage from '@/app/(authorized)/news/[id]/history/page';
+import AnnouncementHistoryPage from '@/app/(authorized)/(panel)/announcements/[id]/history/page';
+import NewsHistoryPage from '@/app/(authorized)/(panel)/news/[id]/history/page';
 import { ProblemError } from '@/lib/api/core';
 import { newsApi, type NewsCapabilities, type NewsVersion, type NewsView } from '@/lib/api/news';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
