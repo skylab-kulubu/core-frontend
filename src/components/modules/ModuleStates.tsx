@@ -35,7 +35,7 @@ export function ModuleMenuFailed({ name, onRetry }: { name: string; onRetry: () 
           className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex w-full items-center gap-3 overflow-hidden rounded-md px-2.5 py-2 text-left text-sm outline-hidden focus-visible:ring-2 pointer-coarse:py-2.5"
         >
           <RotateCw className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
-          <span className="truncate font-medium transition-opacity group-data-collapsed/sidebar:opacity-0">
+          <span className="truncate text-[13px] transition-opacity group-data-collapsed/sidebar:opacity-0">
             <span className="sr-only">{name}: </span>
             Yüklenemedi · Yeniden dene
           </span>
