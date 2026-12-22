@@ -205,11 +205,13 @@ export function eventFileCount(event: {
 
 /**
  * Yarışma shows to whoever manages the event's competitors, and to every reader
- * once it has some (the list was open to all on the one-page event view).
+ * once it has some (the list was open to all on the one-page event view) or when
+ * reading them failed: the tab then says so instead of going missing.
  */
 export function showsCompetitionTab(
   canManageCompetitors: boolean,
   competitorCount: number,
+  readFailed = false,
 ): boolean {
-  return canManageCompetitors || competitorCount > 0;
+  return canManageCompetitors || competitorCount > 0 || readFailed;
 }
