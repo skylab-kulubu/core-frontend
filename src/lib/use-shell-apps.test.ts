@@ -1,9 +1,11 @@
+import { act, renderHook } from '@testing-library/react';
 import { shellApi } from '@/lib/api/shell';
 import {
   forgetShellApps,
   readShellApps,
   SHELL_FAILURE_TTL_MS,
   SHELL_TTL_MS,
+  useShellApps,
 } from '@/lib/use-shell-apps';
 
 jest.mock('@/lib/api/shell', () => ({ shellApi: { get: jest.fn() } }));
@@ -23,7 +25,10 @@ describe('readShellApps', () => {
   it('asks core once a minute per person, and again after', async () => {
     get.mockResolvedValue(ANSWER);
     const at = Date.now();
-    await expect(readShellApps('u1', at)).resolves.toEqual(ANSWER.apps);
+    await expect(readShellApps('u1', at)).resolves.toEqual({
+      apps: ANSWER.apps,
+      incomplete: false,
+    });
     await readShellApps('u1', at + SHELL_TTL_MS - 1);
     expect(get).toHaveBeenCalledTimes(1);
     await readShellApps('u2', at + 1);
@@ -47,5 +52,81 @@ describe('readShellApps', () => {
     get.mockResolvedValueOnce({ title: 'bozuk' });
     await expect(readShellApps('u1', Date.now() + SHELL_FAILURE_TTL_MS + 1)).resolves.toBeNull();
     expect(get).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('useShellApps', () => {
+  const [ADMIN] = ANSWER.apps;
+  const NOTIFY = { id: 'notify', name: 'Notify', url: 'https://notify.yildizskylab.com' };
+  const names = (apps: { id: string }[] | null) => apps?.map((app) => app.id) ?? null;
+  const wait = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    get.mockReset();
+    forgetShellApps();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('asks again until core answers, then stops', async () => {
+    get.mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(new Error('HTTP 503'));
+    get.mockResolvedValue(ANSWER);
+    const { result } = renderHook(() => useShellApps('u1'));
+    await wait(0);
+    expect(result.current).toBeNull();
+    await wait(SHELL_FAILURE_TTL_MS);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(result.current).toBeNull();
+    await wait(SHELL_FAILURE_TTL_MS);
+    expect(names(result.current)).toEqual(['admin']);
+    await wait(10 * SHELL_TTL_MS);
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows an answer another part of the page asked for', async () => {
+    get.mockRejectedValueOnce(new Error('timeout'));
+    const { result } = renderHook(() => useShellApps('u1'));
+    await wait(0);
+    get.mockResolvedValue(ANSWER);
+    forgetShellApps();
+    await act(() => readShellApps('u1'));
+    expect(names(result.current)).toEqual(['admin']);
+  });
+
+  it('shows an incomplete answer and asks again for the rest', async () => {
+    get.mockResolvedValueOnce({ apps: [ADMIN], incomplete: true });
+    get.mockResolvedValue({ apps: [ADMIN, NOTIFY] });
+    const { result } = renderHook(() => useShellApps('u1'));
+    await wait(0);
+    expect(names(result.current)).toEqual(['admin']);
+    await wait(SHELL_FAILURE_TTL_MS);
+    expect(names(result.current)).toEqual(['admin', 'notify']);
+  });
+
+  it('takes no app away on an incomplete answer, and the one that is gone on a whole one', async () => {
+    get.mockResolvedValueOnce({ apps: [ADMIN, NOTIFY] });
+    const { result } = renderHook(() => useShellApps('u1'));
+    await wait(0);
+    const shown = result.current;
+    for (const [answer, want] of [
+      [{ apps: [ADMIN], incomplete: true }, ['admin', 'notify']],
+      [{ apps: [ADMIN, NOTIFY] }, ['admin', 'notify']],
+      [{ apps: [ADMIN] }, ['admin']],
+    ] as const) {
+      if (want.length === 2) expect(result.current).toBe(shown);
+      get.mockResolvedValueOnce(answer);
+      forgetShellApps();
+      await act(() => readShellApps('u1'));
+      expect(names(result.current)).toEqual(want);
+    }
+  });
+
+  it('stops asking once it is off the page', async () => {
+    get.mockRejectedValue(new Error('timeout'));
+    const { unmount } = renderHook(() => useShellApps('u1'));
+    await wait(0);
+    unmount();
+    await wait(10 * SHELL_FAILURE_TTL_MS);
+    expect(get).toHaveBeenCalledTimes(1);
   });
 });

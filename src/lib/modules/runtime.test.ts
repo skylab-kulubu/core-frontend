@@ -123,6 +123,36 @@ describe('loadPart', () => {
     expect(await runtime.loadPart(MODULE, 'app')).toBe(App);
   });
 
+  it('starts the federation again after a start that failed', async () => {
+    createInstance.mockImplementationOnce(() => {
+      throw new Error('no federation');
+    });
+    await expect(runtime.loadPart(MODULE, 'app')).rejects.toThrow('no federation');
+    expect(await runtime.loadPart(MODULE, 'app')).toBe(App);
+  });
+
+  it('keeps a stylesheet that arrives while the module is not open off the panel', async () => {
+    const { switchModuleStyles } = await import('./styles');
+    const arrive = async (href: string) => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      document.head.append(link);
+      await Promise.resolve();
+      return link;
+    };
+    await runtime.loadPart(MODULE, 'app');
+    const early = await arrive('/_mf/notify/sha-1b2c3d4/static/css/app.css');
+    expect(early.media).toBe('not all');
+    switchModuleStyles('notify', true);
+    expect(early.media).toBe('all');
+    expect((await arrive('/_mf/notify/sha-1b2c3d4/static/css/lazy.css')).media).toBe('all');
+    switchModuleStyles('notify', false);
+    expect((await arrive('/_mf/notify/sha-1b2c3d4/static/css/late.css')).media).toBe('not all');
+    expect((await arrive('/_next/static/css/panel.css')).media).toBe('');
+    document.head.replaceChildren();
+  });
+
   it('stays with the build a page began with', async () => {
     await runtime.loadPart(MODULE, 'menu').catch(() => undefined);
     await runtime.loadPart({ ...MODULE, version: 'sha-9f8e7d6' }, 'app');
@@ -166,9 +196,19 @@ describe('loadPart', () => {
 
 describe('retryHere', () => {
   it('tries on the page while core names the same build, or does not answer', async () => {
-    readShellApps.mockResolvedValueOnce([{ id: 'notify', module: { ...MODULE } }]);
+    readShellApps.mockResolvedValueOnce({
+      apps: [{ id: 'notify', module: { ...MODULE } }],
+      incomplete: false,
+    });
     expect(await runtime.retryHere(MODULE, 'u1')).toBe(true);
     readShellApps.mockResolvedValueOnce(null);
+    expect(await runtime.retryHere(MODULE, 'u1')).toBe(true);
+  });
+
+  it('does not reload the page, and with it a form not yet saved, when core names no build', async () => {
+    readShellApps.mockResolvedValueOnce({ apps: [], incomplete: true });
+    expect(await runtime.retryHere(MODULE, 'u1')).toBe(true);
+    readShellApps.mockResolvedValueOnce({ apps: [], incomplete: false });
     expect(await runtime.retryHere(MODULE, 'u1')).toBe(true);
   });
 });

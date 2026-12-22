@@ -17,6 +17,7 @@ import { version as contractVersion } from '../../../packages/panel-modul/packag
 import type { ModuleHost } from './host';
 import { DEV_VERSION, moduleEntry, moduleProduct, type PanelModule } from './registry';
 import { reportModuleError } from './report';
+import { watchModuleStyles } from './styles';
 
 /**
  * Loads the products' modules with Module Federation's runtime, in the browser only. The panel
@@ -64,9 +65,15 @@ const lazily = (read: () => Promise<unknown>) => ({
 
 let federation: Promise<ModuleFederation> | undefined;
 
-/** The panel's end of Module Federation, with everything it shares registered. */
+/**
+ * The panel's end of Module Federation, with everything it shares registered; a start that failed
+ * is forgotten, so asking again starts again.
+ */
 export function panelFederation(): Promise<ModuleFederation> {
-  return (federation ??= start());
+  return (federation ??= start().catch((error: unknown) => {
+    federation = undefined;
+    throw error;
+  }));
 }
 
 async function start(): Promise<ModuleFederation> {
@@ -93,6 +100,7 @@ async function start(): Promise<ModuleFederation> {
   });
   // Without it only the first version of a shared package is registered before the first module
   await Promise.all(instance.initializeSharing('default', { strategy: 'loaded-first' }));
+  watchModuleStyles();
   return instance;
 }
 
@@ -206,14 +214,15 @@ function firstBuild(module: PanelModule): PanelModule {
 
 /**
  * Asked before a module that failed is tried again: whether to try on this page. When core names
- * another build by now, or none, the page is loaded afresh instead.
+ * another build by now, the page is loaded afresh instead. Not when it names none: the page may
+ * hold a form that is not saved, and loading it afresh would bring no module either.
  */
 export async function retryHere(module: PanelModule, userId: string): Promise<boolean> {
   forgetShellApps();
-  const apps = await readShellApps(userId);
-  const now = apps?.find((app) => app.id === module.id)?.module;
+  const answer = await readShellApps(userId);
+  const now = answer?.apps.find((app) => app.id === module.id)?.module;
   const held = builds.get(module.id) ?? module;
-  if (!apps || JSON.stringify(now) === JSON.stringify(held)) return true;
+  if (!now || JSON.stringify(now) === JSON.stringify(held)) return true;
   window.location.reload();
   return false;
 }

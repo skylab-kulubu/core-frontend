@@ -80,6 +80,8 @@ test.describe('Modül', () => {
   let core: http.Server;
   /** The `module` of core's Notify row; undefined: the person may not open it, or none is live. */
   let live: Record<string, unknown> | undefined;
+  /** Core could not read who may open Notify: its row is left out, and the answer says so. */
+  let unread: boolean;
   /** Every address asked for under /_mf/. */
   let asked: string[];
   /** The product's answer to the menu's question. */
@@ -87,6 +89,7 @@ test.describe('Modül', () => {
 
   test.beforeEach(async ({ page, baseURL }) => {
     live = record();
+    unread = false;
     asked = [];
     access = { status: 200, body: { can: { people: true } } };
     core = standInCore({
@@ -94,8 +97,11 @@ test.describe('Modül', () => {
       '/v1/users/me/shell': () => ({
         apps: [
           { id: 'admin', name: 'Yönetim', url: baseURL },
-          { id: 'notify', name: 'Notify', url: 'https://notify.example.com', module: live },
+          ...(unread
+            ? []
+            : [{ id: 'notify', name: 'Notify', url: 'https://notify.example.com', module: live }]),
         ],
+        ...(unread ? { incomplete: true } : {}),
       }),
       '/v1/users/me/capabilities': {
         can: APP_ALL,
@@ -213,8 +219,16 @@ test.describe('Modül', () => {
     await expect(card).toBeVisible();
     await expect(failedMenu(page)).toBeVisible();
 
+    // Again in vain: the keyboard is on the new card's button
+    await expect(card.getByRole('heading', { level: 1 })).toBeVisible();
+    const retry = card.getByRole('button', { name: 'Yeniden dene' });
+    await retry.focus();
+    const before = await card.elementHandle();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => before!.evaluate((element) => element.isConnected)).toBe(false);
+    await expect(retry).toBeFocused();
+
     broken = false;
-    await card.getByRole('button', { name: 'Yeniden dene' }).focus();
     await page.keyboard.press('Enter');
     await expect(heading(page, 'Özet')).toBeVisible();
     // The keyboard goes on from the page, not from the top of the panel
@@ -228,6 +242,44 @@ test.describe('Modül', () => {
 
     await nav(page).getByRole('link', { name: 'Kullanıcılar' }).click();
     await expect(heading(page, 'Kullanıcılar')).toBeVisible();
+  });
+
+  test('core’un eksik cevabı erişim yok demek değildir; sonraki cevapla menü ve sayfa gelir', async ({
+    page,
+  }) => {
+    unread = true;
+    const answer = await page.goto('/notify');
+    expect(answer?.status()).toBe(200);
+    await expect(page.getByRole('alert').filter({ hasText: 'Sayfa yüklenemedi' })).toBeVisible();
+    await expect(nav(page).getByText('Notify', { exact: true })).toHaveCount(0);
+    unread = false;
+    // By itself, once the incomplete answer has run out
+    await expect(heading(page, 'Özet')).toBeVisible({ timeout: 15_000 });
+    await expect(nav(page).getByRole('link', { name: 'Gönderimler' })).toBeVisible();
+  });
+
+  test('hazır olmadan bırakılan modülün stili panelde açık kalmaz', async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/_mf/**/*.css', async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.goto('/notify');
+    const styles = page.locator('link[rel="stylesheet"][href*="/_mf/notify/"]');
+    await expect(styles).toHaveCount(1);
+    await nav(page).getByRole('link', { name: 'Kullanıcılar' }).click();
+    const users = heading(page, 'Kullanıcılar');
+    await expect(users).toBeVisible();
+    const arrived = page.waitForResponse('**/_mf/**/*.css');
+    release();
+    await (await arrived).finished();
+    await expect(styles).toHaveAttribute('media', 'not all');
+    await expect(users).not.toHaveCSS('letter-spacing', '7px');
+
+    await nav(page).getByRole('link', { name: 'Gönderimler' }).click();
+    await expect(heading(page, 'Gönderimler')).toBeVisible();
+    await expect(styles).toHaveAttribute('media', 'all');
   });
 
   test('cevap vermeyen modül beklenmez', async ({ page }) => {

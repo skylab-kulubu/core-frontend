@@ -14,11 +14,9 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
-  type RefObject,
 } from 'react';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { noteModuleClosing } from '@/lib/modules/closing';
@@ -30,10 +28,16 @@ import { switchModuleStyles } from '@/lib/modules/styles';
 import { isNavActive } from '@/lib/navigation/nav-active';
 import { ModuleBoundary } from './ModuleBoundary';
 import { ModuleMenuFailed, ModuleMenuLoading, ModulePageFailed } from './ModuleStates';
+import type { FocusAfterRetry } from './use-focus-after-retry';
 
 /** What draws a module once it is there; a chunk of its own (lib/modules/parts.ts). */
 
-type Props = { module: PanelModule; host: ModuleHost };
+type Props = {
+  module: PanelModule;
+  host: ModuleHost;
+  /** Of the place the part is drawn in; a retry may end in another card than it began on. */
+  focus: FocusAfterRetry;
+};
 
 function subscribeToTheme(onChange: () => void) {
   const observer = new MutationObserver(onChange);
@@ -80,46 +84,28 @@ function usePart<K extends keyof ModuleExports>(module: PanelModule, part: K, ho
   return { ...state, retry };
 }
 
-/**
- * Pressing "Yeniden dene" takes the button away; once the module is there, the keyboard goes on
- * from its place instead of the top of the page.
- */
-function useFocusAfterRetry(place: RefObject<HTMLElement | null>) {
-  const asked = useRef(false);
-  const ask = useCallback((retry: () => void) => {
-    asked.current = true;
-    retry();
-  }, []);
-  const arrived = useCallback(() => {
-    if (!asked.current) return;
-    asked.current = false;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    const target = place.current?.querySelector<HTMLElement>('a[href]') ?? place.current;
-    target?.focus({ preventScroll: true });
-  }, [place]);
-  return { ask, arrived };
-}
-
 /** The module's section of the sidebar. */
-export function ModuleMenu({ module, host }: Props) {
+export function ModuleMenu({ module, host, focus }: Props) {
   const menu = usePart(module, 'menu', host);
-  const place = useRef<HTMLDivElement>(null);
-  const focus = useFocusAfterRetry(place);
   if (menu.status === 'loading') return <ModuleMenuLoading name={module.name} />;
   // A record without a prefix is refused, so its status is `failed` too
   if (menu.status === 'failed' || module.prefix === null) {
-    return <ModuleMenuFailed name={module.name} onRetry={() => focus.ask(menu.retry)} />;
+    return (
+      <ModuleMenuFailed
+        name={module.name}
+        onRetry={() => focus.ask(menu.retry)}
+        onShown={focus.arrived}
+      />
+    );
   }
   return (
-    <div ref={place}>
-      <ModuleLinks
-        module={module}
-        prefix={module.prefix}
-        host={host}
-        menu={menu.value}
-        focus={focus}
-      />
-    </div>
+    <ModuleLinks
+      module={module}
+      prefix={module.prefix}
+      host={host}
+      menu={menu.value}
+      focus={focus}
+    />
   );
 }
 
@@ -129,25 +115,21 @@ function ModuleLinks({
   host,
   menu,
   focus,
-}: Props & {
-  prefix: string;
-  menu: PanelModuleMenu;
-  focus: ReturnType<typeof useFocusAfterRetry>;
-}) {
+}: Props & { prefix: string; menu: PanelModuleMenu }) {
   const ctx = useModuleContext(module, prefix, host);
   const { retry, ...state } = useModuleMenu(menu, ctx);
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const { label } = menu.section;
   const ready = state.status === 'ready';
-  const { arrived } = focus;
+  const { ask, arrived, place } = focus;
   useEffect(() => {
-    if (ready) arrived();
-  }, [ready, arrived]);
+    if (ready) arrived(place.current?.querySelector<HTMLElement>('a[href]'));
+  }, [ready, arrived, place]);
 
   if (state.status === 'loading') return <ModuleMenuLoading name={label} />;
   if (state.status === 'failed') {
-    return <ModuleMenuFailed name={label} onRetry={() => focus.ask(retry)} />;
+    return <ModuleMenuFailed name={label} onRetry={() => ask(retry)} onShown={arrived} />;
   }
   if (!state.links.length) return null;
 
@@ -196,15 +178,10 @@ function Group({ label, rows }: { label: string; rows: ReactNode }) {
 }
 
 /** The module's page: whatever its `./app` draws for the open address. */
-export function ModulePage({ module, prefix, host }: Props & { prefix: string }) {
+export function ModulePage({ module, prefix, host, focus }: Props & { prefix: string }) {
   const app = usePart(module, 'app', host);
   const ctx = useModuleContext(module, prefix, host);
-  const place = useRef<HTMLDivElement>(null);
-  const { ask, arrived } = useFocusAfterRetry(place);
-  const ready = app.status === 'ready';
-  useEffect(() => {
-    if (ready) arrived();
-  }, [ready, arrived]);
+  const { ask, arrived } = focus;
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const location = useMemo(
@@ -216,31 +193,30 @@ export function ModulePage({ module, prefix, host }: Props & { prefix: string })
 
   if (app.status === 'loading') return <PageSkeleton />;
   if (app.status === 'failed') {
-    return <ModulePageFailed name={module.name} onRetry={() => ask(app.retry)} />;
+    return <ModulePageFailed name={module.name} onRetry={() => ask(app.retry)} onShown={arrived} />;
   }
   return (
-    <div ref={place} tabIndex={-1} className="outline-hidden">
-      <ModuleStage id={module.id}>
-        <ModuleBoundary
-          module={module}
-          resetKey={pathname}
-          fallback={(reset) => (
-            <ModulePageFailed
-              name={module.name}
-              onRetry={async () => {
-                if (!(await retryHere(module, host.user.id))) return;
-                reset();
-                requestAnimationFrame(() => place.current?.focus({ preventScroll: true }));
-              }}
-            />
-          )}
-        >
-          <PanelModuleProvider ctx={ctx} location={location}>
-            <Drawn app={app.value} path={location.path} ctx={ctx} />
-          </PanelModuleProvider>
-        </ModuleBoundary>
-      </ModuleStage>
-    </div>
+    <ModuleStage id={module.id}>
+      <ModuleBoundary
+        module={module}
+        resetKey={pathname}
+        fallback={(reset) => (
+          <ModulePageFailed
+            name={module.name}
+            onRetry={() =>
+              ask(async () => {
+                if (await retryHere(module, host.user.id)) reset();
+              })
+            }
+            onShown={arrived}
+          />
+        )}
+      >
+        <PanelModuleProvider ctx={ctx} location={location}>
+          <Drawn app={app.value} path={location.path} ctx={ctx} onShown={arrived} />
+        </PanelModuleProvider>
+      </ModuleBoundary>
+    </ModuleStage>
   );
 }
 
@@ -248,11 +224,14 @@ function Drawn({
   app: App,
   path,
   ctx,
+  onShown,
 }: {
   app: PanelModuleApp;
   path: string[];
   ctx: PanelContext;
+  onShown: () => void;
 }) {
+  useEffect(onShown, [onShown]);
   return <App path={path} ctx={ctx} />;
 }
 

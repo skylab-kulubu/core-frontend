@@ -59,6 +59,13 @@ describe('readModuleAt', () => {
     expect(await visit()).toBeNull();
   });
 
+  it('is not null when core left out an app whose rule it could not read', async () => {
+    core.mockResolvedValueOnce(Response.json({ ...shell(), incomplete: true }));
+    expect(await visit()).toBe('unknown');
+    core.mockResolvedValueOnce(Response.json({ ...shell(MODULE), incomplete: true }));
+    expect(await visit()).toMatchObject({ id: 'notify' });
+  });
+
   it('leaves it to the browser when core did not answer', async () => {
     core.mockResolvedValueOnce(new Response('', { status: 503 }));
     expect(await visit()).toBe('unknown');
