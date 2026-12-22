@@ -111,7 +111,10 @@ describe('Yoklama ekranı', () => {
 
     expect(create).toHaveBeenCalledWith('e1', { label: 'OBS', sessionId: 's1', ttlSeconds: 120 });
     expect(await within(drawer).findByLabelText('Adres')).toHaveValue(URL);
+    expect(within(drawer).getByLabelText('Adres')).toHaveFocus();
     expect(within(drawer).getByText(/en çok 5 ekranda/)).toBeInTheDocument();
+    // The address would be lost with it
+    expect(within(drawer).queryByRole('button', { name: 'Yeni bağlantı' })).toBeNull();
     const preview = within(drawer).getByRole('link', { name: 'Önizle' });
     expect(preview).toHaveAttribute('href', URL);
     expect(preview).toHaveAttribute('target', '_blank');
@@ -123,6 +126,41 @@ describe('Yoklama ekranı', () => {
     expect(within(drawer).queryByLabelText('Adres')).not.toBeInTheDocument();
     expect(within(drawer).getByLabelText('Ad')).toHaveValue('');
   });
+
+  it.each(['Kopyala', 'Önizle'])(
+    'asks before closing over an address nobody took, and no more after %s',
+    async (name) => {
+      const { user, drawer } = await openDrawer();
+      create.mockResolvedValue({ ...link, url: ADDRESS });
+      await user.type(within(drawer).getByLabelText('Ad'), 'Perde');
+      await user.click(within(drawer).getByRole('button', { name: 'Bağlantı oluştur' }));
+      await within(drawer).findByLabelText('Adres');
+
+      await user.keyboard('{Escape}');
+      const question = await screen.findByRole('alertdialog', { name: /Adres kopyalanmadı/ });
+      expect(within(question).getByRole('button', { name: 'Kapat' })).toBeInTheDocument();
+      await user.click(within(question).getByRole('button', { name: 'Vazgeç' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(within(drawer).getByLabelText('Adres')).toHaveValue(ADDRESS);
+
+      await user.click(within(drawer).getByRole(name === 'Önizle' ? 'link' : 'button', { name }));
+      await within(drawer).findByRole('button', { name: 'Yeni bağlantı' });
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([403, 404])(
+    'says it cannot read the links when core answers %i while open',
+    async (status) => {
+      list.mockResolvedValueOnce({ items: [link] });
+      list.mockRejectedValue(new ProblemError(status, 'x'));
+      const { drawer } = await openDrawer();
+      expect(await within(drawer).findByText('Bağlantılar okunamıyor')).toBeInTheDocument();
+      expect(within(drawer).queryByText('Açık bağlantı yok.')).not.toBeInTheDocument();
+    },
+  );
 
   it('follows the clock unless a session with times is picked', async () => {
     const { user, drawer } = await openDrawer({ from: untimed });

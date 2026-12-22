@@ -2,16 +2,7 @@
 
 import { Button, Notice, buttonVariants, cn } from '@skylab-kulubu/skylcn-ui';
 import { Copy, ExternalLink } from 'lucide-react';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type Dispatch,
-  type FormEvent,
-  type ReactNode,
-  type SetStateAction,
-} from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
@@ -37,6 +28,9 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { formatWhen } from '@/lib/user-account';
+
+/** What closing the drawer would lose: typed fields, or a new link's address nobody took. */
+type Unsaved = 'fields' | 'address' | null;
 
 type Links = { kind: 'off' } | { kind: 'failed' } | { kind: 'ready'; items: AttendanceDisplay[] };
 
@@ -64,7 +58,7 @@ export function useAttendanceDisplays({
 }): { shown: boolean; open: (session?: EventSession) => void; drawer: ReactNode } {
   const [links, setLinks] = useState<Links>({ kind: 'off' });
   const [openOn, setOpenOn] = useState<{ sessionId: string } | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [unsaved, setUnsaved] = useState<Unsaved>(null);
   // A late answer of an earlier read does not take a newer one's place
   const reads = useRef(0);
 
@@ -90,17 +84,31 @@ export function useAttendanceDisplays({
 
   const close = () => {
     setOpenOn(null);
-    setDirty(false);
+    setUnsaved(null);
   };
 
   return {
-    shown: links.kind !== 'off',
+    // An open drawer stays, and says so, when core stops answering the list
+    shown: links.kind !== 'off' || openOn !== null,
     open: (session) => {
       setOpenOn({ sessionId: session && canPinDisplay(session) ? session.id : '' });
       void load();
     },
     drawer: (
-      <Drawer open={openOn !== null} onClose={close} title="Yoklama ekranı" dirty={dirty}>
+      <Drawer
+        open={openOn !== null}
+        onClose={close}
+        title="Yoklama ekranı"
+        dirty={unsaved !== null}
+        dirtyQuestion={
+          unsaved === 'address'
+            ? {
+                title: 'Adres kopyalanmadı ve bir daha gösterilmez. Kapatılsın mı?',
+                actionLabel: 'Kapat',
+              }
+            : undefined
+        }
+      >
         {openOn ? (
           <div className="space-y-6">
             <Notice
@@ -113,7 +121,7 @@ export function useAttendanceDisplays({
                 sessions={sessions}
                 sessionId={openOn.sessionId}
                 block={createBlock}
-                onDirty={setDirty}
+                onUnsaved={setUnsaved}
                 onCreated={load}
               />
             ) : null}
@@ -131,14 +139,14 @@ function CreateLink({
   sessions,
   sessionId,
   block,
-  onDirty,
+  onUnsaved,
   onCreated,
 }: {
   eventId: string;
   sessions: readonly EventSession[];
   sessionId: string;
   block: string | null;
-  onDirty: Dispatch<SetStateAction<boolean>>;
+  onUnsaved: (unsaved: Unsaved) => void;
   onCreated: () => Promise<void>;
 }) {
   const [label, setLabel] = useState('');
@@ -147,12 +155,34 @@ function CreateLink({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedAttendanceDisplay | null>(null);
+  // The address was copied or previewed: closing loses nothing
+  const [taken, setTaken] = useState(false);
+  const address = useRef<HTMLDivElement>(null);
+  // Closed while core was still making the link: it is in the list, with nothing here to lose
+  const gone = useRef(false);
   const notify = useNotify();
 
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+
+  // The form went away with its button: the new address takes the focus, and is read out
+  useEffect(() => {
+    if (created) address.current?.querySelector('input')?.focus();
+  }, [created]);
+
   if (created) {
+    const take = () => {
+      setTaken(true);
+      onUnsaved(null);
+    };
     const copy = async () => {
       try {
         await navigator.clipboard.writeText(created.url);
+        take();
         setError(null);
         notify.success('Bağlantı kopyalandı');
       } catch {
@@ -162,10 +192,17 @@ function CreateLink({
     return (
       <section aria-label="Yeni bağlantı" className="space-y-3">
         <h3 className="text-sm font-medium">{created.label}</h3>
-        <label className="block space-y-1">
-          <FieldLabel>Adres</FieldLabel>
-          <Field readOnly value={created.url} onFocus={(e) => e.currentTarget.select()} />
-        </label>
+        <div ref={address}>
+          <label className="block space-y-1">
+            <FieldLabel>Adres</FieldLabel>
+            <Field
+              readOnly
+              value={created.url}
+              onFocus={(e) => e.currentTarget.select()}
+              onCopy={take}
+            />
+          </label>
+        </div>
         <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
           Adres yalnız şimdi görünür. Kaybolursa bağlantıyı iptal edip yenisini oluştur.
         </p>
@@ -181,22 +218,26 @@ function CreateLink({
             href={created.url}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={take}
             className={cn(buttonVariants({ variant: 'outline' }), BUTTON_TEXT)}
           >
             <ExternalLink aria-hidden />
             Önizle
           </a>
-          <Button
-            type="button"
-            variant="ghost"
-            className={BUTTON_TEXT}
-            onClick={() => {
-              setCreated(null);
-              setError(null);
-            }}
-          >
-            Yeni bağlantı
-          </Button>
+          {taken ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className={BUTTON_TEXT}
+              onClick={() => {
+                setCreated(null);
+                setTaken(false);
+                setError(null);
+              }}
+            >
+              Yeni bağlantı
+            </Button>
+          ) : null}
         </div>
         {error ? (
           <p role="alert" className="text-destructive text-sm">
@@ -224,10 +265,11 @@ function CreateLink({
         ...(pinned ? { sessionId: pinned } : {}),
         ttlSeconds: ttl,
       });
+      void onCreated();
+      if (gone.current) return;
       setCreated(link);
       setLabel('');
-      onDirty(false);
-      void onCreated();
+      onUnsaved('address');
     } catch (cause) {
       setError(displayCreateFailure(cause));
     } finally {
@@ -245,7 +287,7 @@ function CreateLink({
           placeholder="Oditoryum perdesi"
           onChange={(e) => {
             setLabel(e.target.value);
-            onDirty(e.target.value.trim() !== '');
+            onUnsaved(e.target.value.trim() ? 'fields' : null);
           }}
         />
       </label>
@@ -317,7 +359,9 @@ function OpenLinks({
   return (
     <section aria-label="Açık bağlantılar" className="space-y-3">
       <h3 className="text-sm font-medium">Açık bağlantılar</h3>
-      {links.kind === 'failed' ? (
+      {links.kind === 'off' ? (
+        <LoadError title="Bağlantılar okunamıyor" onRetry={onReload} />
+      ) : links.kind === 'failed' ? (
         <LoadError title="Bağlantılar yüklenemedi" onRetry={onReload} />
       ) : open.length === 0 ? (
         <p className="text-secondary-foreground text-sm">Açık bağlantı yok.</p>
