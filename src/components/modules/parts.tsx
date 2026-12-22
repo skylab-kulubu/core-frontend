@@ -196,27 +196,27 @@ export function ModulePage({ module, prefix, host, focus }: Props & { prefix: st
     return <ModulePageFailed name={module.name} onRetry={() => ask(app.retry)} onShown={arrived} />;
   }
   return (
-    <ModuleStage id={module.id}>
-      <ModuleBoundary
-        module={module}
-        resetKey={pathname}
-        fallback={(reset) => (
-          <ModulePageFailed
-            name={module.name}
-            onRetry={() =>
-              ask(async () => {
-                if (await retryHere(module, host.user.id)) reset();
-              })
-            }
-            onShown={arrived}
-          />
-        )}
-      >
+    <ModuleBoundary
+      module={module}
+      resetKey={pathname}
+      fallback={(reset) => (
+        <ModulePageFailed
+          name={module.name}
+          onRetry={() =>
+            ask(async () => {
+              if (await retryHere(module, host.user.id)) reset();
+            })
+          }
+          onShown={arrived}
+        />
+      )}
+    >
+      <ModuleStage id={module.id}>
         <PanelModuleProvider ctx={ctx} location={location}>
           <Drawn app={app.value} path={location.path} ctx={ctx} onShown={arrived} />
         </PanelModuleProvider>
-      </ModuleBoundary>
-    </ModuleStage>
+      </ModuleStage>
+    </ModuleBoundary>
   );
 }
 
@@ -235,7 +235,10 @@ function Drawn({
   return <App path={path} ctx={ctx} />;
 }
 
-/** Around the module's page: its styles are on while it is open, and its end is announced. */
+/**
+ * Around the module's page: its styles are on while it is drawn (not under the card of one that
+ * broke), and its end is announced.
+ */
 function ModuleStage({ id, children }: { id: string; children: ReactNode }) {
   useLayoutEffect(() => {
     switchModuleStyles(id, true);

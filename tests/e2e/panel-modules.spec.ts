@@ -334,6 +334,8 @@ test.describe('Modül', () => {
   test('çizerken bozulan sayfa yalnız kendi yerini kaybeder', async ({ page }) => {
     await page.goto('/notify/broken');
     await expect(page.getByRole('alert').filter({ hasText: 'Notify yüklenemedi' })).toBeVisible();
+    // The card is the panel's: the module's styles are off under it
+    await expect(heading(page, 'Notify yüklenemedi')).not.toHaveCSS('letter-spacing', '7px');
     await nav(page).getByRole('link', { name: 'Gönderimler' }).click();
     await expect(heading(page, 'Gönderimler')).toBeVisible();
   });
