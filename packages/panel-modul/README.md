@@ -83,6 +83,7 @@ Yardımcılar: `Link`, `useModuleNavigate`, `useModulePathname`, `useModuleSearc
 - **React'i, `react-dom`'u, skylcn-ui'yi ve bu paketi paketlemez**; hepsini panelden alır.
 - **Başka bir ürünün adresini kendi yazmaz**; `productUrl` ile sorar, çünkü adres ortama göre değişir.
 - **`document.title` yazmaz**; panel onu geri yazar. `useModuleTitle` kullanılır.
+- **Çıkıştan sonrasına kayıt bırakmaz.** Modülün `sessionStorage`'a yazdıkları panelden çıkışta silinir.
 - `window.location` ve `window.history`'ye adres yazarken `ctx.href(...)` kullanır; önek yalnız oradan gelir.
 
 Bu denetimler yanlışlığı önler, düşman kodu durdurmaz: modül panelin sayfasında çalışır. Bu yüzden panel yalnız kulübün kendi depolarından derlenen modülleri yükler.
