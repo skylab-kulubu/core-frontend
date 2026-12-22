@@ -210,9 +210,6 @@ describe('corrections of a competition', () => {
       await user.type(within(drawer).getByLabelText('Neden'), 'Kural ihlali');
       await user.dblClick(within(drawer).getByRole('button', { name: 'Cezayı yaz' }));
       expect(within(drawer).getByRole('button', { name: 'Yazılıyor…' })).toBeDisabled();
-      // It stays until core answers: the result is said here
-      await user.keyboard('{Escape}');
-      expect(drawer).toBeInTheDocument();
       expect(api.adjust).toHaveBeenCalledTimes(1);
       answer(late);
       await waitFor(() => expect(drawer).not.toBeInTheDocument());
@@ -243,6 +240,53 @@ describe('corrections of a competition', () => {
       expect(keys[2]).not.toBe(keys[0]);
       // The list is read again each time: the lost one may be in it
       expect(api.adjustments.mock.calls.length).toBeGreaterThan(3);
+    });
+
+    it('says a refusal on the page when the drawer was left before the answer', async () => {
+      let refuse: (err: Error) => void = () => undefined;
+      api.adjust.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      const drawer = await open(user, 'Ada Lovelace', 'Ceza ya da ek puan…');
+      await within(drawer).findByText('Ceza −10');
+      await user.type(within(drawer).getByLabelText('Puan'), '5');
+      await user.type(within(drawer).getByLabelText('Neden'), 'Kural ihlali');
+      await user.click(within(drawer).getByRole('button', { name: 'Cezayı yaz' }));
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(drawer).not.toBeInTheDocument());
+      // Another person's drawer meanwhile: nothing is written there before the first one ended
+      const next = await open(user, 'Ken Thompson', 'Ceza ya da ek puan…');
+      expect(within(next).getByRole('button', { name: 'Yazılıyor…' })).toBeDisabled();
+      refuse(problem('entrant_status'));
+      // Shown, and read out at once
+      expect(await screen.findAllByText('Ada Lovelace: düzeltme yazılamadı')).not.toHaveLength(0);
+      expect(within(next).queryByRole('alert')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(within(next).getByRole('button', { name: 'Cezayı yaz' })).toBeEnabled(),
+      );
+    });
+
+    it('keeps the keyboard in the drawer after one is taken back there', async () => {
+      api.revokeAdjustment.mockResolvedValue(late);
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      const drawer = await open(user, 'Ada Lovelace', 'Ceza ya da ek puan…');
+      await user.click(
+        await within(drawer).findByRole('button', { name: 'Ada Lovelace: Ceza −10, geri al' }),
+      );
+      const dialog = await screen.findByRole('alertdialog');
+      await user.type(within(dialog).getByLabelText('Neden'), 'İtiraz');
+      api.adjustments.mockResolvedValue([{ ...late, revokedAt: '2026-12-23T10:00:00Z' }]);
+      await user.click(within(dialog).getByRole('button', { name: 'Geri al' }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(within(drawer).getByRole('region', { name: 'Yazılmış düzeltmeler' })).toHaveFocus(),
+      );
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(drawer).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Ada Lovelace: eylemler' })).toHaveFocus(),
+      );
     });
 
     it.each([

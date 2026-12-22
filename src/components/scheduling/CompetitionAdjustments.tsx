@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, FilterPills, cn } from '@skylab-kulubu/skylcn-ui';
+import { Button, FilterPills, cn, useToast } from '@skylab-kulubu/skylcn-ui';
 import {
   useCallback,
   useEffect,
@@ -285,10 +285,13 @@ function useRevokeAdjustment({
   competitionId,
   nameOf,
   onDone,
+  list,
 }: {
   competitionId: string;
   nameOf: NameOf;
   onDone: () => Promise<unknown>;
+  /** The row's button goes away with it: the keyboard goes on from its list. */
+  list: RefObject<HTMLDivElement | null>;
 }): [(row: Adjustment) => void, ReactNode] {
   const notify = useNotify();
   const [confirm, dialog] = useConfirm();
@@ -314,6 +317,7 @@ function useRevokeAdjustment({
         </label>
       ),
       actionLabel: 'Geri al',
+      focusAfter: () => list.current,
       failure: (err) =>
         err instanceof Error && err.message === REASON_REQUIRED
           ? REASON_REQUIRED
@@ -359,6 +363,7 @@ export function AdjustmentDrawer({
   onChanged: () => Promise<unknown>;
 }) {
   const notify = useNotify();
+  const { add } = useToast();
   // What the drawer was opened for stays in it while it closes
   const [shown, setShown] = useState<AdjustTarget | null>(target);
   const [kind, setKind] = useState<'penalty' | 'bonus'>('penalty');
@@ -369,11 +374,16 @@ export function AdjustmentDrawer({
   const [saving, setSaving] = useState(false);
   // A second press in the same moment, before the button shows as disabled
   const sending = useRef(false);
+  // One opening of the drawer: an answer that comes after it changes nothing in the next one
+  const opening = useRef(0);
   // Each content's key while the drawer is open: a new opening shows what was written before
   const keys = useRef(new Map<string, string>());
   const outcomeId = useId();
   useEffect(() => {
     keys.current.clear();
+    return () => {
+      opening.current += 1;
+    };
   }, [target]);
   if (target && target !== shown) {
     setShown(target);
@@ -395,7 +405,12 @@ export function AdjustmentDrawer({
     await onChanged();
     await read();
   };
-  const [askRevoke, revokeDialog] = useRevokeAdjustment({ competitionId, nameOf, onDone });
+  const [askRevoke, revokeDialog] = useRevokeAdjustment({
+    competitionId,
+    nameOf,
+    onDone,
+    list: place,
+  });
 
   const tie = shown?.of === 'tie';
   const entrantId = shown?.entrantId ?? '';
@@ -425,6 +440,9 @@ export function AdjustmentDrawer({
     const content = JSON.stringify(body);
     const key = keys.current.get(content) ?? crypto.randomUUID();
     keys.current.set(content, key);
+    const turn = opening.current;
+    const here = () => turn === opening.current;
+    const who = nameOf(entrantId);
     sending.current = true;
     setSaving(true);
     setError(null);
@@ -434,20 +452,31 @@ export function AdjustmentDrawer({
       const what = tie
         ? 'eşitlik kararı yazıldı'
         : `${kind === 'penalty' ? 'ceza' : 'ek puan'} ${formatChange(change as number)}`;
-      notify.success(`${nameOf(entrantId)}: ${what}`);
-      onClose();
+      notify.success(`${who}: ${what}`);
+      if (here()) onClose();
       void onChanged();
     } catch (err) {
       const code = err instanceof ProblemError ? err.code : undefined;
       if (code === 'idempotency_conflict') keys.current.delete(content);
       // The lists first, then why: the answer may have been lost after core wrote it
       await onDone();
+      const why = adjustmentProblem(err, 'Düzeltme yazılamadı');
+      if (!here()) {
+        // The drawer was left before the answer: a toast is the only place for it
+        add({
+          title: `${who}: düzeltme yazılamadı`,
+          description: why,
+          type: 'error',
+          priority: 'high',
+        });
+        return;
+      }
       if (code === 'tie_changed') {
         const now = (err as ProblemError).fields.aheadOf;
         setAheadOf(Array.isArray(now) ? now.map(String) : []);
       }
       if (code === 'not_tied') setAheadOf([]);
-      setError(adjustmentProblem(err, 'Düzeltme yazılamadı'));
+      setError(why);
     } finally {
       sending.current = false;
       setSaving(false);
@@ -458,10 +487,7 @@ export function AdjustmentDrawer({
   return (
     <Drawer
       open={target !== null}
-      // Until core answers the result belongs here
-      onClose={() => {
-        if (!sending.current) onClose();
-      }}
+      onClose={onClose}
       title={tie ? `${name}: eşitlik kararı` : `${name}: ceza ya da ek puan`}
       dirty={!saving && Boolean(points.trim() || reason.trim())}
     >
@@ -659,6 +685,7 @@ export function CompetitionRecord({
       await onChanged();
       await adjustments.read();
     },
+    list: adjustments.place,
   });
   const without = history.error instanceof ProblemError && history.error.status === 404;
 
