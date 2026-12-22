@@ -196,11 +196,14 @@ function AddEntrants({
   open,
   onClose,
   onAdded,
+  onLateFailure,
 }: {
   competition: Competition;
   open: boolean;
   onClose: () => void;
   onAdded: () => void;
+  /** A save that failed after its drawer was closed: said on the page. */
+  onLateFailure: (message: string) => void;
 }) {
   const [query, setQuery] = useState('');
   // null until the list is first read: nothing is known of it, so no "0"
@@ -216,6 +219,8 @@ function AddEntrants({
   const [saving, setSaving] = useState(false);
   // The search whose answer the list shows; an older one that comes late is left out
   const search = useRef(0);
+  // One opening of the drawer: a save that outlives it changes nothing in the next one
+  const opening = useRef(0);
   const { place, retry } = useRetryFocus();
 
   const read = useCallback(async () => {
@@ -248,12 +253,16 @@ function AddEntrants({
   }, [open, read]);
 
   useEffect(() => {
-    // Each opening and closing: a save that ends after closing leaves nothing for the next one
+    // Anew at each opening and closing
     setPicked(new Set());
     setQuery('');
     setError(null);
     setListError(null);
     setTaken(false);
+    setSaving(false);
+    return () => {
+      opening.current += 1;
+    };
   }, [open]);
 
   const free = rows?.filter((row) => !row.entrant);
@@ -271,25 +280,29 @@ function AddEntrants({
     setTaken(false);
   }
 
-  /** Someone picked was added meanwhile: the list anew, nothing picked. */
-  async function pickAgain() {
-    setPicked(new Set());
-    await latestRead.current();
-    setTaken(true);
-  }
-
   async function add() {
+    const turn = opening.current;
+    const here = () => turn === opening.current;
     setSaving(true);
     setError(null);
     try {
       await competitionsApi.addEntrants(competition.id, [...picked]);
       onAdded();
-      onClose();
+      if (here()) onClose();
     } catch (err) {
-      if (err instanceof ProblemError && err.code === 'ticket_taken') await pickAgain();
-      else setError(coreProblemMessage(err, 'Katılımcılar eklenemedi'));
+      if (here() && err instanceof ProblemError && err.code === 'ticket_taken') {
+        // Someone picked was added meanwhile: the list anew, nothing picked
+        setPicked(new Set());
+        await latestRead.current();
+        if (here()) {
+          setTaken(true);
+          return;
+        }
+      }
+      if (here()) setError(coreProblemMessage(err, 'Katılımcılar eklenemedi'));
+      else onLateFailure(`Katılımcılar eklenmedi: ${coreProblemMessage(err, 'Yeniden dene.')}`);
     } finally {
-      setSaving(false);
+      if (here()) setSaving(false);
     }
   }
 
@@ -489,7 +502,8 @@ export function CompetitionBoard({
   const [entries, setEntries] = useState<CompetitionEntry[] | null>(null);
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
-  const [rowError, setRowError] = useState<string | null>(null);
+  // A write that failed, with its competition: another may be on screen by the time it is known
+  const [writeError, setWriteError] = useState<{ of: Competition; message: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState<'new' | 'edit' | null>(null);
   const [history, setHistory] = useState(false);
@@ -567,7 +581,9 @@ export function CompetitionBoard({
     setEntries(null);
     setEntriesError(null);
     setHistory(false);
-    setRowError(null);
+    // Leaving a cell for another competition writes its score: that failure goes along, once
+    const left = boardOf.current;
+    setWriteError((shown) => (shown && shown.of.id === left ? shown : null));
     boardOf.current = openId;
     void loadBoard();
     return () => {
@@ -611,7 +627,7 @@ export function CompetitionBoard({
 
   async function save(row: LeaderboardRow, points: number, revert: () => void) {
     if (!current) return;
-    setRowError(null);
+    setWriteError(null);
     const write = async (why?: string) => {
       try {
         await competitionsApi.score(current.id, {
@@ -621,7 +637,7 @@ export function CompetitionBoard({
         });
         notify.success(`${row.displayName}: ${formatPoints(points)} puan`);
       } catch (err) {
-        setRowError(`${row.displayName}: ${scoreProblem(err)}`);
+        setWriteError({ of: current, message: `${row.displayName}: ${scoreProblem(err)}` });
       } finally {
         await loadBoard();
       }
@@ -670,10 +686,11 @@ export function CompetitionBoard({
 
   async function move(to: 'open' | 'start' | 'close' | 'reopen') {
     if (!current) return;
+    setWriteError(null);
     try {
       replaceCompetition(await competitionsApi.move(current.id, to));
     } catch (err) {
-      setBoardError(coreProblemMessage(err, 'Durum değiştirilemedi'));
+      setWriteError({ of: current, message: coreProblemMessage(err, 'Durum değiştirilemedi') });
     }
   }
 
@@ -957,9 +974,11 @@ export function CompetitionBoard({
               onRetry={() => boardFocus.retry(loadBoard)}
             />
           ) : null}
-          {rowError ? (
+          {writeError ? (
             <p role="alert" className="text-destructive text-sm">
-              {rowError}
+              {writeError.of.id === current.id
+                ? writeError.message
+                : `${writeError.of.name} · ${writeError.message}`}
             </p>
           ) : null}
 
@@ -1047,9 +1066,11 @@ export function CompetitionBoard({
           ) : null}
 
           <AddEntrants
+            key={current.id}
             competition={current}
             open={adding}
             onClose={() => setAdding(false)}
+            onLateFailure={(message) => setWriteError({ of: current, message })}
             onAdded={() => {
               notify.success('Katılımcılar eklendi');
               void loadBoard();
