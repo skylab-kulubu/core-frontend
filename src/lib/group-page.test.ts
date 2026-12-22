@@ -1,5 +1,11 @@
+import values from './__fixtures__/team-audit-values.json';
 import {
   addedDates,
+  auditActionLabel,
+  auditActorLabel,
+  auditByline,
+  auditOutcomeLabel,
+  auditViaLabel,
   groupKind,
   groupMenuSections,
   groupSectionHref,
@@ -117,6 +123,50 @@ describe('members', () => {
     );
     expect(byPerson.get('u-ada')?.id).toBe('t2');
     expect(byPerson.has('u-cem')).toBe(false);
+  });
+});
+
+describe('the audit record in words', () => {
+  const actor = (basis: string, displayName = '', client?: string) => ({
+    id: 'u-ada',
+    displayName,
+    basis,
+    client,
+  });
+
+  it('names every action, basis, source and outcome core can write', () => {
+    const outcomes = values.outcomes as TeamAuditRecord['outcome'][];
+    expect(values.actions.filter((key) => auditActionLabel(key).includes(key))).toEqual([]);
+    expect(values.bases.filter((key) => auditActorLabel(actor(key)) === 'Bilinmeyen kişi')).toEqual(
+      [],
+    );
+    expect(values.vias.filter((key) => auditViaLabel(key)?.includes(key) !== false)).toEqual([]);
+    expect(outcomes.filter((key) => auditOutcomeLabel(key) === key)).toEqual([]);
+  });
+
+  it('says who made a change and, when not directly in the panel, from where', () => {
+    expect(auditByline({ actor: actor('privileged', 'Ada L') })).toBe('Ada L');
+    expect(auditByline({ actor: actor('leader', 'Ada L'), via: 'invitation' })).toBe(
+      'Ada L · Davet',
+    );
+    expect(auditByline({ actor: actor('console', 'Ada L'), via: 'console' })).toBe(
+      'Ada L · Keycloak konsolu',
+    );
+    // An account of Keycloak's own: core knows no name for it
+    expect(auditByline({ actor: actor('console', '', 'keycloak:master'), via: 'console' })).toBe(
+      'Yönetici hesabı · Keycloak konsolu',
+    );
+    expect(auditByline({ actor: actor('console', '', 'keycloak:reconcile'), via: 'console' })).toBe(
+      'Sistem · Keycloak konsolu',
+    );
+    expect(auditByline({ actor: actor('system') })).toBe('Sistem');
+  });
+
+  it('keeps a value it does not know readable, its key beside the words', () => {
+    expect(auditActionLabel('team.freeze')).toBe('Başka bir değişiklik (team.freeze)');
+    expect(auditViaLabel('import')).toBe('Başka yol (import)');
+    expect(auditActorLabel(actor('robot'))).toBe('Bilinmeyen kişi');
+    expect(auditActorLabel(null)).toBe('Bilinmeyen kişi');
   });
 });
 

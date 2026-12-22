@@ -1,6 +1,6 @@
 {
-  "_comment": "Kopya: panelin rol adı vermesi gereken istemci+rol çiftleri. apps = core-backend config/app-assignments.json (Uygulamalar sayfasının atadığı roller), roleGroups = e-skylab-keycloak config/role-groups.json (/ROLLER rol grupları). role-labels.test.ts her çiftin okunur adı olduğunu denetler; kaynak değişince bu dosya yeniden kopyalanır ve source satırı güncellenir.",
-  "source": "skylab-kulubu/core-backend 5183e302 config/app-assignments.json; skylab-kulubu/e-skylab-keycloak 357e818 config/role-groups.json",
+  "_comment": "Kopya: panelin rol adı vermesi gereken istemci+rol çiftleri. apps = core-backend config/app-assignments.json (Uygulamalar sayfasının atadığı roller), roleGroups = e-skylab-keycloak config/role-groups.json (/ROLLER rol grupları), coreRoles = core istemcisinin öteki rolleri (core-backend internal/authz/roles.go ve e-skylab-keycloak config/reconcile-account-center.sh; grubun rol seçicisi hepsini listeler). role-labels.test.ts her çiftin okunur adı olduğunu denetler; kaynak değişince bu dosya yeniden kopyalanır ve source satırı güncellenir.",
+  "source": "skylab-kulubu/core-backend 5183e302 config/app-assignments.json; skylab-kulubu/e-skylab-keycloak 357e818 config/role-groups.json; coreRoles: core-backend ad839cfc, e-skylab-keycloak a4befdf8",
   "apps": [
     {
       "client": "forms",
@@ -110,6 +110,43 @@
     {
       "client": "skycloud",
       "roles": ["admin"]
+    }
+  ],
+  "coreRoles": [
+    {
+      "client": "core",
+      "roles": [
+        "event:manage",
+        "season:manage",
+        "ticket:manage",
+        "ticket:validate",
+        "competitor:manage",
+        "competition:manage",
+        "media:manage",
+        "media:private:read",
+        "certificate:manage",
+        "users:manage",
+        "groups:manage",
+        "github:activity:read",
+        "subject-request:manage",
+        "workspace:manage",
+        "news:manage",
+        "news:approve",
+        "global:read",
+        "url:moderator",
+        "url:access",
+        "audit:read",
+        "users:read",
+        "media:attach",
+        "ticket:forms",
+        "url:forms",
+        "audience:read",
+        "communication-preferences:read",
+        "consent:record",
+        "consent:audience:read",
+        "members:read",
+        "account-erasures:read"
+      ]
     }
   ]
 }
