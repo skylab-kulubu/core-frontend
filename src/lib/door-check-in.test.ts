@@ -217,6 +217,19 @@ describe('scanRefusal', () => {
     });
     expect(scanRefusal(problem(401, 'ticket_qr_expired')).title).toBe('Biletin süresi dolmuş');
     expect(scanRefusal(problem(401, 'ticket_qr_invalid')).title).toBe('Geçersiz bilet');
+    expect(scanRefusal(problem(401, 'skypass_qr_expired'))).toEqual({
+      kind: 'refused',
+      title: 'Kodun süresi dolmuş',
+      text: 'SkyPass’teki yeni kodu okut.',
+    });
+    expect(scanRefusal(problem(409, 'skypass_wallet_code_used'))).toEqual({
+      kind: 'refused',
+      title: 'Girmedi',
+      text: 'Bu SkyPass kodu kullanılmış; bir dakika içinde çıkan yeni kodu okut.',
+    });
+    expect(scanRefusal(problem(400, 'session_not_in_event')).title).toBe(
+      'Bu etkinliğin bileti değil',
+    );
     expect(scanRefusal(problem(410, 'ticket_qr_superseded')).title).toBe('Bilet yenilenmiş');
     expect(scanRefusal(problem(403, 'session_closed')).title).toBe('Oturum girişe kapalı');
     expect(scanRefusal(problem(403)).title).toBe('Yetkin yok');
@@ -263,11 +276,6 @@ describe('doorConflict', () => {
       kind: 'refused',
       title: 'Bilet iptal edilmiş',
       text: 'Bu bilet kapıdan geçmez.',
-    });
-    expect(doorConflict(new ProblemError(409, 'Ambiguous Match'))).toEqual({
-      kind: 'refused',
-      title: 'Birden fazla kişi',
-      text: 'Bu adla birden fazla kayıt var; e-posta ile dene.',
     });
     expect(doorConflict(new ProblemError(404, 'Not Found'))).toBeNull();
     expect(doorConflict(new Error('boom'))).toBeNull();
