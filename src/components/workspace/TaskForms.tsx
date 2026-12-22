@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, cn } from '@skylab-kulubu/skylcn-ui';
-import { useMemo, useState, type InputHTMLAttributes } from 'react';
+import { useState, type InputHTMLAttributes } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
@@ -92,28 +92,29 @@ function taskForm(summary: WorkspaceSummary, task?: Task | null): TaskForm {
   };
 }
 
-/** The people of the scope chosen, to name some of them (the task is then for them alone). */
+/**
+ * The people of the scope chosen, to name some of them (the task is then for them alone). Who is
+ * named already shows also outside it, so nobody is counted unseen.
+ */
 function PeoplePicker({
   roster,
   scope,
   value,
-  onChange,
+  onToggle,
 }: {
   roster: readonly RosterPerson[];
   scope: readonly string[];
   value: readonly string[];
-  onChange: (people: string[]) => void;
+  onToggle: (person: string, named: boolean) => void;
 }) {
   const [query, setQuery] = useState('');
-  const inScope = useMemo(
-    () =>
-      roster
-        .filter((p) => !scope.length || p.subTeams.some((id) => scope.includes(id)))
-        .sort((a, b) => a.name.localeCompare(b.name, 'tr')),
-    [roster, scope],
-  );
+  const listed = roster
+    .filter(
+      (p) => !scope.length || value.includes(p.id) || p.subTeams.some((id) => scope.includes(id)),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   const q = query.trim().toLocaleLowerCase('tr-TR');
-  const shown = inScope.filter((p) => !q || p.name.toLocaleLowerCase('tr-TR').includes(q));
+  const shown = listed.filter((p) => !q || p.name.toLocaleLowerCase('tr-TR').includes(q));
   if (!roster.length) {
     return <Hint>Ekibin üye listesi okunamadı; kişi seçilemiyor.</Hint>;
   }
@@ -133,13 +134,7 @@ function PeoplePicker({
               type="checkbox"
               className={CHECKBOX}
               checked={value.includes(person.id)}
-              onChange={(event) =>
-                onChange(
-                  event.target.checked
-                    ? [...value, person.id]
-                    : value.filter((id) => id !== person.id),
-                )
-              }
+              onChange={(event) => onToggle(person.id, event.target.checked)}
             />
             {person.name}
           </label>
@@ -321,7 +316,11 @@ export function TaskDrawer({
                 roster={full ?? roster}
                 scope={form.scope}
                 value={people}
-                onChange={(named) => set({ people: named })}
+                onToggle={(person, named) => {
+                  // The names a narrower scope hides stay in the form
+                  const others = form.people.filter((id) => id !== person);
+                  set({ people: named ? [...others, person] : others });
+                }}
               />
             ) : null}
             <Switch

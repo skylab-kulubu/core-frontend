@@ -60,11 +60,27 @@ it('keeps a person of two Sub-teams when the task moves to their other one', asy
   expect(sent()).toMatchObject({ scope: ['rl'], people: ['u1'] });
 });
 
-it('drops nobody when a Sub-team could not be read; core checks them', async () => {
+it('brings back who a narrower scope hid, also after another name was ticked', async () => {
+  members.mockImplementation(async (id: string) => (id === 'cv' ? [ADA, BERK] : [ADA]));
+  open();
+  await waitFor(() => expect(members).toHaveBeenCalledWith('rl'));
+  fireEvent.click(screen.getByLabelText('RL'));
+  fireEvent.click(screen.getByLabelText('CV'));
+  await waitFor(() => expect(screen.queryByLabelText('Berk Koç')).not.toBeInTheDocument());
+  fireEvent.click(screen.getByLabelText('Ada Ateş'));
+  expect(screen.getByText(/^0 kişi seçildi/)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('CV'));
+  expect(screen.getByLabelText('Berk Koç')).toBeChecked();
+  expect(screen.getByLabelText('Ada Ateş')).not.toBeChecked();
+});
+
+it('drops nobody when a Sub-team could not be read, and shows who is named; core checks them', async () => {
   members.mockRejectedValue(new Error('unavailable'));
   open();
   fireEvent.click(screen.getByLabelText('RL'));
   fireEvent.click(screen.getByLabelText('CV'));
+  expect(screen.getByLabelText('Ada Ateş')).toBeChecked();
+  expect(screen.getByLabelText('Berk Koç')).toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: 'Taslak olarak kaydet' }));
   await waitFor(() => expect(update).toHaveBeenCalled());
   expect(sent()).toMatchObject({ scope: ['rl'], people: ['u1', 'u2'] });
