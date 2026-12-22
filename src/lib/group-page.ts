@@ -286,7 +286,7 @@ const AUDIT_OUTCOMES: Record<TeamAuditRecord['outcome'], string> = {
 };
 
 export function auditOutcomeLabel(outcome: TeamAuditRecord['outcome']): string {
-  return AUDIT_OUTCOMES[outcome] ?? outcome;
+  return AUDIT_OUTCOMES[outcome] ?? `Bilinmiyor (${outcome})`;
 }
 
 /** A Group as a row of the Groups tree: how deep it sits and whether Groups sit under it. */

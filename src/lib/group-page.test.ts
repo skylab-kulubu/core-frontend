@@ -141,7 +141,7 @@ describe('the audit record in words', () => {
       [],
     );
     expect(values.vias.filter((key) => auditViaLabel(key)?.includes(key) !== false)).toEqual([]);
-    expect(outcomes.filter((key) => auditOutcomeLabel(key) === key)).toEqual([]);
+    expect(outcomes.filter((key) => auditOutcomeLabel(key).includes(key))).toEqual([]);
   });
 
   it('says who made a change and, when not directly in the panel, from where', () => {
@@ -165,6 +165,7 @@ describe('the audit record in words', () => {
   it('keeps a value it does not know readable, its key beside the words', () => {
     expect(auditActionLabel('team.freeze')).toBe('Başka bir değişiklik (team.freeze)');
     expect(auditViaLabel('import')).toBe('Başka yol (import)');
+    expect(auditOutcomeLabel('late' as TeamAuditRecord['outcome'])).toBe('Bilinmiyor (late)');
     expect(auditActorLabel(actor('robot'))).toBe('Bilinmeyen kişi');
     expect(auditActorLabel(null)).toBe('Bilinmeyen kişi');
   });
