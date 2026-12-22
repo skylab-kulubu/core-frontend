@@ -18,7 +18,7 @@ import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { TextArea } from '@/components/chrome/TextArea';
-import { useFocusAfterRetry } from '@/components/modules/use-focus-after-retry';
+import { useRetryFocus } from '@/components/chrome/use-retry-focus';
 import { ProblemError } from '@/lib/api/core';
 import {
   COMPETITION_STATUS_LABELS,
@@ -113,6 +113,8 @@ export function useEntrantNames(
 type Read<T> = {
   found: T | null;
   error: unknown;
+  /** `found` is core's latest answer: not one kept while it is read again, or could not be. */
+  fresh: boolean;
   read: () => Promise<void>;
   /** "Tekrar dene": the button goes away, so the keyboard goes on from `place`. */
   retry: () => void;
@@ -131,13 +133,16 @@ function useRead<T>(
 ): Read<T> {
   const [found, setFound] = useState<T | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [fresh, setFresh] = useState(false);
   const latest = useRef(0);
   const read = useCallback(async () => {
     const mine = ++latest.current;
+    setFresh(false);
     try {
       const answer = await load();
       if (mine !== latest.current) return;
       setFound(answer);
+      setFresh(true);
       setError(null);
     } catch (err) {
       if (mine === latest.current) setError(err);
@@ -150,17 +155,8 @@ function useRead<T>(
       latest.current += 1;
     };
   }, [active, read, turn, also]);
-  const { place, ask, arrived } = useFocusAfterRetry();
-  const [retries, setRetries] = useState(0);
-  useEffect(() => {
-    if (retries) arrived();
-  }, [retries, arrived]);
-  const retry = () =>
-    void ask(async () => {
-      await read();
-      setRetries((n) => n + 1);
-    });
-  return { found, error, read, retry, place };
+  const { place, retry } = useRetryFocus();
+  return { found, error, fresh, read, retry: () => retry(read), place };
 }
 
 function useAdjustments(competitionId: string, active: boolean, turn: unknown) {
@@ -397,6 +393,7 @@ export function AdjustmentDrawer({
   const {
     found,
     error: unread,
+    fresh,
     read,
     retry,
     place,
@@ -420,7 +417,7 @@ export function AdjustmentDrawer({
   const change = amount !== null && amount > 0 ? (kind === 'penalty' ? -amount : amount) : null;
 
   async function send() {
-    if (sending.current || !own) return;
+    if (sending.current || !fresh) return;
     if (!tie && change === null) {
       setError(POINTS_REQUIRED);
       return;
@@ -549,7 +546,7 @@ export function AdjustmentDrawer({
               id={outcomeId}
               className={cn('text-secondary-foreground tabular-nums', TEXT_SECONDARY)}
             >
-              <Outcome row={row} change={change} />
+              {row ? <Outcome row={row} change={change} /> : null}
             </p>
           </>
         )}
@@ -567,7 +564,7 @@ export function AdjustmentDrawer({
             {error}
           </p>
         ) : null}
-        <SaveButton disabled={saving || !own || (tie && !aheadOf.length)}>
+        <SaveButton disabled={saving || !fresh || (tie && !aheadOf.length)}>
           {saving
             ? 'Yazılıyor…'
             : tie
@@ -583,8 +580,8 @@ export function AdjustmentDrawer({
 }
 
 /** What the correction being typed does to the total. */
-function Outcome({ row, change }: { row: LeaderboardRow | undefined; change: number | null }) {
-  if (!row || row.score === null) return <>Puanı yok; düzeltme, puanı yazılınca sayılır.</>;
+function Outcome({ row, change }: { row: LeaderboardRow; change: number | null }) {
+  if (row.score === null) return <>Puanı yok; düzeltme, puanı yazılınca sayılır.</>;
   const raw = rawScoreOf(row);
   const now =
     row.adjustments === undefined
@@ -668,14 +665,14 @@ export function CompetitionRecord({
 }: {
   competition: Competition;
   board: Leaderboard | null;
-  /** Whether core keeps corrections. */
-  adjustable: boolean;
+  /** Whether core keeps corrections; null when the ranking is empty, so cannot tell. */
+  adjustable: boolean | null;
   canRevoke: boolean;
   nameOf: NameOf;
   onChanged: () => Promise<unknown>;
 }) {
   const id = competition.id;
-  const adjustments = useAdjustments(id, adjustable, board);
+  const adjustments = useAdjustments(id, adjustable !== false, board);
   const loadHistory = useCallback(() => competitionsApi.history(id), [id]);
   const history = useRead<CompetitionEvent[]>(loadHistory, true, competition, board);
   const [askRevoke, revokeDialog] = useRevokeAdjustment({
@@ -687,11 +684,16 @@ export function CompetitionRecord({
     },
     list: adjustments.place,
   });
-  const without = history.error instanceof ProblemError && history.error.status === 404;
+  const missing = (err: unknown) => err instanceof ProblemError && err.status === 404;
+  const without = missing(history.error);
+  // Everyone may have left the ranking: theirs still show, and nothing over a core without them
+  const corrected =
+    adjustable ??
+    (adjustments.error ? !missing(adjustments.error) : Boolean(adjustments.found?.length));
 
   return (
     <>
-      {adjustable ? (
+      {corrected ? (
         <div ref={adjustments.place} tabIndex={-1} className="outline-hidden">
           <ObjectCard title="Ceza, ek puan ve eşitlik kararları">
             {adjustments.error ? (

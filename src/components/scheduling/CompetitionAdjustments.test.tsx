@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
@@ -96,7 +96,7 @@ describe('corrections of a competition', () => {
     window.history.replaceState(null, '', '/events/e1/competition');
     api.listByEvent.mockResolvedValue([competition]);
     api.leaderboard.mockResolvedValue(boardOf(ADA, LINUS, KEN, GRACE));
-    api.adjustments.mockResolvedValue([late]);
+    api.adjustments.mockReset().mockResolvedValue([late]);
     api.adjust.mockReset().mockResolvedValue({ ...late, id: 'a2' });
     api.entries.mockResolvedValue([]);
     api.entrants.mockResolvedValue([withdrawn]);
@@ -323,6 +323,73 @@ describe('corrections of a competition', () => {
     });
   });
 
+  it('writes nothing over a list that could not be read again', async () => {
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    const first = await open(user, 'Ada Lovelace', 'Ceza ya da ek puan…');
+    expect(await within(first).findByText('Ceza −10')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(first).not.toBeInTheDocument());
+    api.adjustments.mockRejectedValue(new ProblemError(503, 'Service Unavailable'));
+    const again = await open(user, 'Ada Lovelace', 'Ceza ya da ek puan…');
+    expect(await within(again).findByRole('alert')).toBeInTheDocument();
+    // What was read before stays, under the failure
+    expect(within(again).getByText('Ceza −10')).toBeInTheDocument();
+    expect(within(again).getByRole('button', { name: 'Cezayı yaz' })).toBeDisabled();
+    await user.type(within(again).getByLabelText('Neden'), 'Kural ihlali');
+    await user.type(within(again).getByLabelText('Puan'), '5');
+    fireEvent.submit(within(again).getByLabelText('Puan').closest('form') as HTMLFormElement);
+    expect(api.adjust).not.toHaveBeenCalled();
+    api.adjustments.mockResolvedValue([late]);
+    await user.click(within(again).getByRole('button', { name: 'Tekrar dene' }));
+    await waitFor(() =>
+      expect(within(again).getByRole('button', { name: 'Cezayı yaz' })).toBeEnabled(),
+    );
+  });
+
+  it('says nothing of the score of who left while the drawer was open', async () => {
+    api.adjust.mockRejectedValue(problem('entrant_status'));
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    const drawer = await open(user, 'Ada Lovelace', 'Ceza ya da ek puan…');
+    await within(drawer).findByText('Ceza −10');
+    await user.type(within(drawer).getByLabelText('Puan'), '5');
+    await user.type(within(drawer).getByLabelText('Neden'), 'Kural ihlali');
+    api.leaderboard.mockResolvedValue(boardOf());
+    await user.click(within(drawer).getByRole('button', { name: 'Cezayı yaz' }));
+    expect(await within(drawer).findByRole('alert')).toHaveTextContent('yarışmadan çekilmiş');
+    expect(within(drawer).queryByText(/Puanı yok/)).not.toBeInTheDocument();
+    expect(within(drawer).getByLabelText('Neden')).toHaveValue('Kural ihlali');
+  });
+
+  it('keeps the ranking of one competition out of the next', async () => {
+    const other = { ...competition, id: 'c2', name: 'Robot yarışı', status: 'open' as const };
+    api.listByEvent.mockResolvedValue([competition, other]);
+    let answer: (row: Adjustment) => void = () => undefined;
+    api.adjust.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    const drawer = await open(user, 'Ada Lovelace', 'Ceza ya da ek puan…');
+    await within(drawer).findByText('Ceza −10');
+    await user.type(within(drawer).getByLabelText('Puan'), '5');
+    await user.type(within(drawer).getByLabelText('Neden'), 'Kural ihlali');
+    await user.click(within(drawer).getByRole('button', { name: 'Cezayı yaz' }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(drawer).not.toBeInTheDocument());
+    api.leaderboard.mockImplementation(async (id) =>
+      id === 'c2'
+        ? { ...boardOf(row('n7', 'Barbara Liskov', 1, 70)), competitionId: 'c2' }
+        : boardOf(ADA),
+    );
+    await user.click(screen.getByRole('button', { name: 'Robot yarışı' }));
+    expect(await screen.findByLabelText('Barbara Liskov: puan')).toBeInTheDocument();
+    answer(late);
+    expect(await screen.findByText('Ada Lovelace: ceza −5')).toBeInTheDocument();
+    expect(screen.getByLabelText('Barbara Liskov: puan')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Ada Lovelace: puan')).not.toBeInTheDocument();
+    expect(api.leaderboard).toHaveBeenLastCalledWith('c2');
+  });
+
   describe('a tiebreak', () => {
     it('names whom the winner gets ahead of, and sends them', async () => {
       const user = userEvent.setup();
@@ -460,6 +527,29 @@ describe('corrections of a competition', () => {
       expect(screen.getByText('Yarışmada değişiklik')).toBeInTheDocument();
       expect(screen.getAllByText(/^Ayşe Işık · /)).toHaveLength(5);
     });
+  });
+
+  it('keeps the corrections in the history once everyone left the ranking', async () => {
+    api.leaderboard.mockResolvedValue(boardOf());
+    api.adjustments.mockResolvedValue([{ ...late, entrantId: 'n9' }]);
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await screen.findByText('Henüz katılımcı yok');
+    await user.click(screen.getByRole('button', { name: 'Geçmiş' }));
+    expect(await screen.findByText('Dennis Ritchie: Ceza −10')).toBeInTheDocument();
+  });
+
+  it('shows no corrections of an empty ranking over a core without them', async () => {
+    api.leaderboard.mockResolvedValue(boardOf());
+    api.adjustments.mockRejectedValue(new ProblemError(404, 'Not Found'));
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await screen.findByText('Henüz katılımcı yok');
+    await user.click(screen.getByRole('button', { name: 'Geçmiş' }));
+    await waitFor(() => expect(api.adjustments).toHaveBeenCalled());
+    expect(await screen.findByText('Puan yazılmadı')).toBeInTheDocument();
+    expect(screen.queryByText('Ceza, ek puan ve eşitlik kararları')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('shows a reader the scores and the corrections, with nothing to write', async () => {

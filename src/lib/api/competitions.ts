@@ -177,8 +177,9 @@ export const competitionsApi = {
   entries: (id: string) => coreFetch<CompetitionEntry[]>(`${competition(id)}/entries`),
   /** Everyone added, those withdrawn or disqualified too (the leaderboard leaves them out). */
   entrants: (id: string) => coreFetch<Entrant[]>(`${competition(id)}/entrants`),
-  /** Oldest first, revoked ones too. */
-  adjustments: (id: string) => coreFetch<Adjustment[]>(`${competition(id)}/adjustments`),
+  /** Oldest first, revoked ones too; past the read cache, which would hide another manager's. */
+  adjustments: (id: string) =>
+    coreFetch<Adjustment[]>(`${competition(id)}/adjustments`, { cache: 'no-store' }),
   /** The same `key` with the same body writes one row, however often it is sent. */
   adjust: (id: string, body: AdjustmentInput, key: string) =>
     coreFetch<Adjustment>(`${competition(id)}/adjustments`, {

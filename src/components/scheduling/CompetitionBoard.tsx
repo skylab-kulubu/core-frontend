@@ -603,6 +603,7 @@ export function CompetitionBoard({
     setEntries(null);
     setEntriesError(null);
     setHistory(false);
+    setAdjusting(null);
     // Leaving a cell for another competition writes its score: that failure goes along, once
     const left = boardOf.current;
     setWriteError((shown) => (shown && shown.of.id === left ? shown : null));
@@ -1117,7 +1118,7 @@ export function CompetitionBoard({
               key={`gecmis-${current.id}`}
               competition={current}
               board={board}
-              adjustable={adjustable}
+              adjustable={board && !rows.length ? null : adjustable}
               canRevoke={editable}
               nameOf={nameOf}
               onChanged={loadBoard}
@@ -1224,7 +1225,7 @@ export function CompetitionBoard({
           pick(created.id);
         }}
       />
-      {current && editable && adjustable ? (
+      {current && editable && (adjustable || adjusting) ? (
         <AdjustmentDrawer
           key={`duzeltme-${current.id}`}
           competitionId={current.id}
