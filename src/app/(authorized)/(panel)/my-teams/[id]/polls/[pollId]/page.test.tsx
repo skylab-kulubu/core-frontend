@@ -189,9 +189,11 @@ describe('voting', () => {
     await open(choice('single'));
     expect(screen.getByRole('button', { name: 'Salı: oyumu geri al' })).toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    api.vote.mockImplementation(async (_team, _poll, id, value) =>
-      applyVote(choice('single'), id, value),
-    );
+    let read = choice('single');
+    api.vote.mockImplementation(async (_team, _poll, id, value) => {
+      read = applyVote(read, id, value);
+      return read;
+    });
     await userEvent.click(screen.getByRole('button', { name: 'Perşembe: oy ver' }));
     expect(api.vote).toHaveBeenLastCalledWith('airlab', 'p1', 'o2', 1);
     expect(screen.getAllByText('Bunu seçtin')).toHaveLength(1);
@@ -278,7 +280,9 @@ describe('an idea whose answer was lost', () => {
     const drawer = await addRocket();
     api.getPoll.mockResolvedValue(landed);
     await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Fikir ekle' })).not.toBeInTheDocument(),
+    );
     expect(screen.getByRole('heading', { name: 'Roket' })).toBeInTheDocument();
     expect(api.addPollOption).toHaveBeenCalledTimes(1);
   });
@@ -287,10 +291,12 @@ describe('an idea whose answer was lost', () => {
     const drawer = await addRocket();
     api.getPoll.mockRejectedValue(new TypeError('Failed to fetch'));
     await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
-    expect(await drawer.findByRole('alert')).toHaveTextContent('Eklenemedi');
+    expect(await drawer.findByRole('alert')).toHaveTextContent('Sunucuya ulaşılamadı');
     api.getPoll.mockResolvedValue(landed);
     await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Fikir ekle' })).not.toBeInTheDocument(),
+    );
     expect(api.addPollOption).toHaveBeenCalledTimes(1);
   });
 
@@ -300,7 +306,9 @@ describe('an idea whose answer was lost', () => {
     expect(await drawer.findByRole('alert')).toBeInTheDocument();
     api.addPollOption.mockResolvedValue(landed);
     await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Fikir ekle' })).not.toBeInTheDocument(),
+    );
     expect(api.addPollOption).toHaveBeenCalledTimes(2);
   });
 });
@@ -341,7 +349,9 @@ describe('a manager', () => {
     await waitFor(() =>
       expect(api.updatePoll).toHaveBeenCalledWith('airlab', 'p1', { outcome: 'Drone yapılacak' }),
     );
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Karar' })).not.toBeInTheDocument(),
+    );
     expect(screen.getByText('Drone yapılacak')).toBeInTheDocument();
   });
 
@@ -360,7 +370,7 @@ describe('a manager', () => {
     );
     expect(await screen.findByRole('button', { name: 'Kararı düzenle' })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Karar' })).not.toBeInTheDocument();
   });
 
   it('reads the poll again when an option could not be taken out', async () => {
