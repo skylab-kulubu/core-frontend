@@ -13,6 +13,8 @@ RUN npm install -g corepack@${COREPACK_VERSION} && corepack enable
 ENV HUSKY=0
 # pnpm-workspace.yaml carries the install policy (allowed builds, release-age exceptions)
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# The lockfile names every package of the workspace; the install stops when one is missing
+COPY packages/panel-modul/package.json ./packages/panel-modul/
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # The skylcn-ui playground, served under /playground until the club wiki takes

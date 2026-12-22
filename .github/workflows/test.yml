@@ -69,6 +69,20 @@ jobs:
           else
             pnpm exec jest --ci "${coverage[@]}"
           fi
+      # The contract between the panel and its runtime modules (packages/panel-modul): types, tests,
+      # build. A pull request that touches neither it nor the dependencies skips it.
+      - name: Contract package
+        if: ${{ !cancelled() }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [[ $EVENT == pull_request ]] && git diff --quiet "origin/$BASE...HEAD" -- \
+            packages .changeset package.json pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/test.yml; then
+            echo "unchanged"
+            exit 0
+          fi
+          pnpm --filter @skylab-kulubu/panel-modul check
       - name: Keep main's coverage summary
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

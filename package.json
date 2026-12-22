@@ -17,6 +17,9 @@
     "test:coverage": "jest --coverage",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release:panel-modul": "pnpm --filter @skylab-kulubu/panel-modul check && node scripts/release-panel-modul.mjs",
     "prepare": "husky"
   },
   "lint-staged": {
@@ -51,6 +54,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@changesets/cli": "^3.0.3",
     "@commitlint/cli": "^20.2.0",
     "@commitlint/config-conventional": "^20.2.0",
     "@next/eslint-plugin-next": "^16.1.0",
