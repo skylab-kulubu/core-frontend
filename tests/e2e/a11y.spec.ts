@@ -219,7 +219,8 @@ test('üyeler: 375 genişlikte klavyeyle toplu çıkarma; kalanlar nedeniyle se�
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
-    // axe measures the box, not the label around it that also ticks it: its edge ticks, no link opens
+    // axe measures the box, not the label around it that also ticks it (skipped below): the
+    // label's edge ticks, and no link opens
     const other = page.getByRole('checkbox', { name: 'Beyza Karahasanoğlu seç' });
     const { x, y, width } = (await other.boundingBox())!;
     await page.mouse.click(x + width + 4, y - 4);
@@ -227,10 +228,14 @@ test('üyeler: 375 genişlikte klavyeyle toplu çıkarma; kalanlar nedeniyle se�
     await expect(page).toHaveURL(/\/groups\/g1\/members/);
     const { violations } = await new AxeBuilder({ page })
       .withTags(WCAG_22_AA)
-      .disableRules(['target-size'])
       .include('main')
       .analyze();
-    expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html.slice(0, 200)}`)).toEqual([]);
+    const found = violations.flatMap((v) =>
+      v.nodes
+        .filter((node) => v.id !== 'target-size' || !node.html.includes('type="checkbox"'))
+        .map((node) => `${v.id}: ${node.html.slice(0, 200)}`),
+    );
+    expect(found).toEqual([]);
   } finally {
     await close(core);
   }

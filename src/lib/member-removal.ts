@@ -17,11 +17,13 @@ function stops(error: unknown): boolean {
 /**
  * Takes the people out with at most `limit` requests in flight. A refused one does not hold up
  * the others; once core answers nobody, the ones not yet asked for are left with the same reason.
+ * `answered` runs after each request.
  */
 export async function removeEach(
   ids: readonly string[],
   limit: number,
   remove: (id: string) => Promise<unknown>,
+  answered: () => void = () => {},
 ): Promise<{ removed: string[]; refused: Map<string, unknown> }> {
   const removed: string[] = [];
   const refused = new Map<string, unknown>();
@@ -42,10 +44,22 @@ export async function removeEach(
         refused.set(id, error);
         if (stops(error)) stopped = { error };
       }
+      answered();
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, ids.length) }, worker));
   return { removed, refused };
+}
+
+/**
+ * Whether a person whose removal went unanswered is out, by the list read afterwards: no longer
+ * on it, or on it from another Group. core takes a person out of the topmost Group they sit in,
+ * so a Leader taken out of the Leader group is still listed as a member of the Team, and asking
+ * again would take that membership too.
+ */
+export function isOut(person: Person, now: readonly Person[]): boolean {
+  const listed = now.find((m) => m.id === person.id);
+  return !listed || listed.sourceGroupPath !== person.sourceGroupPath;
 }
 
 function names(people: readonly string[]): string {

@@ -1,5 +1,11 @@
 import { ProblemError } from '@/lib/api/core';
-import { refusalSummary, removalProblem, removalQuestion, removeEach } from '@/lib/member-removal';
+import {
+  isOut,
+  refusalSummary,
+  removalProblem,
+  removalQuestion,
+  removeEach,
+} from '@/lib/member-removal';
 
 const person = (id: string, firstName: string, sourceGroupPath?: string) => ({
   id,
@@ -44,6 +50,15 @@ describe('removeEach', () => {
     expect(removed).toEqual(['a']);
     expect([...refused.keys()]).toEqual(['b', 'c', 'd']);
     expect(refused.get('d')).toBe(error);
+  });
+});
+
+describe('isOut', () => {
+  it('goes by the list: gone, or listed from another Group than the one asked about', () => {
+    const lead = person('ada', 'Ada', `${TEAM.path}/LIDERLER`);
+    expect(isOut(lead, [])).toBe(true);
+    expect(isOut(lead, [person('ada', 'Ada', TEAM.path)])).toBe(true);
+    expect(isOut(lead, [{ ...lead }])).toBe(false);
   });
 });
 

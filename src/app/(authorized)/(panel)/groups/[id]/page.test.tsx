@@ -1658,8 +1658,11 @@ describe('Group Üyeler: role, term end and when added (Paket 2)', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(screen.getByRole('checkbox', { name: 'Ada L seç' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Cem D seç' })).toBeChecked();
-    // The reason stays on the row that stayed
+    // The reason stays on the row that stayed, until the row is let go
     expect(screen.getByText('Bu işlem için yetkin yok.')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Cem D seç' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Cem D seç' }));
+    expect(screen.queryByText('Bu işlem için yetkin yok.')).toBeNull();
   });
 
   it('sends ten removals with at most four in flight and puts focus back on the page', async () => {
@@ -1713,6 +1716,58 @@ describe('Group Üyeler: role, term end and when added (Paket 2)', () => {
     expect(await screen.findByText('Üye çıkarıldı')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(screen.queryByRole('checkbox', { name: 'Lale K seç' })).toBeNull();
+  });
+
+  it('does not ask again for a Leader who is still listed as a member after a lost answer', async () => {
+    let now = people;
+    (identityApi.members as jest.Mock).mockImplementation(() => Promise.resolve(now));
+    // Cem sits in the Leader group and in the Team: the first removal leaves the Team's membership
+    (identityApi.removeMember as jest.Mock).mockImplementation(() => {
+      now = people.map((m) =>
+        m.id === 'u-cem' ? { ...m, sourceGroupPath: '/UYELER/ARGE/WEBLAB' } : m,
+      );
+      return Promise.reject(new TypeError('Failed to fetch'));
+    });
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await user.click(await screen.findByRole('checkbox', { name: 'Cem D seç' }));
+    await user.click(screen.getByRole('button', { name: 'Gruptan çıkar' }));
+    const ask = await screen.findByRole('alertdialog');
+    await user.click(within(ask).getByRole('button', { name: 'Gruptan çıkar' }));
+    expect(await screen.findByText('Üye çıkarıldı')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(await screen.findByRole('checkbox', { name: 'Cem D seç' })).not.toBeChecked();
+    expect(identityApi.removeMember).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens no second question while a removal still runs, also after leaving the page', async () => {
+    let answer: () => void = () => {};
+    (identityApi.removeMember as jest.Mock).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    const first = render(<GroupPage />);
+    await user.click(await screen.findByRole('checkbox', { name: 'Ada L seç' }));
+    await user.click(screen.getByRole('button', { name: 'Gruptan çıkar' }));
+    const ask = await screen.findByRole('alertdialog');
+    await user.click(within(ask).getByRole('button', { name: 'Gruptan çıkar' }));
+    first.unmount();
+
+    render(<GroupPage />);
+    await user.click(await screen.findByRole('checkbox', { name: 'Cem D seç' }));
+    await user.click(screen.getByRole('button', { name: 'Gruptan çıkar' }));
+    expect(
+      await screen.findByText('Önceki çıkarma sürüyor. Bitince tekrar dene.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(identityApi.removeMember).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer());
+    await user.click(screen.getByRole('button', { name: 'Gruptan çıkar' }));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
   });
 
   it('says the Team would have no Leader left before taking them all out', async () => {

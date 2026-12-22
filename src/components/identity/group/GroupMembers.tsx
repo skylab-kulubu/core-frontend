@@ -5,6 +5,7 @@ import {
   MenuItem,
   MenuLinkItem,
   cn,
+  useToast,
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
@@ -59,6 +60,7 @@ import { matchesQuery, paginateRows } from '@/lib/list-query';
 import { endLabel, statusKind, statusLabel } from '@/lib/management-terms';
 import { mapLimit } from '@/lib/map-limit';
 import {
+  isOut,
   REMOVALS_AT_ONCE,
   refusalSummary,
   removalProblem,
@@ -70,6 +72,12 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useListParams } from '@/lib/ui/use-list-params';
 import { useNotify } from '@/lib/ui/use-notify';
+
+/**
+ * The Groups with a removal still running, kept past the page: after a stalled question, or a trip
+ * to another page, a second round would ask core for the same people again.
+ */
+const removingIn = new Set<string>();
 
 /** core refused some of the confirmed people; the message says who and why. */
 class MembersRefused extends Error {}
@@ -156,6 +164,7 @@ export function GroupMembers() {
   const router = useRouter();
   const search = useSearchParams();
   const notify = useNotify();
+  const { add: toast } = useToast();
   const [confirm, confirmDialog] = useConfirm();
   // The YTÜ question opens over the Üye ekle drawer, so it has its own dialog
   const [confirmMembers, membersDialog] = useConfirm();
@@ -246,6 +255,15 @@ export function GroupMembers() {
   const rows = inView(view).filter((m) => matchesQuery(params.q, m.firstName, m.lastName, m.email));
   const paged = paginateRows(rows, params.page, params.size);
   const selection = useRowSelection(`${params.q}|${view}|${paged.page}|${params.size}`);
+  // A reason belongs to the choice it was given for: chosen again later, the row starts clean
+  const { selected } = selection;
+  useEffect(() => {
+    setKept((current) =>
+      [...current.keys()].every((who) => selected.has(who))
+        ? current
+        : new Map([...current].filter(([who]) => selected.has(who))),
+    );
+  }, [selected]);
   const leaderRows = sorted.filter((m) => roleOf(m) !== 'member').length;
 
   /** A Leader removes members, not someone from a Leader group (that is the Leaders page). */
@@ -389,12 +407,17 @@ export function GroupMembers() {
    */
   function askRemove(people: Person[]) {
     if (!people.length) return;
+    if (removingIn.has(id)) {
+      toast({ title: 'Önceki çıkarma sürüyor. Bitince tekrar dene.', type: 'info' });
+      return;
+    }
     let left = people;
     const question = () => removalQuestion(left, group, leaders, user?.id);
     confirm({
       ...question(),
       actionLabel: 'Gruptan çıkar',
-      onConfirm: async () => {
+      onConfirm: async (answered) => {
+        removingIn.add(id);
         setRemoving(true);
         try {
           const { removed, refused } = await removeEach(
@@ -402,14 +425,16 @@ export function GroupMembers() {
             // core takes a Leader's changes one at a time (429 for a second one)
             canWrite ? REMOVALS_AT_ONCE : 1,
             (userId) => identityApi.removeMember(id, userId),
+            answered,
           );
           if (refused.size) {
             // An answer that got lost may hide a removal: the list says who is out
             const now = await identityApi.members(id).catch(() => null);
-            for (const userId of now ? [...refused.keys()] : []) {
-              if (now!.some((m) => m.id === userId)) continue;
-              refused.delete(userId);
-              removed.push(userId);
+            answered();
+            for (const m of now ? left : []) {
+              if (!refused.has(m.id) || !isOut(m, now!)) continue;
+              refused.delete(m.id);
+              removed.push(m.id);
             }
           }
           left = left.filter((m) => refused.has(m.id));
@@ -425,6 +450,7 @@ export function GroupMembers() {
           }
           if (left.length) throw new MembersRefused(refusalSummary(left, reasons));
         } finally {
+          removingIn.delete(id);
           setRemoving(false);
         }
       },
