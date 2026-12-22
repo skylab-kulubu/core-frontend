@@ -16,7 +16,7 @@ const list = attendanceDisplaysApi.list as jest.Mock;
 const create = attendanceDisplaysApi.create as jest.Mock;
 const revoke = attendanceDisplaysApi.revoke as jest.Mock;
 
-const URL = 'https://yildizskylab.com/ekran/ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const ADDRESS = 'https://yildizskylab.com/ekran/ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const session = (id: string, title: string, more: Partial<EventSession> = {}): EventSession => ({
   id,
   eventDayId: 'd1',
@@ -102,7 +102,7 @@ describe('Yoklama ekranı', () => {
   it('makes a link, shows its address this once, and lists it without the address', async () => {
     const { user, drawer } = await openDrawer();
     expect(within(drawer).getByText(/Canlı yayın sahnesine koyma/)).toBeInTheDocument();
-    create.mockResolvedValue({ ...link, id: 'l2', label: 'OBS', url: URL });
+    create.mockResolvedValue({ ...link, id: 'l2', label: 'OBS', url: ADDRESS });
 
     await user.type(within(drawer).getByLabelText('Ad'), ' OBS ');
     await user.selectOptions(within(drawer).getByLabelText('Oturum'), 'Açılış');
@@ -110,17 +110,17 @@ describe('Yoklama ekranı', () => {
     await user.click(within(drawer).getByRole('button', { name: 'Bağlantı oluştur' }));
 
     expect(create).toHaveBeenCalledWith('e1', { label: 'OBS', sessionId: 's1', ttlSeconds: 120 });
-    expect(await within(drawer).findByLabelText('Adres')).toHaveValue(URL);
+    expect(await within(drawer).findByLabelText('Adres')).toHaveValue(ADDRESS);
     expect(within(drawer).getByLabelText('Adres')).toHaveFocus();
     expect(within(drawer).getByText(/en çok 5 ekranda/)).toBeInTheDocument();
     // The address would be lost with it
     expect(within(drawer).queryByRole('button', { name: 'Yeni bağlantı' })).toBeNull();
     const preview = within(drawer).getByRole('link', { name: 'Önizle' });
-    expect(preview).toHaveAttribute('href', URL);
+    expect(preview).toHaveAttribute('href', ADDRESS);
     expect(preview).toHaveAttribute('target', '_blank');
     expect(preview).toHaveAttribute('rel', 'noopener noreferrer');
     await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
-    await expect(navigator.clipboard.readText()).resolves.toBe(URL);
+    await expect(navigator.clipboard.readText()).resolves.toBe(ADDRESS);
 
     await user.click(within(drawer).getByRole('button', { name: 'Yeni bağlantı' }));
     expect(within(drawer).queryByLabelText('Adres')).not.toBeInTheDocument();
@@ -168,7 +168,7 @@ describe('Yoklama ekranı', () => {
     expect(pick).toHaveValue('');
     expect(within(pick).getByRole('option', { name: 'Serbest saat (saati yok)' })).toBeDisabled();
     expect(within(pick).queryByRole('option', { name: /İptal olan/ })).not.toBeInTheDocument();
-    create.mockResolvedValue({ ...link, url: URL });
+    create.mockResolvedValue({ ...link, url: ADDRESS });
     await user.type(within(drawer).getByLabelText('Ad'), 'Perde');
     await user.click(within(drawer).getByRole('button', { name: 'Bağlantı oluştur' }));
     expect(create).toHaveBeenCalledWith('e1', { label: 'Perde', ttlSeconds: 60 });
