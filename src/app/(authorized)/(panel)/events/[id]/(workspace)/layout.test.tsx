@@ -267,6 +267,24 @@ describe('Event workspace layout', () => {
     expect(screen.queryByRole('button', { name: 'Yarışma ekle' })).not.toBeInTheDocument();
   });
 
+  it('keeps Yarışma when the competitor list could not be read', async () => {
+    signInAs(['/UYELER/ARGE/WEBLAB']);
+    const { competitorsApi } = jest.requireMock('@/lib/api/competitors');
+    competitorsApi.listByEvent.mockRejectedValue(new ProblemError(503, 'Service Unavailable'));
+    await renderEventTab(<EventCompetitionPage />, '/events/e1/competition');
+    expect(await screen.findByText('Eski yarışmacı kayıtları yüklenemedi')).toBeInTheDocument();
+    expect(tab('Yarışma')).toBeInTheDocument();
+  });
+
+  it('shows no Yarışma to a reader who may not read the competitors (403)', async () => {
+    signInAs(['/UYELER/ARGE/WEBLAB']);
+    const { competitorsApi } = jest.requireMock('@/lib/api/competitors');
+    competitorsApi.listByEvent.mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    await renderEventTab(<EventOverviewPage />);
+    await screen.findByRole('heading', { name: 'GeceKodu' });
+    await waitFor(() => expect(tabNames()).not.toContain('Yarışma'));
+  });
+
   it.each([
     ['#participants', '/events/e1/participants'],
     ['#program', '/events/e1/program'],
