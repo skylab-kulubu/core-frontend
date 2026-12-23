@@ -107,7 +107,7 @@ export function AwardTemplateList({
             className={cn('shrink-0', BUTTON_TEXT)}
             size="sm"
             variant="ghost"
-            aria-label="Yarışmanın bütün ödülleri için şablon seç"
+            aria-label="Hepsi için seç: bütün ödüllerin şablonu"
             onClick={() =>
               setTarget({ scope: 'competition', key: competition.id, title: 'Bütün ödüller' })
             }

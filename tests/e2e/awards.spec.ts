@@ -571,7 +571,7 @@ test.describe('Ödüller', () => {
     const templates = page.getByRole('list', { name: 'Sertifika şablonları' });
     await expect(templates).toContainText('Varsayılan şablon');
     await expect(page.getByRole('button', { name: 'Üret ve gönder…' })).toHaveCount(0);
-    await press(page, 'Yarışmanın bütün ödülleri için şablon seç');
+    await press(page, 'Hepsi için seç: bütün ödüllerin şablonu');
     const drawer = page.getByRole('dialog', { name: 'Bütün ödüller: sertifika şablonu' });
     await drawer.getByRole('radio', { name: new RegExp(LONG_TEMPLATE) }).check();
     await press(page, 'Uygula');

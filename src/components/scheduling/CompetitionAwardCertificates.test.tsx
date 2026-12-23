@@ -467,7 +467,7 @@ describe('the template of an award', () => {
 
   it('is chosen for one award, for all, and given back', async () => {
     const { user } = show(TEMPLATES);
-    await press(user, 'Yarışmanın bütün ödülleri için şablon seç');
+    await press(user, 'Hepsi için seç: bütün ödüllerin şablonu');
     let drawer = await screen.findByRole('dialog', { name: 'Bütün ödüller: sertifika şablonu' });
     expect(await within(drawer).findByRole('radio', { name: /Katılım/ })).toBeDisabled();
     expect(drawer).toHaveTextContent('"Ödül adı" katmanı yok');
