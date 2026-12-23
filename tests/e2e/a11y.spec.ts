@@ -85,7 +85,7 @@ function standInCore() {
           action: 'user.roles',
           outcome: 'pending',
           actor: { id: 'u2', displayName: 'Bora Örnek', basis: 'privileged' },
-          before: { roles: ['forms:skyforms:access'] },
+          before: { roles: ['forms:skyforms:access', 'skynotify:skynotify:suppressions:manage'] },
         },
       ],
       next: 'x',
@@ -142,6 +142,30 @@ test.describe('Erişilebilirlik (axe, WCAG 2.2 AA)', () => {
 
   test.afterEach(async () => {
     await close(core);
+  });
+
+  test('yetki geçmişi telefonda kesilmez', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 900 });
+    await signIn(page, baseURL!, {
+      id: 'aaaaaaaa-0000-4000-8000-000000000001',
+      first: 'Deneme',
+      last: 'Yönetici',
+      groups: ['/ADMIN'],
+    });
+    await page.goto(`/users/${PERSON}?tab=gruplar`);
+    const row = page.getByRole('row').filter({ hasText: 'Rol alındı' });
+    await expect(row).toBeVisible();
+    // Text wider than the box that cuts it: none in the row, and the page does not scroll sideways
+    const cut = await row.evaluate((node) =>
+      [...node.querySelectorAll('*')]
+        .filter((el) => el.clientWidth > 1 && getComputedStyle(el).overflowX !== 'visible')
+        .filter((el) => el.scrollWidth > el.clientWidth)
+        .map((el) => el.textContent),
+    );
+    expect(cut).toEqual([]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
   });
 
   for (const theme of ['dark', 'light'] as const) {

@@ -1,5 +1,5 @@
 import type { TeamAuditRecord } from '@/lib/api/identity';
-import { auditActionLabel } from '@/lib/group-page';
+import { auditActionLabel, auditSuccessor } from '@/lib/group-page';
 import { appRoleName, groupPlainName } from '@/lib/role-labels';
 
 /** The actions that change what a person may do; an account change (a password) is not one. */
@@ -62,22 +62,35 @@ const COORDINATOR_LABELS: Record<string, string> = {
   'leader.remove': 'Koordinatörlükten çıkarıldı',
 };
 
-/** A row on the person's own card, where the person needs no name: what they got or lost. */
+/** The roles a `user.roles` row gave and took. */
+function roleChange(row: TeamAuditRecord): { given: string; taken: string } {
+  const before = roles(row.before);
+  const after = roles(row.after);
+  const words = (list: string[], other: string[]) =>
+    list
+      .filter((role) => !other.includes(role))
+      .map(roleText)
+      .join(', ');
+  return { given: words(after, before), taken: words(before, after) };
+}
+
+/** What happened to the person, on their own card. */
 export function personAuditTitle(row: TeamAuditRecord): string {
   if (row.action === 'user.roles') {
-    const before = roles(row.before);
-    const after = roles(row.after);
-    const given = after.filter((role) => !before.includes(role)).map(roleText);
-    const taken = before.filter((role) => !after.includes(role)).map(roleText);
-    const parts = [
-      given.length ? `Rol verildi: ${given.join(', ')}` : null,
-      taken.length ? `Rol alındı: ${taken.join(', ')}` : null,
-    ].filter(Boolean);
-    if (parts.length) return parts.join(' · ');
+    const { given, taken } = roleChange(row);
+    if (given && !taken) return 'Rol verildi';
+    if (taken && !given) return 'Rol alındı';
+  }
+  const coordinator = (row.after?.kind ?? row.before?.kind) === 'KOORDINATORLER';
+  return (coordinator ? COORDINATOR_LABELS[row.action] : undefined) ?? auditActionLabel(row.action);
+}
+
+/** Which role, application or Group it was about, and who took a duty over. */
+export function personAuditSubject(row: TeamAuditRecord): string | null {
+  if (row.action === 'user.roles') {
+    const { given, taken } = roleChange(row);
+    return given && taken ? `Verildi: ${given} · Alındı: ${taken}` : given || taken || null;
   }
   const what = appRole(row.after) ?? appRole(row.before) ?? groupText(row);
-  const coordinator = (row.after?.kind ?? row.before?.kind) === 'KOORDINATORLER';
-  const label =
-    (coordinator ? COORDINATOR_LABELS[row.action] : undefined) ?? auditActionLabel(row.action);
-  return what ? `${label}: ${what}` : label;
+  return [what, auditSuccessor(row)].filter(Boolean).join(' · ') || null;
 }

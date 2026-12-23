@@ -12,17 +12,21 @@ import { auditOutcomeLabel } from '@/lib/group-page';
 import { formatApplicantWhen } from '@/lib/tickets-ui';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
+/** A line that must be read whole: it goes on under itself, also inside skylcn-ui's cut title. */
+const WHOLE = 'min-w-0 whitespace-normal [overflow-wrap:anywhere]';
+
 const FAILED = 'Denetim kaydı yüklenemedi';
 
 /**
  * Rows of the audit record, newest first, a page at a time: what changed, who made it, how it
- * ended and when. `read` answers a page (a new one starts the list over); `title` and `detail`
- * say a row in the words of the page the list is on.
+ * ended and when. `read` answers a page (a new one starts the list over); `title`,
+ * `subject` and `detail` say a row in the words of the page the list is on.
  */
 export function AuditRecords({
   read,
   version = 0,
   title,
+  subject,
   detail,
   frame,
 }: {
@@ -30,6 +34,8 @@ export function AuditRecords({
   /** Reads the list again when it changes, after a change made on the page. */
   version?: number;
   title: (row: TeamAuditRecord) => string;
+  /** What or whom the change was about, on a line of its own. */
+  subject: (row: TeamAuditRecord) => string | null;
   detail: (row: TeamAuditRecord) => string;
   /**
    * Draws what goes around the list on a page that holds more than it. With it nothing shows
@@ -96,14 +102,19 @@ export function AuditRecords({
       header: 'Değişiklik',
       cell: (row) => (
         <DataListTitle
-          title={title(row)}
+          title={<span className={WHOLE}>{title(row)}</span>}
           subtitle={
-            <span className={TEXT_SECONDARY}>
-              {/* A phone has no Sonuç column: what did not simply go through is said here */}
-              {row.outcome === 'ok' ? null : (
-                <span className="sm:hidden">{auditOutcomeLabel(row.outcome)} · </span>
-              )}
-              {detail(row)}
+            <span className={`flex flex-col ${WHOLE} ${TEXT_SECONDARY}`}>
+              {subject(row) ? (
+                <span className="text-secondary-foreground">{subject(row)}</span>
+              ) : null}
+              <span>
+                {/* A phone has no Sonuç column: what did not simply go through is said here */}
+                {row.outcome === 'ok' ? null : (
+                  <span className="sm:hidden">{auditOutcomeLabel(row.outcome)} · </span>
+                )}
+                {detail(row)}
+              </span>
             </span>
           }
         />
@@ -160,7 +171,7 @@ export function AuditRecords({
           {failed}
         </p>
       ) : null}
-      {next ? (
+      {next && !loading ? (
         <div className="flex justify-center">
           <Button
             className={BUTTON_TEXT}

@@ -295,7 +295,7 @@ const AUDIT_VIAS: Record<string, string> = {
 
 /** The source of a change; null for one made directly in the panel. */
 export function auditViaLabel(via: string | null | undefined): string | null {
-  return via ? (AUDIT_VIAS[via] ?? `Başka yol (${via})`) : null;
+  return via ? (AUDIT_VIAS[via] ?? 'Başka yol') : null;
 }
 
 /** Who made a change and, when not directly in the panel, from where: "Ada L · Davet". */
@@ -303,6 +303,11 @@ export function auditByline(row: Pick<TeamAuditRecord, 'actor' | 'via'>): string
   // Nobody sat at the console for an automation's change
   const via = row.actor?.client === KEYCLOAK_AUTOMATION ? null : auditViaLabel(row.via);
   return [auditActorLabel(row.actor), via].filter(Boolean).join(' · ');
+}
+
+/** Who took a duty over; null for a row that is not a handover. */
+export function auditSuccessor(row: Pick<TeamAuditRecord, 'successor'>): string | null {
+  return row.successor?.displayName ? `Devralan: ${row.successor.displayName}` : null;
 }
 
 const AUDIT_OUTCOMES: Record<TeamAuditRecord['outcome'], string> = {
@@ -314,7 +319,7 @@ const AUDIT_OUTCOMES: Record<TeamAuditRecord['outcome'], string> = {
 };
 
 export function auditOutcomeLabel(outcome: TeamAuditRecord['outcome']): string {
-  return AUDIT_OUTCOMES[outcome] ?? `Bilinmiyor (${outcome})`;
+  return AUDIT_OUTCOMES[outcome] ?? 'Bilinmiyor';
 }
 
 /** A Group as a row of the Groups tree: how deep it sits and whether Groups sit under it. */

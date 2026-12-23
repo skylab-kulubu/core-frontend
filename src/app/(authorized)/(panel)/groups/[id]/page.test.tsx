@@ -1674,7 +1674,7 @@ describe('Group Üyeler: role, term end and when added (Paket 2)', () => {
     render(<GroupPage which="audit" />);
     expect(await screen.findByText('Roller değişti')).toBeInTheDocument();
     expect(screen.getByText('Yönetici hesabı · Keycloak konsolu')).toBeInTheDocument();
-    expect(screen.getByText('Üye eklendi: Ada L')).toBeInTheDocument();
+    expect(screen.getByText('Üye eklendi').closest('[role=row]')).toHaveTextContent('Ada L');
     expect(screen.getByText('Yönetici hesabı · Keycloak konsolu · LIDERLER')).toBeInTheDocument();
   });
 

@@ -5,7 +5,7 @@ import { Forbidden } from '@/components/chrome/PageState';
 import { AuditRecords } from '@/components/identity/AuditRecords';
 import { useGroupWorkspace } from '@/components/identity/group/GroupWorkspace';
 import { identityApi, type TeamAuditRecord } from '@/lib/api/identity';
-import { auditActionLabel, auditByline } from '@/lib/group-page';
+import { auditActionLabel, auditByline, auditSuccessor } from '@/lib/group-page';
 
 const PAGE = 50;
 
@@ -30,8 +30,9 @@ export function GroupAudit() {
   return (
     <AuditRecords
       read={read}
-      title={(row) =>
-        `${auditActionLabel(row.action)}${row.target?.displayName ? `: ${row.target.displayName}` : ''}`
+      title={(row) => auditActionLabel(row.action)}
+      subject={(row) =>
+        [row.target?.displayName, auditSuccessor(row)].filter(Boolean).join(' · ') || null
       }
       detail={(row) => [auditByline(row), groupLabel(row, group.path)].filter(Boolean).join(' · ')}
     />

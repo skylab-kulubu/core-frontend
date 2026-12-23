@@ -9,6 +9,7 @@ import {
   AUDIT_PERIODS,
   PERSON_ACCESS_ACTIONS,
   auditSince,
+  personAuditSubject,
   personAuditTitle,
 } from '@/lib/person-audit';
 
@@ -42,6 +43,7 @@ export function PersonAccessHistory({
       read={read}
       version={version}
       title={personAuditTitle}
+      subject={personAuditSubject}
       detail={auditByline}
       frame={(list) => (
         <section aria-labelledby="yetki-gecmisi" className="flex min-w-0 flex-col gap-3">

@@ -721,7 +721,7 @@ describe('Yetki geçmişi', () => {
   it('says what changed, who did it and from where, an unknown outcome and action too', async () => {
     render(<UserDetailPage />);
     expect(await screen.findByRole('heading', { name: 'Yetki geçmişi' })).toBeInTheDocument();
-    expect(screen.getByText('Rol alındı: x: okur')).toBeInTheDocument();
+    expect(screen.getByText('Rol alındı').closest('[role=row]')).toHaveTextContent('x: okur');
     expect(screen.getByText('Bora Örnek')).toBeInTheDocument();
     expect(screen.getAllByText(/Sonucu bilinmiyor/).length).toBeGreaterThan(0);
     expect(screen.getByText('Başka bir değişiklik')).toBeInTheDocument();
@@ -755,7 +755,7 @@ describe('Yetki geçmişi', () => {
     await user.click(await screen.findByRole('button', { name: 'Daha eski kayıtlar' }));
     // A page that could not be read keeps the rows and can be asked for again
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect(screen.getByText('Rol alındı: x: okur')).toBeInTheDocument();
+    expect(screen.getByText('Rol alındı')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Daha eski kayıtlar' }));
     expect(await screen.findByText('Başka bir değişiklik')).toBeInTheDocument();
     expect(audit).toHaveBeenLastCalledWith(
@@ -763,8 +763,15 @@ describe('Yetki geçmişi', () => {
       expect.objectContaining({ cursor: 'c1', actions: expect.arrayContaining(['user.roles']) }),
     );
     expect(screen.queryByRole('button', { name: 'Daha eski kayıtlar' })).not.toBeInTheDocument();
-    audit.mockResolvedValue({ items: [], next: null });
+    // While another period is read there is no older page to ask for
+    let answer: (page: unknown) => void = () => undefined;
+    audit.mockResolvedValueOnce({ items: [rows[0]], next: 'c2' });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Süre' }), 'Son 90 gün');
+    expect(await screen.findByRole('button', { name: 'Daha eski kayıtlar' })).toBeInTheDocument();
+    audit.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Süre' }), 'Son 30 gün');
+    expect(screen.queryByRole('button', { name: 'Daha eski kayıtlar' })).not.toBeInTheDocument();
+    await act(async () => answer({ items: [], next: null }));
     expect(await screen.findByText('Kayıt yok')).toBeInTheDocument();
     expect(audit).toHaveBeenLastCalledWith(
       expect.any(String),
