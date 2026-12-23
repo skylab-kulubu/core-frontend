@@ -19,8 +19,8 @@ import {
   ReasonNote,
   ScoreAdjustment,
   useRead,
-  when,
 } from '@/components/scheduling/CompetitionAdjustments';
+import { PenaltyTime, QuestionChips } from '@/components/scheduling/CompetitionQuestions';
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
@@ -36,6 +36,7 @@ import {
   type ResultRow,
   type ResultVersion,
 } from '@/lib/api/competitions';
+import { when } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import type { ConfirmRequest } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -95,6 +96,7 @@ const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
           {row.displayName}
         </span>
         <MemberNames members={row.members} />
+        <QuestionChips items={row.items} penaltyMinutes={null} />
       </span>
     ),
   },
@@ -108,6 +110,7 @@ const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
         <span className="text-foreground text-sm font-semibold tabular-nums">
           {formatPoints(row.score)}
         </span>
+        <PenaltyTime penaltyTime={row.penaltyTime} />
         <ScoreAdjustment row={row} />
       </span>
     ),

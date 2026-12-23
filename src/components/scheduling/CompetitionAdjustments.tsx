@@ -43,6 +43,7 @@ import {
   type LeaderboardRow,
   type ScoreParts,
 } from '@/lib/api/competitions';
+import { isScoringField, scoringLines, when, type ScoringWords } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -52,14 +53,6 @@ type NameOf = (entrantId: string) => string;
 
 const REASON_REQUIRED = 'Neden gerekli.';
 const REASON_MAX = 1000;
-
-export const when = (iso: string) =>
-  new Date(iso).toLocaleString('tr-TR', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 
 /**
  * Under a reason: it stays with the record, so it holds nothing about a person's health, nor the
@@ -107,7 +100,7 @@ export const namesOf =
     entrants.find((entrant) => entrant.id === id)?.displayName ??
     'Katılımcı';
 
-type Read<T> = {
+export type Read<T> = {
   found: T | null;
   error: unknown;
   /** `found` is core's latest answer: not one kept while it is read again, or could not be. */
@@ -160,6 +153,21 @@ export function useRead<T>(
   }, [active, read, turn, also]);
   const { place, retry } = useRetryFocus();
   return { found, error, fresh, read, retry: () => retry(read), place };
+}
+
+/**
+ * `useRead` for a page that goes from one thing to another: what was read of the one before is not
+ * shown for this one.
+ */
+export function useReadOf<T>(
+  of: string | null | undefined,
+  load: () => Promise<T>,
+  active: boolean,
+  turn: unknown,
+): Read<T> {
+  const tagged = useCallback(async () => ({ of, answer: await load() }), [of, load]);
+  const { found, ...rest } = useRead(tagged, active, turn);
+  return { ...rest, found: found?.of === of ? (found?.answer ?? null) : null };
 }
 
 function useAdjustments(competitionId: string, active: boolean, turn: unknown) {
@@ -655,6 +663,7 @@ function eventText(
   nameOf: NameOf,
   seriesNameOf: (id: unknown) => string | undefined,
   memberNameOf: (ticketId: unknown) => string | undefined,
+  scoring: ScoringWords,
 ): string {
   switch (kind) {
     case 'created':
@@ -662,9 +671,9 @@ function eventText(
     case 'copied_from':
       return 'Yarışma, etkinlik kopyalanırken oluştu';
     case 'updated': {
-      const fields = Array.isArray(data.fields)
-        ? data.fields.map((field) => FIELD_LABELS[String(field)]).filter(Boolean)
-        : [];
+      const all = Array.isArray(data.fields) ? data.fields.map(String) : [];
+      if (all.some(isScoringField)) return scoringLines(data, scoring).join('\n');
+      const fields = all.map((field) => FIELD_LABELS[field]).filter(Boolean);
       return fields.length ? `Düzenlendi: ${fields.join(', ')}` : 'Düzenlendi';
     }
     case 'status': {
@@ -723,6 +732,7 @@ export function CompetitionRecord({
   canRevoke,
   nameOf,
   seriesNameOf = () => undefined,
+  scoring = { strategies: [], questions: [] },
   entrants = [],
   canReadTickets = false,
   onChanged,
@@ -735,6 +745,8 @@ export function CompetitionRecord({
   nameOf: NameOf;
   /** The name of a Series the reader may read. */
   seriesNameOf?: (id: unknown) => string | undefined;
+  /** What a change of the scoring is said with. */
+  scoring?: ScoringWords;
   /** Whose members are named where the history says who joined or left. */
   entrants?: Entrant[];
   /** Whether the reader adds entrants, so may read the names of the event's registrations. */
@@ -812,8 +824,8 @@ export function CompetitionRecord({
               <ul className="divide-border-subtle divide-y">
                 {history.found.map((event) => (
                   <li key={event.id} className="py-2 text-sm break-words">
-                    <p className="text-foreground">
-                      {eventText(event, nameOf, seriesNameOf, memberNameOf)}
+                    <p className="text-foreground whitespace-pre-line">
+                      {eventText(event, nameOf, seriesNameOf, memberNameOf, scoring)}
                     </p>
                     {typeof event.data.reason === 'string' && event.data.reason ? (
                       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>

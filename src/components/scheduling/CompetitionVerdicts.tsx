@@ -8,7 +8,7 @@ import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { Select } from '@/components/chrome/Select';
 import { DatePicker } from '@/components/forms/DatePicker';
-import { ReadFailure, when, type useRead } from '@/components/scheduling/CompetitionAdjustments';
+import { ReadFailure, type Read } from '@/components/scheduling/CompetitionAdjustments';
 import { ReasonBox } from '@/components/scheduling/CompetitionQuestions';
 import {
   REASON_REQUIRED,
@@ -35,6 +35,7 @@ import {
   type LeaderboardRow,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
+import { when } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toRfc3339 } from '@/lib/datetime-local';
 import { useConfirm } from '@/lib/ui/use-confirm';
@@ -119,7 +120,7 @@ export function VerdictDrawer({
   stage: Stage;
   /** The archived ones too: their submissions are kept. */
   questions: Question[];
-  ledger: ReturnType<typeof useRead<CompetitionEntry[]>>;
+  ledger: Read<CompetitionEntry[]>;
   /** Who is in the ranking: a verdict is on one of them. */
   rows: LeaderboardRow[];
   words: EntrantWords;

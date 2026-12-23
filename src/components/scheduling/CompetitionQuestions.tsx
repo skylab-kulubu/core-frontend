@@ -22,13 +22,12 @@ import { RowMenu } from '@/components/chrome/ListPage';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
-import { ReadFailure, type useRead } from '@/components/scheduling/CompetitionAdjustments';
+import { ReadFailure, type Read } from '@/components/scheduling/CompetitionAdjustments';
 import {
   REASON_REQUIRED,
   ReasonField,
   asksReason,
   scoringProblem,
-  scoringSummary,
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
 import {
@@ -51,6 +50,7 @@ import {
   type CompetitionEntry,
   type QuestionScore,
 } from '@/lib/api/competitions';
+import { scoringSummary } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -360,7 +360,7 @@ export function CompetitionQuestions({
   competition: Competition;
   stage: Stage;
   strategies: Strategy[];
-  questions: ReturnType<typeof useRead<Question[]>>;
+  questions: Read<Question[]>;
   /** What is written to the competition; null while it is not read. */
   ledger: CompetitionEntry[] | null;
   editable: boolean;
@@ -402,7 +402,7 @@ export function CompetitionQuestions({
     reason.current = '';
     setError(null);
     confirm({
-      title: `${question.key} sorusu ${out ? 'kaldırılsın' : 'geri getirilsin'} mi?`,
+      title: `${question.key} sorusu ${out ? 'kaldırılsın mı' : 'geri getirilsin mi'}?`,
       description: out
         ? 'Gönderimleri silinmez ama sayılmaz. "Kaldırılan sorular"dan geri getirebilirsin.'
         : 'Gönderimleri yeniden sayılır.',
