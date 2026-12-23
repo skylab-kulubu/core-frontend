@@ -555,7 +555,16 @@ export function RowMenu({ rowName, children }: { rowName: string; children: Reac
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<IconButton icon={MoreHorizontal} size="icon-sm" variant="ghost" label={name} />}
+        render={
+          <IconButton
+            icon={MoreHorizontal}
+            size="icon-sm"
+            variant="ghost"
+            label={name}
+            // The row says the name: a long one in the tooltip is wider than a phone
+            title="Eylemler"
+          />
+        }
       />
       <DropdownMenuContent align="end">{children}</DropdownMenuContent>
     </DropdownMenu>

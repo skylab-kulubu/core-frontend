@@ -259,7 +259,7 @@ test.describe('Takımlar', () => {
           },
         ]);
         await press(page, 'Takım ekle');
-        const drawer = page.getByRole('dialog', { name: 'Takım ekle' });
+        const drawer = page.getByRole('dialog', { name: 'Takım ekle', exact: true });
         const name = drawer.getByLabel('Takım adı');
         await expect(name).toBeVisible();
         await name.focus();
@@ -317,7 +317,7 @@ test.describe('Takımlar', () => {
         ]);
         await press(page, 'Listeden takım ekle…');
         const drawer = page.getByRole('dialog', { name: 'Listeden takım ekle' });
-        const list = drawer.getByLabel('Liste', { exact: true });
+        const list = drawer.getByRole('textbox', { name: 'Liste' });
         await expect(list).toBeVisible();
         await sound(page);
         const good = `Takım;E-posta\n${LONG_TEAM};deniz@example.com`;
@@ -332,6 +332,7 @@ test.describe('Takımlar', () => {
 
         await press(page, 'Listeye dön');
         await expect(list).toHaveValue(bad);
+        await expect(list).toBeFocused();
         await list.fill(good);
         await press(page, 'Önizle');
         await expect(drawer.getByRole('list', { name: 'Takımlar' })).toContainText(
@@ -390,11 +391,14 @@ test.describe('Takımlar', () => {
     test(`taşma yok, ${width}`, async ({ page, baseURL }) => {
       await page.setViewportSize({ width, height: 900 });
       await open(page, baseURL!, { of: competition({ entrantMode: 'both', status: 'open' }) });
-      await expect(page.getByRole('table').first().getByText(LONG_TEAM)).toBeVisible();
-      await sound(page);
+      const name = page.getByRole('table').first().getByText(LONG_TEAM);
+      await expect(name).toBeVisible();
+      // Its words are whole
+      expect((await name.boundingBox())!.width).toBeGreaterThan(90);
+      await fits(page);
       await press(page, 'Takım ekle');
       await expect(page.getByRole('checkbox', { name: 'Deniz Örnek' })).toBeVisible();
-      await sound(page);
+      await fits(page);
       await page.keyboard.press('Escape');
       await page
         .getByRole('group', { name: 'Yarışma komutları' })
@@ -403,7 +407,7 @@ test.describe('Takımlar', () => {
       await page.getByRole('menuitem', { name: 'Düzenle' }).click();
       const form = page.getByRole('dialog', { name: 'Yarışmayı düzenle' });
       await expect(form.getByLabel('En çok üye')).toHaveValue('3');
-      await sound(page);
+      await fits(page);
     });
   }
 

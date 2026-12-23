@@ -1248,40 +1248,43 @@ export function CompetitionBoard({
           ) : null}
 
           {boardUnread ? null : (
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-              <ObjectCard title="Sıralama">
-                {rows.length ? (
-                  <DataList
-                    // The name takes the room on a phone
-                    className="max-sm:[&_[role=row]]:gap-2 max-sm:[&_[role=row]]:px-0"
-                    columns={columns}
-                    rows={rows}
-                    getRowId={(row) => row.entrantId}
-                    loading={!board}
-                  />
-                ) : board ? (
-                  <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                    {entrants.out.length
-                      ? 'Sıralamada kimse yok'
-                      : `Henüz ${words.title.toLocaleLowerCase('tr-TR')} yok`}
-                  </p>
-                ) : (
-                  <PageSkeleton variant="list" />
-                )}
-              </ObjectCard>
-              <ObjectCard title="İlk sıradakiler">
-                {leaders.length ? (
-                  <BarList
-                    highlightTop
-                    max={Math.max(...leaders.map((row) => row.value), 1)}
-                    items={leaders.map((row) => ({ ...row, value: row.value }))}
-                  />
-                ) : (
-                  <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                    Puan yazılınca burada görünür
-                  </p>
-                )}
-              </ObjectCard>
+            // Side by side only where a name still has room: the event's own menu is beside them
+            <div className="@container">
+              <div className="grid gap-4 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                <ObjectCard title="Sıralama">
+                  {rows.length ? (
+                    <DataList
+                      // The name takes the room on a phone
+                      className="max-sm:[&_[role=row]]:gap-2 max-sm:[&_[role=row]]:px-0"
+                      columns={columns}
+                      rows={rows}
+                      getRowId={(row) => row.entrantId}
+                      loading={!board}
+                    />
+                  ) : board ? (
+                    <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                      {entrants.out.length
+                        ? 'Sıralamada kimse yok'
+                        : `Henüz ${words.title.toLocaleLowerCase('tr-TR')} yok`}
+                    </p>
+                  ) : (
+                    <PageSkeleton variant="list" />
+                  )}
+                </ObjectCard>
+                <ObjectCard title="İlk sıradakiler">
+                  {leaders.length ? (
+                    <BarList
+                      highlightTop
+                      max={Math.max(...leaders.map((row) => row.value), 1)}
+                      items={leaders.map((row) => ({ ...row, value: row.value }))}
+                    />
+                  ) : (
+                    <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                      Puan yazılınca burada görünür
+                    </p>
+                  )}
+                </ObjectCard>
+              </div>
             </div>
           )}
 
