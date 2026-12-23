@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Button,
   DataListTitle,
   MenuItem,
   MenuLinkItem,
@@ -9,7 +10,7 @@ import {
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { UserMinus, UserPlus, UserRound } from 'lucide-react';
+import { Mail, UserMinus, UserPlus, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -24,12 +25,15 @@ import {
   useListFitsScreen,
   useRowSelection,
 } from '@/components/chrome/ListPage';
-import { ListToolbar } from '@/components/chrome/ListToolbar';
+import { ListToolbar, type ListView } from '@/components/chrome/ListToolbar';
 import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { PickerDrawer, type PickerOption } from '@/components/chrome/PickerDrawer';
 import { StatusChip } from '@/components/chrome/StatusChip';
+import { GroupInvitations } from '@/components/identity/group/GroupInvitations';
 import { useGroupWorkspace } from '@/components/identity/group/GroupWorkspace';
+import { InviteDrawer } from '@/components/identity/group/InviteDrawer';
+import { useTeamInvitations } from '@/components/identity/group/use-team-invitations';
 import {
   UNVERIFIED_ADD_ACTION,
   UNVERIFIED_MARK,
@@ -68,7 +72,9 @@ import {
   removeEach,
 } from '@/lib/member-removal';
 import { profilePictureSrc } from '@/lib/profile-picture';
-import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { looksLikeAddress } from '@/lib/team-invitations';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { useAddressFreeParams } from '@/lib/ui/use-address-free-params';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useListParams } from '@/lib/ui/use-list-params';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -82,13 +88,13 @@ const removingIn = new Set<string>();
 /** core refused some of the confirmed people; the message says who and why. */
 class MembersRefused extends Error {}
 
-/** No active account matched: the person signs up first (ticket 08; ticket 09's invite replaces it). */
+/** No active account matched, and core takes no e-mail invitation here: the person signs up first. */
 const NO_CANDIDATE = "Kullanıcı yok. Kişinin önce my.yildizskylab.com'dan kaydolması gerekir.";
 
 /** How many member checks (and address reads) run at once for a selection. */
 const CHECKS_AT_ONCE = 3;
 
-type MemberView = 'all' | 'leaders' | 'members';
+type MemberView = 'all' | 'leaders' | 'members' | 'invitations';
 
 const COLUMNS: readonly ColumnChoice[] = [
   { id: 'name', label: 'Ad', fixed: true },
@@ -144,7 +150,8 @@ function unverifiedQuestion(
  * Üyeler: everyone in the Group and the Groups under it, with their role (Lider,
  * Koordinatör, Üye), where they sit, their term's end and when they were added
  * when core knows it. Whoever may change the members adds (the candidate search)
- * and removes them, one by one or chosen together.
+ * and removes them, one by one or chosen together, and invites by e-mail (Davetler)
+ * while core takes invitations.
  */
 export function GroupMembers() {
   const {
@@ -157,6 +164,7 @@ export function GroupMembers() {
     memberWrite,
     canReadUsers,
     canReadAudit,
+    isTeam,
     reload,
   } = useGroupWorkspace();
   const { user } = useAuth();
@@ -168,10 +176,13 @@ export function GroupMembers() {
   const [confirm, confirmDialog] = useConfirm();
   // The YTÜ question opens over the Üye ekle drawer, so it has its own dialog
   const [confirmMembers, membersDialog] = useConfirm();
-  const [params, setParams] = useListParams({ view: 'all' });
-  const view = (['all', 'leaders', 'members'] as const).includes(params.view as MemberView)
-    ? (params.view as MemberView)
-    : 'all';
+  const [params, setParams] = useAddressFreeParams(useListParams({ view: 'all' }));
+  const { invitations, reload: reloadInvitations } = useTeamInvitations(id, isTeam && memberWrite);
+  const invites = invitations.status !== 'off';
+  const offered: readonly MemberView[] = invites
+    ? ['all', 'leaders', 'members', 'invitations']
+    : ['all', 'leaders', 'members'];
+  const view = offered.find((which) => which === params.view) ?? 'all';
   const columns = useColumnChoice('skylab.admin.columns.group-members', COLUMNS);
 
   const [memberOpen, setMemberOpen] = useState(false);
@@ -179,6 +190,7 @@ export function GroupMembers() {
   const [selectedMembers, setSelectedMembers] = useState<PickerOption[]>([]);
   const [addingMembers, setAddingMembers] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
+  const [inviting, setInviting] = useState({ open: false, address: '', back: false });
   const memberSubmit = useRef(false);
   const [addedMembers, setAddedMembers] = useState<{ groupId: string; ids: Set<string> }>({
     groupId: id,
@@ -246,7 +258,7 @@ export function GroupMembers() {
   const sorted = useMemo(() => sortMembers(members, roleOf), [members, roleOf]);
   const inView = (which: MemberView) =>
     sorted.filter((m) =>
-      which === 'all'
+      which === 'all' || which === 'invitations'
         ? true
         : which === 'leaders'
           ? roleOf(m) !== 'member'
@@ -468,6 +480,35 @@ export function GroupMembers() {
     setMemberOpen(true);
   }
 
+  /**
+   * The invitation takes the place of the picker, with the address typed there; the picker comes
+   * back after it when people were already chosen in it.
+   */
+  function openInvite(address = '') {
+    setInviting({ open: true, address, back: memberOpen && selectedMembers.length > 0 });
+    setMemberOpen(false);
+  }
+
+  function closeInvite() {
+    setInviting((current) => ({ ...current, open: false }));
+    if (!inviting.back) return;
+    setMemberQuery('');
+    setMemberOpen(true);
+  }
+
+  // The first read did not tell whether core takes invitations: once more as the picker opens
+  const askAgain = memberOpen && invitations.status === 'off' && invitations.unknown === true;
+  useEffect(() => {
+    if (askAgain) void reloadInvitations();
+  }, [askAgain, reloadInvitations]);
+
+  const typedAddress = looksLikeAddress(memberQuery);
+  const nobodyMatched =
+    memberSearch.ready &&
+    !memberSearch.loading &&
+    !memberSearch.failed &&
+    memberOptions.length === 0;
+
   const personHref = (m: Person) =>
     canReadUsers ? `/users/${encodeURIComponent(m.id)}` : undefined;
   const chooses = memberWrite && paged.slice.some(removable);
@@ -611,6 +652,23 @@ export function GroupMembers() {
     },
   ];
 
+  const views: ListView<MemberView>[] = [{ value: 'all', label: 'Tümü', count: sorted.length }];
+  if (leaderRows > 0) {
+    views.push(
+      { value: 'leaders', label: 'Liderler', count: leaderRows },
+      { value: 'members', label: 'Üyeler', count: sorted.length - leaderRows },
+    );
+  }
+  if (invites) {
+    views.push({
+      value: 'invitations',
+      label: 'Davetler',
+      count:
+        invitations.status === 'ready'
+          ? invitations.rows.filter((row) => row.status === 'pending').length
+          : undefined,
+    });
+  }
   const filtered = Boolean(params.q.trim()) || view !== 'all';
   const paging = {
     total: rows.length,
@@ -633,6 +691,10 @@ export function GroupMembers() {
               }
             />
           </SelectionBar>
+        ) : view === 'invitations' ? (
+          <CommandBar label="Davet komutları">
+            <Command primary icon={Mail} label="E-postayla davet et" onClick={() => openInvite()} />
+          </CommandBar>
         ) : memberWrite ? (
           <CommandBar label="Üye komutları">
             <Command primary icon={UserPlus} label="Üye ekle" onClick={openPicker} />
@@ -645,54 +707,62 @@ export function GroupMembers() {
             query={params.q}
             onQuery={(q) => setParams({ q })}
             commitDelay={250}
-            placeholder="Ad veya e-posta"
-            searchLabel="Üye ara"
-            views={
-              leaderRows > 0
-                ? [
-                    { value: 'all', label: 'Tümü', count: sorted.length },
-                    { value: 'leaders', label: 'Liderler', count: leaderRows },
-                    { value: 'members', label: 'Üyeler', count: sorted.length - leaderRows },
-                  ]
-                : undefined
-            }
+            placeholder={view === 'invitations' ? 'Adres veya davet eden' : 'Ad veya e-posta'}
+            searchLabel={view === 'invitations' ? 'Davet ara' : 'Üye ara'}
+            views={views.length > 1 ? views : undefined}
             view={view}
             onView={(next) => setParams({ view: next })}
             columns={
-              <ColumnPicker
-                columns={COLUMNS.filter(
-                  (column) =>
-                    (column.id !== 'term' || hasTerms) &&
-                    (column.id !== 'added' || hasAdded) &&
-                    (column.id !== 'from' || hasSources),
-                )}
-                isShown={columns.isShown}
-                onToggle={columns.toggle}
-              />
+              view === 'invitations' ? undefined : (
+                <ColumnPicker
+                  columns={COLUMNS.filter(
+                    (column) =>
+                      (column.id !== 'term' || hasTerms) &&
+                      (column.id !== 'added' || hasAdded) &&
+                      (column.id !== 'from' || hasSources),
+                  )}
+                  isShown={columns.isShown}
+                  onToggle={columns.toggle}
+                />
+              )
             }
           />
         </div>
         {/* The pages stay in sight at the foot of a list that fits the screen; the top ones are for phones */}
-        <ListPager {...paging} placement="top" className={fits ? 'md:hidden' : undefined} />
-      </div>
-      <ListBody label="Üyeler">
-        {rows.length === 0 ? (
-          filtered ? (
-            <EmptyState kind="no-results" onClear={() => setParams({ q: '', view: 'all' })} />
-          ) : (
-            <EmptyState kind="first-use" title="Henüz üye yok" />
-          )
-        ) : (
-          <DataList
-            columns={listColumns}
-            rows={paged.slice}
-            getRowId={(m) => m.id}
-            rowHref={personHref}
-            rowLabel={personName}
-          />
+        {view === 'invitations' ? null : (
+          <ListPager {...paging} placement="top" className={fits ? 'md:hidden' : undefined} />
         )}
-      </ListBody>
-      <ListPager {...paging} />
+      </div>
+      {view === 'invitations' ? (
+        <GroupInvitations
+          invitations={invitations}
+          reload={reloadInvitations}
+          params={params}
+          setParams={setParams}
+          focusAfter={() => commands.current?.querySelector('button')}
+        />
+      ) : (
+        <>
+          <ListBody label="Üyeler">
+            {rows.length === 0 ? (
+              filtered ? (
+                <EmptyState kind="no-results" onClear={() => setParams({ q: '', view: 'all' })} />
+              ) : (
+                <EmptyState kind="first-use" title="Henüz üye yok" />
+              )
+            ) : (
+              <DataList
+                columns={listColumns}
+                rows={paged.slice}
+                getRowId={(m) => m.id}
+                rowHref={personHref}
+                rowLabel={personName}
+              />
+            )}
+          </ListBody>
+          <ListPager {...paging} />
+        </>
+      )}
       {confirmDialog}
       <PickerDrawer
         open={memberOpen}
@@ -706,7 +776,9 @@ export function GroupMembers() {
         loading={memberSearch.loading}
         failed={memberSearch.failed}
         options={memberOptions}
-        emptyMessage={memberSearch.ready ? NO_CANDIDATE : MEMBER_CANDIDATE_HINT}
+        emptyMessage={
+          !memberSearch.ready ? MEMBER_CANDIDATE_HINT : invites ? 'Kullanıcı yok.' : NO_CANDIDATE
+        }
         error={pickError}
         selection={{
           items: selectedMembers,
@@ -716,8 +788,33 @@ export function GroupMembers() {
           submitLabel: 'Seçilenleri ekle',
         }}
       >
+        {invites && !addingMembers && (typedAddress || nobodyMatched) ? (
+          <Button
+            variant="outline"
+            className={BUTTON_TEXT}
+            onClick={() => openInvite(typedAddress ? memberQuery.trim() : '')}
+          >
+            <Mail aria-hidden />
+            E-postayla davet et
+          </Button>
+        ) : null}
         {membersDialog}
       </PickerDrawer>
+      <InviteDrawer
+        groupId={id}
+        open={inviting.open}
+        address={inviting.address}
+        isWaiting={(sent) =>
+          invitations.status === 'ready' &&
+          invitations.rows.some((row) => row.id === sent && row.status === 'pending')
+        }
+        onClose={closeInvite}
+        onSent={() => void reloadInvitations()}
+        // Back in the picker, focus goes to its search
+        finalFocus={() =>
+          inviting.back ? null : (commands.current?.querySelector('button') ?? null)
+        }
+      />
     </div>
   );
 }
