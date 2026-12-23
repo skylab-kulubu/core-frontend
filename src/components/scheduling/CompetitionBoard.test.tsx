@@ -228,20 +228,26 @@ describe('CompetitionBoard', () => {
       expect(within(drawer).getByRole('button', { name: 'Kişi seç' })).toBeDisabled();
     });
 
-    it('does not call the list renewed when it could not be read', async () => {
+    it('does not call the list renewed when it could not be read, until it is', async () => {
       api.candidates
         .mockResolvedValueOnce([linus, ken])
-        .mockRejectedValue(new ProblemError(500, 'Internal Server Error'));
+        .mockRejectedValueOnce(new ProblemError(500, 'Internal Server Error'))
+        .mockResolvedValue([linus]);
       const drawer = await addBoth();
       expect(await within(drawer).findByRole('alert')).toHaveTextContent(
-        'Seçilenlerden biri zaten katılımcı; liste yenilenemedi. Kapatıp yeniden aç.',
+        'Seçilenlerden biri zaten katılımcı; liste yenilenemedi.',
       );
       expect(within(drawer).getByRole('button', { name: 'Kişi seç' })).toBeDisabled();
+      await userEvent.click(within(drawer).getByRole('button', { name: 'Tekrar dene' }));
+      await waitFor(() => expect(within(drawer).queryByRole('alert')).not.toBeInTheDocument());
+      expect(document.activeElement).toContainElement(within(drawer).getByText('Linus T'));
+      expect(document.body).not.toHaveFocus();
     });
   });
 
   it('says a score history that could not be read, and reads it again', async () => {
     api.entries
+      .mockRejectedValueOnce(new ProblemError(503, 'Service Unavailable'))
       .mockRejectedValueOnce(new ProblemError(503, 'Service Unavailable'))
       .mockResolvedValue([{ id: 'x1', entrantId: 'n1', points: 50, recordedAt: '2026-12-05' }]);
     const user = userEvent.setup();
@@ -249,9 +255,46 @@ describe('CompetitionBoard', () => {
     await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByText('Puan yazılmadı')).not.toBeInTheDocument();
+    // Failed again: the keyboard is still on the button
     await user.click(screen.getByRole('button', { name: 'Tekrar dene' }));
-    expect(await screen.findByText('Ada Lovelace: 50')).toBeInTheDocument();
+    await waitFor(() => expect(api.entries).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('button', { name: 'Tekrar dene' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    const row = await screen.findByText('Ada Lovelace: 50');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toContainElement(row));
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it('says an archive that could not be read, and reads it again', async () => {
+    let refused = true;
+    api.listByEvent.mockImplementation(async (_event, lifecycle) => {
+      if (lifecycle !== 'inactive') return [];
+      if (refused) throw new ProblemError(503, 'Service Unavailable');
+      return [{ ...competition, name: 'Geçen yıl' }];
+    });
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage canArchive />);
+    expect(await screen.findByText('Arşivdeki yarışmalar yüklenemedi')).toBeInTheDocument();
+    expect(screen.queryByText('Henüz yarışma yok')).not.toBeInTheDocument();
+    refused = false;
+    await user.click(screen.getByRole('button', { name: 'Tekrar dene' }));
+    const archive = await screen.findByRole('button', { name: 'Göster' });
+    expect(screen.queryByText('Arşivdeki yarışmalar yüklenemedi')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toContainElement(archive));
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it('shows no empty table or zero figures for a ranking that could not be read', async () => {
+    api.leaderboard.mockRejectedValueOnce(new ProblemError(503, 'Service Unavailable'));
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    const again = await screen.findByRole('button', { name: 'Tekrar dene' });
+    expect(screen.queryByRole('group', { name: 'Özet' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Puan yazılınca burada görünür')).not.toBeInTheDocument();
+    await user.click(again);
+    expect((await screen.findAllByText('Ada Lovelace')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Tekrar dene' })).not.toBeInTheDocument();
   });
 
   it('takes a written score back with its reason, writing none instead', async () => {
