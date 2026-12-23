@@ -5,10 +5,11 @@ import { ExternalLink, File, Link2, StickyNote } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { learningApi, type Resource, type ResourceKind } from '@/lib/api/workspace-learning';
+import { openInTab } from '@/lib/open-tab';
 import { fileState, resourceHref, resourceProblemMessage } from '@/lib/team-resources';
 import { validLink } from '@/lib/team-tasks';
-import { openReadLink } from '@/lib/ui/open-read-link';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { useNotify } from '@/lib/ui/use-notify';
 
 const ICONS: Record<ResourceKind, typeof File> = { link: Link2, file: File, note: StickyNote };
 // relative: the hidden words after a cut title stay inside it, not past the screen
@@ -31,6 +32,7 @@ export function ResourceTitle({
   onError: (message: string | null) => void;
   className?: string;
 }) {
+  const notify = useNotify();
   const [busy, setBusy] = useState(false);
   const Icon = ICONS[resource.kind] ?? File;
 
@@ -39,7 +41,13 @@ export function ResourceTitle({
     setBusy(true);
     onError(null);
     try {
-      await openReadLink(() => learningApi.resourceLink(teamId, resource.id));
+      let expiresAt = '';
+      const unopened = await openInTab(async () => {
+        const link = await learningApi.resourceLink(teamId, resource.id);
+        expiresAt = link.expiresAt;
+        return link.url;
+      });
+      if (unopened) notify.unopenedTab('Dosyayı aç', unopened, expiresAt);
     } catch (cause) {
       onError(resourceProblemMessage(cause, 'Dosya açılamadı'));
     } finally {

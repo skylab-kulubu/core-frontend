@@ -11,6 +11,7 @@ import { personLabel } from '@/components/identity/PersonPick';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
 import { useEventWorkspace } from '@/components/scheduling/EventWorkspace';
 import { useAuth } from '@/context/AuthContext';
+import { formatPoints } from '@/lib/api/competitions';
 import { canManageCompetitors } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { eventTabHref } from '@/lib/event-workspace';
@@ -86,7 +87,9 @@ export default function EventCompetitionPage() {
                     key={row.id}
                     href={`${eventTabHref(event.id, 'competition')}/${encodeURIComponent(row.id)}`}
                     title={person ? personLabel(person) : row.userId}
-                    subtitle={row.score !== undefined ? `${row.score} puan` : 'Puansız'}
+                    subtitle={
+                      row.score !== undefined ? `${formatPoints(row.score)} puan` : 'Puansız'
+                    }
                     trailing={row.isWinner ? <StatusChip kind="winner" /> : undefined}
                   />
                 );

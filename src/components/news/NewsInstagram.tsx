@@ -12,6 +12,7 @@ import { Select } from '@/components/chrome/Select';
 import { TextArea } from '@/components/chrome/TextArea';
 import { imageUrl } from '@/components/news/NewsMediaFields';
 import { AliasHint } from '@/components/urls/AliasHint';
+import { saveBlob } from '@/lib/api/exports';
 import { mediaApi, type Media } from '@/lib/api/media';
 import { newsApi, type NewsPreview } from '@/lib/api/news';
 import { publicShortUrl, urlsApi, type ShortUrl } from '@/lib/api/urls';
@@ -31,7 +32,6 @@ import {
 } from '@/lib/instagram';
 import { instagramJpeg } from '@/lib/instagram-image';
 import { newsProblemMessage } from '@/lib/news-ui';
-import { saveBlob } from '@/lib/qr-png';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useAliasHint } from '@/lib/ui/use-alias-hint';
 import { useNotify } from '@/lib/ui/use-notify';

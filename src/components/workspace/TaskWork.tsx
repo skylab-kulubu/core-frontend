@@ -51,9 +51,9 @@ import {
   uploadFailure,
   validLink,
 } from '@/lib/team-tasks';
+import { openInTab } from '@/lib/open-tab';
 import { lineName, shortWhen } from '@/lib/team-workspace';
 import { formatBytes } from '@/lib/uploads/messages';
-import { openReadLink } from '@/lib/ui/open-read-link';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -206,10 +206,18 @@ export function VersionList({
   submissions: readonly Submission[];
   now: Date;
 }) {
+  const notify = useNotify();
   const open = useCallback(
-    (file: SubmissionFile) =>
-      openReadLink(() => workspacesApi.fileLink(task.teamId, task.id, userId, file.mediaId)),
-    [task.teamId, task.id, userId],
+    async (file: SubmissionFile) => {
+      let expiresAt = '';
+      const unopened = await openInTab(async () => {
+        const link = await workspacesApi.fileLink(task.teamId, task.id, userId, file.mediaId);
+        expiresAt = link.expiresAt;
+        return link.url;
+      });
+      if (unopened) notify.unopenedTab('Dosyayı aç', unopened, expiresAt);
+    },
+    [task.teamId, task.id, userId, notify],
   );
   if (!submissions.length) return null;
   const [last, ...earlier] = submissions;

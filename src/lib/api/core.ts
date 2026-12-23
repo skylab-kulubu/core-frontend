@@ -173,15 +173,3 @@ export async function coreFetchResponse(path: string, init: RequestInit = {}): P
   }
   return res;
 }
-
-export async function downloadBlob(path: string, fileName: string): Promise<void> {
-  const blob = await coreFetchBlob(path);
-  const href = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = href;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(href);
-}

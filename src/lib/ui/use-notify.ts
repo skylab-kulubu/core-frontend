@@ -49,17 +49,24 @@ export function useNotify() {
       },
       /**
        * Says the browser blocked a tab and offers its address on the toast, which stays until
-       * closed: opened from this click, it is no pop-up.
+       * closed: opened from this click, it is no pop-up. An address with an `expiresAt` is offered
+       * until then: the toast closes, and a late click (a clock that slept) opens nothing.
        */
-      unopenedTab(label: string, href: string) {
-        add({
+      unopenedTab(label: string, href: string, expiresAt = '') {
+        const until = Date.parse(expiresAt);
+        const id = add({
           title: 'Sekme açılamadı.',
           type: 'error',
           actionProps: {
             children: label,
-            onClick: () => window.open(href, '_blank', 'noopener,noreferrer'),
+            onClick: () => {
+              if (Date.now() >= until) return;
+              window.open(href, '_blank', 'noopener,noreferrer');
+            },
           },
         });
+        // Not the toast's own timeout, which waits while it is hovered or focused
+        if (!Number.isNaN(until)) window.setTimeout(() => close(id), until - Date.now());
       },
       /**
        * Says a removal went through and offers Geri al while the toast shows.

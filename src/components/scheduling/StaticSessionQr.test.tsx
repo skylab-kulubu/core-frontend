@@ -3,16 +3,15 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { StaticSessionQr } from '@/components/scheduling/StaticSessionQr';
 import { ProblemError } from '@/lib/api/core';
+import { saveBlob } from '@/lib/api/exports';
 import { ticketsApi } from '@/lib/api/tickets';
-import { qrPngBlob, saveBlob } from '@/lib/qr-png';
+import { qrPngBlob } from '@/lib/qr-png';
 
 jest.mock('@/lib/api/tickets', () => ({
   ticketsApi: { createDoorQr: jest.fn() },
 }));
-jest.mock('@/lib/qr-png', () => ({
-  qrPngBlob: jest.fn(),
-  saveBlob: jest.fn(),
-}));
+jest.mock('@/lib/qr-png', () => ({ qrPngBlob: jest.fn() }));
+jest.mock('@/lib/api/exports', () => ({ saveBlob: jest.fn() }));
 
 const createDoorQr = ticketsApi.createDoorQr as jest.Mock;
 

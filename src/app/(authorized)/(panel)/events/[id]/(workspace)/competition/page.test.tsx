@@ -51,7 +51,7 @@ describe('Event Yarışma tab', () => {
     signInAs(['/UYELER/YK']);
     (competitorsApi.listByEvent as jest.Mock).mockResolvedValue([
       competitor('c1', 'u-ticket'),
-      competitor('c2', 'u-other'),
+      { ...competitor('c2', 'u-other'), score: 40.5 },
     ]);
     (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([
       {
@@ -78,6 +78,7 @@ describe('Event Yarışma tab', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Göster' }));
 
     expect(await screen.findByRole('link', { name: /Bo K/ })).toBeInTheDocument();
+    expect(screen.getByText('40,5 puan')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Ada L/ })).toBeInTheDocument();
     expect(identityApi.getUser).toHaveBeenCalledTimes(1);
     expect(identityApi.getUser).toHaveBeenCalledWith('u-other');

@@ -1,6 +1,6 @@
 'use client';
 
-import { downloadBlob } from '@/lib/api/core';
+import { downloadBlob } from '@/lib/api/exports';
 import { SaveButton } from '@/components/chrome/SaveButton';
 
 export function QrPreview({

@@ -1,4 +1,4 @@
-import { coreFetchResponse } from './core';
+import { coreFetchBlob, coreFetchResponse } from './core';
 
 /** The reports core's attendee export makes (core docs/attendee-export.md). */
 export type ExportReport =
@@ -93,17 +93,29 @@ export function dispositionName(header: string | null): string | null {
   return plain ? plain[1] : null;
 }
 
+/**
+ * A blob's address for a download or a new tab, freed after a minute: Safari on a phone asks
+ * first and reads the address only after the answer.
+ */
+export function blobAddress(blob: Blob): string {
+  const url = URL.createObjectURL(blob);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return url;
+}
+
 /** Saves a blob as a file in the browser. */
 export function saveBlob(blob: Blob, fileName: string) {
-  const href = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = href;
+  a.href = blobAddress(blob);
   a.download = fileName;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // Safari on a phone asks first and reads the address only after the answer
-  window.setTimeout(() => URL.revokeObjectURL(href), 60_000);
+}
+
+/** Reads a file from core and saves it under `fileName`. */
+export async function downloadBlob(path: string, fileName: string): Promise<void> {
+  saveBlob(await coreFetchBlob(path), fileName);
 }
 
 export const exportsApi = {

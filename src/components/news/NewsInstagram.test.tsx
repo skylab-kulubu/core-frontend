@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '@skylab-kulubu/skylcn-ui';
 import { NewsInstagramDrawer } from '@/components/news/NewsInstagram';
 import { ProblemError } from '@/lib/api/core';
+import { saveBlob } from '@/lib/api/exports';
 import { mediaApi } from '@/lib/api/media';
 import { newsApi } from '@/lib/api/news';
 import { urlsApi, type ShortUrl } from '@/lib/api/urls';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
 import { instagramJpeg } from '@/lib/instagram-image';
-import { saveBlob } from '@/lib/qr-png';
 
 let can: Record<string, boolean>;
 jest.mock('@/lib/capabilities-context', () => ({
@@ -22,7 +22,7 @@ jest.mock('@/lib/api/urls', () => ({
   urlsApi: { listMine: jest.fn(), listAll: jest.fn(), create: jest.fn(), availability: jest.fn() },
 }));
 jest.mock('@/lib/instagram-image', () => ({ instagramJpeg: jest.fn() }));
-jest.mock('@/lib/qr-png', () => ({ saveBlob: jest.fn() }));
+jest.mock('@/lib/api/exports', () => ({ saveBlob: jest.fn() }));
 
 const preview = jest.mocked(newsApi.preview);
 const urls = jest.mocked(urlsApi);
