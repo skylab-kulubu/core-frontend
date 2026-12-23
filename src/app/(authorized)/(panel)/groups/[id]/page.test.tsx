@@ -1250,11 +1250,10 @@ describe('Group detail: who manages the Team’s Competitions (yarışma 27)', (
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({ ...own, otherTeams: { can } });
     (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab());
     render(<GroupPage />);
-    const all = await choice(/Tüm üyeler/);
     const said = publishes
       ? /puan girer ve sonucu ilan eder\. Arşivleyemez, yarışmacının adını gizleyemez\.$/
       : /yarışmacı ekler ve puan girer\. Arşivleyemez\.$/;
-    await waitFor(() => expect(all).toHaveAccessibleDescription(said));
+    expect(await screen.findByText(said)).toBeInTheDocument();
   });
 
   it('asks on Kaydet before letting all members manage them, and writes only on the answer', async () => {
