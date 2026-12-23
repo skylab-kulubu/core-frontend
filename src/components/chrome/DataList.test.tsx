@@ -24,14 +24,14 @@ const ROWS: Row[] = [
 describe('stepThatFits', () => {
   // The name's 10rem, the others' tracks, 0.75rem between two and 1.5rem beside the row
   it('leaves out the last columns to come while the name lacks room', () => {
-    expect(stepThatFits(COLUMNS, 2, 10 + 13 + 6 + 7 + 3 * 0.75 + 1.5)).toBe(2);
-    expect(stepThatFits(COLUMNS, 2, 39.7)).toBe(1);
-    expect(stepThatFits(COLUMNS, 2, 10 + 6 + 7 + 2 * 0.75 + 1.5)).toBe(1);
-    expect(stepThatFits(COLUMNS, 2, 25.9)).toBe(0);
+    expect(stepThatFits(COLUMNS, 2, 10 + 13 + 6 + 7 + 3 * 0.75 + 1.5).fits).toBe(2);
+    expect(stepThatFits(COLUMNS, 2, 39.7).fits).toBe(1);
+    expect(stepThatFits(COLUMNS, 2, 10 + 6 + 7 + 2 * 0.75 + 1.5).fits).toBe(1);
+    expect(stepThatFits(COLUMNS, 2, 25.9).fits).toBe(0);
   });
 
   it('never brings a column before the window is wide enough for it', () => {
-    expect(stepThatFits(COLUMNS, 1, 200)).toBe(1);
+    expect(stepThatFits(COLUMNS, 1, 200).fits).toBe(1);
   });
 });
 
@@ -84,5 +84,35 @@ describe('DataList', () => {
     act(() => resized());
     expect(headers()).toEqual(['Ad', 'Zaman', 'Boyut', 'Durum']);
     expect(screen.getAllByRole('row')[2]).toHaveTextContent('AtölyeCuma 12:00—Açık');
+  });
+
+  it('keeps the box of a row in a tight list, where the other columns narrow', () => {
+    const box = (label: string) => <input type="checkbox" aria-label={label} />;
+    const columns: DataListColumn<Row>[] = [
+      {
+        id: 'select',
+        width: '1.75rem',
+        from: 'sm',
+        header: box('Hepsi'),
+        cell: (r) => box(r.name),
+      },
+      { id: 'name', width: 'minmax(0,1fr)', header: 'Ad', cell: (row) => row.name },
+      { id: 'type', width: '6rem', from: 'md', header: 'Tür', cell: () => 'Üye' },
+      {
+        id: 'state',
+        width: { base: '6.75rem', sm: '10.5rem' },
+        header: 'Durum',
+        cell: () => 'Açık',
+      },
+      { id: 'menu', width: '2.5rem', label: 'Eylemler', cell: () => 'Menü' },
+    ];
+    width = 446;
+    render(<DataList columns={columns} rows={ROWS} getRowId={(row) => row.id} />);
+    expect(screen.getAllByRole('checkbox', { name: 'Hepsi' })).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: 'Atölye' })).toBeInTheDocument();
+    expect(screen.getAllByRole('row')[2]).toHaveTextContent('AtölyeTürÜyeAçıkMenü');
+    expect(screen.getByRole('table').style.getPropertyValue('--dl-md')).toBe(
+      '1.75rem minmax(10rem,1fr) minmax(6.75rem,10.5rem) 2.5rem',
+    );
   });
 });

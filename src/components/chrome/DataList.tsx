@@ -41,7 +41,7 @@ const NAME_REM = 10;
 const GAP_REM = 0.75;
 const ROW_PADDING_REM = 1.5;
 
-type Column = Pick<DataListColumn<unknown>, 'width' | 'from'>;
+type Column = Pick<DataListColumn<unknown>, 'width' | 'from' | 'header'>;
 
 const stepOf = (column: Column) => (column.from ? STEPS.indexOf(column.from) : 0);
 
@@ -61,27 +61,46 @@ function trackRem(track: string): number {
   return rem ? Number(rem[1]) : 0;
 }
 
+/** A column headed by a control (the box that picks the whole page) cannot be told under a name. */
+const staysInRow = (column: Column) => isValidElement(column.header);
+
+const shownAt = <C extends Column>(columns: readonly C[], at: number, step: number): C[] =>
+  columns.filter((column) => stepOf(column) <= (staysInRow(column) ? step : at));
+
+function hasRoom(columns: readonly Column[], widthsOf: number, rem: number): boolean {
+  const tracks = columns.reduce((sum, column) => sum + trackRem(trackAt(column, widthsOf)), 0);
+  return tracks + GAP_REM * (columns.length - 1) + ROW_PADDING_REM <= rem;
+}
+
 /**
  * The widest step whose columns leave the name room in a list `rem` wide, in a window at `step`.
  * `from` counts the window's width, but the menu beside the page, and a record's own menu beside
- * its lists, take theirs from the list: at 768px a list has a phone's width.
+ * its lists, take theirs from the list: at 768px a list has a phone's width. `tight` when not even
+ * the narrowest step's columns fit at the window's widths, though they do at a phone's.
  */
-export function stepThatFits(columns: readonly Column[], step: number, rem: number): number {
-  for (let at = step; at > 0; at -= 1) {
-    const shown = columns.filter((column) => stepOf(column) <= at);
-    const tracks = shown.reduce((sum, column) => sum + trackRem(trackAt(column, step)), 0);
-    if (tracks + GAP_REM * (shown.length - 1) + ROW_PADDING_REM <= rem) return at;
+export function stepThatFits(columns: readonly Column[], step: number, rem: number) {
+  for (let at = step; at >= 0; at -= 1) {
+    if (hasRoom(shownAt(columns, at, step), step, rem)) return { fits: at, tight: false };
   }
-  return 0;
+  return { fits: 0, tight: hasRoom(shownAt(columns, 0, step), 0, rem) };
+}
+
+/** In a tight row: the name keeps its room, the other columns give theirs down to a phone's width. */
+function tightTrack(column: Column, step: number): string {
+  const [least, most] = [trackAt(column, 0), trackAt(column, step)];
+  if (most.includes('fr')) return `minmax(${NAME_REM}rem,1fr)`;
+  return trackRem(least) && trackRem(least) < trackRem(most) ? `minmax(${least},${most})` : most;
 }
 
 /** Nothing to say under the name: an empty cell or its dash. */
 function isBlank(node: ReactNode): boolean {
   if (node === null || node === undefined || typeof node === 'boolean') return true;
   if (typeof node === 'string') return node.trim() === '' || node === '—';
+  // An element without children draws something itself (a box to tick, a picture)
   return (
     isValidElement<{ children?: ReactNode }>(node) &&
     typeof node.type === 'string' &&
+    'children' in node.props &&
     isBlank(node.props.children)
   );
 }
@@ -104,7 +123,7 @@ function UnderName({ columns, row }: { columns: DataListColumn<unknown>[]; row: 
             'flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5',
             // A long value goes under its header, then wraps, instead of being cut
             '[&_.truncate]:overflow-visible [&_.truncate]:whitespace-normal',
-            column.interactive && 'relative z-10',
+            column.interactive && 'pointer-events-auto relative z-10',
           )}
         >
           {column.header ? (
@@ -123,7 +142,7 @@ function UnderName({ columns, row }: { columns: DataListColumn<unknown>[]; row: 
  */
 function useFittingColumns(columns: readonly DataListColumn<unknown>[], expands: boolean) {
   const [list, setList] = useState<HTMLElement | null>(null);
-  const [{ step, fits }, setRoom] = useState({ step: 0, fits: 0 });
+  const [{ step, fits, tight }, setRoom] = useState({ step: 0, fits: 0, tight: false });
 
   useLayoutEffect(() => {
     if (!list || typeof ResizeObserver === 'undefined') return;
@@ -135,8 +154,10 @@ function useFittingColumns(columns: readonly DataListColumn<unknown>[], expands:
       const now = STEP_FROM_REM.findLastIndex(
         (from) => window.matchMedia(`(min-width: ${from}rem)`).matches,
       );
-      const next = { step: now, fits: stepThatFits(all, now, list.clientWidth / root) };
-      setRoom((was) => (was.step === next.step && was.fits === next.fits ? was : next));
+      const next = { step: now, ...stepThatFits(all, now, list.clientWidth / root) };
+      setRoom((was) =>
+        was.step === next.step && was.fits === next.fits && was.tight === next.tight ? was : next,
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -149,25 +170,29 @@ function useFittingColumns(columns: readonly DataListColumn<unknown>[], expands:
   }, [list, columns, expands]);
 
   const fitting = useMemo(() => {
-    const under = columns.filter((column) => stepOf(column) > fits && stepOf(column) <= step);
     const name = columns.find((column) => trackAt(column, step).includes('fr'));
-    if (!under.length || !name) return columns;
-    return columns
-      .filter((column) => !under.includes(column))
-      .map((column) =>
-        column === name
-          ? {
-              ...column,
-              cell: (row: unknown) => (
-                <div className="min-w-0 flex-1">
-                  {column.cell?.(row)}
-                  <UnderName columns={under} row={row} />
-                </div>
-              ),
-            }
-          : column,
-      );
-  }, [columns, step, fits]);
+    if (!name || (fits === step && !tight)) return columns;
+    const shown = shownAt(columns, fits, step);
+    const under = shownAt(columns, step, step).filter((column) => !shown.includes(column));
+    return shown.map((column) => {
+      const width = tight ? tightTrack(column, step) : column.width;
+      if (column !== name) return { ...column, width };
+      return {
+        ...column,
+        width,
+        // The row opens from the text under a name that has controls of its own
+        className: cn(column.className, column.interactive && 'pointer-events-none'),
+        cell: (row: unknown) => (
+          <div className="min-w-0 flex-1">
+            <div className={cn(column.interactive && 'pointer-events-auto')}>
+              {column.cell?.(row)}
+            </div>
+            <UnderName columns={under} row={row} />
+          </div>
+        ),
+      };
+    });
+  }, [columns, step, fits, tight]);
 
   return { ref: setList, columns: fitting };
 }
