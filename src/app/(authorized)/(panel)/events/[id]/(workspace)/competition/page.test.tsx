@@ -2,10 +2,17 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import EventCompetitionPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/competition/page';
+import { competitionsApi } from '@/lib/api/competitions';
 import { competitorsApi } from '@/lib/api/competitors';
+import { eventsApi } from '@/lib/api/events';
 import { identityApi } from '@/lib/api/identity';
 import { ticketsApi } from '@/lib/api/tickets';
-import { primeEventWorkspace, renderEventTab, signInAs } from '@/test/event-workspace';
+import {
+  primeEventWorkspace,
+  renderEventTab,
+  signInAs,
+  workspaceEvent,
+} from '@/test/event-workspace';
 
 jest.mock('next/navigation', () => jest.requireActual('@/test/event-workspace').navigationModule);
 jest.mock('@/context/AuthContext', () => jest.requireActual('@/test/event-workspace').authModule);
@@ -25,7 +32,14 @@ jest.mock(
 );
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
-  competitionsApi: { listByEvent: jest.fn().mockResolvedValue([]), leaderboard: jest.fn() },
+  competitionsApi: {
+    listByEvent: jest.fn().mockResolvedValue([]),
+    leaderboard: jest.fn(),
+    entrants: jest.fn().mockResolvedValue([]),
+  },
+}));
+jest.mock('@/lib/api/competition-imports', () => ({
+  importsApi: { list: () => Promise.resolve([]) },
 }));
 jest.mock('@/lib/api/series', () => ({ seriesApi: { list: jest.fn() } }));
 jest.mock('@/lib/api/teams', () => jest.requireActual('@/test/event-workspace').teamsModule);
@@ -99,4 +113,42 @@ describe('Event Yarışma tab', () => {
     await waitFor(() => expect(document.activeElement).toContainElement(list));
     expect(document.body).not.toHaveFocus();
   });
+
+  it.each([true, false])(
+    'offers the ranking with e-mails by the right to read the tickets: %s',
+    async (reads) => {
+      signInAs(['/UYELER/YK']);
+      (eventsApi.get as jest.Mock).mockResolvedValue({
+        ...workspaceEvent,
+        viewer: { via: 'team', can: { 'competition.manage': true, 'ticket.read': reads } },
+      });
+      (competitionsApi.listByEvent as jest.Mock).mockImplementation(async (_, lifecycle) =>
+        lifecycle
+          ? []
+          : [
+              {
+                id: 'c1',
+                eventId: 'e1',
+                name: 'CTF',
+                entrantMode: 'individual',
+                status: 'cancelled',
+                stages: [],
+                can: { publish: true },
+              },
+            ],
+      );
+      (competitionsApi.leaderboard as jest.Mock).mockResolvedValue({
+        competitionId: 'c1',
+        rows: [],
+      });
+      await renderEventTab(<EventCompetitionPage />, '/events/e1/competition');
+      const user = userEvent.setup();
+      await screen.findByText('Henüz katılımcı yok');
+      await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
+      expect(await screen.findByRole('menuitem', { name: 'CSV indir' })).toBeInTheDocument();
+      expect(screen.queryAllByRole('menuitem', { name: 'E-postalarla indir' })).toHaveLength(
+        reads ? 1 : 0,
+      );
+    },
+  );
 });

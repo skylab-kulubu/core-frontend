@@ -33,6 +33,9 @@ jest.mock('@/lib/api/competition-awards', () => ({
     certificates: () => Promise.resolve({ awards: [], batches: [], certificates: [] }),
   },
 }));
+jest.mock('@/lib/api/competition-imports', () => ({
+  importsApi: { list: () => Promise.resolve(null) },
+}));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: {

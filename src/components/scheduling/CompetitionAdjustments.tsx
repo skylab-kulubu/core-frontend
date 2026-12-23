@@ -739,6 +739,12 @@ function eventText(
     case 'award_given':
     case 'award_taken':
       return `${nameOf(String(data.entrantId))}: "${String(data.award)}" ödülü ${kind === 'award_given' ? 'verildi' : 'geri alındı'}`;
+    case 'results_imported':
+      return `Dış sonuç içe aktarıldı (${Number(data.rows ?? 0).toLocaleString('tr-TR')} satır)`;
+    case 'import_reverted':
+      return `İçe aktarma geri alındı (${Number(data.rows ?? 0).toLocaleString('tr-TR')} satır)`;
+    case 'emails_exported':
+      return `Sıralama e-postalarla indirildi (${Number(data.rows ?? 0).toLocaleString('tr-TR')} adres)`;
     default:
       return 'Yarışmada değişiklik';
   }

@@ -25,7 +25,7 @@ import { eventDecision } from '@/lib/use-app-can';
  * the old competitor list stay readable below while an event still has them.
  */
 export default function EventCompetitionPage() {
-  const { event, competitors, competitorsFailed, personById, canCompetitors, reload } =
+  const { event, competitors, competitorsFailed, personById, canCompetitors, canTickets, reload } =
     useEventWorkspace();
   const { place, retry } = useRetryFocus();
   const capabilities = useCapabilities();
@@ -49,6 +49,7 @@ export default function EventCompetitionPage() {
         eventId={event.id}
         canManage={canManage}
         canArchive={canArchive}
+        canReadTickets={canTickets}
         seriesEvent={knowsSeries(capabilities) ? event : null}
         eventDated={personExpiry(event) !== null}
       />
