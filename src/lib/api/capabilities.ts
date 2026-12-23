@@ -63,11 +63,22 @@ export type Capabilities = {
    */
   pendingAccessRequests?: number;
   /**
+   * The open access review the person answers in, and how many of its items wait for them. Null
+   * when none is open, for a reader (DK) and while core's reviews are off. A hint: the page
+   * corrects the count.
+   */
+  accessReview?: { id: string; closesAt: string; pendingItems: number } | null;
+  /**
    * What core sends now, whatever an Event asks for: whether a scan queues
    * the door's welcome and receipt mails (ATTENDANCE_MAIL, SkyNotify, the
-   * template keys). An older core leaves it out.
+   * template keys), and whether the access reviews are on, open or not. An older core leaves
+   * them out.
    */
-  features?: { attendanceWelcomeMail?: boolean; attendanceRecordedMail?: boolean };
+  features?: {
+    attendanceWelcomeMail?: boolean;
+    attendanceRecordedMail?: boolean;
+    accessReviews?: boolean;
+  };
   /**
    * The Team workspace (TEAM_WORKSPACE): the switch, the workspaces the person is in or leads
    * with their role there, and whether they read the club overview. An older core leaves it out.

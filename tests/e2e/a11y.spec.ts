@@ -337,3 +337,127 @@ for (const theme of ['dark', 'light'] as const) {
     }
   });
 }
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`erişim gözden geçirme: 375 genişlikte klavyeyle toplu karar (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
+    page,
+    baseURL,
+  }) => {
+    const none = { keep: 0, remove: 0, undecided: 0, gone: 0, removed: 0, skipped: 0, failed: 0 };
+    const day = 24 * 60 * 60 * 1000;
+    const at = (days: number) => new Date(Date.now() + days * day).toISOString();
+    const team = {
+      scope: 'team_member',
+      groupId: 'g1',
+      groupPath: '/UYELER/ARGE/WEBLAB/COKUZUNADLIALTEKIP',
+    };
+    const reviewed = (id: string, firstName: string, more: object = {}) => ({
+      ...team,
+      id,
+      userId: id,
+      firstName,
+      lastName: 'Karahasanoğlu',
+      email: 'a***@std.yildiz.edu.tr',
+      ytuLinked: true,
+      since: at(-200),
+      decision: null,
+      decidedBy: null,
+      decidedAt: null,
+      canDecide: true,
+      self: false,
+      gone: false,
+      outcome: null,
+      ...more,
+    });
+    const core = sharedStandIn({
+      '/v1/users/me': {},
+      '/v1/users/me/shell': { products: [] },
+      '/v1/users/me/capabilities': {
+        can: APP_ALL,
+        otherTeams: { can: TEAM_ALL },
+        noOwnerTeam: { can: TEAM_ALL },
+        managedTeams: [],
+        features: { accessReviews: true },
+        accessReview: { id: 'r1', closesAt: at(12), pendingItems: 1 },
+      },
+      '/v1/access-reviews': [
+        {
+          id: 'r1',
+          kind: 'yearly',
+          status: 'open',
+          scopes: ['team_member'],
+          dryRun: false,
+          opensAt: at(-18),
+          closesAt: at(12),
+          openedAt: at(-18),
+          closedAt: null,
+          counts: { ...none, keep: 1, remove: 1, undecided: 2 },
+          pending: 1,
+          targets: [{ ...team, ...none, keep: 1, remove: 1, undecided: 2, pending: 1 }],
+          missingApps: [{ clientId: 'deneme', appName: 'Deneme uygulaması' }],
+          summary: null,
+        },
+      ],
+      '/v1/access-reviews/r1/items': {
+        items: [
+          reviewed('i1', 'Abdurrahman', { email: 'a***@example.com', ytuLinked: false }),
+          reviewed('i2', 'Beyza', {
+            decision: 'remove',
+            decidedBy: { id: 'x', name: 'Muhammed Abdurrahman Karahasanoğlu' },
+            decidedAt: at(-2),
+          }),
+          reviewed('i3', 'Cemre', { self: true, canDecide: false }),
+          reviewed('i4', 'Deniz', { gone: true, canDecide: false }),
+        ],
+        nextCursor: null,
+      },
+      '/v1/management-memberships': [],
+    });
+    await listen(core, PORT);
+    try {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await prefer(page, theme);
+      await signIn(page, baseURL!, {
+        id: 'aaaaaaaa-0000-4000-8000-000000000001',
+        first: 'Deneme',
+        last: 'Yönetici',
+        groups: ['/ADMIN'],
+      });
+      await page.route('**/v1/access-reviews/r1/decisions', (route) =>
+        route.fulfill({ json: { saved: 1, gone: [], decidedAt: at(0) } }),
+      );
+      await page.goto('/access-reviews');
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Erişim gözden geçirme' }),
+      ).toBeVisible();
+      await expect(page.getByText('Kendi üyeliğin')).toBeVisible();
+      await page.getByRole('checkbox', { name: 'Abdurrahman Karahasanoğlu seç' }).focus();
+      await page.keyboard.press('Space');
+      await page.getByRole('toolbar').getByRole('button', { name: 'Kalsın' }).focus();
+      await page.keyboard.press('Enter');
+      const save = page.getByRole('button', { name: 'Kaydet (1)' });
+      await expect(save).toBeFocused();
+      await settle(page);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(0);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(WCAG_22_AA)
+        .include('main')
+        .analyze();
+      // The label around a box ticks it too, which axe does not measure
+      const found = violations.flatMap((v) =>
+        v.nodes
+          .filter((node) => v.id !== 'target-size' || !node.html.includes('type="checkbox"'))
+          .map((node) => `${v.id}: ${node.html.slice(0, 200)}`),
+      );
+      expect(found).toEqual([]);
+      await page.keyboard.press('Enter');
+      await expect(page.getByText('Karar kaydedildi')).toBeVisible();
+      await expect(save).toHaveCount(0);
+    } finally {
+      await close(core);
+    }
+  });
+}

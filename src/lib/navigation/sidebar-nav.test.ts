@@ -411,3 +411,28 @@ describe('Katılma talepleri', () => {
     expect(searchPages(leader, context).map((page) => page.href)).toContain('/my-teams/requests');
   });
 });
+
+describe('Erişim gözden geçirme', () => {
+  const context = { accessReviewsVisible: true, accessReviewsWaiting: 4 };
+  const link = { href: '/access-reviews', label: 'Erişim gözden geçirme', waiting: 4 };
+  const section = (user: UserDto, id: string) =>
+    buildSidebarNavigation(user, { ...context, managementTermsVisible: true }).find(
+      (row) => row.id === id,
+    )?.links ?? [];
+
+  it('stands beside Dönem devri for YK, and in the day’s work of a Leader', () => {
+    const yk = section(person(['/UYELER/YK']), 'club');
+    expect(yk).toContainEqual(link);
+    expect(yk.findIndex((row) => row.href === link.href)).toBe(
+      yk.findIndex((row) => row.href === '/management-memberships') + 1,
+    );
+    const leader = person(['/UYELER/ARGE/WEBLAB/LIDERLER']);
+    expect(section(leader, 'daily')).toContainEqual(link);
+    expect(section(leader, 'club')).toEqual([]);
+  });
+
+  it('is not there while core’s reviews are off', () => {
+    const hrefs = filterSidebarNavForUser(person(['/UYELER/YK']), CORE_PRIVILEGED);
+    expect(hrefs.map((row) => row.href)).not.toContain('/access-reviews');
+  });
+});
