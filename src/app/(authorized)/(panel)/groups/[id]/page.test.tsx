@@ -1288,6 +1288,21 @@ describe('Group detail: who manages the Team’s Competitions (yarışma 27)', (
     expect(screen.queryByText('team_competition_manage')).toBeNull();
   });
 
+  it.each([
+    ['publishes results', { 'competition.publish': false }, true],
+    ['does not yet', { 'competition.manage': false }, false],
+  ])('says members publish results only over a core that %s', async (_, can, publishes) => {
+    leads();
+    const own = await capabilitiesApi.get();
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ ...own, otherTeams: { can } });
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab());
+    render(<GroupPage />);
+    const said = publishes
+      ? /puan girer ve sonucu ilan eder\. Arşivleyemez, yarışmacının adını gizleyemez\.$/
+      : /yarışmacı ekler ve puan girer\. Arşivleyemez\.$/;
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
   it('asks on Kaydet before letting all members manage them, and writes only on the answer', async () => {
     leads();
     (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab());

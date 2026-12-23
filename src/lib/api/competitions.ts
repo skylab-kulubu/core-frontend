@@ -16,6 +16,14 @@ export type Competition = {
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
+  /** Whether the public pages may show the published result. Absent from a core that publishes none. */
+  publicResults?: boolean;
+  /** The last published version; null before one. */
+  latestResult?: { version: number; publishedAt: string } | null;
+  /** The places, scores or names are no longer the last published version's. */
+  unpublishedChanges?: boolean;
+  /** What the reader may do, whatever the status is. */
+  can?: { publish: boolean };
 };
 
 export type CompetitionMember = { ticketId: string; ticketType: string; displayName: string };
@@ -30,6 +38,8 @@ export type Entrant = {
   /** Of the last change of `status`; absent without one. */
   statusReason?: string;
   statusChangedAt?: string;
+  /** The published results do not show the name, for good. */
+  nameHidden?: boolean;
 };
 
 /** Out of the ranking (`withdrawn`, `disqualified`) and back into it. */
@@ -61,6 +71,9 @@ export type LeaderboardRow = {
   entryId: string | null;
 };
 
+/** What a score is made of. */
+export type ScoreParts = Pick<LeaderboardRow, 'score' | 'rawScore' | 'adjustments'>;
+
 /** Who shares the row's rank. */
 export const tiedWith = (rows: LeaderboardRow[], row: LeaderboardRow) =>
   row.rank === null
@@ -68,7 +81,7 @@ export const tiedWith = (rows: LeaderboardRow[], row: LeaderboardRow) =>
     : rows.filter((other) => other.rank === row.rank && other.entrantId !== row.entrantId);
 
 /** The score as it was given, before penalties and bonuses. */
-export const rawScoreOf = (row: LeaderboardRow) =>
+export const rawScoreOf = (row: ScoreParts) =>
   row.rawScore === undefined ? row.score : row.rawScore;
 
 export type AdjustmentKind = 'penalty' | 'bonus' | 'tiebreak';
@@ -113,6 +126,45 @@ export type Leaderboard = {
   rows: LeaderboardRow[];
 };
 
+/** An Entrant's place in a published version, or in the one a publication would write now. */
+export type ResultRow = {
+  rank: number;
+  entrantId: string;
+  /** The name at the publication; core's words for one that is gone (`nameState`). */
+  displayName: string;
+  /** `shown`, `erased` (the account is deleted) or `hidden` (`hideName`). */
+  nameState: string;
+  score: number;
+  rawScore: number;
+  adjustments?: number;
+};
+
+/** One publication of the result, without its rows. */
+export type ResultVersion = {
+  competitionId: string;
+  version: number;
+  publishedAt: string;
+  publishedByName: string;
+  /** Why the version before was corrected. */
+  reason?: string;
+  /** How many Entrants it ranks. */
+  entrants: number;
+};
+
+export type Result = ResultVersion & { rows: ResultRow[] };
+
+/** What a publication would write now. */
+export type ResultPreview = {
+  /** Sent back with the publication, so core writes this result or none (409 `result_changed`). */
+  basedOn: string;
+  /** The version it would be; from 2 on it needs a reason. */
+  version: number;
+  nothingToPublish: boolean;
+  rows: ResultRow[];
+  /** `unscored_entrants` (left out) and `shared_ranks`; neither stops a publication. */
+  warnings: Array<{ code: string; entrantIds: string[] }>;
+};
+
 export type EntrantCandidate = {
   ticketId: string;
   displayName: string;
@@ -148,7 +200,9 @@ export const competitionsApi = {
       method: 'POST',
       body: JSON.stringify({ ...body, entrantMode: 'individual' }),
     }),
-  update: (id: string, body: { name?: string; description?: string }) =>
+  /** As it is now, past the read cache: a score just written may have changed `unpublishedChanges`. */
+  get: (id: string) => coreFetch<Competition>(competition(id), { cache: 'no-store' }),
+  update: (id: string, body: { name?: string; description?: string; publicResults?: boolean }) =>
     coreFetch<Competition>(competition(id), { method: 'PATCH', body: JSON.stringify(body) }),
   move: (id: string, to: CompetitionMove) =>
     coreFetch<Competition>(`${competition(id)}/${to}`, { method: 'POST' }),
@@ -217,7 +271,34 @@ export const competitionsApi = {
   /** Who changed the competition, latest first; 404 from a core without it. */
   history: (id: string) => coreFetch<CompetitionEvent[]>(`${competition(id)}/history`),
   leaderboard: (id: string) => coreFetch<Leaderboard>(`${competition(id)}/leaderboard`),
+  /** Never from the read cache: what is published is what was seen here. */
+  previewResult: (id: string) =>
+    coreFetch<ResultPreview>(`${competition(id)}/results/preview`, { cache: 'no-store' }),
+  /** Writes the previewed result as a new version, never edited after; closes a running one. */
+  publishResult: (id: string, body: { basedOn: string; reason?: string }) =>
+    coreFetch<Result>(`${competition(id)}/results`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  /** Latest first, without their rows. */
+  results: (id: string) =>
+    coreFetch<ResultVersion[]>(`${competition(id)}/results`, { cache: 'no-store' }),
+  result: (id: string, version: number) =>
+    coreFetch<Result>(`${competition(id)}/results/${version}`, { cache: 'no-store' }),
+  /** Takes the name out of every version, those to come too; for good. Sent again it is 204. */
+  hideName: (id: string, entrantId: string, reason: string) =>
+    coreFetch<void>(`${competition(id)}/results/names/${encodeURIComponent(entrantId)}/hide`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
 };
+
+/** Whether core publishes results: an older one sends none of their fields. */
+export const keepsResults = ({ publicResults }: Competition) => publicResults !== undefined;
+
+/** `can.publish` is the right alone; the status decides too (docs/competitions.md). */
+export const publishable = ({ can, status }: Competition) =>
+  can?.publish === true && (status === 'running' || status === 'closed');
 
 export const COMPETITION_STATUS_LABELS: Record<CompetitionStatus, string> = {
   draft: 'Taslak',

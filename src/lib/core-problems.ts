@@ -244,6 +244,8 @@ const CODE_MESSAGES: Record<string, string> = {
   competition_status: 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.',
   competition_conflict: 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.',
   score_changed: 'Bu arada başka biri puanı değiştirdi; sayfayı yenile.',
+  result_changed: 'Sonuç bu arada değişti; önizlemeyi yenileyip yeniden dene.',
+  nothing_to_publish: 'İlan edilecek değişiklik yok.',
   ticket_taken: 'Seçilenlerden biri zaten katılımcı; sayfayı yenileyip yeniden seç.',
   own_entrant: 'Kendi puanını yazamazsın; başka bir yönetici yazar.',
   own_competitor: 'Kendi puanını yazamazsın; başka bir yönetici yazar.',

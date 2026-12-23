@@ -16,6 +16,7 @@ import {
   Copy,
   History,
   ListOrdered,
+  Megaphone,
   Pencil,
   Plus,
   RefreshCw,
@@ -44,7 +45,9 @@ import {
   competitionMoves,
   competitionsApi,
   formatPoints,
+  keepsResults,
   parsePoints,
+  publishable,
   rawScoreOf,
   takesEntrants,
   tiedWith,
@@ -70,6 +73,13 @@ import {
   useEntrantMove,
   useEntrants,
 } from '@/components/scheduling/CompetitionEntrants';
+import {
+  CompetitionResults,
+  HiddenNameNote,
+  PublishDrawer,
+  hideItem,
+  useHideName,
+} from '@/components/scheduling/CompetitionResults';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -519,7 +529,10 @@ export function CompetitionBoard({
 }: {
   eventId: string;
   canManage: boolean;
-  /** Archives and restores: core's competition.archive (not the members' team setting). */
+  /**
+   * Archives and restores, and hides a name in the published results: core's
+   * competition.archive (not the members' team setting).
+   */
   canArchive?: boolean;
 }) {
   const notify = useNotify();
@@ -540,6 +553,7 @@ export function CompetitionBoard({
   const [archived, setArchived] = useState<Competition[]>([]);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [adjusting, setAdjusting] = useState<AdjustTarget | null>(null);
+  const [publishing, setPublishing] = useState(false);
   const [archivedError, setArchivedError] = useState<string | null>(null);
   const [archivedFailed, setArchivedFailed] = useState(false);
   const boardFocus = useRetryFocus();
@@ -615,6 +629,7 @@ export function CompetitionBoard({
     setEntriesError(null);
     setHistory(false);
     setAdjusting(null);
+    setPublishing(false);
     // Leaving a cell for another competition writes its score: that failure goes along, once
     const left = boardOf.current;
     setWriteError((shown) => (shown && shown.of.id === left ? shown : null));
@@ -649,8 +664,28 @@ export function CompetitionBoard({
     };
   }, [history, board, loadEntries]);
 
-  const replaceCompetition = (next: Competition) =>
+  // The read whose answer the competition shows; one a later write or read overtook is left out
+  const currentRead = useRef(0);
+  const replaceCompetition = useCallback((next: Competition) => {
+    currentRead.current += 1;
     setCompetitions((rows) => (rows ?? []).map((row) => (row.id === next.id ? next : row)));
+  }, []);
+
+  // A score may leave the published result behind, and another organizer may have published
+  const withResults = current !== null && keepsResults(current);
+  const refresh = useCallback(async () => {
+    const readCurrent = async () => {
+      if (!openId || !withResults) return;
+      const turn = ++currentRead.current;
+      try {
+        const found = await competitionsApi.get(openId);
+        if (turn === currentRead.current) replaceCompetition(found);
+      } catch {
+        // What was read before stays; the ranking read beside it says what is wrong
+      }
+    };
+    await Promise.all([loadBoard(), readCurrent()]);
+  }, [openId, withResults, loadBoard, replaceCompetition]);
 
   function pick(id: string) {
     setOpenId(id);
@@ -686,7 +721,7 @@ export function CompetitionBoard({
       } catch (err) {
         setWriteError({ of: current, message: `${row.displayName}: ${scoreProblem(err)}` });
       } finally {
-        await loadBoard();
+        await refresh();
       }
     };
     if (!row.entryId) {
@@ -824,7 +859,7 @@ export function CompetitionBoard({
         try {
           await competitionsApi.revoke(current.id, entryId, reason.current.trim());
         } finally {
-          await loadBoard();
+          await refresh();
         }
         notify.success(`${row.displayName}: puan geri alındı`);
       },
@@ -838,16 +873,26 @@ export function CompetitionBoard({
   const adjustable = rows.some((row) => row.rawScore !== undefined);
   const entrants = useEntrants(openId, board);
   const nameOf = namesOf(entrants.all, rows);
+  const rowOf = (id: string) =>
+    boardFocus.place.current?.querySelector<HTMLElement>(`[data-entrant="${id}"]`);
   const askMove = useEntrantMove({
     competitionId: openId,
     confirm,
-    onDone: () => Promise.all([loadBoard(), entrants.read()]),
+    onDone: () => Promise.all([refresh(), entrants.read()]),
     // Their row, in the ranking or among those out, else the list it would be in
-    place: (id) =>
-      boardFocus.place.current?.querySelector<HTMLElement>(`[data-entrant="${id}"]`) ??
-      entrants.place.current ??
-      boardFocus.place.current,
+    place: (id) => rowOf(id) ?? entrants.place.current ?? boardFocus.place.current,
   });
+  const askHide = useHideName({
+    competitionId: openId,
+    confirm,
+    onDone: () => Promise.all([refresh(), entrants.read()]),
+    place: (id) => rowOf(id) ?? boardFocus.place.current,
+  });
+  // The organizers' alone, in every status: an objection does not wait for the competition
+  const canHide = canArchive && withResults;
+  const nameHidden = (id: string) => entrants.all.some((one) => one.id === id && one.nameHidden);
+  const hideItemOf = (who: { id: string; displayName: string }) =>
+    canHide && !nameHidden(who.id) ? hideItem(who, askHide) : null;
   const leaders = scored
     .slice(0, 8)
     .map((row) => ({ key: row.entrantId, label: row.displayName, value: row.score ?? 0 }));
@@ -864,7 +909,7 @@ export function CompetitionBoard({
   const columns: DataListColumn<LeaderboardRow>[] = [
     {
       id: 'rank',
-      width: '3rem',
+      width: { base: '1.75rem', sm: '3rem' },
       header: 'Sıra',
       cell: (row) => (
         <span
@@ -883,30 +928,42 @@ export function CompetitionBoard({
       header: 'Katılımcı',
       cell: (row) => (
         <span className="text-foreground flex min-w-0 items-center gap-2 text-sm">
-          <span className="truncate">{row.displayName}</span>
-          {row.rank === 1 ? <Trophy className="text-warning size-4 shrink-0" aria-hidden /> : null}
+          <span className="min-w-0">
+            {/* Read whole on a phone, on as many lines as it takes */}
+            <span className="block max-sm:leading-[18px] max-sm:break-words sm:truncate">
+              {row.displayName}
+            </span>
+            {nameHidden(row.entrantId) ? <HiddenNameNote /> : null}
+          </span>
+          {row.rank === 1 ? (
+            <Trophy className="text-warning size-4 shrink-0 max-sm:hidden" aria-hidden />
+          ) : null}
         </span>
       ),
     },
     {
       id: 'score',
-      width: '7.5rem',
+      width: { base: '6rem', sm: '7.5rem' },
       align: 'end',
       header: 'Puan',
       interactive: editable,
       cell: (row) => <ScoreCell row={row} editable={editable} onSave={save} />,
     },
-    ...(editable
+    ...(editable || canHide
       ? [
           {
             id: 'menu',
-            width: '2.5rem',
+            width: { base: '2.25rem', sm: '2.5rem' },
             interactive: true,
-            cell: (row: LeaderboardRow) =>
-              row.entryId || adjustable ? (
+            cell: (row: LeaderboardRow) => {
+              const who = { id: row.entrantId, displayName: row.displayName };
+              const corrects = editable && adjustable;
+              const hide = hideItemOf(who);
+              if (!corrects && !(editable && row.entryId) && !hide) return null;
+              return (
                 <span data-entrant={row.entrantId}>
                   <RowMenu rowName={row.displayName}>
-                    {adjustable ? (
+                    {corrects ? (
                       <MenuItem
                         icon={Scale}
                         onClick={() => setAdjusting({ of: 'points', entrantId: row.entrantId })}
@@ -914,7 +971,7 @@ export function CompetitionBoard({
                         Ceza ya da ek puan…
                       </MenuItem>
                     ) : null}
-                    {adjustable && tiedWith(rows, row).length ? (
+                    {corrects && tiedWith(rows, row).length ? (
                       <MenuItem
                         icon={ListOrdered}
                         onClick={() => setAdjusting({ of: 'tie', entrantId: row.entrantId })}
@@ -922,17 +979,17 @@ export function CompetitionBoard({
                         Eşitlik kararı…
                       </MenuItem>
                     ) : null}
-                    {row.entryId ? (
+                    {editable && row.entryId ? (
                       <MenuItem icon={Undo2} destructive onClick={() => askRevoke(row)}>
                         Puanı geri al…
                       </MenuItem>
                     ) : null}
-                    {adjustable
-                      ? outItems({ id: row.entrantId, displayName: row.displayName }, askMove)
-                      : null}
+                    {corrects ? outItems(who, askMove) : null}
+                    {hide}
                   </RowMenu>
                 </span>
-              ) : null,
+              );
+            },
           } satisfies DataListColumn<LeaderboardRow>,
         ]
       : []),
@@ -984,7 +1041,16 @@ export function CompetitionBoard({
                 kind={STATUS_KIND[current.status]}
                 label={COMPETITION_STATUS_LABELS[current.status]}
               />
+              {current.unpublishedChanges ? (
+                <StatusChip kind="pending" label="İlan edilmemiş değişiklik" />
+              ) : null}
             </div>
+            {current.unpublishedChanges ? (
+              // Also when a person changed the name on their own profile
+              <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+                Sıra, puan ya da adlar değişti.
+              </p>
+            ) : null}
             {current.description ? (
               <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
                 {current.description}
@@ -1002,6 +1068,18 @@ export function CompetitionBoard({
                   onClick={() => setAdding(true)}
                 />
               ) : null}
+              {publishable(current) ? (
+                <Command
+                  // The one to do now, once it is over and something is left to publish
+                  primary={
+                    current.status === 'closed' &&
+                    (!current.latestResult || current.unpublishedChanges)
+                  }
+                  icon={Megaphone}
+                  label={current.latestResult ? 'Yeniden ilan et…' : 'İlan et…'}
+                  onClick={() => setPublishing(true)}
+                />
+              ) : null}
               {canManage
                 ? competitionMoves(current.status).map((to) => (
                     <Command
@@ -1012,7 +1090,7 @@ export function CompetitionBoard({
                     />
                   ))
                 : null}
-              <Command icon={RefreshCw} label="Yenile" onClick={() => void loadBoard()} />
+              <Command icon={RefreshCw} label="Yenile" onClick={() => void refresh()} />
               <Command
                 icon={History}
                 label={history ? 'Geçmişi gizle' : 'Geçmiş'}
@@ -1093,6 +1171,8 @@ export function CompetitionBoard({
               <ObjectCard title="Sıralama">
                 {rows.length ? (
                   <DataList
+                    // The name takes the room on a phone
+                    className="max-sm:[&_[role=row]]:gap-2 max-sm:[&_[role=row]]:px-0"
                     columns={columns}
                     rows={rows}
                     getRowId={(row) => row.entrantId}
@@ -1128,6 +1208,17 @@ export function CompetitionBoard({
               known={adjustable || !rows.length}
               editable={editable}
               onMove={askMove}
+              hiddenNote={<HiddenNameNote />}
+              hideItem={hideItemOf}
+            />
+          ) : null}
+          {withResults ? (
+            <CompetitionResults
+              key={`sonuc-${current.id}`}
+              competition={current}
+              canManage={canManage}
+              onSaved={replaceCompetition}
+              onStale={refresh}
             />
           ) : null}
           {history ? (
@@ -1184,7 +1275,7 @@ export function CompetitionBoard({
               adjustable={board && !rows.length ? null : adjustable}
               canRevoke={editable}
               nameOf={nameOf}
-              onChanged={loadBoard}
+              onChanged={refresh}
             />
           ) : null}
 
@@ -1196,7 +1287,7 @@ export function CompetitionBoard({
             onLateFailure={(message) => setWriteError({ of: current, message })}
             onAdded={() => {
               notify.success('Katılımcılar eklendi');
-              void loadBoard();
+              void refresh();
             }}
           />
         </>
@@ -1297,7 +1388,17 @@ export function CompetitionBoard({
           rows={rows}
           nameOf={nameOf}
           onClose={() => setAdjusting(null)}
-          onChanged={loadBoard}
+          onChanged={refresh}
+        />
+      ) : null}
+      {current && withResults ? (
+        <PublishDrawer
+          key={`ilan-${current.id}`}
+          competition={current}
+          open={publishing}
+          nameOf={nameOf}
+          onClose={() => setPublishing(false)}
+          onChanged={refresh}
         />
       ) : null}
       {confirmDialog}
