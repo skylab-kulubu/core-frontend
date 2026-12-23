@@ -125,7 +125,11 @@ import {
 } from '@/components/scheduling/CompetitionVerdicts';
 import { useCompetitionSeries, type SeriesEvent } from '@/components/scheduling/CompetitionSeries';
 import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
-import { TableVisibilityBar } from '@/components/scheduling/CompetitionVisibility';
+import {
+  TableVisibilityBar,
+  useTableRereads,
+  useTableRule,
+} from '@/components/scheduling/CompetitionVisibility';
 import { TeamImportDrawer } from '@/components/scheduling/CompetitionTeamImport';
 import {
   EntrantSettingsFields,
@@ -653,6 +657,8 @@ export function CompetitionBoard({
   // comes late, or a save that ends after another was picked, is left out
   const boardRead = useRef(0);
   const boardOf = useRef<string | null>(null);
+  const rule = useTableRule(current);
+  const { answered: ruleAnswered } = rule;
   const loadBoard = useCallback(async () => {
     if (!openId || boardOf.current !== openId) return;
     const turn = ++boardRead.current;
@@ -661,11 +667,12 @@ export function CompetitionBoard({
       if (turn !== boardRead.current) return;
       setBoard(found);
       setBoardError(null);
+      ruleAnswered();
     } catch (err) {
       if (turn !== boardRead.current) return;
       setBoardError(coreProblemMessage(err, 'Sıralama yüklenemedi'));
     }
-  }, [openId]);
+  }, [openId, ruleAnswered]);
 
   useEffect(() => {
     setBoard(null);
@@ -688,6 +695,7 @@ export function CompetitionBoard({
       boardRead.current += 1;
     };
   }, [openId, loadBoard]);
+  useTableRereads(current, board, rule, loadBoard);
 
   // The read whose answer the history shows; an older one that comes late is left out
   const entriesRead = useRef(0);
@@ -728,18 +736,22 @@ export function CompetitionBoard({
 
   // A score may leave the published result behind, and another organizer may have published
   const withResults = current !== null && keepsResults(current);
+  /** Whether the competition was read: what is on screen is what core has now. */
   const refresh = useCallback(async () => {
     const readCurrent = async () => {
-      if (!openId || !withResults) return;
+      if (!openId || !withResults) return false;
       const turn = ++currentRead.current;
       try {
         const found = await competitionsApi.get(openId);
         if (turn === currentRead.current) replaceCompetition(found);
+        return true;
       } catch {
         // What was read before stays; the ranking read beside it says what is wrong
+        return false;
       }
     };
-    await Promise.all([loadBoard(), readCurrent()]);
+    const [, read] = await Promise.all([loadBoard(), readCurrent()]);
+    return read;
   }, [openId, withResults, loadBoard, replaceCompetition]);
 
   function pick(id: string) {
@@ -1467,6 +1479,7 @@ export function CompetitionBoard({
                     key={`tablo-${current.id}`}
                     competition={current}
                     board={board}
+                    reading={rule.stale ? (boardError ? 'failed' : 'again') : null}
                     onSaved={(next) => {
                       replaceCompetition(next);
                       void refresh();
@@ -1647,7 +1660,7 @@ export function CompetitionBoard({
                 void refresh();
                 void questions.read();
               }}
-              onRefused={() => Promise.all([refresh(), questions.read()])}
+              onRefused={async () => (await Promise.all([refresh(), questions.read()]))[0]}
             />
           ) : null}
           {editable && stage && byQuestions ? (

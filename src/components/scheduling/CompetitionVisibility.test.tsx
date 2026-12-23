@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
@@ -10,6 +10,7 @@ import {
   type TableView,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
+import { competitionCore, type Refusal } from '@/test/competition-core';
 import { pickCommand } from '@/test/competition-menu';
 
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: async () => ({}) } }));
@@ -20,6 +21,9 @@ jest.mock('@/lib/api/competitions', () => ({
   competitionsApi: {
     listByEvent: jest.fn(),
     get: jest.fn(),
+    move: jest.fn(),
+    cancel: jest.fn(),
+    update: jest.fn(),
     entries: jest.fn(),
     entrants: jest.fn(),
     adjustments: jest.fn(),
@@ -99,6 +103,12 @@ async function openDrawer(user: ReturnType<typeof userEvent.setup>) {
   return within(await screen.findByRole('dialog', { name: 'Tabloyu kim görür' }));
 }
 
+// jsdom has no PointerEvent; base-ui's Switch sends one on a click
+beforeAll(() => {
+  if (!('PointerEvent' in window))
+    Object.defineProperty(window, 'PointerEvent', { value: MouseEvent, configurable: true });
+});
+
 describe('who sees the table', () => {
   beforeEach(() => {
     jest.resetAllMocks();
@@ -144,6 +154,13 @@ describe('who sees the table', () => {
       { visibility: 'live' },
       {},
       'GizliEtkinlik yayında değil ya da sitedeki sonuç sayfaları kapalı; tabloyu kimse görmez.',
+    ],
+    [
+      'closed, core says no more',
+      { status: 'closed' },
+      { visibility: 'live' },
+      {},
+      'GizliTabloyu kimse görmez: etkinlik yayında değil, sitedeki sonuç sayfaları kapalı ya da kapanış saati kayıtlı değil.',
     ],
     [
       'live until it freezes',
@@ -387,6 +404,124 @@ describe('who sees the table', () => {
     await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
     expect(await drawer.findByLabelText('Neden')).toBeInTheDocument();
     expect(drawer.getByRole('alert')).toHaveTextContent('Neden gerekli.');
+  });
+
+  it('says so when the changed one cannot be read, and brings the refusal on screen', async () => {
+    const user = await show(competition(), board({}));
+    const drawer = await openDrawer(user);
+    await user.click(drawer.getByRole('radio', { name: /Herkes, canlı/ }));
+    await user.type(drawer.getByLabelText('Neden'), 'Salona yansıtılacak');
+    api.get.mockRejectedValue(new TypeError('Failed to fetch'));
+    updateStage.mockRejectedValueOnce(refused(409, 'stage_changed'));
+    const seen = jest.fn();
+    Element.prototype.scrollIntoView = function (this: Element, how) {
+      seen(this.textContent, how);
+    };
+    const keep = drawer.getByRole('button', { name: 'Kaydet' });
+    await user.click(keep);
+    const said = 'Bu arada değişti ama güncel hâli okunamadı. Biraz sonra yeniden kaydet.';
+    expect(await drawer.findByRole('alert')).toHaveTextContent(said);
+    expect(seen).toHaveBeenLastCalledWith(said, { block: 'nearest' });
+    expect(keep).toHaveFocus();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  describe('as core works it out', () => {
+    let core: ReturnType<typeof competitionCore>;
+    const answering =
+      <A extends unknown[], T>(does: (...args: A) => T) =>
+      async (...args: A) => {
+        try {
+          return does(...args);
+        } catch (err) {
+          const { status, code, ...fields } = err as Refusal;
+          throw refused(status, code, fields);
+        }
+      };
+    async function showCore(values: Partial<Competition>, stage: object) {
+      core = competitionCore(competition(values, stage), board().rows);
+      const user = await show(core.get(), core.leaderboard());
+      api.get.mockImplementation(answering(core.get));
+      api.leaderboard.mockImplementation(answering(core.leaderboard));
+      api.move.mockImplementation(answering((_, to) => core.move(to)));
+      api.cancel.mockImplementation(answering((_, reason) => core.cancel(reason)));
+      api.update.mockImplementation(answering((_, body) => core.update(body)));
+      updateStage.mockImplementation(answering((_id, _stage, body) => core.updateStage(body)));
+      return user;
+    }
+    const says = (text: string) => waitFor(() => expect(bar()).toHaveTextContent(text));
+
+    it('follows the start, the close and the reopening', async () => {
+      const user = await showCore({ status: 'open' }, { visibility: 'live' });
+      expect(bar()).toHaveTextContent('Yarışma başlayınca herkes görür.');
+      await user.click(screen.getByRole('button', { name: 'Başlat' }));
+      await says('CanlıHerkes görüyor.');
+      expect(screen.queryByText('Bu tabloyu başkalarına gösterme')).not.toBeInTheDocument();
+      expect(within(bar()).getByRole('link')).toHaveAttribute('href', HREF);
+      await user.click(screen.getByRole('button', { name: 'Kapat' }));
+      await says('KapandıHerkes 23 Ara 16:30 anındaki hâlini görüyor; sonuç ilan edilmedi.');
+      expect(screen.getByText('Bu tabloyu başkalarına gösterme')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Yeniden aç' }));
+      await says('CanlıHerkes görüyor.');
+    });
+
+    it('follows "Herkese açık", off and on', async () => {
+      const user = await showCore({}, { visibility: 'live' });
+      expect(bar()).toHaveTextContent('CanlıHerkes görüyor.');
+      const open = screen.getByRole('switch', { name: /Herkese açık/ });
+      await user.click(open);
+      await says('Gizli"Herkese açık" kapalı; tabloyu kimse görmez.');
+      expect(within(bar()).queryByRole('link')).not.toBeInTheDocument();
+      await user.click(open);
+      await says('CanlıHerkes görüyor.');
+    });
+
+    it('follows the cancellation', async () => {
+      const user = await showCore({}, { visibility: 'live' });
+      await pickCommand(user, 'İptal et…');
+      const question = within(await screen.findByRole('alertdialog'));
+      await user.type(question.getByLabelText('Neden'), 'Salon kapandı');
+      await user.click(question.getByRole('button', { name: 'Yarışmayı iptal et' }));
+      await says('GizliYarışma iptal edildi; tabloyu kimse görmez.');
+      expect(change()).not.toBeInTheDocument();
+    });
+
+    it('says nothing of the old table until the new one is read, nor when it cannot be', async () => {
+      const user = await showCore({ status: 'open' }, { visibility: 'live' });
+      let fail = (_: Error) => {};
+      api.leaderboard.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      await user.click(screen.getByRole('button', { name: 'Başlat' }));
+      await says('Dışarıdaki durum okunuyor…');
+      expect(bar()).not.toHaveTextContent(/kimse görmez|Gizli|başlayınca/);
+      expect(change()).toBeInTheDocument();
+      fail(new TypeError('Failed to fetch'));
+      await says('Dışarıdaki durum okunamadı; bu tabloyu başkalarına gösterme.');
+      api.leaderboard.mockImplementation(answering(core.leaderboard));
+      // The ranking's, above the others
+      await user.click(screen.getAllByRole('button', { name: 'Tekrar dene' })[0]);
+      await says('CanlıHerkes görüyor.');
+    });
+
+    it('follows the choice saved here, refused outside the contest’s time', async () => {
+      const user = await showCore({}, {});
+      const drawer = await openDrawer(user);
+      await user.click(drawer.getByRole('radio', { name: /bir ana kadar/ }));
+      await user.type(drawer.getByLabelText('Donma anı'), '23.12.2026 16:15');
+      await user.type(drawer.getByLabelText('Neden'), 'Sürpriz');
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await says('DonmuşHerkes 23 Ara 16:15 anındaki hâlini görüyor.');
+      expect(() => core.updateStage({ freezeAt: '2026-12-23T18:00:00', reason: 'x' })).toThrow();
+    });
+
+    it('is read again when it freezes on screen', async () => {
+      const timers = jest.spyOn(window, 'setTimeout');
+      await showCore({}, { ...FROZEN, freezeAt: '2026-12-23T16:45:00' });
+      expect(bar()).toHaveTextContent('CanlıHerkes görüyor. 23 Ara 16:45 anında donar.');
+      const [fire] = timers.mock.calls.find(([, wait]) => wait === 15 * 60_000 + 5_000)!;
+      jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-23T16:45:05'));
+      act(() => (fire as () => void)());
+      await says('DonmuşHerkes 23 Ara 16:45 anındaki hâlini görüyor.');
+    });
   });
 
   it('is in the history, the old choice and the new one', async () => {

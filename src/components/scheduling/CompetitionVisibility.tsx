@@ -2,15 +2,18 @@
 
 import { Button, Notice, buttonVariants, cn } from '@skylab-kulubu/skylcn-ui';
 import { Copy, ExternalLink } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { DatePicker } from '@/components/forms/DatePicker';
 import {
+  CHANGED_UNREAD,
+  DrawerProblem,
   REASON_REQUIRED,
   ReasonField,
   SavedNow,
+  isStageChanged,
   scoringProblem,
   unanswered,
   useDrawerSave,
@@ -18,6 +21,7 @@ import {
 import { questionsApi, stageOf, type Stage } from '@/lib/api/competition-questions';
 import {
   VISIBILITY_LABELS,
+  forgetReads,
   type Competition,
   type Leaderboard,
   type TableView,
@@ -25,7 +29,7 @@ import {
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
 import { when } from '@/lib/competition-scoring';
-import { publicTableHref, tableStanding } from '@/lib/competition-table';
+import { publicTableHref, tableRuleOf, tableStanding } from '@/lib/competition-table';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -102,8 +106,8 @@ function VisibilityDrawer({
   open: boolean;
   onClose: () => void;
   onSaved: (competition: Competition) => void;
-  /** Reads the competition again: it changed under the drawer, or may have. */
-  onRefused: () => Promise<unknown>;
+  /** Reads the competition again, which changed under the drawer or may have; whether it could. */
+  onRefused: () => Promise<boolean>;
 }) {
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
@@ -139,6 +143,7 @@ function VisibilityDrawer({
   const limits = freezeWindow(stage);
 
   async function write() {
+    let reread = true;
     const done = await save(
       async () => {
         try {
@@ -160,12 +165,15 @@ function VisibilityDrawer({
           );
         } catch (err) {
           if (err instanceof ProblemError && err.code === 'reason_required') setAsked(true);
-          await onRefused();
+          reread = await onRefused();
           throw err;
         }
         notify.success('Tablo ayarı kaydedildi');
       },
-      { failed: `${competition.name}: tablo ayarı kaydedilemedi`, why },
+      {
+        failed: `${competition.name}: tablo ayarı kaydedilemedi`,
+        why: (err) => (!reread && isStageChanged(err) ? CHANGED_UNREAD : why(err)),
+      },
     );
     if (done) onClose();
   }
@@ -269,11 +277,7 @@ function VisibilityDrawer({
           </p>
         ) : null}
         {asks && dirty ? <ReasonField value={reason} onChange={setReason} /> : null}
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
+        {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         {/* The keyboard comes back to it from the question, and stays while it waits */}
         <SaveButton focusableWhenDisabled disabled={saving}>
           {saving ? 'Kaydediliyor…' : 'Kaydet'}
@@ -323,6 +327,11 @@ function PublicPage({ href }: { href: string }) {
   );
 }
 
+const READING = {
+  again: 'Dışarıdaki durum okunuyor…',
+  failed: 'Dışarıdaki durum okunamadı; bu tabloyu başkalarına gösterme.',
+};
+
 const PROJECT_PAGE = 'Ekrana yansıtmak için herkese açık sayfayı aç.';
 
 /**
@@ -349,6 +358,57 @@ function AheadNote({ view, page }: { view: TableView; page: boolean }) {
 }
 
 /**
+ * Whether the table outside, which comes with the ranking, is of the competition as it is now:
+ * a start, a close, "Herkese açık" or another choice changes it, and the ranking read before says
+ * the old one.
+ */
+export function useTableRule(competition: Competition | null) {
+  const id = competition?.id ?? null;
+  const rule = competition && tableRuleOf(competition);
+  const latest = useRef({ id, rule });
+  // The rule the ranking on screen was read by
+  const [readBy, setReadBy] = useState({ id, rule });
+  useEffect(() => {
+    const another = latest.current.id !== id;
+    latest.current = { id, rule };
+    // Its ranking is read as it opens
+    if (another) setReadBy({ id, rule });
+  }, [id, rule]);
+  const answered = useCallback(() => setReadBy(latest.current), []);
+  return { rule, stale: rule !== null && readBy.id === id && readBy.rule !== rule, answered };
+}
+
+/** core's clock and this one's may differ by a little. */
+const FREEZE_MARGIN_MS = 5_000;
+const LONGEST_TIMEOUT_MS = 2 ** 31 - 1;
+
+/** Reads the ranking again once the table outside is not what it says, and when that freezes. */
+export function useTableRereads(
+  competition: Competition | null,
+  board: Leaderboard | null,
+  { rule, stale }: ReturnType<typeof useTableRule>,
+  read: () => Promise<unknown>,
+) {
+  useEffect(() => {
+    if (stale) void read();
+  }, [rule, stale, read]);
+  const [id, eventId] = [competition?.id, competition?.eventId];
+  const freezeAt = competition && stageOf(competition)?.freezeAt;
+  const freezes = board?.public?.state === 'live' ? freezeAt : null;
+  useEffect(() => {
+    if (!freezes || !id || !eventId) return;
+    const wait = Math.max(Date.parse(freezes) - Date.now(), 0) + FREEZE_MARGIN_MS;
+    if (wait > LONGEST_TIMEOUT_MS) return;
+    const timer = setTimeout(() => {
+      // An answer kept from just before would say it is still live
+      forgetReads({ id, eventId });
+      void read();
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [freezes, id, eventId, read]);
+}
+
+/**
  * Above the ranking: what of it is seen outside the panel, and by whom; the public page's address;
  * and, for whoever may publish, the choice. Nothing over a core that shows no table before the
  * result is published.
@@ -356,13 +416,16 @@ function AheadNote({ view, page }: { view: TableView; page: boolean }) {
 export function TableVisibilityBar({
   competition,
   board,
+  reading,
   onSaved,
   onRefused,
 }: {
   competition: Competition;
   board: Leaderboard | null;
+  /** The board is of the competition as it was: being read again, or that failed. */
+  reading: 'again' | 'failed' | null;
   onSaved: (competition: Competition) => void;
-  onRefused: () => Promise<unknown>;
+  onRefused: () => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
   const stage = stageOf(competition);
@@ -370,14 +433,16 @@ export function TableVisibilityBar({
   const standing = view ? tableStanding(competition, view) : null;
   if (!stage?.visibility || !view || !standing) return null;
   const href =
-    view.audience === 'everyone' && competition.slug ? publicTableHref(competition.slug) : null;
+    !reading && view.audience === 'everyone' && competition.slug
+      ? publicTableHref(competition.slug)
+      : null;
   const chooses = competition.can?.publish === true && competition.status !== 'cancelled';
   return (
     <section aria-label="Tablo dışarıda" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <StatusChip kind={standing.kind} label={standing.label} />
+        {reading ? null : <StatusChip kind={standing.kind} label={standing.label} />}
         <p className={cn('text-secondary-foreground min-w-0 flex-1 basis-36', TEXT_SECONDARY)}>
-          {standing.text}
+          {reading ? READING[reading] : standing.text}
         </p>
         {chooses ? (
           <Button
@@ -392,7 +457,7 @@ export function TableVisibilityBar({
         ) : null}
       </div>
       {href ? <PublicPage href={href} /> : null}
-      {board?.aheadOfPublic && board.rows.length ? (
+      {!reading && board?.aheadOfPublic && board.rows.length ? (
         <AheadNote view={view} page={href !== null} />
       ) : null}
       {chooses ? (

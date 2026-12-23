@@ -468,6 +468,41 @@ describe('a competition scored by its questions', () => {
       expect(method).toHaveAccessibleDescription('Şimdi kayıtlı: Elle puan');
     });
 
+    it('does not say to look at a scoring it could not read', async () => {
+      const user = await show(competition(read, { configVersion: 4 }));
+      const drawer = await openScoring(user);
+      const end = within(drawer).getByLabelText('Bitiş');
+      await user.clear(end);
+      await user.type(end, '23.12.2026 18:00');
+      questions.updateStage.mockRejectedValueOnce(refused(409, 'stage_changed'));
+      api.get.mockRejectedValue(new TypeError('Failed to fetch'));
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+        'Bu arada değişti ama güncel hâli okunamadı. Biraz sonra yeniden kaydet.',
+      );
+    });
+
+    it('says how to postpone a competition whose table freezes', async () => {
+      const at = competition(read, {
+        configVersion: 4,
+        visibility: 'frozen',
+        freezeAt: '2026-12-23T16:30:00',
+      });
+      api.get.mockResolvedValue(at);
+      const user = await show(at);
+      const drawer = await openScoring(user);
+      const start = within(drawer).getByLabelText('Başlangıç');
+      await user.clear(start);
+      await user.type(start, '23.12.2026 16:45');
+      questions.updateStage.mockRejectedValueOnce(
+        refused(400, 'competition_invalid', { reason: 'stage_freeze_invalid' }),
+      );
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+        'Tablonun donma anı (23 Ara 16:30) yeni tarihlerin dışında kalıyor. Önce Sıralama\'daki "Değiştir" ile başka bir seçim yap, sonra tarihi kaydet.',
+      );
+    });
+
     it('does not write over a time somebody else has changed, unseen', async () => {
       const at = (stage: object) => competition(read, { configVersion: 4, ...stage });
       const user = await show(at({}));

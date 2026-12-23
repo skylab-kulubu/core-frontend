@@ -368,6 +368,53 @@ test.describe('Soru bazlı yarışma', () => {
     await expect(page.getByText('Yenileniyor…')).toHaveCount(0);
   });
 
+  test('375: puanlamada çakışma ekranda söylenir, kayıtlı değer alanın altında', async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    let penaltyMinutes = 20;
+    const now = () => ({
+      ...COMPETITION,
+      stages: [
+        {
+          ...COMPETITION.stages[0],
+          config: { preset: 'icpc', penaltyMinutes },
+          configVersion: penaltyMinutes,
+        },
+      ],
+    });
+    await start(page, baseURL!, 'light', {
+      '/v1/events/e1/competitions': (query: URLSearchParams) =>
+        query.get('lifecycle') ? [] : [now()],
+      '/v1/competitions/c1': now,
+    });
+    await page.route(
+      (url) => url.pathname.endsWith('/v1/competitions/c1/stages/st1'),
+      (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          json: { type: 'about:blank', title: 'Conflict', status: 409, code: 'stage_changed' },
+        }),
+    );
+    await page.goto('/events/e1/competition');
+    await page.getByRole('button', { name: 'Puanlama', exact: true }).click();
+    const drawer = page.getByRole('dialog', { name: 'Puanlama' });
+    await drawer.getByLabel('Reddedilen deneme başına ceza (dakika)').fill('30');
+    await drawer.getByLabel('Neden').fill('Kural kitapçığı');
+    penaltyMinutes = 10;
+    const keep = drawer.getByRole('button', { name: 'Kaydet' });
+    await keep.focus();
+    await page.keyboard.press('Enter');
+    const refusal = drawer.getByRole('alert');
+    await expect(refusal).toContainText('bu arada değişti');
+    await expect(refusal).toBeInViewport({ ratio: 1 });
+    await expect(keep).toBeFocused();
+    await expect(drawer.getByText('Şimdi kayıtlı: 10')).toBeVisible();
+    await sound(page);
+  });
+
   test('375: menüden yenilenir; açılan geçmiş ekrana gelir', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     let solved = 3;

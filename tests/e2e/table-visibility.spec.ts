@@ -1,6 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type http from 'node:http';
+import type { Competition } from '../../src/lib/api/competitions';
+import { competitionCore, type Refusal } from '../../src/test/competition-core';
 import {
   APP_ALL,
   close,
@@ -82,27 +84,11 @@ const READS = { publish: false, attachSeries: false, assignStaff: false, archive
 
 test.describe('Puan tablosunu kim görür', () => {
   let core: http.Server;
-  /** The Stage and the table outside, as core has them now. */
-  let stage: Record<string, unknown> = {};
-  let outside: Record<string, unknown> = {};
+  let competition: ReturnType<typeof competitionCore>;
   let changes: unknown[] = [];
   let sent: Record<string, unknown>[] = [];
 
   test.beforeEach(() => {
-    stage = {
-      id: 'st1',
-      competitionId: 'c1',
-      position: 1,
-      name: '',
-      strategy: 'manual',
-      config: {},
-      configVersion: 1,
-      startsAt: '2026-10-02T15:00:00Z',
-      endsAt: '2026-10-02T18:00:00Z',
-      visibility: 'hidden',
-      updatedAt: READ_AT,
-    };
-    outside = { state: 'hidden', audience: 'nobody', asOf: null };
     changes = [];
     sent = [];
   });
@@ -115,30 +101,60 @@ test.describe('Puan tablosunu kim görür', () => {
     baseURL: string,
     who: typeof YK,
     can: object,
-    theme: 'dark' | 'light' = 'dark',
+    {
+      theme = 'dark',
+      stage = {},
+      ...values
+    }: Partial<Competition> & { theme?: 'dark' | 'light'; stage?: object } = {},
   ) {
     const reads = who === DK;
-    const competition = () => ({
-      id: 'c1',
-      eventId: 'e1',
-      ownerTeam: 'AIRLAB',
-      name: 'Final',
-      slug: 'final-1f9c2e',
-      description: '',
-      entrantMode: 'individual',
-      teamMin: 0,
-      teamMax: 0,
-      status: 'running',
-      stages: [stage],
-      createdAt: '2026-09-20T10:00:00Z',
-      updatedAt: '2026-09-20T10:00:00Z',
-      publicResults: true,
-      latestResult: null,
-      unpublishedChanges: false,
-      seriesId: null,
-      scorePresets: [],
-      can,
-    });
+    competition = competitionCore(
+      {
+        id: 'c1',
+        eventId: 'e1',
+        ownerTeam: 'AIRLAB',
+        name: 'Final',
+        slug: 'final-1f9c2e',
+        description: '',
+        entrantMode: 'individual',
+        teamMin: 0,
+        teamMax: 0,
+        status: 'running',
+        stages: [
+          {
+            id: 'st1',
+            position: 1,
+            strategy: 'manual',
+            config: {},
+            configVersion: 1,
+            startsAt: '2026-10-02T15:00:00Z',
+            endsAt: '2026-10-02T18:00:00Z',
+            visibility: 'hidden',
+            updatedAt: READ_AT,
+            ...stage,
+          },
+        ],
+        createdAt: '2026-09-20T10:00:00Z',
+        updatedAt: '2026-09-20T10:00:00Z',
+        publicResults: true,
+        latestResult: null,
+        unpublishedChanges: false,
+        seriesId: null,
+        scorePresets: [],
+        can,
+        ...values,
+      } as Competition,
+      [
+        {
+          rank: 1,
+          entrantId: 'n1',
+          displayName: 'Abdurrahman Karaoğlu-Büyükçekmecelioğlu',
+          score: 40,
+          rawScore: 40,
+          entryId: 'x1',
+        },
+      ],
+    );
     const event = reads
       ? { ...EVENT, viewer: { via: 'privileged', can: decisions(VIEWER_KEYS, ['ticket.read']) } }
       : EVENT;
@@ -157,52 +173,42 @@ test.describe('Puan tablosunu kim görür', () => {
       '/v1/events': [event],
       '/v1/events/e1': event,
       '/v1/events/e1/competitions': (query: URLSearchParams) =>
-        query.get('lifecycle') ? [] : [competition()],
-      '/v1/competitions/c1': competition,
+        query.get('lifecycle') ? [] : [competition.get()],
+      '/v1/competitions/c1': competition.get,
       '/v1/competitions/c1/history': () => changes,
-      '/v1/competitions/c1/leaderboard': () => ({
-        competitionId: 'c1',
-        stageId: 'st1',
-        strategy: 'manual',
-        public: outside,
-        aheadOfPublic: true,
-        rows: [
-          {
-            rank: 1,
-            entrantId: 'n1',
-            displayName: 'Abdurrahman Karaoğlu-Büyükçekmecelioğlu',
-            score: 40,
-            rawScore: 40,
-            entryId: 'x1',
-          },
-        ],
-      }),
+      '/v1/competitions/c1/leaderboard': competition.leaderboard,
     });
     await listen(core, PORT);
     await prefer(page, theme);
     await signIn(page, baseURL, who);
     await page.route(
-      (url) => url.pathname.endsWith('/v1/competitions/c1/stages/st1'),
+      (url) => /\/v1\/competitions\/c1(\/|$)/.test(url.pathname),
       async (route) => {
-        const body = route.request().postDataJSON();
-        sent.push(body);
-        if (body.basedOn !== stage.updatedAt)
-          return route.fulfill({
-            status: 409,
-            contentType: 'application/problem+json',
-            json: { type: 'about:blank', title: 'Conflict', status: 409, code: 'stage_changed' },
-          });
-        stage = {
-          ...stage,
-          visibility: body.visibility,
-          freezeAt: body.freezeAt,
-          updatedAt: `2026-10-02T17:3${sent.length}:00.654321Z`,
+        const request = route.request();
+        if (request.method() === 'GET') return route.fallback();
+        const path = new URL(request.url()).pathname.split('/v1/competitions/c1')[1];
+        const body = request.postDataJSON();
+        const writes: Record<string, () => Competition> = {
+          '': () => competition.update(body),
+          '/start': () => competition.move('start'),
+          '/close': () => competition.move('close'),
+          '/reopen': () => competition.move('reopen'),
+          '/cancel': () => competition.cancel(body?.reason),
+          '/stages/st1': () => {
+            sent.push(body);
+            return competition.updateStage(body);
+          },
         };
-        outside =
-          body.visibility === 'frozen'
-            ? { state: 'frozen', audience: 'everyone', asOf: body.freezeAt }
-            : { state: 'live', audience: 'everyone', asOf: null };
-        return route.fulfill({ json: competition() });
+        try {
+          return await route.fulfill({ json: writes[path]() });
+        } catch (err) {
+          const { status, code, reason } = err as Refusal;
+          return route.fulfill({
+            status,
+            contentType: 'application/problem+json',
+            json: { type: 'about:blank', title: 'Refused', status, code, reason },
+          });
+        }
       },
     );
   }
@@ -231,7 +237,7 @@ test.describe('Puan tablosunu kim görür', () => {
   for (const theme of ['dark', 'light'] as const) {
     test(`donar, sonra açılır; 375, klavyeyle, ${theme}`, async ({ page, baseURL }) => {
       await page.setViewportSize({ width: 375, height: 812 });
-      await start(page, baseURL!, YK, MANAGES, theme);
+      await start(page, baseURL!, YK, MANAGES, { theme });
       await page.goto('/events/e1/competition');
       await expect(bar(page)).toContainText('Yalnız düzenleyenler görür.');
       await expect(bar(page)).toContainText('Bu tabloyu başkalarına gösterme');
@@ -305,30 +311,56 @@ test.describe('Puan tablosunu kim görür', () => {
     });
   }
 
-  test('başkasının seçimi ezilmeden önce gösterilir, 1280', async ({ page, baseURL }) => {
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await start(page, baseURL!, YK, MANAGES, 'light');
+  for (const width of [375, 1280]) {
+    test(`başkasının seçimi ezilmeden önce gösterilir, ${width}`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width, height: width === 375 ? 667 : 900 });
+      await start(page, baseURL!, YK, MANAGES, { theme: 'light' });
+      await page.goto('/events/e1/competition');
+      await change(page).click();
+      const drawer = page.getByRole('dialog', { name: 'Tabloyu kim görür' });
+      await drawer.getByRole('radio', { name: /Herkes, canlı/ }).check();
+      await drawer.getByLabel('Neden').fill('Salona yansıtılacak');
+      const theirs = { visibility: 'frozen', freezeAt: FROZEN_AT, reason: 'Sürpriz' };
+      const { stages } = competition.updateStage(theirs);
+      const keep = drawer.getByRole('button', { name: 'Kaydet' });
+      await keep.focus();
+      await page.keyboard.press('Enter');
+      const refusal = drawer.getByRole('alert');
+      await expect(refusal).toContainText('bu arada değişti');
+      await expect(refusal).toBeInViewport({ ratio: 1 });
+      await expect(keep).toBeFocused();
+      await expect(
+        drawer.getByText('Şimdi kayıtlı: Herkes, bir ana kadar (2 Eki 20:30)'),
+      ).toBeVisible();
+      await sound(page);
+      await keep.click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Göster' }).click();
+      await expect(drawer).toBeHidden();
+      expect(sent.map((one) => one.basedOn)).toEqual([READ_AT, stages![0].updatedAt]);
+    });
+  }
+
+  test('başlayınca, kapanınca, yeniden açılınca ve gizlenince satır da değişir', async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await start(page, baseURL!, YK, MANAGES, { status: 'open', stage: { visibility: 'live' } });
     await page.goto('/events/e1/competition');
-    await change(page).click();
-    const drawer = page.getByRole('dialog', { name: 'Tabloyu kim görür' });
-    await drawer.getByRole('radio', { name: /Herkes, canlı/ }).check();
-    await drawer.getByLabel('Neden').fill('Salona yansıtılacak');
-    stage = {
-      ...stage,
-      visibility: 'frozen',
-      freezeAt: FROZEN_AT,
-      updatedAt: '2026-10-02T17:20:00.111222Z',
-    };
-    await drawer.getByRole('button', { name: 'Kaydet' }).click();
-    await expect(drawer.getByRole('alert')).toContainText('bu arada değişti');
-    await expect(
-      drawer.getByText('Şimdi kayıtlı: Herkes, bir ana kadar (2 Eki 20:30)'),
-    ).toBeVisible();
-    await sound(page);
-    await drawer.getByRole('button', { name: 'Kaydet' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Göster' }).click();
-    await expect(drawer).toBeHidden();
-    expect(sent.map((one) => one.basedOn)).toEqual([READ_AT, '2026-10-02T17:20:00.111222Z']);
+    await expect(bar(page)).toContainText('Yarışma başlayınca herkes görür.');
+    await page.getByRole('button', { name: 'Başlat', exact: true }).click();
+    await expect(bar(page)).toContainText('Herkes görüyor.');
+    await expect(bar(page).getByRole('link')).toHaveAttribute('href', SITE);
+    await page.getByRole('switch', { name: /Herkese açık/ }).click();
+    await expect(bar(page)).toContainText('"Herkese açık" kapalı; tabloyu kimse görmez.');
+    await expect(bar(page).getByRole('link')).toHaveCount(0);
+    await page.getByRole('switch', { name: /Herkese açık/ }).click();
+    await expect(bar(page)).toContainText('Herkes görüyor.');
+    await page.getByRole('button', { name: 'Kapat', exact: true }).click();
+    await expect(bar(page)).toContainText('sonuç ilan edilmedi');
+    await page.getByRole('button', { name: 'Yeniden aç', exact: true }).click();
+    await expect(bar(page)).toContainText('Herkes görüyor.');
+    await fits(page);
   });
 
   test('yalnız görevli olan üye de seçer', async ({ page, baseURL }) => {
@@ -347,8 +379,6 @@ test.describe('Puan tablosunu kim görür', () => {
 
   test('yalnız okuyan durumu görür, seçemez; geçmişte eski ve yeni', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    stage = { ...stage, visibility: 'frozen', freezeAt: FROZEN_AT };
-    outside = { state: 'frozen', audience: 'everyone', asOf: FROZEN_AT };
     changes = [
       {
         id: 'h1',
@@ -366,7 +396,9 @@ test.describe('Puan tablosunu kim görür', () => {
         },
       },
     ];
-    await start(page, baseURL!, DK, READS);
+    await start(page, baseURL!, DK, READS, {
+      stage: { visibility: 'frozen', freezeAt: FROZEN_AT },
+    });
     await page.goto('/events/e1/competition');
     await expect(bar(page)).toContainText('Donmuş');
     await expect(bar(page)).toContainText('Bu tabloyu başkalarına gösterme');
@@ -379,9 +411,14 @@ test.describe('Puan tablosunu kim görür', () => {
   });
 
   test('puan tablosunu göstermeyen core’da ekran eskisi gibi', async ({ page, baseURL }) => {
-    await start(page, baseURL!, YK, MANAGES);
-    stage = { ...stage, visibility: undefined };
-    outside = undefined as never;
+    await start(page, baseURL!, YK, MANAGES, { stage: { visibility: undefined } });
+    await page.route(
+      (url) => url.pathname.endsWith('/v1/competitions/c1/leaderboard'),
+      (route) =>
+        route.fulfill({
+          json: { ...competition.leaderboard(), public: undefined, aheadOfPublic: undefined },
+        }),
+    );
     await page.goto('/events/e1/competition');
     await expect(page.getByRole('heading', { name: 'Sıralama' })).toBeVisible();
     await expect(page.getByLabel('Abdurrahman Karaoğlu-Büyükçekmecelioğlu: puan')).toBeVisible();

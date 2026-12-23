@@ -56,6 +56,9 @@ export const asksReason = ({ status }: Competition, ledger: CompetitionEntry[] |
 /** Whether a write may have gone through: its answer was lost, or is a server's failure. */
 export const unanswered = (err: unknown) => !(err instanceof ProblemError) || err.status >= 500;
 
+export const isStageChanged = (err: unknown) =>
+  err instanceof ProblemError && err.code === 'stage_changed';
+
 /** Why a drawer or a question of the scoring was refused. */
 export function scoringProblem(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message === REASON_REQUIRED) return REASON_REQUIRED;
@@ -108,6 +111,23 @@ export function useDrawerSave(opening: unknown) {
   }
   return { saving, error, setError, save };
 }
+
+/** Why a drawer was not saved, brought on screen: a phone's drawer is longer than the screen. */
+export function DrawerProblem({ children }: { children: string }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    line.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [children]);
+  return (
+    <p ref={line} role="alert" className="text-destructive scroll-my-4 text-sm">
+      {children}
+    </p>
+  );
+}
+
+/** Of a `stage_changed` after which the competition could not be read either. */
+export const CHANGED_UNREAD =
+  'Bu arada değişti ama güncel hâli okunamadı. Biraz sonra yeniden kaydet.';
 
 /** Why a result somebody may have seen changes. */
 export function ReasonField({
@@ -395,8 +415,11 @@ export function ScoringDrawer({
   open: boolean;
   onClose: () => void;
   onSaved: (competition: Competition) => void;
-  /** Reads the competition and its questions again: they changed under the drawer, or may have. */
-  onRefused: () => Promise<unknown>;
+  /**
+   * Reads the competition and its questions again: they changed under the drawer, or may have.
+   * Resolves to whether the competition was read.
+   */
+  onRefused: () => Promise<boolean>;
 }) {
   const notify = useNotify();
   const methods = methodsOf(strategies);
@@ -492,6 +515,10 @@ export function ScoringDrawer({
       return 'Yanıt gelmedi; puanlama değişmiş olabilir. Yeniden kaydedebilirsin.';
     const fields = err instanceof ProblemError ? err.fields.fields : undefined;
     const reason = reasonOf(err);
+    if (reason === 'stage_freeze_invalid') {
+      const at = stage.freezeAt ? ` (${when(stage.freezeAt)})` : '';
+      return `Tablonun donma anı${at} yeni tarihlerin dışında kalıyor. Önce Sıralama'daki "Değiştir" ile başka bir seçim yap, sonra tarihi kaydet.`;
+    }
     if (reason === 'item_config_invalid') return 'Bu kural, soruların şimdiki puanlarını almıyor.';
     if (reason === 'stage_config_invalid' && Array.isArray(fields)) {
       const names = fields
@@ -528,6 +555,7 @@ export function ScoringDrawer({
     // Had the scoring changed since, a date too, core refuses by the version: nobody's change is
     // written over unseen. The points go by the questions listed as losing theirs.
     const version = clear ? (questionsVersion ?? stage.configVersion) : stage.configVersion;
+    let reread = true;
     const done = await save(
       async () => {
         try {
@@ -545,7 +573,7 @@ export function ScoringDrawer({
         } catch (err) {
           if (reasonOf(err) === 'item_config_invalid') setRefused(method.id);
           if (err instanceof ProblemError && err.code === 'reason_required') setAsked(true);
-          await onRefused();
+          reread = await onRefused();
           throw err;
         }
         notify.success('Puanlama kaydedildi');
@@ -555,7 +583,9 @@ export function ScoringDrawer({
         why: (err) =>
           clear && unanswered(err)
             ? 'Yanıt gelmedi; puanlar silinmiş ve kural değişmiş olabilir. Yeniden kaydedebilirsin.'
-            : why(err),
+            : !reread && isStageChanged(err)
+              ? CHANGED_UNREAD
+              : why(err),
       },
     );
     if (done) onClose();
@@ -644,11 +674,7 @@ export function ScoringDrawer({
             onChange={(reason) => setDraft((typed) => ({ ...typed, reason }))}
           />
         ) : null}
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
+        {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         {clears && method ? (
           <div className="border-destructive/40 space-y-2 rounded-md border p-3">
             <p className="text-foreground text-sm break-words">
@@ -671,7 +697,10 @@ export function ScoringDrawer({
             </Button>
           </div>
         ) : null}
-        <SaveButton disabled={saving || !method}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</SaveButton>
+        {/* The keyboard stays on it while it waits */}
+        <SaveButton focusableWhenDisabled disabled={saving || !method}>
+          {saving ? 'Kaydediliyor…' : 'Kaydet'}
+        </SaveButton>
       </form>
     </Drawer>
   );

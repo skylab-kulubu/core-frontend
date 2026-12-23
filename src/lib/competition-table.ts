@@ -19,6 +19,18 @@ const CHIPS: Record<TableView['state'], { kind: StatusChipKind; label: string }>
   published: { kind: 'active', label: 'İlan edildi' },
 };
 
+/**
+ * What core works the table outside out from (docs/competitions.md "Who sees the table"), beside
+ * the Event and the time; null for a core that shows none.
+ */
+export function tableRuleOf(competition: Competition): string | null {
+  const stage = stageOf(competition);
+  if (!stage?.visibility) return null;
+  const { status, publicResults, latestResult } = competition;
+  const { visibility, freezeAt } = stage;
+  return JSON.stringify([status, publicResults, latestResult?.version, visibility, freezeAt]);
+}
+
 /** Why nobody sees it: chosen so, not yet its time, or something else keeps it closed. */
 function hiddenText(competition: Competition): string {
   const { status, publicResults, latestResult } = competition;
@@ -33,6 +45,9 @@ function hiddenText(competition: Competition): string {
     return `Yarışma başlayınca herkes görür.${freeze}`;
   }
   // core does not say which: neither is the Competition's own
+  if (status === 'closed' && !latestResult)
+    // One closed before core kept the moment of it has no last table
+    return 'Tabloyu kimse görmez: etkinlik yayında değil, sitedeki sonuç sayfaları kapalı ya da kapanış saati kayıtlı değil.';
   return 'Etkinlik yayında değil ya da sitedeki sonuç sayfaları kapalı; tabloyu kimse görmez.';
 }
 
