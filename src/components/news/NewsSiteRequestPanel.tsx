@@ -2,13 +2,14 @@
 
 import { Button } from '@skylab-kulubu/skylcn-ui';
 import { Check, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { SidePanel } from '@/components/chrome/SidePanel';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { useMediaInfo } from '@/components/news/NewsMediaFields';
 import { NewsPreview } from '@/components/news/NewsPreview';
 import { siteAnswerLine } from '@/components/news/NewsSiteRequests';
-import { useSiteAnswer } from '@/components/news/use-site-answer';
+import { useSiteAnswer, type SiteAsk } from '@/components/news/use-site-answer';
 import {
   newsApi,
   type NewsPeople,
@@ -95,21 +96,29 @@ export function NewsSiteRequestPanel({
   onClose: () => void;
   onPrev?: () => void;
   onNext?: () => void;
-  onAnswered: () => void;
-  onStale: (message: string) => void;
+  onAnswered: (answer: NewsSiteRequest) => Promise<void>;
+  onStale: (message: string, ask: SiteAsk) => Promise<void>;
 }) {
   const answer = useSiteAnswer({ onAnswered, onStale });
+  const line = `${useId()}-state`;
+  const told = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice) told.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [notice]);
   const siteName = request?.site.name || request?.site.key || '';
   const title = request ? request.title || KIND_UNTITLED[request.kind] : '';
-  const ask = request
+  const ask: SiteAsk | null = request
     ? {
         newsId: request.newsId,
         versionId: request.versionId,
         title,
         surface: request.site.key,
         siteName,
+        onSite: request.onSite,
+        focus: () => document.getElementById(line),
       }
     : null;
+  const error = ask ? answer.errorOf(ask) : null;
   const state = request ? SITE_REQUEST_STATE[request.state] : null;
   const reason = request ? siteRequestReason(request) : null;
   return (
@@ -123,7 +132,11 @@ export function NewsSiteRequestPanel({
       {request && ask ? (
         <>
           <div className="space-y-1">
-            <p className="text-foreground flex flex-wrap items-center gap-2 text-sm">
+            <p
+              id={line}
+              tabIndex={-1}
+              className="text-foreground focus-visible:ring-ring flex flex-wrap items-center gap-2 rounded-sm text-sm outline-hidden focus-visible:ring-2"
+            >
               {KIND_LABEL[request.kind]} · {teamLabel(request.ownerTeam)}
               <StatusChip kind={state?.chip ?? 'neutral'} label={state?.label ?? request.state} />
             </p>
@@ -140,7 +153,7 @@ export function NewsSiteRequestPanel({
             ) : null}
           </div>
           {notice ? (
-            <p role="status" className={`text-warning ${TEXT_SECONDARY}`}>
+            <p ref={told} role="status" className={`text-warning scroll-my-4 ${TEXT_SECONDARY}`}>
               {notice}
             </p>
           ) : null}
@@ -177,11 +190,7 @@ export function NewsSiteRequestPanel({
               <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
                 YK onaylarsa yayımlanır. O zamana kadar yanıtını değiştirebilirsin.
               </p>
-              {answer.error ? (
-                <p role="alert" className={`text-destructive ${TEXT_SECONDARY}`}>
-                  {answer.error}
-                </p>
-              ) : null}
+              {error ? <DrawerProblem>{error}</DrawerProblem> : null}
             </div>
           ) : null}
           <AskedVersion request={request} />

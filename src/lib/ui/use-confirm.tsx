@@ -184,6 +184,11 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
   // Until core answers or stalls, the reader cannot leave: the result belongs here
   const locked = pending && !stalled;
   const alert = error ?? (stalled ? STALLED_TEXT : null);
+  // On a phone a long question is taller than the screen, and its button far below the line
+  const alertLine = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (alert) alertLine.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [alert, answers, pending]);
   const dialog = (
     <Dialog
       open={open}
@@ -211,8 +216,9 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
           ) : null}
           {alert ? (
             <p
+              ref={alertLine}
               role="alert"
-              className="border-destructive/30 bg-destructive/10 text-destructive mt-3 rounded-md border px-3 py-2 text-[13px]/5"
+              className="border-destructive/30 bg-destructive/10 text-destructive mt-3 scroll-my-4 rounded-md border px-3 py-2 text-[13px]/5"
             >
               {alert}
             </p>

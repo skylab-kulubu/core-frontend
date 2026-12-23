@@ -109,6 +109,19 @@ export type NewsSurfaceRequest = {
   note?: string;
 };
 
+/**
+ * What YK's approval would do now with one of the version's surfaces. `not_needed` is the owner
+ * Team's own site or everyone's surface, `not_asked` another Team's nobody asked.
+ */
+export type NewsSurfaceOutcome = {
+  surface: string;
+  answer: NewsSurfaceRequestState | 'not_needed' | 'not_asked';
+  /** An approval now leaves the surface out. */
+  drops: boolean;
+  /** The caller may accept or decline for the site now; for YK also where none is needed. */
+  canAnswer: boolean;
+};
+
 export type NewsVersion = NewsContent & {
   id: string;
   newsId: string;
@@ -140,6 +153,8 @@ export type NewsVersion = NewsContent & {
   featuredEndedAt?: string;
   /** The other Teams' sites it asks for: on the waiting version alone; newer core only. */
   surfaceRequests?: NewsSurfaceRequest[];
+  /** One for each surface, in order: only while the version waits for YK, from a newer core. */
+  surfaceOutcomes?: NewsSurfaceOutcome[];
 };
 
 /** What core's `can` says the caller may do with the News now: a hint for the buttons. */

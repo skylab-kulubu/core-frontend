@@ -2,7 +2,7 @@
 
 import { Button, DataListTitle, Notice, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { RefreshCw, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { ListPage } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
@@ -11,6 +11,7 @@ import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { StateCard } from '@/components/chrome/StateCard';
 import { panelNeighbours } from '@/components/chrome/SidePanel';
 import { StatusChip } from '@/components/chrome/StatusChip';
+import { FlashNotice } from '@/components/news/FlashNotice';
 import { readNewsList } from '@/components/news/NewsList';
 import { NewsSiteRequestPanel } from '@/components/news/NewsSiteRequestPanel';
 import { NewsTabs } from '@/components/news/NewsTabs';
@@ -119,20 +120,25 @@ export function NewsQueue() {
   const [requests, setRequests] = useState<NewsSiteRequest[]>([]);
   const [requestsFailed, setRequestsFailed] = useState<string | null>(null);
   // What changed under the person while they answered a site's request
-  const [flash, setFlash] = useState<string | null>(null);
+  const [flash, setFlash] = useState<{ id: string; text: string } | null>(null);
+  // An answer that comes late, behind a newer read, is not shown
+  const reading = useRef(0);
 
   const readRequests = useCallback(async () => {
     if (!asksSites) {
       setRequests([]);
       return;
     }
+    const turn = (reading.current += 1);
     try {
       const answer = await newsApi.siteRequests();
+      if (turn !== reading.current) return;
       setRequests(answer.items ?? []);
       setPeople((current) => ({ ...current, ...answer.people }));
       setRequestsFailed(null);
       setNow(new Date());
     } catch (error) {
+      if (turn !== reading.current) return;
       setRequestsFailed(newsProblemMessage(error, 'Site istekleri yüklenemedi'));
     }
   }, [asksSites]);
@@ -229,6 +235,14 @@ export function NewsQueue() {
     return <StateCard title="Haber ve duyuru yazımı kapalı" />;
   }
   if (capabilities.status === 'ready' && !visible) return <Forbidden pageTitle={NEWS_AREA_TITLE} />;
+
+  const ofOpened = opened !== null && flash?.id === requestId(opened);
+  const strayFlash = ofOpened ? null : flash?.text;
+  /** Opens another request, or none: what was said of the one before goes with it. */
+  const show = (panel: string | null | undefined) => {
+    setFlash(null);
+    setParams({ panel: panel ?? null });
+  };
 
   const loading = capabilities.status === 'loading' || rows === null;
   const readOnly = Boolean(news && !decidesSome(news));
@@ -340,8 +354,14 @@ export function NewsQueue() {
   ];
 
   const filtered = Boolean(params.q.trim()) || filter !== 'all';
+  const nothing = shown.length === 0;
+  // Without the requests an empty list says nothing of them: the failure is the page's answer
+  const requestsMissing =
+    requestsFailed && nothing && (filter === 'all' || filter === 'site') ? requestsFailed : null;
   const empty = failed ? (
     <EmptyState kind="failed" title={failed} onRetry={() => void load()} />
+  ) : requestsMissing ? (
+    <EmptyState kind="failed" title={requestsMissing} onRetry={() => void readRequests()} />
   ) : filtered ? (
     <EmptyState kind="no-results" onClear={() => setParams({ q: '', view: 'all' })} />
   ) : (
@@ -360,15 +380,15 @@ export function NewsQueue() {
         </>
       }
       summary={
-        readOnly || requestsFailed || (flash && !opened) ? (
+        readOnly || (requestsFailed && !requestsMissing) || strayFlash ? (
           <div className="flex flex-col gap-2">
             {readOnly ? (
               <Notice tone="info" title="Salt okur">
                 <p className={TEXT_SECONDARY}>Kararları YK ve ekiplerin liderleri verir.</p>
               </Notice>
             ) : null}
-            {flash && !opened ? <Notice tone="warning" title={flash} /> : null}
-            {requestsFailed ? (
+            {strayFlash ? <FlashNotice title={strayFlash} /> : null}
+            {requestsFailed && !requestsMissing ? (
               <Notice
                 tone="danger"
                 title={requestsFailed}
@@ -416,7 +436,7 @@ export function NewsQueue() {
         onPageSize: (size) => setParams({ size }),
       }}
     >
-      {!loading && (failed || shown.length === 0) ? (
+      {!loading && (failed || nothing) ? (
         empty
       ) : (
         <DataList
@@ -428,8 +448,7 @@ export function NewsQueue() {
           }
           onRowSelect={(row) => {
             if (row.type !== 'site') return;
-            setFlash(null);
-            setParams({ panel: row.id });
+            show(row.id);
           }}
           rowLabel={(row) =>
             row.type === 'site' ? `${rowTitle(row)} · ${row.request.site.name}` : rowTitle(row)
@@ -442,17 +461,22 @@ export function NewsQueue() {
         <NewsSiteRequestPanel
           request={opened}
           people={people}
-          notice={flash}
-          onClose={() => setParams({ panel: null })}
-          onPrev={beside.prev ? () => setParams({ panel: beside.prev }) : undefined}
-          onNext={beside.next ? () => setParams({ panel: beside.next }) : undefined}
-          onAnswered={() => {
+          notice={ofOpened ? (flash?.text ?? null) : null}
+          onClose={() => show(null)}
+          onPrev={beside.prev ? () => show(beside.prev) : undefined}
+          onNext={beside.next ? () => show(beside.next) : undefined}
+          onAnswered={async (answer) => {
             setFlash(null);
-            void readRequests();
+            setRequests((held) =>
+              held.map((row) =>
+                requestId(row) === requestId(answer) ? { ...row, ...answer } : row,
+              ),
+            );
+            await readRequests();
           }}
-          onStale={(message) => {
-            setFlash(message);
-            void readRequests();
+          onStale={async (message, ask) => {
+            setFlash({ id: `${ask.newsId}:${ask.surface}`, text: message });
+            await readRequests();
           }}
         />
       ) : null}

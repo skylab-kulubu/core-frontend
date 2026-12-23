@@ -24,7 +24,10 @@ import {
   newsBase,
   newsCapabilities,
   newsProblemMessage,
+  sameWaiting,
   showsNews,
+  withAnswer,
+  withSites,
 } from '@/lib/news-ui';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -116,7 +119,14 @@ export function NewsEditorPage({
   // answer keeps those last read
   const keepSends = useCallback(
     (next: NewsView) =>
-      setView((held) => (next.emailSends || !held?.emailSends ? next : withSends(next, held))),
+      setView((held) => {
+        if (!held) return next;
+        const view = next.emailSends || !held.emailSends ? next : withSends(next, held);
+        // What the approval does with each site may be left out of a write's answer as well
+        return held.pending?.surfaceOutcomes && !view.pending?.surfaceOutcomes
+          ? withSites(view, { ...view, pending: held.pending })
+          : view;
+      }),
     [],
   );
   const refreshSends = useCallback(async () => {
@@ -129,6 +139,22 @@ export function NewsEditorPage({
     () => void refreshSends().catch(() => undefined),
     Boolean(view?.emailSends?.length),
   );
+
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  // The sites' answers alone, without opening the editor anew over what is being typed. Another
+  // version waiting is only told (`moved`), and shown when `take` asks for it
+  const refreshSites = useCallback(async ({ take = false } = {}) => {
+    const held = viewRef.current;
+    if (!held) return null;
+    const read = await newsApi.get(held.id);
+    const moved = !sameWaiting(held, read);
+    setView((now) => {
+      if (!now || (moved && !take)) return now;
+      return withSites(now, read, { moved });
+    });
+    return { moved, pending: read.pending };
+  }, []);
 
   const latest = view ? (view.draft ?? view.pending ?? view.live) : null;
   const title = view ? latest?.title || KIND_UNTITLED[kind] : KIND_NEW[kind];
@@ -197,6 +223,9 @@ export function NewsEditorPage({
         }}
         onChanged={keepSends}
         onRefreshSends={refreshSends}
+        onSiteAnswer={(answer) => setView((held) => (held ? withAnswer(held, answer) : held))}
+        onRefreshSites={refreshSites}
+        onFlash={setFlash}
         onReload={(message) => {
           setFlash(message ?? null);
           if (!recordId && view) setRecordId(view.id);

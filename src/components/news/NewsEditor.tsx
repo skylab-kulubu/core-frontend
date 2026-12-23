@@ -60,6 +60,7 @@ import { NewsLinksField } from '@/components/news/NewsLinksField';
 import { NoteField } from '@/components/news/NewsNoteField';
 import { NewsPreview, type NewsPreviewData } from '@/components/news/NewsPreview';
 import { NewsRemoveImageFields } from '@/components/news/NewsRemoveImageFields';
+import { FlashNotice } from '@/components/news/FlashNotice';
 import { NewsSiteRequests } from '@/components/news/NewsSiteRequests';
 import { RichTextEditor } from '@/components/news/RichTextEditor';
 import { useNewsOptions } from '@/components/news/use-news-options';
@@ -68,6 +69,8 @@ import {
   newsApi,
   type NewsCapabilities,
   type NewsKind,
+  type NewsSiteRequest,
+  type NewsSurfaceOutcome,
   type NewsSurfaceRequest,
   type NewsVersion,
   type NewsView,
@@ -118,14 +121,14 @@ import {
   asksSite,
   droppedSitesText,
   isStaleNews,
-  leavesAtApproval,
   newsProblemMessage,
+  NONE_ACCEPTED_TEXT,
+  noneAccepted,
+  outcomeText,
   personName,
   removableImages,
-  siteRequestReason,
   surfaceNamer,
   surfaceOptions,
-  surfaceStanding,
   teamLabel,
   viewStatuses,
 } from '@/lib/news-ui';
@@ -192,6 +195,8 @@ function isOwn(version: NewsVersion, userId: string | undefined): boolean {
 const NOTE_MISSING = new Error('note');
 /** An approval that would leave the record on no surface. */
 const SURFACE_MISSING = new Error('surface');
+/** An approval no site of which accepted: core would refuse it. */
+const NONE_ACCEPTED = new Error('none accepted');
 /** An action held back: what was typed could not be saved first. */
 const UNSAVED = new Error('unsaved');
 /** A narrowing that changes nothing. */
@@ -229,48 +234,34 @@ export function submitted(answer: NewsView, before: NewsView | null): string {
   return answer.pending?.state === 'leader_review' ? 'Lidere sunuldu' : 'Onaya sunuldu';
 }
 
-/** What the approval does with a Team's site, under its name in YK's question. */
-function siteStandingText(
-  key: string,
-  requests: readonly NewsSurfaceRequest[],
-  news: NewsCapabilities,
-  ownerTeamId: string | null,
-): { text: string; leaves: boolean } | null {
-  const standing = surfaceStanding(key, requests, news, ownerTeamId);
-  if (!standing) return null;
-  const request = requests.find((row) => row.surface === key);
-  const reason = request ? siteRequestReason(request) : null;
-  const text = {
-    accepted: 'Site kabul etti.',
-    waiting: 'Siteden yanıt bekleniyor. Şimdi onaylarsan burada yayımlanmaz.',
-    declined: `Site geri çevirdi${reason ? ` (${reason})` : ''}. Onaylarsan burada yayımlanmaz.`,
-    unasked: 'Bu siteye sorulmadı, karar senin.',
-  }[standing];
-  return { text, leaves: leavesAtApproval(standing) };
+/** What the approval would do with each site, as core said it last. */
+type SitesNow = { outcomes?: NewsSurfaceOutcome[]; requests: NewsSurfaceRequest[] };
+type ApprovalSites = {
+  now: SitesNow;
+  /** Asks core again and shows it in the question; a failed read leaves what was there. */
+  read: () => Promise<void>;
+  shown: (now: SitesNow) => void;
+};
+
+function sitesOf(version: NewsVersion): SitesNow {
+  return { outcomes: version.surfaceOutcomes, requests: version.surfaceRequests ?? [] };
 }
 
 /**
  * YK's terms in the approval: the surfaces asked for (narrowed, never widened), the time and the
  * featuring; what changed goes with the approval, what did not stays as written. A Team's site
- * says what it answered, read again as the question opens: core leaves out one that did not accept.
+ * says what core would do with it, read again as the question opens.
  */
 function ApprovalFields({
   asked,
-  requests: known,
-  versionId,
-  news,
-  ownerTeamId,
+  sites,
   surfaceName,
   featuring,
   newsId,
   onChange,
 }: {
   asked: ApprovalTerms;
-  /** The sites' answers as the page has them. */
-  requests: NewsSurfaceRequest[];
-  versionId: string;
-  news: NewsCapabilities;
-  ownerTeamId: string | null;
+  sites: ApprovalSites;
   surfaceName: (key: string) => string;
   featuring: boolean;
   /** The record decided: its own featuring is not counted against the limit. */
@@ -279,27 +270,28 @@ function ApprovalFields({
 }) {
   const ids = useId();
   const [terms, setTerms] = useState<ApprovalTerms>(asked);
-  const [requests, setRequests] = useState(known);
-  const asks = known.length > 0;
+  const [{ outcomes, requests }, setSites] = useState(sites.now);
   useEffect(() => {
-    if (!asks) return undefined;
-    let cancelled = false;
-    newsApi.get(newsId).then(
-      ({ pending }) => {
-        // Another version waits now: core refuses the approval and the page opens anew
-        if (!cancelled && pending?.id === versionId) setRequests(pending.surfaceRequests ?? []);
-      },
-      () => undefined,
-    );
+    sites.shown = setSites;
+    // An older core, and a version that does not wait for YK, says nothing of the sites
+    if (sites.now.outcomes) void sites.read();
     return () => {
-      cancelled = true;
+      sites.shown = () => undefined;
     };
-  }, [asks, newsId, versionId]);
+  }, [sites]);
   const standings = new Map(
-    asked.surfaces.map((key) => [key, siteStandingText(key, requests, news, ownerTeamId)]),
+    (outcomes ?? []).map((row) => [
+      row.surface,
+      {
+        leaves: row.drops,
+        text: outcomeText(
+          row,
+          requests.find((request) => request.surface === row.surface),
+        ),
+      },
+    ]),
   );
-  const noneLeft =
-    terms.surfaces.length > 0 && terms.surfaces.every((key) => standings.get(key)?.leaves);
+  const noneLeft = noneAccepted(terms.surfaces, outcomes);
   const set = (change: Partial<ApprovalTerms>) => {
     const next = { ...terms, ...change };
     setTerms(next);
@@ -313,12 +305,13 @@ function ApprovalFields({
         <legend className="text-muted-foreground mb-1 text-[13px]/5 font-medium">Yayın yeri</legend>
         {asked.surfaces.map((key) => {
           const standing = standings.get(key);
+          const text = standing?.text;
           return (
             <div key={key}>
               <label className="text-secondary-foreground flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={terms.surfaces.includes(key)}
-                  aria-describedby={standing ? `${ids}-${key}` : undefined}
+                  aria-describedby={text ? `${ids}-${key}` : undefined}
                   onCheckedChange={(checked) =>
                     set({
                       surfaces: checked
@@ -329,12 +322,12 @@ function ApprovalFields({
                 />
                 {nameOf(key)}
               </label>
-              {standing ? (
+              {text ? (
                 <p
                   id={`${ids}-${key}`}
-                  className={`pl-6 break-words ${standing.leaves ? 'text-warning' : 'text-subtle-foreground'} ${TEXT_SECONDARY}`}
+                  className={`pl-6 break-words ${standing?.leaves ? 'text-warning' : 'text-subtle-foreground'} ${TEXT_SECONDARY}`}
                 >
-                  {standing.text}
+                  {text}
                 </p>
               ) : null}
             </div>
@@ -342,7 +335,7 @@ function ApprovalFields({
         })}
         {noneLeft ? (
           <p className={`text-warning ${TEXT_SECONDARY}`}>
-            Seçili sitelerin hiçbiri kabul etmedi; bu hâliyle onaylanamaz.
+            Seçili yerlerin hiçbirinde yayımlanmaz; bu hâliyle onaylanamaz.
           </p>
         ) : null}
       </fieldset>
@@ -513,6 +506,9 @@ export function NewsEditor({
   onChanged,
   onReload,
   onRefreshSends,
+  onSiteAnswer,
+  onRefreshSites,
+  onFlash,
 }: {
   kind: NewsKind;
   /** The record as core answered it; null for a new one. */
@@ -527,6 +523,16 @@ export function NewsEditor({
   onReload: (flash?: string) => void;
   /** Reads where the News's e-mails stand, and nothing else: what is being typed stays. */
   onRefreshSends: () => Promise<void>;
+  /** Shows a site's answer just given. */
+  onSiteAnswer: (answer: NewsSiteRequest) => void;
+  /**
+   * Reads what the sites answered, and nothing else: what is being typed stays. `moved`: another
+   * version waits, or none; `take` shows that one's sites as well.
+   */
+  onRefreshSites: (options?: {
+    take?: boolean;
+  }) => Promise<{ moved: boolean; pending: NewsVersion | null } | null>;
+  onFlash: (flash: string) => void;
 }) {
   const notify = useNotify();
   const ids = useId();
@@ -741,11 +747,36 @@ export function NewsEditor({
     return () => window.clearTimeout(timer);
   }, [payload, ownerTeamId, editable, stopped, acting, persist]);
 
-  /** Opens the record anew after a change beside the draft, with what was typed saved first. */
-  async function reopen(message?: string) {
-    if (unsaved && !(await persist())) return;
+  /** Whether all that is typed now is in core's draft, the e-mail request included. */
+  async function allSaved(): Promise<boolean> {
+    if (!(await persist())) return false;
+    const { email } = formRef.current;
+    const held =
+      mails &&
+      !emailWritable(email, emailRole) &&
+      JSON.stringify(emailPayload(email)) !== JSON.stringify(savedRef.current.email ?? null);
+    return !held && !emailRefused();
+  }
+
+  /**
+   * Shows what the sites say now. The editor opens anew only when another version waits, with what
+   * was typed saved first; what cannot be saved stays on the page, beside the new answers.
+   */
+  async function sitesChanged(message?: string) {
+    if (message) onFlash(message);
+    try {
+      const read = await onRefreshSites();
+      if (!read?.moved) return;
+      if (editable && !(await allSaved())) {
+        await onRefreshSites({ take: true });
+        return;
+      }
+    } catch {
+      // The answer itself went through: the sites are read again with the next one
+      return;
+    }
     leaving.allowLeave();
-    onReload(message);
+    onReload(message ?? 'Bekleyen sürüm değişti. Güncel hâli yüklendi.');
   }
 
   function update(change: Partial<NewsForm>) {
@@ -876,6 +907,17 @@ export function NewsEditor({
     const terms: ApprovalTerms = { ...asked, surfaces: [...asked.surfaces] };
     const email = mails ? versionEmail(pending) : null;
     const answer: { mail: boolean | null } = { mail: null };
+    const sites: ApprovalSites = {
+      now: sitesOf(pending),
+      shown: () => undefined,
+      read: async () => {
+        const read = await onRefreshSites().catch(() => null);
+        // Another version waits now: core refuses the approval and the page opens anew
+        if (!read?.pending || read.moved || read.pending.id !== pending.id) return;
+        sites.now = sitesOf(read.pending);
+        sites.shown(sites.now);
+      },
+    };
     const passed: { email: ForwardEmail } = { email: { problem: FORWARD_COUNT_MISSING } };
     const questions = {
       approve: {
@@ -915,10 +957,7 @@ export function NewsEditor({
           {action === 'approve' ? (
             <ApprovalFields
               asked={asked}
-              requests={pending.surfaceRequests ?? []}
-              versionId={pending.id}
-              news={news}
-              ownerTeamId={view.ownerTeamId}
+              sites={sites}
               surfaceName={surfaceName}
               featuring={news.canApprove}
               newsId={view.id}
@@ -962,6 +1001,11 @@ export function NewsEditor({
         const text = note.value.trim();
         if (questions.required && !text) throw NOTE_MISSING;
         if (action === 'approve' && !terms.surfaces.length) throw SURFACE_MISSING;
+        if (action === 'approve' && noneAccepted(terms.surfaces, sites.now.outcomes)) {
+          // One may have accepted since: asked once more before it is refused here
+          await sites.read();
+          if (noneAccepted(terms.surfaces, sites.now.outcomes)) throw NONE_ACCEPTED;
+        }
         if (action === 'approve' && email && answer.mail === null) throw EMAIL_UNDECIDED;
         if (action === 'forward' && email && passed.email.problem)
           throw new EmailNotReady(passed.email.problem);
@@ -1007,6 +1051,8 @@ export function NewsEditor({
             onReload(newsProblemMessage(err, 'Karar kaydedilemedi'));
             return;
           }
+          if (err instanceof ProblemError && err.code === 'news_surface_not_accepted')
+            await sites.read();
           throw err;
         }
         leaving.allowLeave();
@@ -1018,11 +1064,13 @@ export function NewsEditor({
           ? 'Gerekçe yaz.'
           : err === SURFACE_MISSING
             ? 'En az bir yayın yeri bırak.'
-            : err === EMAIL_UNDECIDED
-              ? 'E-posta için karar ver: e-postayla ya da postasız yayınla.'
-              : err instanceof EmailNotReady
-                ? err.message
-                : newsProblemMessage(err, 'Karar kaydedilemedi'),
+            : err === NONE_ACCEPTED
+              ? NONE_ACCEPTED_TEXT
+              : err === EMAIL_UNDECIDED
+                ? 'E-posta için karar ver: e-postayla ya da postasız yayınla.'
+                : err instanceof EmailNotReady
+                  ? err.message
+                  : newsProblemMessage(err, 'Karar kaydedilemedi'),
     });
   }
 
@@ -1354,7 +1402,7 @@ export function NewsEditor({
 
   const notices = (
     <>
-      {flash ? <Notice tone="warning" title={flash} /> : null}
+      {flash ? <FlashNotice title={flash} /> : null}
       {stopped ? (
         <Notice
           tone="danger"
@@ -1581,7 +1629,11 @@ export function NewsEditor({
       view={view}
       news={news}
       surfaceName={surfaceName}
-      onReload={(message) => void reopen(message)}
+      onAnswered={(answer) => {
+        onSiteAnswer(answer);
+        return sitesChanged();
+      }}
+      onStale={(message) => sitesChanged(message)}
     />
   ) : null;
 

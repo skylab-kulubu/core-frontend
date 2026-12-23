@@ -2,17 +2,26 @@
 
 import { Button, Card } from '@skylab-kulubu/skylcn-ui';
 import { Check, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { useSiteAnswer, type SiteAsk } from '@/components/news/use-site-answer';
 import {
   newsApi,
   type NewsCapabilities,
   type NewsPeople,
+  type NewsSiteRequest,
   type NewsSurfaceRequest,
   type NewsView,
 } from '@/lib/api/news';
-import { SITE_REQUEST_STATE, leftSites, personName, siteRequestReason } from '@/lib/news-ui';
+import {
+  SITE_REQUEST_STATE,
+  declinedBefore,
+  leftSites,
+  personName,
+  siteRequestReason,
+  unaskedSites,
+} from '@/lib/news-ui';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 const WHEN = new Intl.DateTimeFormat('tr-TR', {
@@ -38,90 +47,129 @@ export function siteAnswerLine(
 }
 
 /**
- * The audit record's sites that do not show the published version (news-ui leftSites); none over
- * an older core, or while nothing was decided yet. A failed read shows none: the history says it.
+ * What the audit record says of the sites once nothing waits: those that do not show the published
+ * version (news-ui leftSites) and those that declined the one that came back (declinedBefore);
+ * none over an older core, or while nothing was decided yet. A failed read shows none: the
+ * history says it.
  */
 function useLeftSites(view: NewsView, enabled: boolean) {
-  const [left, setLeft] = useState<{ sites: NewsSurfaceRequest[]; people?: NewsPeople }>({
-    sites: [],
-  });
-  // Not at every autosave: the published version alone decides
-  const { id, publication, live } = view;
-  const shown = useRef({ live, publication });
-  shown.current = { live, publication };
+  const [left, setLeft] = useState<{
+    sites: NewsSurfaceRequest[];
+    declined: NewsSurfaceRequest[];
+    people?: NewsPeople;
+  }>({ sites: [], declined: [] });
+  // Not at every autosave: the versions decided alone say it
+  const { id, publication, live, pending, lastDecided } = view;
+  const shown = useRef({ live, publication, pending, lastDecided });
+  shown.current = { live, publication, pending, lastDecided };
   const liveNumber = live?.number;
+  const waits = Boolean(pending);
+  const backNumber = lastDecided?.number;
   useEffect(() => {
     if (!enabled) return undefined;
     let cancelled = false;
     newsApi.events(id).then(
       (list) => {
-        if (!cancelled)
-          setLeft({ sites: leftSites(shown.current, list.items ?? []), people: list.people });
+        if (cancelled) return;
+        const events = list.items ?? [];
+        const sites = leftSites(shown.current, events);
+        const declined = declinedBefore(shown.current, events).filter(
+          (row) => !sites.some((site) => site.surface === row.surface),
+        );
+        setLeft({ sites, declined, people: list.people });
       },
       () => undefined,
     );
     return () => {
       cancelled = true;
     };
-  }, [id, liveNumber, publication, enabled]);
+  }, [id, liveNumber, publication, waits, backNumber, enabled]);
   return left;
 }
 
 /**
  * Site yanıtları: what each Team's site a version asks for answered, with its reason, for whoever
- * reads the News. Who answers for the site (its Leaders, YK in their place) answers here too,
- * while the version waits for YK. For a published version, the sites that do not show it.
+ * reads the News. Who core lets answer for the site (its Leaders, YK in their place) answers here
+ * too, a site nobody asked included, while the version waits for YK. Once it is decided, the sites
+ * that do not show it or declined it.
  */
 export function NewsSiteRequests({
   view,
   news,
   surfaceName,
-  onReload,
+  onAnswered,
+  onStale,
 }: {
   view: NewsView;
   news: NewsCapabilities;
   surfaceName: (key: string) => string;
-  onReload: (flash?: string) => void;
+  /** Shows the answer and reads the sites again; what is being typed on the page stays. */
+  onAnswered: (answer: NewsSiteRequest) => Promise<void>;
+  onStale: (message: string) => Promise<void>;
 }) {
   const pending = view.pending;
   const requests = pending?.surfaceRequests ?? [];
   const decidedOnce = Boolean(view.live || (!pending && view.lastDecided));
   const left = useLeftSites(view, news.sites !== undefined && decidedOnce);
-  const answer = useSiteAnswer({ onAnswered: () => onReload(), onStale: onReload });
-  if (!requests.length && !left.sites.length) return null;
+  const answer = useSiteAnswer({ onAnswered, onStale });
+  const ids = useId();
+  const unasked = unaskedSites(pending);
+  if (!requests.length && !unasked.length && !left.sites.length && !left.declined.length)
+    return null;
 
-  const answers = (surface: string) =>
-    pending?.state === 'in_review' && Boolean(news.sites?.some((site) => site.key === surface));
-  const row = (request: NewsSurfaceRequest, people: NewsPeople | undefined, open: boolean) => {
-    const state = SITE_REQUEST_STATE[request.state];
-    const reason = siteRequestReason(request);
+  const showsLive = view.publication === 'live';
+  /** A site's line; without a request, one nobody asked. */
+  const row = (
+    surface: string,
+    request: NewsSurfaceRequest | null,
+    people: NewsPeople | undefined,
+    open: boolean,
+  ) => {
+    const state = request
+      ? (SITE_REQUEST_STATE[request.state] ?? { chip: 'neutral' as const, label: request.state })
+      : { chip: 'neutral' as const, label: 'Sorulmadı' };
+    const reason = request ? siteRequestReason(request) : null;
+    const line = `${ids}-${surface}`;
     const ask: SiteAsk = {
       newsId: view.id,
       versionId: pending?.id ?? '',
       title: pending?.title ?? '',
-      surface: request.surface,
-      siteName: surfaceName(request.surface),
+      surface,
+      siteName: surfaceName(surface),
+      onSite:
+        showsLive &&
+        Boolean((view.live?.approvedSurfaces ?? view.live?.surfaces)?.includes(surface)),
+      focus: () => document.getElementById(line),
     };
+    const answers =
+      open &&
+      Boolean(pending?.surfaceOutcomes?.some((one) => one.surface === surface && one.canAnswer));
+    const error = answer.errorOf(ask);
     return (
       <li
-        key={`${open ? 'pending' : 'live'}-${request.surface}`}
+        key={surface}
         className="border-border-subtle flex flex-wrap items-center gap-x-3 gap-y-2 border-t py-2 first:border-t-0 first:pt-0 last:pb-0"
       >
         <div className="min-w-48 flex-1 space-y-0.5">
-          <p className="text-foreground flex flex-wrap items-center gap-2 text-sm">
+          <p
+            id={open ? line : undefined}
+            tabIndex={open ? -1 : undefined}
+            className="text-foreground focus-visible:ring-ring flex flex-wrap items-center gap-2 rounded-sm text-sm outline-hidden focus-visible:ring-2"
+          >
             {ask.siteName}
-            <StatusChip kind={state?.chip ?? 'neutral'} label={state?.label ?? request.state} />
+            <StatusChip kind={state.chip} label={state.label} />
           </p>
           {reason ? (
             <p className={`text-secondary-foreground break-words ${TEXT_SECONDARY}`}>{reason}</p>
           ) : null}
           <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
-            {siteAnswerLine(request, people)}
+            {request ? siteAnswerLine(request, people) : 'Kabul edilmezse burada yayımlanmaz.'}
           </p>
+          {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         </div>
-        {open && answers(request.surface) ? (
+        {answers ? (
           <div className="flex flex-wrap gap-1.5">
-            {request.state === 'declined' ? null : (
+            {request?.state === 'declined' ? null : (
               <Button
                 type="button"
                 size="sm"
@@ -135,7 +183,7 @@ export function NewsSiteRequests({
                 Geri çevir
               </Button>
             )}
-            {request.state === 'accepted' ? null : (
+            {request?.state === 'accepted' ? null : (
               <Button
                 type="button"
                 size="sm"
@@ -157,22 +205,26 @@ export function NewsSiteRequests({
 
   return (
     <Card className="gap-2 p-3" role="region" aria-label="Site yanıtları">
-      {requests.length ? (
+      {requests.length || unasked.length ? (
         <>
           <p className="text-foreground text-sm font-medium">Site yanıtları</p>
-          <ul>{requests.map((request) => row(request, view.people, true))}</ul>
+          <ul>
+            {requests.map((request) => row(request.surface, request, view.people, true))}
+            {unasked.map((surface) => row(surface, null, view.people, true))}
+          </ul>
+        </>
+      ) : null}
+      {left.declined.length ? (
+        <>
+          <p className="text-foreground text-sm font-medium">Geri dönen sürümü kabul etmeyenler</p>
+          <ul>{left.declined.map((one) => row(one.surface, one, left.people, false))}</ul>
         </>
       ) : null}
       {left.sites.length ? (
         <>
           <p className="text-foreground text-sm font-medium">Yayında olmadığı siteler</p>
-          <ul>{left.sites.map((request) => row(request, left.people, false))}</ul>
+          <ul>{left.sites.map((one) => row(one.surface, one, left.people, false))}</ul>
         </>
-      ) : null}
-      {answer.error ? (
-        <p role="alert" className={`text-destructive ${TEXT_SECONDARY}`}>
-          {answer.error}
-        </p>
       ) : null}
       {answer.dialog}
     </Card>

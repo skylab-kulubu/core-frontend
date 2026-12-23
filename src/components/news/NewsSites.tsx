@@ -1,6 +1,6 @@
 'use client';
 
-import { DataListTitle, MenuItem, Notice, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
+import { Button, DataListTitle, MenuItem, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { Pin, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
@@ -12,6 +12,7 @@ import { StateCard } from '@/components/chrome/StateCard';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { NoteField } from '@/components/news/NewsNoteField';
+import { FlashNotice } from '@/components/news/FlashNotice';
 import { NewsTabs } from '@/components/news/NewsTabs';
 import { ProblemError } from '@/lib/api/core';
 import {
@@ -36,7 +37,7 @@ import {
   sitesLabel,
   teamLabel,
 } from '@/lib/news-ui';
-import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useListParams } from '@/lib/ui/use-list-params';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -45,7 +46,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** core's longest pin, and the one the question starts with. */
 export const PIN_MAX_DAYS = 30;
 const PIN_DEFAULT_DAYS = 7;
-/** A hundred News a page; a site with more than these is read no further. */
+/** A hundred News a page: so many are read at once, the rest with "Daha fazla". */
 const MAX_PAGES = 5;
 
 const PIN_END_INVALID = new Error('until');
@@ -58,10 +59,13 @@ function day(raw?: string | null): string {
   return Number.isNaN(at.getTime()) ? '—' : DAY.format(at);
 }
 
-/** Everything on the site, the pinned ones first in the site's own order. */
-export async function readSite(surface: string): Promise<NewsSitePage> {
-  const first = await newsApi.siteNews(surface);
-  const items = [...(first.items ?? [])];
+/**
+ * What is on the site, the pinned ones first in the site's own order; `after` reads on from
+ * where an earlier read stopped.
+ */
+export async function readSite(surface: string, after?: NewsSitePage): Promise<NewsSitePage> {
+  const first = await newsApi.siteNews(surface, after?.nextCursor ?? undefined);
+  const items = [...(after?.items ?? []), ...(first.items ?? [])];
   let cursor = first.nextCursor;
   for (let page = 1; cursor && page < MAX_PAGES; page += 1) {
     const next = await newsApi.siteNews(surface, cursor);
@@ -126,6 +130,7 @@ export function NewsSites() {
   // A row taken off the site is gone with its menu: focus goes back to the list
   const list = useRef<HTMLDivElement>(null);
   const reading = useRef(0);
+  const [reads, setReads] = useState(false);
 
   const load = useCallback(async () => {
     if (!siteKey) return;
@@ -145,6 +150,20 @@ export function NewsSites() {
     setFlash(null);
     void load();
   }, [load]);
+
+  /** Reads on past the News read at once. */
+  async function readOn(from: { key: string; data: NewsSitePage }) {
+    const turn = (reading.current += 1);
+    setReads(true);
+    try {
+      const data = await readSite(from.key, from.data);
+      if (turn === reading.current) setPage({ key: from.key, data });
+    } catch (error) {
+      notify.error(newsProblemMessage(error, 'Sitedeki haberler yüklenemedi'));
+    } finally {
+      setReads(false);
+    }
+  }
 
   const data = page && page.key === siteKey ? page.data : null;
   const shown = useMemo(
@@ -181,6 +200,8 @@ export function NewsSites() {
       setFlash(null);
       notify.success(done);
     } catch (err) {
+      // Someone pinned meanwhile: the list behind the question shows which three
+      if (err instanceof ProblemError && err.code === 'news_pin_limit') await load();
       if (!(err instanceof ProblemError) || err.status !== 404) throw err;
       setFlash('Site bu arada değişti. Güncel hâli yüklendi.');
     }
@@ -346,13 +367,30 @@ export function NewsSites() {
       summary={
         flash || pins ? (
           <div className="flex flex-col gap-2">
-            {flash ? <Notice tone="warning" title={flash} /> : null}
+            {flash ? <FlashNotice title={flash} /> : null}
             {pins ? (
               <p
                 className={`text-secondary-foreground inline-flex items-center gap-1.5 ${TEXT_SECONDARY}`}
               >
                 <Pin className="size-3.5 shrink-0" aria-hidden />
                 {siteName}: {pins.items.length}/{pins.limit} sabit haber
+              </p>
+            ) : null}
+            {page && data?.nextCursor ? (
+              <p
+                className={`text-secondary-foreground flex flex-wrap items-center gap-2 ${TEXT_SECONDARY}`}
+              >
+                İlk {data.items.length} kayıt listelendi.
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className={BUTTON_TEXT}
+                  pending={reads}
+                  onClick={() => void readOn(page)}
+                >
+                  Daha fazla
+                </Button>
               </p>
             ) : null}
           </div>
