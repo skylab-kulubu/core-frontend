@@ -5,6 +5,7 @@ import { Award as AwardIcon, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
@@ -346,11 +347,7 @@ export function PublishDrawer({
         </SaveButton>
       }
     >
-      {error ? (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      ) : null}
+      {error ? <DrawerProblem>{error}</DrawerProblem> : null}
       {preview && notes.length ? (
         <ul aria-label="İlandan önce" className="text-secondary-foreground space-y-1 text-sm">
           {notes.map((note) => (

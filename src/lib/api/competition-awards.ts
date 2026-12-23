@@ -37,11 +37,17 @@ export type AwardCertificate = {
   ticketId: string;
   recipientName: string;
   award: { awardId: string; title: string; rank?: number | null; teamName?: string };
-  status: string;
+  status: 'valid' | 'revoked';
   issuedAt: string;
   revokedAt?: string;
   mail?: CertificateMailState;
 };
+
+/** `queuedCount`: those being made now too. */
+export type AwardBatch = Pick<
+  CertificateBatch,
+  'id' | 'reason' | 'status' | 'queuedCount' | 'failedCount' | 'createdAt'
+> & { awardId: string };
 
 /** A Competition's Award certificates (core docs/award-certificates.md). */
 export type AwardCertificates = {
@@ -60,7 +66,8 @@ export type AwardCertificates = {
     templateName: string;
     source: string;
   }>;
-  batches: Array<Pick<CertificateBatch, 'id' | 'status' | 'queuedCount' | 'failedCount'>>;
+  /** Newest first, one for each Award or reissue; without their jobs. */
+  batches: AwardBatch[];
   /** Revoked ones too. */
   certificates: AwardCertificate[];
 };

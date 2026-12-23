@@ -94,6 +94,7 @@ import {
   useReadOf,
   type AdjustTarget,
 } from '@/components/scheduling/CompetitionAdjustments';
+import type { AwardCertificateRights } from '@/components/scheduling/CompetitionAwardCertificates';
 import { CompetitionAwards } from '@/components/scheduling/CompetitionAwards';
 import { CandidateList, useCandidates } from '@/components/scheduling/CompetitionCandidates';
 import {
@@ -544,6 +545,8 @@ function CompetitionForm({
   );
 }
 
+const NO_CERTIFICATE_RIGHTS: AwardCertificateRights = { bindTemplate: false, revoke: false };
+
 /**
  * The event's competitions (core's competition module, ADR-0068): one picked at a time with its
  * status steps, its table (ranks, scores typed in place, a correction asking why), a bar of the
@@ -554,6 +557,7 @@ export function CompetitionBoard({
   canManage = false,
   canArchive = false,
   canReadTickets = false,
+  certificateRights = NO_CERTIFICATE_RIGHTS,
   seriesEvent = null,
   eventDated,
   only = null,
@@ -569,6 +573,8 @@ export function CompetitionBoard({
   canArchive?: boolean;
   /** Reads the Event's tickets, so may download the ranking with the e-mails. */
   canReadTickets?: boolean;
+  /** The reader's rights in the Event's certificates; none with `only`. */
+  certificateRights?: AwardCertificateRights;
   /** The Event as its Series see it; null over a core without Series. */
   seriesEvent?: SeriesEvent | null;
   /** Whether the Event has a date, for when its staff's right ends; left out with `only`. */
@@ -1580,6 +1586,7 @@ export function CompetitionBoard({
               competition={current}
               board={board}
               canManage={manages}
+              certificateRights={certificateRights}
               nameOf={nameOf}
               onChanged={refresh}
             />

@@ -25,8 +25,18 @@ import { eventDecision } from '@/lib/use-app-can';
  * the old competitor list stay readable below while an event still has them.
  */
 export default function EventCompetitionPage() {
-  const { event, competitors, competitorsFailed, personById, canCompetitors, canTickets, reload } =
-    useEventWorkspace();
+  const {
+    event,
+    competitors,
+    competitorsFailed,
+    personById,
+    canMutate,
+    canCompetitors,
+    canTickets,
+    canBindCertificate,
+    canRevokeCertificate,
+    reload,
+  } = useEventWorkspace();
   const { place, retry } = useRetryFocus();
   const capabilities = useCapabilities();
   const { user } = useAuth();
@@ -50,6 +60,11 @@ export default function EventCompetitionPage() {
         canManage={canManage}
         canArchive={canArchive}
         canReadTickets={canTickets}
+        // Who edits the event chooses its certificate templates too (core)
+        certificateRights={{
+          bindTemplate: canMutate || canBindCertificate,
+          revoke: canRevokeCertificate,
+        }}
         seriesEvent={knowsSeries(capabilities) ? event : null}
         eventDated={personExpiry(event) !== null}
       />
