@@ -131,6 +131,7 @@ export function NewsSites() {
   const list = useRef<HTMLDivElement>(null);
   const reading = useRef(0);
   const [reads, setReads] = useState(false);
+  const [moreFailed, setMoreFailed] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!siteKey) return;
@@ -155,11 +156,12 @@ export function NewsSites() {
   async function readOn(from: { key: string; data: NewsSitePage }) {
     const turn = (reading.current += 1);
     setReads(true);
+    setMoreFailed(null);
     try {
       const data = await readSite(from.key, from.data);
       if (turn === reading.current) setPage({ key: from.key, data });
     } catch (error) {
-      notify.error(newsProblemMessage(error, 'Sitedeki haberler yüklenemedi'));
+      setMoreFailed(newsProblemMessage(error, 'Sitedeki haberler yüklenemedi'));
     } finally {
       setReads(false);
     }
@@ -391,6 +393,7 @@ export function NewsSites() {
                 >
                   Daha fazla
                 </Button>
+                {moreFailed ? <span role="alert">{moreFailed}</span> : null}
               </p>
             ) : null}
           </div>

@@ -108,7 +108,7 @@ describe('Sitemiz', () => {
   it('a Leader sees what their site shows, the pinned first; another Team’s News has no link', async () => {
     render(<NewsSitePage />);
     expect(await screen.findByText('Hackathon sonuçları')).toBeInTheDocument();
-    expect(newsApi.siteNews).toHaveBeenCalledWith('artlab');
+    expect(newsApi.siteNews).toHaveBeenCalledWith('artlab', undefined);
     const text = document.body.textContent ?? '';
     expect(text.indexOf('Atölye takvimi')).toBeLessThan(text.indexOf('Hackathon sonuçları'));
     expect(screen.getByText('ARTLAB: 1/3 sabit haber')).toBeInTheDocument();
@@ -141,6 +141,8 @@ describe('Sitemiz', () => {
     const save = within(question).getByRole('button', { name: 'Sabitle' });
     await user.click(save);
     expect(await within(question).findByRole('alert')).toHaveTextContent('3 sabit haber var');
+    // Someone else's pins: the list behind is read again
+    expect(newsApi.siteNews).toHaveBeenCalledTimes(2);
     const [id, surface, until] = (newsApi.pinOnSite as jest.Mock).mock.calls[0];
     expect([id, surface]).toEqual(['n1', 'artlab']);
     const days = (Date.parse(until) - Date.now()) / (24 * 60 * 60 * 1000);
@@ -181,11 +183,28 @@ describe('Sitemiz', () => {
     expect(newsApi.siteNews).toHaveBeenCalledTimes(2);
   });
 
+  it('reads on past the News read at once when asked', async () => {
+    const user = userEvent.setup();
+    const titled = (n: number) => item({ newsId: `s${n}`, title: `Haber ${n}` });
+    for (let n = 1; n <= 5; n += 1)
+      (newsApi.siteNews as jest.Mock).mockResolvedValueOnce(
+        site([titled(n)], { nextCursor: `c${n}` }),
+      );
+    render(<NewsSitePage />);
+    expect(await screen.findByText(/İlk 5 kayıt listelendi/)).toBeInTheDocument();
+    (newsApi.siteNews as jest.Mock).mockResolvedValueOnce(site([titled(6)]));
+    await user.click(screen.getByRole('button', { name: 'Daha fazla' }));
+    expect(await screen.findByText('Haber 6')).toBeInTheDocument();
+    expect(newsApi.siteNews).toHaveBeenLastCalledWith('artlab', 'c5');
+    expect(screen.getByText('Haber 1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Daha fazla' })).not.toBeInTheDocument();
+  });
+
   it('who answers for several sites picks one', async () => {
     capabilities = news({ sites: [ARTLAB, ARGE] });
     search = 'view=arge';
     render(<NewsSitePage />);
-    await waitFor(() => expect(newsApi.siteNews).toHaveBeenCalledWith('arge'));
+    await waitFor(() => expect(newsApi.siteNews).toHaveBeenCalledWith('arge', undefined));
     expect(screen.getByRole('button', { name: 'ARTLAB' })).toBeInTheDocument();
   });
 

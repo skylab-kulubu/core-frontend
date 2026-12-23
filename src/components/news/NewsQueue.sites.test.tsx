@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import NewsQueuePage from '@/app/(authorized)/(panel)/news/queue/page';
@@ -123,7 +123,13 @@ describe('What a Team’s site is asked', () => {
     expect(await within(side).findByText('Yirmi dört saat sürdü.')).toBeInTheDocument();
     expect(newsApi.siteRequestPreview).toHaveBeenCalledWith('n1', 'arge');
     expect(within(side).queryByRole('link')).not.toBeInTheDocument();
-    answers(request({ state: 'accepted', decidedBy: 'u1', decidedAt: '2026-12-23T09:00:00Z' }));
+    const taken = request({
+      state: 'accepted',
+      decidedBy: 'u1',
+      decidedAt: '2026-12-23T09:00:00Z',
+    });
+    answers(taken);
+    (newsApi.acceptForSite as jest.Mock).mockResolvedValue(taken);
     await user.click(within(side).getByRole('button', { name: 'Kabul et' }));
     expect(newsApi.acceptForSite).toHaveBeenCalledWith('n1', 'arge', 'v1');
     expect(await within(side).findByText('Kabul etti')).toBeInTheDocument();
@@ -131,6 +137,10 @@ describe('What a Team’s site is asked', () => {
     // The answer may still change until YK decides
     expect(button('Kabul et')).not.toBeInTheDocument();
     expect(button('Geri çevir')).toBeInTheDocument();
+    // The pressed button is gone: the keyboard is on the site's answer
+    await waitFor(() =>
+      expect(within(side).getByText('Kabul etti').closest('p[tabindex]')).toHaveFocus(),
+    );
   });
 
   it('declining asks why, and keeps what was typed when core does not take it', async () => {
@@ -152,7 +162,9 @@ describe('What a Team’s site is asked', () => {
       expect(within(question).getByRole('alert')).toHaveTextContent('Ekip bilgisi okunamadı'),
     );
     expect(within(question).getByLabelText('Gerekçe')).toHaveValue('Konu dışı');
-    answers(request({ state: 'declined', note: 'Konu dışı' }));
+    const refused = request({ state: 'declined', note: 'Konu dışı' });
+    answers(refused);
+    (newsApi.declineForSite as jest.Mock).mockResolvedValue(refused);
     await user.click(send);
     expect(newsApi.declineForSite).toHaveBeenLastCalledWith('n1', 'arge', 'v1', 'Konu dışı');
     expect(await screen.findByText('Gerekçe: Konu dışı')).toBeInTheDocument();
@@ -191,6 +203,49 @@ describe('What a Team’s site is asked', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('a list read before the answer does not undo it on screen', async () => {
+    const user = userEvent.setup();
+    search = 'panel=n1:arge';
+    render(<NewsQueuePage />);
+    const side = await panel();
+    let late: (value: unknown) => void = () => undefined;
+    (newsApi.siteRequests as jest.Mock)
+      .mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
+      .mockRejectedValue(new ProblemError(503, 'x'));
+    // The refresh is still on its way as they accept, and the read after the answer fails
+    await user.click(screen.getByRole('button', { name: 'Yenile', hidden: true }));
+    (newsApi.acceptForSite as jest.Mock).mockResolvedValue(request({ state: 'accepted' }));
+    await user.click(within(side).getByRole('button', { name: 'Kabul et' }));
+    expect(await within(side).findByText('Kabul etti')).toBeInTheDocument();
+    await act(async () => late({ items: [request()] }));
+    expect(within(side).getByText('Kabul etti')).toBeInTheDocument();
+  });
+
+  it('an error belongs to the request it was said for', async () => {
+    const user = userEvent.setup();
+    answers(request(), request({ newsId: 'n2', versionId: 'v2', title: 'İkinci haber' }));
+    search = 'panel=n1:arge';
+    const { rerender } = render(<NewsQueuePage />);
+    const side = await panel();
+    (newsApi.acceptForSite as jest.Mock).mockRejectedValue(new ProblemError(503, 'x'));
+    await user.click(within(side).getByRole('button', { name: 'Kabul et' }));
+    expect(await within(side).findByRole('alert')).toBeInTheDocument();
+    search = 'panel=n2:arge';
+    rerender(<NewsQueuePage />);
+    await waitFor(() => expect(within(side).queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it('warns before declining that the version on the site goes too', async () => {
+    const user = userEvent.setup();
+    answers(request({ onSite: true }));
+    search = 'panel=n1:arge';
+    render(<NewsQueuePage />);
+    await user.click(within(await panel()).getByRole('button', { name: 'Geri çevir' }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      'sitendeki önceki sürüm de kalkar',
+    );
+  });
+
   it('DK reads a request without the answers', async () => {
     capabilities = news({ writableTeams: [], reviewTeams: [], canReadAll: true, sites: [] });
     answers(request({ canAnswer: false }));
@@ -206,7 +261,9 @@ describe('What a Team’s site is asked', () => {
     const user = userEvent.setup();
     (newsApi.siteRequests as jest.Mock).mockRejectedValueOnce(new ProblemError(503, 'x'));
     render(<NewsQueuePage />);
-    await user.click(await screen.findByRole('button', { name: 'Tekrar dene' }));
+    const retry = await screen.findByRole('button', { name: 'Tekrar dene' });
+    expect(screen.queryByText('Onay bekleyen haber ya da duyuru yok')).not.toBeInTheDocument();
+    await user.click(retry);
     expect(
       await screen.findByRole('button', { name: 'Hackathon sonuçları · AR-GE' }),
     ).toBeInTheDocument();

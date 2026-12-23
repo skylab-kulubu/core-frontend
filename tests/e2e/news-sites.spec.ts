@@ -7,7 +7,8 @@ import * as shared from './support/stand-in';
  * Another Team's site in the news area, on a phone, by keyboard and with axe, against a stand-in
  * core that answers as core does: 404 for the News itself to the site's Leader, 409 once the
  * version changed. The Leader answers from the queue (where the notice's link leads) and tends
- * their site; YK approves with the sites' answers and the e-mail in one question.
+ * their site; YK accepts for a site nobody asked, and approves with the sites' answers and the
+ * e-mail in one question. What the approval does with each site is core's word (surfaceOutcomes).
  *
  *   E2E_CORE_PORT=48701 PLAYWRIGHT_BASE_URL=http://localhost:3000 \
  *     pnpm exec playwright test tests/e2e/news-sites.spec.ts --project=chromium
@@ -208,6 +209,7 @@ for (const theme of ['dark', 'light'] as const) {
     };
     await question.getByRole('button', { name: 'Geri çevir' }).press('Enter');
     await expect(side.getByText('Gerekçe: Afiş eksik')).toBeVisible();
+    await expect(side.locator('p[tabindex]')).toBeFocused();
     expect(writes).toEqual([
       {
         call: `POST ${BASE}/surface-requests/artlab/decline`,
@@ -228,6 +230,7 @@ for (const theme of ['dark', 'light'] as const) {
     };
     await side.getByRole('button', { name: 'Kabul et' }).press('Enter');
     await expect(side.getByRole('status')).toContainText('Bekleyen sürüm değişti');
+    await expect(side.getByRole('status')).toBeInViewport();
     await side.getByRole('button', { name: 'Kabul et' }).press('Enter');
     await expect(side.getByText('Kabul etti')).toBeVisible();
     expect(writes.at(-1)?.body).toEqual({ versionId: 'v2' });
@@ -307,6 +310,32 @@ for (const theme of ['dark', 'light'] as const) {
   }) => {
     news = ykNews;
     const email = { requested: true, audience: { all: true }, format: 'full' };
+    const requests: Record<string, unknown>[] = [
+      {
+        surface: 'artlab',
+        state: 'declined',
+        askedAt: '2026-12-20T09:00:00Z',
+        decidedAt: '2026-12-21T09:00:00Z',
+        note: 'Afiş eksik',
+      },
+    ];
+    const surfaces = ['ana-site', 'artlab', 'skydays'];
+    // core's rule: another Team's site that did not accept is left out, one nobody asked included
+    const drops = (surface: string) =>
+      surface !== 'ana-site' &&
+      !requests.some((row) => row.surface === surface && row.state === 'accepted');
+    const asked = () => ({
+      surfaceRequests: requests,
+      surfaceOutcomes: surfaces.map((surface) => ({
+        surface,
+        answer:
+          surface === 'ana-site'
+            ? 'not_needed'
+            : (requests.find((row) => row.surface === surface)?.state ?? 'not_asked'),
+        drops: drops(surface),
+        canAnswer: surface !== 'ana-site',
+      })),
+    });
     const pending = {
       id: 'v1',
       newsId: NEWS_ID,
@@ -318,17 +347,8 @@ for (const theme of ['dark', 'light'] as const) {
       title: REQUEST.title,
       summary: REQUEST.summary,
       body: '<p>Sergi bir hafta açık kaldı.</p>',
-      surfaces: ['ana-site', 'artlab', 'skydays'],
+      surfaces,
       email,
-      surfaceRequests: [
-        {
-          surface: 'artlab',
-          state: 'declined',
-          askedAt: '2026-12-20T09:00:00Z',
-          decidedAt: '2026-12-21T09:00:00Z',
-          note: 'Afiş eksik',
-        },
-      ],
     };
     const view: Record<string, unknown> = {
       id: NEWS_ID,
@@ -348,7 +368,10 @@ for (const theme of ['dark', 'light'] as const) {
       publication: 'none',
       can: { read: true, decide: true, approve: true },
     };
-    reads[BASE] = view;
+    const waits = () => {
+      reads[BASE] = { ...view, pending: { ...pending, ...asked() } };
+    };
+    waits();
     reads[`${BASE}/email/count`] = {
       audience: email.audience,
       counts: { members: 42, followers: 0, total: 42 },
@@ -358,7 +381,9 @@ for (const theme of ['dark', 'light'] as const) {
     };
     await open(page, baseURL!, theme, YK);
     await page.goto(`/news/${NEWS_ID}`);
-    await expect(page.getByRole('region', { name: 'Site yanıtları' })).toContainText('Afiş eksik');
+    const card = page.getByRole('region', { name: 'Site yanıtları' });
+    await expect(card).toContainText('Afiş eksik');
+    await expect(card.getByText('Sorulmadı')).toBeVisible();
     await clean(page, 'main');
     await page
       .getByRole('region', { name: 'Karar' })
@@ -366,13 +391,40 @@ for (const theme of ['dark', 'light'] as const) {
       .press('Enter');
     const dialog = page.getByRole('alertdialog');
     await expect(dialog.getByText(/Onaylarsan burada yayımlanmaz/)).toBeVisible();
-    await expect(dialog.getByText('Bu siteye sorulmadı, karar senin.')).toBeVisible();
+    await expect(
+      dialog.getByText('Bu siteye sorulmadı. Kabul etmezsen burada yayımlanmaz.'),
+    ).toBeVisible();
     await clean(page, '[role=alertdialog]');
+    await page.keyboard.press('Escape');
+    // YK accepts in the Team's place, and the approval no longer leaves the site out
+    const accept = `POST ${BASE}/surface-requests/skydays/accept`;
+    answers[accept] = () => {
+      const row = {
+        surface: 'skydays',
+        state: 'accepted',
+        askedAt: '2026-12-22T09:00:00Z',
+        decidedAt: '2026-12-22T09:00:00Z',
+      };
+      requests.push(row);
+      waits();
+      return [200, { ...REQUEST, ...row, site: SKYDAYS }];
+    };
+    await card.getByRole('button', { name: 'SkyDays: kabul et' }).press('Enter');
+    await expect(card.getByText('Kabul etti')).toBeVisible();
+    await expect(card.locator('p[tabindex]').filter({ hasText: 'SkyDays' })).toBeFocused();
+    expect(writes).toEqual([{ call: accept, body: { versionId: 'v1' } }]);
+    writes = [];
+    await page
+      .getByRole('region', { name: 'Karar' })
+      .getByRole('button', { name: 'Onayla' })
+      .press('Enter');
+    await expect(dialog.getByText('Site kabul etti.')).toBeVisible();
     const note = dialog.getByRole('textbox', { name: 'Not (isteğe bağlı)' });
     await note.fill('Uygun');
     const approve = dialog.getByRole('button', { name: 'Onayla' });
     await approve.press('Enter');
     await expect(dialog.getByRole('alert')).toContainText('E-posta için karar ver');
+    await expect(dialog.getByRole('alert')).toBeInViewport();
     expect(writes).toEqual([]);
     await dialog.getByRole('radio', { name: 'Postasız yayınla' }).press('Space');
     let refused = false;
@@ -381,7 +433,8 @@ for (const theme of ['dark', 'light'] as const) {
         refused = true;
         return [409, { status: 409, title: 'Conflict', code: 'news_surface_not_accepted' }];
       }
-      const live = { ...pending, state: 'live', approvedSurfaces: ['ana-site', 'skydays'] };
+      const kept = surfaces.filter((surface) => !drops(surface));
+      const live = { ...pending, state: 'live', approvedSurfaces: kept };
       const after = { ...view, pending: null, pendingState: undefined, live, state: 'live' };
       reads[BASE] = { ...after, publication: 'live', can: { read: true } };
       return [

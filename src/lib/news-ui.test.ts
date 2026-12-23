@@ -4,7 +4,8 @@ import type {
   NewsEvent,
   NewsSiteRequest,
   NewsSummary,
-  NewsSurfaceRequest,
+  NewsSurfaceOutcome,
+  NewsVersion,
   NewsView,
 } from '@/lib/api/news';
 import {
@@ -18,7 +19,11 @@ import {
   featuredCountText,
   hasDraftOverLive,
   isOverdue,
-  leavesAtApproval,
+  noneAccepted,
+  outcomeText,
+  sameWaiting,
+  unaskedSites,
+  withSites,
   leftSites,
   newsTabsFor,
   newsTodoRows,
@@ -34,7 +39,6 @@ import {
   siteTodoRow,
   surfaceNamer,
   surfaceOptions,
-  surfaceStanding,
   todoViewsFor,
   waitedText,
   waitingSince,
@@ -458,23 +462,37 @@ describe('another Team’s site', () => {
     ).toBe(false);
   });
 
-  it('tells how a site stands in the approval', () => {
-    const request = (state: NewsSurfaceRequest['state']): NewsSurfaceRequest => ({
-      surface: 'artlab',
-      state,
-      askedAt: '2026-12-20T09:00:00Z',
-    });
-    const at = (key: string, state?: NewsSurfaceRequest['state'], news = yk) =>
-      surfaceStanding(key, state ? [request(state)] : [], news, TEAM.id);
-    expect(at('artlab', 'waiting')).toBe('waiting');
-    expect(at('artlab', 'declined')).toBe('declined');
-    expect(at('artlab', 'accepted')).toBe('accepted');
-    expect(at('artlab')).toBe('unasked');
-    expect(at('ana-site')).toBeNull();
-    // The owner Team's own site, known where the person writes for that Team too
-    expect(at('artlab', undefined, { ...yk, writableTeams: leads.writableTeams })).toBeNull();
-    expect((['waiting', 'declined'] as const).every(leavesAtApproval)).toBe(true);
-    expect(leavesAtApproval('unasked') || leavesAtApproval('accepted')).toBe(false);
+  it('says what the approval does by core’s word, the answer only why', () => {
+    const text = (answer: NewsSurfaceOutcome['answer'], drops: boolean) =>
+      outcomeText({ answer, drops }, { state: 'declined', note: 'Konu dışı' });
+    expect(text('not_needed', false)).toBeNull();
+    expect(text('not_asked', false)).toBeNull();
+    expect(text('accepted', false)).toBe('Site kabul etti.');
+    expect(text('accepted', true)).toBe('Bu site artık haber alamıyor, burada yayımlanmaz.');
+    expect(text('not_asked', true)).toBe('Bu siteye sorulmadı. Kabul etmezsen burada yayımlanmaz.');
+    expect(text('declined', true)).toContain('Gerekçe: Konu dışı');
+    const outcomes: NewsSurfaceOutcome[] = [
+      { surface: 'artlab', answer: 'waiting', drops: true, canAnswer: true },
+      { surface: 'arge', answer: 'not_asked', drops: true, canAnswer: true },
+      { surface: 'ana-site', answer: 'not_needed', drops: false, canAnswer: false },
+    ];
+    expect(noneAccepted(['artlab', 'arge'], outcomes)).toBe(true);
+    expect(noneAccepted(['artlab', 'ana-site'], outcomes)).toBe(false);
+    expect(noneAccepted(['artlab'], undefined)).toBe(false);
+    expect(unaskedSites({ surfaceOutcomes: outcomes } as NewsVersion)).toEqual(['arge']);
+  });
+
+  it('takes the sites’ answers of the same version alone into the record shown', () => {
+    const view = (id: string, over: object = {}) =>
+      ({ pending: { id, state: 'in_review', title: id, ...over } }) as unknown as NewsView;
+    const held = view('v1', { title: 'Yazılan' });
+    const requests = [{ surface: 'artlab', state: 'accepted' }];
+    expect(
+      withSites(held, view('v1', { title: 'Başka', surfaceRequests: requests })).pending,
+    ).toMatchObject({ title: 'Yazılan', surfaceRequests: requests });
+    expect(withSites(held, view('v2'))).toBe(held);
+    expect(withSites(held, view('v2'), { moved: true }).pending?.id).toBe('v2');
+    expect(sameWaiting(held, view('v1', { state: 'approved' }))).toBe(false);
   });
 
   it('gives the reason, or says the News was taken off', () => {
