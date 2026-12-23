@@ -68,21 +68,25 @@ function ChromeTrail({ pathname }: { pathname: string }) {
 }
 
 /**
- * The top bar's row, as in the Azure portal and Entra: the trail on the left and, from md,
+ * The top bar's row, as in the Azure portal and Entra: the trail on the left and, from lg,
  * the search box: beside the trail, and in the middle once the row is wide enough for both; the
  * trail keeps the width a long one needs there, so no step goes as the window grows. The account
- * sits after it (AppShellActions). On phones the row is the trail alone; the search is a
- * magnifier beside the account.
+ * sits after it (AppShellActions). From md to lg, with the menu beside the page, a box and a long
+ * name in the account left the trail no room: the search is a magnifier. On phones the row is the
+ * trail alone; the magnifier is beside the account.
  *
  * skylcn-ui's AppShell header takes one node; a centred search slot belongs there.
  */
 function TopBar({ pathname }: { pathname: string }) {
   return (
-    <div className="grid min-w-0 items-center gap-3 md:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)] 2xl:grid-cols-[minmax(24rem,1fr)_minmax(14rem,26rem)_minmax(0,1fr)]">
+    <div className="grid min-w-0 items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)] 2xl:grid-cols-[minmax(24rem,1fr)_minmax(14rem,26rem)_minmax(0,1fr)]">
       <div className="@container min-w-0">
         <ChromeTrail pathname={pathname} />
       </div>
-      <div className="hidden md:block">
+      <div className="hidden md:block lg:hidden">
+        <SearchTrigger variant="icon" />
+      </div>
+      <div className="hidden lg:block">
         <SearchTrigger />
       </div>
     </div>
