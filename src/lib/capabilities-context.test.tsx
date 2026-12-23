@@ -6,6 +6,7 @@ import {
   CapabilitiesProvider,
   useCapabilities,
   useCorrectPendingAccessRequests,
+  useCorrectPendingReviewItems,
 } from '@/lib/capabilities-context';
 import { OPEN_REFRESH_INTERVAL_MS } from '@/lib/use-refresh-on-return';
 
@@ -88,6 +89,22 @@ describe('CapabilitiesProvider', () => {
       expect(get).toHaveBeenCalledTimes(2);
     } finally {
       jest.useRealTimers();
+    }
+  });
+
+  it('follows the page’s count of review items, and stays null without an open review', async () => {
+    const open = { id: 'r', closesAt: '2027-06-30T20:59:59Z', pendingItems: 5 };
+    const useBoth = () => ({ state: useCapabilities(), correct: useCorrectPendingReviewItems() });
+    for (const accessReview of [open, null]) {
+      get.mockResolvedValue({ ...MEMBER, accessReview });
+      const { result, unmount } = renderHook(useBoth, { wrapper });
+      await waitFor(() => expect(result.current.state.status).toBe('ready'));
+      act(() => result.current.correct(2));
+      expect(result.current.state).toEqual({
+        status: 'ready',
+        data: { ...MEMBER, accessReview: accessReview && { ...open, pendingItems: 2 } },
+      });
+      unmount();
     }
   });
 

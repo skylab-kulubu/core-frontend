@@ -47,6 +47,12 @@ export type SidebarNavigationContext = Readonly<{
    */
   accessRequestsVisible?: boolean;
   accessRequestsWaiting?: number;
+  /**
+   * An open access review is the person's to answer, or the reviews are on and they read every
+   * Group (Erişim gözden geçirme); `accessReviewsWaiting` is how many items wait for them.
+   */
+  accessReviewsVisible?: boolean;
+  accessReviewsWaiting?: number;
   /** core's `group.read` or a led Team: the management membership terms (Dönem devri). */
   managementTermsVisible?: boolean;
   /** core's `subjectRequest.manage`: the KVKK md. 11 register (ADMIN and YK, never DK). */
@@ -76,7 +82,7 @@ type Section = 'club' | 'settings';
 
 type NavigationLink = SidebarNavLink & {
   /** Kulüp yönetimi or the closed Ayarlar; none for the day's work at the top. */
-  section?: Section;
+  section?: Section | ((facts: NavigationFacts) => Section | undefined);
   /** More words Ctrl+K finds the page by, such as its old name. */
   keywords?: string;
   visibleWhen: (facts: NavigationFacts) => boolean;
@@ -231,6 +237,15 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     inSidebar: ({ privileged }) => privileged,
     under: '/my-teams',
   },
+  // Beside Dönem devri; a Leader, who has no Kulüp yönetimi, answers it as the day's work
+  {
+    href: '/access-reviews',
+    label: 'Erişim gözden geçirme',
+    section: ({ privileged }) => (privileged ? 'club' : undefined),
+    keywords: 'kalsın çıksın üyelik dönem',
+    visibleWhen: ({ context }) => context.accessReviewsVisible === true,
+    waiting: ({ context }) => context.accessReviewsWaiting,
+  },
   {
     href: '/seasons',
     label: 'Sezonlar',
@@ -265,7 +280,11 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
 
 const SECTION_LABELS: Record<Section, string> = { club: 'Kulüp yönetimi', settings: 'Ayarlar' };
 
-type VisibleLink = NavigationLink & { drawn: boolean; count?: number };
+type VisibleLink = Omit<NavigationLink, 'section'> & {
+  section?: Section;
+  drawn: boolean;
+  count?: number;
+};
 
 function visibleLinks(user: UserDto, context: SidebarNavigationContext): VisibleLink[] {
   const groups = user.groups ?? [];
@@ -279,6 +298,7 @@ function visibleLinks(user: UserDto, context: SidebarNavigationContext): Visible
   };
   return NAVIGATION_LINKS.filter((item) => item.visibleWhen(facts)).map((item) => ({
     ...item,
+    section: typeof item.section === 'function' ? item.section(facts) : item.section,
     drawn: item.inSidebar?.(facts) ?? true,
     count: item.waiting?.(facts),
   }));
@@ -347,6 +367,7 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   managedTeamsVisible: true,
   workspaceVisible: true,
   accessRequestsVisible: true,
+  accessReviewsVisible: true,
   managementTermsVisible: true,
   subjectRequestsVisible: true,
   mapRegionsVisible: true,

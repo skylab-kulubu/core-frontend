@@ -12,7 +12,10 @@ export type CapabilitiesState =
 
 const CapabilitiesContext = createContext<CapabilitiesState | null>(null);
 
-const PendingCorrection = createContext<(count: number) => void>(() => {});
+/** Puts what a page has just read in place of a hint; the same object back changes nothing. */
+type Correct = (change: (data: Capabilities) => Capabilities) => void;
+
+const Correction = createContext<Correct>(() => {});
 
 /**
  * Reads GET /v1/users/me/capabilities once per person while `enabled`; with
@@ -25,7 +28,7 @@ function useCapabilitiesRead(
   enabled: boolean,
   userId: string | undefined,
   live = false,
-): [CapabilitiesState, (count: number) => void] {
+): [CapabilitiesState, Correct] {
   const [state, setState] = useState<CapabilitiesState>({ status: 'loading' });
   const [round, setRound] = useState(0);
 
@@ -68,19 +71,17 @@ function useCapabilitiesRead(
 
   useRefreshOnReturn(() => setRound((n) => n + 1), enabled && live);
 
-  const correctPending = useCallback(
-    (count: number) =>
-      setState((shown) =>
-        shown.status !== 'ready' ||
-        shown.data.pendingAccessRequests === undefined ||
-        shown.data.pendingAccessRequests === count
-          ? shown
-          : { status: 'ready', data: { ...shown.data, pendingAccessRequests: count } },
-      ),
+  const correct = useCallback<Correct>(
+    (change) =>
+      setState((shown) => {
+        if (shown.status !== 'ready') return shown;
+        const data = change(shown.data);
+        return data === shown.data ? shown : { status: 'ready', data };
+      }),
     [],
   );
 
-  return [state, correctPending];
+  return [state, correct];
 }
 
 /**
@@ -94,11 +95,11 @@ export function CapabilitiesProvider({
   userId: string | undefined;
   children: ReactNode;
 }) {
-  const [state, correctPending] = useCapabilitiesRead(true, userId, true);
+  const [state, correct] = useCapabilitiesRead(true, userId, true);
   return (
-    <PendingCorrection.Provider value={correctPending}>
+    <Correction.Provider value={correct}>
       <CapabilitiesContext.Provider value={state}>{children}</CapabilitiesContext.Provider>
-    </PendingCorrection.Provider>
+    </Correction.Provider>
   );
 }
 
@@ -107,7 +108,30 @@ export function CapabilitiesProvider({
  * menu's badge follows a decision without another read. core's next answer replaces it.
  */
 export function useCorrectPendingAccessRequests(): (count: number) => void {
-  return useContext(PendingCorrection);
+  const correct = useContext(Correction);
+  return useCallback(
+    (count) =>
+      correct((data) =>
+        data.pendingAccessRequests === undefined || data.pendingAccessRequests === count
+          ? data
+          : { ...data, pendingAccessRequests: count },
+      ),
+    [correct],
+  );
+}
+
+/** The same for the open access review's items, core's `accessReview.pendingItems`. */
+export function useCorrectPendingReviewItems(): (count: number) => void {
+  const correct = useContext(Correction);
+  return useCallback(
+    (count) =>
+      correct((data) =>
+        !data.accessReview || data.accessReview.pendingItems === count
+          ? data
+          : { ...data, accessReview: { ...data.accessReview, pendingItems: count } },
+      ),
+    [correct],
+  );
 }
 
 /** The shared answer inside CapabilitiesProvider; outside one (a lone page) its own read. */
