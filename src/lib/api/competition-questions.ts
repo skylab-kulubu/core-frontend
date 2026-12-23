@@ -164,12 +164,6 @@ export const questionsApi = {
     coreFetch<CompetitionEntry[]>(`/v1/competitions/${encodeURIComponent(id)}/entries`, {
       cache: 'no-store',
     }),
-  /** A revoked verdict comes back as a new row; 409 `competition_conflict`: it already has. */
-  restoreVerdict: (id: string, entryId: string, reason: string) =>
-    coreFetch<CompetitionEntry>(
-      `/v1/competitions/${encodeURIComponent(id)}/entries/${encodeURIComponent(entryId)}/restore`,
-      { method: 'POST', body: JSON.stringify({ reason }) },
-    ),
 };
 
 const MANUAL = 'manual';
@@ -302,19 +296,36 @@ export const VERDICT_LABELS: Record<Verdict, string> = {
 export const isVerdict = (entry: CompetitionEntry): entry is VerdictEntry =>
   Boolean(entry.verdict && entry.itemId && entry.occurredAt);
 
-/**
- * The revoked verdicts that may come back: a submission counts once, so not one that is back
- * already, and of several rows of the same submission the last one alone.
- */
-export function restorable(entries: CompetitionEntry[]): ReadonlySet<string> {
+/** Of the rows one was brought back by, and the row itself, the last one alone. */
+function lastRows(entries: CompetitionEntry[]): CompetitionEntry[] {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  const submissionOf = (entry: CompetitionEntry) => {
+  const firstOf = (entry: CompetitionEntry) => {
     let first = entry;
     while (first.restoresId && byId.has(first.restoresId)) first = byId.get(first.restoresId)!;
     return first.id;
   };
   const last = new Map<string, CompetitionEntry>();
   // The ledger is oldest first
-  for (const entry of entries) if (isVerdict(entry)) last.set(submissionOf(entry), entry);
-  return new Set([...last.values()].filter((entry) => entry.revokedAt).map((entry) => entry.id));
+  for (const entry of entries) last.set(firstOf(entry), entry);
+  return [...last.values()];
+}
+
+const revokedIds = (entries: CompetitionEntry[]): ReadonlySet<string> =>
+  new Set(entries.filter((entry) => entry.revokedAt).map((entry) => entry.id));
+
+/**
+ * The revoked verdicts that may come back: a submission counts once, so not one that is back
+ * already, and of several rows of the same submission the last one alone.
+ */
+export const restorable = (entries: CompetitionEntry[]) =>
+  revokedIds(lastRows(entries.filter(isVerdict)));
+
+/**
+ * The revoked scores that may come back: core never replaces a live score with one unasked, so
+ * none of an Entrant who has one.
+ */
+export function restorableScores(entries: CompetitionEntry[]): ReadonlySet<string> {
+  const scores = entries.filter((entry) => typeof entry.points === 'number' && !entry.verdict);
+  const scored = new Set(scores.filter((one) => !one.revokedAt).map((one) => one.entrantId));
+  return revokedIds(lastRows(scores).filter((entry) => !scored.has(entry.entrantId)));
 }

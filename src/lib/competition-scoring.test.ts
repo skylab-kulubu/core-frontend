@@ -6,6 +6,7 @@ import {
   methodsOf,
   misfits,
   restorable,
+  restorableScores,
   settingsOf,
   type Question,
   type SettingsSchema,
@@ -172,6 +173,29 @@ describe('the verdicts that may come back', () => {
     expect([
       ...restorable([row('p', { points: 5, itemId: undefined, verdict: undefined, revokedAt })]),
     ]).toEqual([]);
+  });
+});
+
+describe('the scores that may come back', () => {
+  const revokedAt = '2026-12-23T12:00:00Z';
+  const row = (id: string, values = {}) => ({
+    id,
+    entrantId: 'n1',
+    points: 50,
+    recordedAt: '2026-12-23T11:00:00Z',
+    ...values,
+  });
+  const ids = (...rows: ReturnType<typeof row>[]) => [...restorableScores(rows)];
+  it('are the revoked ones of an Entrant without a live score, each once', () => {
+    expect(ids(row('a', { revokedAt }), row('b', { revokedAt }))).toEqual(['a', 'b']);
+    expect(ids(row('a', { revokedAt }), row('b'))).toEqual([]);
+    expect(ids(row('a', { revokedAt }), row('b', { entrantId: 'n2' }))).toEqual(['a']);
+    // Brought back and revoked again: the same score, not two
+    expect(ids(row('a', { revokedAt }), row('b', { restoresId: 'a', revokedAt }))).toEqual(['b']);
+    // A verdict is another matter, a live one too
+    const verdict = { points: null, itemId: 'q1', verdict: 'accepted', occurredAt: revokedAt };
+    expect(ids(row('a', { revokedAt }), row('v', verdict))).toEqual(['a']);
+    expect(ids(row('v', { ...verdict, revokedAt }))).toEqual([]);
   });
 });
 

@@ -2,7 +2,10 @@
 import type { ImportWarning, RefusedResult, ResultImport } from '@/lib/api/competition-imports';
 import type { CompetitionEntry } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
+import codes from './__fixtures__/result-import-codes.json';
 import {
+  REFUSED_CODES,
+  SKIPPED_CODES,
   fileProblemText,
   formatsOf,
   heldFile,
@@ -25,14 +28,14 @@ const refused = (code: string, item?: string): RefusedResult => ({
   rows: 1,
 });
 
-// core docs/competitions.md "Importing results": every code it refuses a result with
-it.each(
-  `entrant_not_found not_entrant entrant_ambiguous email_ambiguous entrant_inactive own_entrant
-  score_exists verdict_changed revoked_before duplicate_entrant points_invalid rank_invalid
-  time_invalid verdict_unknown verdict_outside_stage verdict_in_future verdict_time_required`.split(
-    /\s+/,
-  ),
-)('says why a result is refused with %s', (code) => {
+it('knows the codes core sends, no more and no less', () => {
+  expect([...REFUSED_CODES].sort()).toEqual([...codes.refused].sort());
+  expect([...SKIPPED_CODES].sort()).toEqual([...codes.skipped].sort());
+  for (const code of codes.warnings)
+    expect(warningText({ code, count: 2 } as ImportWarning)).not.toBeNull();
+});
+
+it.each(codes.refused)('says why a result is refused with %s', (code) => {
   for (const byQuestions of [false, true])
     expect(refusedText(refused(code), byQuestions)).not.toBe(
       refusedText(refused('a_new_code'), byQuestions),
@@ -45,7 +48,9 @@ it('names the question a Stage does not have', () => {
 });
 
 it('sends who counts a result that was taken back to where that is done', () => {
-  expect(refusedText(refused('revoked_before'), false)).toMatch(/puanı sıralamada elle yaz\.$/);
+  expect(refusedText(refused('revoked_before'), false)).toMatch(
+    /Geçerliyse Geçmiş'teki "Puan geçmişi"nden geri getir\.$/,
+  );
   expect(refusedText(refused('revoked_before'), true)).toMatch(/Gönderimler'den geri getir\.$/);
 });
 

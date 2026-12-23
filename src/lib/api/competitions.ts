@@ -452,6 +452,16 @@ export const competitionsApi = {
       `${competition(id)}/entries/${encodeURIComponent(entryId)}/revoke`,
       { method: 'POST', body: JSON.stringify({ reason }) },
     ),
+  /**
+   * Writes a revoked score or verdict again, as a new row with its reason. 409 `score_changed`: the
+   * Entrant has another live score by now (`current`), nothing is written; `competition_conflict`:
+   * the verdict is back already.
+   */
+  restoreEntry: (id: string, entryId: string, reason: string) =>
+    coreFetch<CompetitionEntry>(
+      `${competition(id)}/entries/${encodeURIComponent(entryId)}/restore`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+    ),
   entries: (id: string) => coreFetch<CompetitionEntry[]>(`${competition(id)}/entries`),
   /** Everyone added, those withdrawn or disqualified too (the leaderboard leaves them out). */
   entrants: (id: string) => coreFetch<Entrant[]>(`${competition(id)}/entrants`),

@@ -22,6 +22,7 @@ jest.mock('@/lib/api/competitions', () => ({
     listByEvent: jest.fn(),
     get: jest.fn(),
     revoke: jest.fn(),
+    restoreEntry: jest.fn(),
     entries: jest.fn(),
     entrants: jest.fn(),
     adjustments: jest.fn(),
@@ -41,7 +42,6 @@ jest.mock('@/lib/api/competition-questions', () => ({
     update: jest.fn(),
     addVerdict: jest.fn(),
     entries: jest.fn(),
-    restoreVerdict: jest.fn(),
   },
 }));
 
@@ -886,7 +886,7 @@ describe('a competition scored by its questions', () => {
         verdict('v3', { itemId: 'qB', restoresId: 'v2' }),
       ]);
       api.revoke.mockResolvedValue(verdict('v3'));
-      questions.restoreVerdict.mockResolvedValue(verdict('v4'));
+      api.restoreEntry.mockResolvedValue(verdict('v4'));
       const user = await show();
       await openMenu(user, 'Ada Lovelace', 'Gönderimler…');
       const drawer = await screen.findByRole('dialog', { name: 'Gönderimler' });
@@ -904,9 +904,7 @@ describe('a competition scored by its questions', () => {
       });
       await user.type(within(ask).getByLabelText('Neden'), 'Doğruymuş');
       await user.click(within(ask).getByRole('button', { name: 'Geri getir' }));
-      await waitFor(() =>
-        expect(questions.restoreVerdict).toHaveBeenCalledWith('c1', 'v1', 'Doğruymuş'),
-      );
+      await waitFor(() => expect(api.restoreEntry).toHaveBeenCalledWith('c1', 'v1', 'Doğruymuş'));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
 
       await user.click(
