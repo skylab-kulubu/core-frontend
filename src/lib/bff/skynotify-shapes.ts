@@ -42,6 +42,7 @@ export const SKYNOTIFY_SHAPES: readonly ApiShape[] = [
   shape('PATCH', `mail_tasks/${ID}/schedule`),
   shape('GET', `mail_queue/${ID}`),
   shape('GET', 'recipients/history'),
+  shape('GET', 'csv_downloads'),
   shape('GET', `form_mail_sources/${ID}`),
   shape('GET', 'news_sends/availability'),
   shape('POST', 'news_sends(?:/(?:preview|count|test))?'),
