@@ -17,6 +17,19 @@ describe('upstreamFor: core', () => {
     });
   });
 
+  it('passes a Team’s report, a member’s card and its files on', () => {
+    for (const path of [
+      '/v1/workspaces/t1/report',
+      '/v1/workspaces/t1/members/u1/progress',
+      '/v1/workspaces/t1/exports/attendance.xlsx',
+    ]) {
+      expect(upstreamFor('GET', `/api/bff/core${path}`, '?season=s1&scope=cv', CORE)).toEqual({
+        api: 'core',
+        url: `https://api.yildizskylab.com${path}?season=s1&scope=cv`,
+      });
+    }
+  });
+
   it('keeps an id the page encoded as it was encoded', () => {
     const answer = upstreamFor(
       'GET',
