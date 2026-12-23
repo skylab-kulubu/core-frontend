@@ -181,6 +181,12 @@ describe('coreProblemMessage for a bare 413', () => {
       'Dosya çok büyük: sunucu tek seferde en fazla 20 MB kabul ediyor.',
     );
   });
+
+  it('says the same once core codes it', () => {
+    expect(coreProblemMessage(problem(413, 'body_too_large', { max: 51 * 1024 * 1024 }))).toBe(
+      'Dosya çok büyük: sunucu tek seferde en fazla 20 MB kabul ediyor.',
+    );
+  });
 });
 
 describe('coreProblemMessage for a coded 413', () => {
