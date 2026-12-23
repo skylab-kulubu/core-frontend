@@ -39,7 +39,6 @@ import {
 import { ManualIssueDialog } from '@/components/certificates/ManualIssueDialog';
 import { EmptyState } from '@/components/chrome/PageState';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
-import { SaveButton } from '@/components/chrome/SaveButton';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { matchesQuery, paginateRows } from '@/lib/list-query';
 import { pickerMatch } from '@/lib/picker';
