@@ -18,6 +18,7 @@ import { coreProblemMessage } from '@/lib/core-problems';
 import { ruleText, seriesHref, seriesSection, type SeriesSection } from '@/lib/series-view';
 import { useNotify } from '@/lib/ui/use-notify';
 import { SeriesPeriods } from '../_parts/SeriesPeriods';
+import { SeriesPublicPage } from '../_parts/SeriesPublicPage';
 import { SeriesSettings } from '../_parts/SeriesSettings';
 import { SeriesTable } from '../_parts/SeriesTable';
 
@@ -174,7 +175,10 @@ export default function SeriesPage() {
             onArchive={() => archive(series)}
           />
         ) : (
-          <SeriesTable series={series} turn={turn} />
+          <>
+            <SeriesPublicPage series={series} />
+            <SeriesTable series={series} turn={turn} />
+          </>
         )}
       </div>
     </ObjectPage>

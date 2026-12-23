@@ -85,6 +85,41 @@ describe('A Series and who opens it', () => {
   });
 });
 
+describe('Its page on the site', () => {
+  const HREF = 'https://yildizskylab.com/seri/agc';
+  const page = () => screen.findByRole('region', { name: 'Sitedeki sayfa' });
+
+  it.each([
+    ['who sets it up', { manage: true, attach: true }],
+    ['who only reads', READER],
+  ])('is given to %s while the Series is public: read, copied and opened', async (_, can) => {
+    api.get.mockResolvedValue(seriesFixture({ can }));
+    const user = userEvent.setup();
+    render(<SeriesPage />);
+    const site = within(await page());
+    expect(site.getByText(HREF)).toBeInTheDocument();
+    expect(site.getByRole('link', { name: 'Herkese açık sayfa' })).toHaveAttribute('href', HREF);
+    await user.click(site.getByRole('button', { name: 'Bağlantıyı kopyala' }));
+    expect(await navigator.clipboard.readText()).toBe(HREF);
+  });
+
+  it('is not there for one that is not public, and the line says why', async () => {
+    api.get.mockResolvedValue(seriesFixture({ public: false }));
+    render(<SeriesPage />);
+    const site = await page();
+    expect(site).toHaveTextContent(/^Sitede görünmüyor: "Herkese açık" kapalı\.$/);
+    expect(within(site).queryByRole('link')).toBeNull();
+    expect(within(site).queryByRole('button')).toBeNull();
+  });
+
+  it.each(['slug', 'public'])('is not drawn over a core that gives no %s', async (field) => {
+    api.get.mockResolvedValue(seriesFixture({ [field]: undefined }));
+    render(<SeriesPage />);
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Sitedeki sayfa' })).toBeNull();
+  });
+});
+
 describe('Its table', () => {
   it('has the names as core gives them, the totals, and the Competitions it counts', async () => {
     render(<SeriesPage />);
