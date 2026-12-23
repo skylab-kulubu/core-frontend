@@ -216,7 +216,7 @@ it('archives one, and brings it back from Arşiv', async () => {
   // Who leads no Team has none to mail there
   expect(screen.queryByRole('menuitem', { name: 'E-postayla da gönder' })).not.toBeInTheDocument();
   await user.click(await screen.findByRole('menuitem', { name: 'Arşivle' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Not arşivlensin mi?' });
+  const dialog = await screen.findByRole('alertdialog', { name: 'Not arşivlensin mi?' });
   await user.click(within(dialog).getByRole('button', { name: 'Arşivle' }));
   await waitFor(() => expect(api.archive).toHaveBeenCalledWith('airlab', 'n1'));
   await waitFor(() => expect(mockUndoable).toHaveBeenCalled());

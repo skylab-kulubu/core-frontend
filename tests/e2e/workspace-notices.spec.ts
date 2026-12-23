@@ -172,7 +172,7 @@ test.describe('Ekip notları', () => {
       await page.setViewportSize(PHONE);
       await page.goto(OVERVIEW);
       await page.getByRole('button', { name: 'Not ekle' }).click();
-      await expect(page.getByRole('dialog', { name: 'Not ekle' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Not ekle', exact: true })).toBeVisible();
       expect(await violations(page, '[role=dialog]')).toEqual([]);
     });
   }
@@ -187,7 +187,7 @@ test.describe('Ekip notları', () => {
     await page.goto(OVERVIEW);
     await page.getByRole('button', { name: 'Not ekle' }).focus();
     await page.keyboard.press('Enter');
-    const drawer = page.getByRole('dialog', { name: 'Not ekle' });
+    const drawer = page.getByRole('dialog', { name: 'Not ekle', exact: true });
     await drawer.getByRole('textbox', { name: 'Not' }).focus();
     await page.keyboard.type('Salon değişti');
     await drawer.getByRole('button', { name: 'Ekle', exact: true }).focus();
