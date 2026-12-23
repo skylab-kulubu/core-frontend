@@ -19,7 +19,7 @@ on:
   pull_request:
   push:
     branches: [main, production]
-    tags: ['v*.*.*']
+    tags: ["v*.*.*"]
   workflow_dispatch:
 
 permissions:

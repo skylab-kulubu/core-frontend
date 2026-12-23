@@ -92,6 +92,7 @@ RUN test -n "$NEXT_PUBLIC_API_URL" \
     && test -n "$NEXT_PUBLIC_FORMS_ADMIN_URL" \
     && test -n "$NEXT_PUBLIC_MAIL_URL" \
     && test -n "$NEXT_PUBLIC_SHORT_ORIGIN" \
+    && test -n "$NEXT_PUBLIC_SITE_URL" \
     && pnpm run build
 
 FROM --platform=linux/amd64 node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
