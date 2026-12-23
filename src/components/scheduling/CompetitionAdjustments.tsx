@@ -47,13 +47,22 @@ type NameOf = (entrantId: string) => string;
 const REASON_REQUIRED = 'Neden gerekli.';
 const REASON_MAX = 1000;
 
-const when = (iso: string) =>
+export const when = (iso: string) =>
   new Date(iso).toLocaleString('tr-TR', {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
   });
+
+/** Under a reason: it stays with the record, so it holds nothing about a person's health. */
+export function ReasonNote({ id }: { id: string }) {
+  return (
+    <p id={id} className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+      Sağlık bilgisi yazma. Neden geçmişte kalır, silinmez.
+    </p>
+  );
+}
 
 /** core's reason for a refused correction, with the codes the panel can say better. */
 function adjustmentProblem(err: unknown, fallback: string): string {
@@ -80,35 +89,13 @@ function adjustmentProblem(err: unknown, fallback: string): string {
 
 const POINTS_REQUIRED = 'Puan sıfırdan büyük, en çok üç ondalıklı bir sayı olmalı.';
 
-/**
- * The names of a competition's entrants: those of the ranking and, while `active`, those who left
- * it (withdrawn, disqualified), whose rows are in the histories.
- */
-export function useEntrantNames(
-  competitionId: string | null,
-  rows: LeaderboardRow[],
-  active: boolean,
-): NameOf {
-  const [entrants, setEntrants] = useState<Entrant[]>([]);
-  useEffect(() => {
-    if (!active || !competitionId) return;
-    let left = false;
-    competitionsApi
-      .entrants(competitionId)
-      .then((found) => {
-        if (!left) setEntrants(found);
-      })
-      // A history without a name says "Katılımcı"
-      .catch(() => undefined);
-    return () => {
-      left = true;
-    };
-  }, [competitionId, active]);
-  return (id) =>
+/** The names of a competition's entrants, those who left its ranking too. */
+export const namesOf =
+  (entrants: Entrant[], rows: LeaderboardRow[]): NameOf =>
+  (id) =>
     rows.find((row) => row.entrantId === id)?.displayName ??
     entrants.find((entrant) => entrant.id === id)?.displayName ??
     'Katılımcı';
-}
 
 type Read<T> = {
   found: T | null;
@@ -125,7 +112,7 @@ type Read<T> = {
  * A read shown on the page: anew whenever `turn` or `also` changes, an older answer that comes
  * late left out.
  */
-function useRead<T>(
+export function useRead<T>(
   load: () => Promise<T>,
   active: boolean,
   turn: unknown,
@@ -135,7 +122,13 @@ function useRead<T>(
   const [error, setError] = useState<unknown>(null);
   const [fresh, setFresh] = useState(false);
   const latest = useRef(0);
+  // What is on the page now: a write that ends after it changed reads nothing for it
+  const wanted = useRef(load);
+  useEffect(() => {
+    wanted.current = load;
+  }, [load]);
   const read = useCallback(async () => {
+    if (wanted.current !== load) return;
     const mine = ++latest.current;
     setFresh(false);
     try {
@@ -165,7 +158,7 @@ function useAdjustments(competitionId: string, active: boolean, turn: unknown) {
 }
 
 /** A list that could not be read. */
-function ReadFailure({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function ReadFailure({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
@@ -375,6 +368,7 @@ export function AdjustmentDrawer({
   // Each content's key while the drawer is open: a new opening shows what was written before
   const keys = useRef(new Map<string, string>());
   const outcomeId = useId();
+  const noteId = useId();
   useEffect(() => {
     keys.current.clear();
     return () => {
@@ -550,15 +544,19 @@ export function AdjustmentDrawer({
             </p>
           </>
         )}
-        <label className="block space-y-1">
-          <FieldLabel>Neden</FieldLabel>
-          <TextArea
-            rows={3}
-            maxLength={REASON_MAX}
-            value={reason}
-            onChange={(typed) => setReason(typed.target.value)}
-          />
-        </label>
+        <div className="space-y-1">
+          <label className="block space-y-1">
+            <FieldLabel>Neden</FieldLabel>
+            <TextArea
+              rows={3}
+              maxLength={REASON_MAX}
+              aria-describedby={noteId}
+              value={reason}
+              onChange={(typed) => setReason(typed.target.value)}
+            />
+          </label>
+          <ReasonNote id={noteId} />
+        </div>
         {error ? (
           <p role="alert" className="text-destructive text-sm">
             {error}

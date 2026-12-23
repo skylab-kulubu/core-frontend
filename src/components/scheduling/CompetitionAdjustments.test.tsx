@@ -167,6 +167,9 @@ describe('corrections of a competition', () => {
       const drawer = await open(user, 'Ada Lovelace', 'Ceza ya da ek puan…');
       expect(await within(drawer).findByText('Ceza −10')).toBeInTheDocument();
       expect(within(drawer).getByText(/Geç teslim/)).toBeInTheDocument();
+      expect(within(drawer).getByLabelText('Neden')).toHaveAccessibleDescription(
+        'Sağlık bilgisi yazma. Neden geçmişte kalır, silinmez.',
+      );
       await user.click(within(drawer).getByRole('button', { name: 'Cezayı yaz' }));
       expect(await within(drawer).findByRole('alert')).toHaveTextContent('Puan sıfırdan büyük');
       await user.type(within(drawer).getByLabelText('Puan'), '2,5');
@@ -509,7 +512,7 @@ describe('corrections of a competition', () => {
           entrantId: 'n9',
           from: 'active',
           to: 'withdrawn',
-          reason: 'Hastalandı',
+          reason: 'Programı değişti',
         }),
         event('h3', 'status', { from: 'open', to: 'running' }),
         event('h2', 'updated', { fields: ['name', 'description'] }),
@@ -520,7 +523,7 @@ describe('corrections of a competition', () => {
       await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
       expect(await screen.findByText('Dennis Ritchie: 70')).toBeInTheDocument();
       expect(await screen.findByText('Dennis Ritchie: yarışmadan çekildi')).toBeInTheDocument();
-      expect(screen.getByText('Neden: Hastalandı')).toBeInTheDocument();
+      expect(screen.getByText('Neden: Programı değişti')).toBeInTheDocument();
       expect(screen.getByText('Durum: Katılıma açık → Sürüyor')).toBeInTheDocument();
       expect(screen.getByText('Düzenlendi: ad, açıklama')).toBeInTheDocument();
       expect(screen.getByText('Yarışma oluşturuldu')).toBeInTheDocument();
