@@ -424,7 +424,8 @@ describe('Erişim gözden geçirme', () => {
         });
         await user.click(within(dialog).getByRole('button', { name: 'Vazgeç' }));
         await act(async () => respond({ removed: 1, gone: 0, notApplied: [], remaining: 1 }));
-        expect(await screen.findByText('1 karar uygulanmadı.')).toBeInTheDocument();
+        // The toast, and its words for a screen reader
+        expect((await screen.findAllByText('1 karar uygulanmadı.')).length).toBeGreaterThan(0);
         expect(api.apply).toHaveBeenCalledTimes(1);
       } finally {
         jest.useRealTimers();
