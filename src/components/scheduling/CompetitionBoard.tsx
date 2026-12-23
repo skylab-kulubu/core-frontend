@@ -13,6 +13,7 @@ import {
   Archive,
   ArchiveRestore,
   Ban,
+  Copy,
   History,
   ListOrdered,
   Pencil,
@@ -54,6 +55,7 @@ import {
   type Leaderboard,
   type LeaderboardRow,
 } from '@/lib/api/competitions';
+import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   AdjustmentDrawer,
@@ -560,24 +562,27 @@ export function CompetitionBoard({
     void loadArchived();
   }, [loadArchived]);
 
+  const readList = useCallback(async () => {
+    const rows = await competitionsApi.listByEvent(eventId);
+    setCompetitions(rows);
+    setFailed(null);
+    const wanted = readOpen();
+    setOpenId((current) => {
+      const keep = current ?? wanted;
+      if (rows.some((row) => row.id === keep)) return keep;
+      // The one being played first, then one taking entrants, then the oldest
+      const by = (status: Competition['status']) => rows.find((row) => row.status === status);
+      return (by('running') ?? by('open') ?? rows[0])?.id ?? null;
+    });
+  }, [eventId]);
   const load = useCallback(async () => {
     try {
-      const rows = await competitionsApi.listByEvent(eventId);
-      setCompetitions(rows);
-      setFailed(null);
-      const wanted = readOpen();
-      setOpenId((current) => {
-        const keep = current ?? wanted;
-        if (rows.some((row) => row.id === keep)) return keep;
-        // The one being played first, then one taking entrants, then the oldest
-        const by = (status: Competition['status']) => rows.find((row) => row.status === status);
-        return (by('running') ?? by('open') ?? rows[0])?.id ?? null;
-      });
+      await readList();
     } catch (err) {
       setFailed(coreProblemMessage(err, 'Yarışmalar yüklenemedi'));
       setCompetitions([]);
     }
-  }, [eventId]);
+  }, [readList]);
 
   useEffect(() => {
     void load();
@@ -651,6 +656,19 @@ export function CompetitionBoard({
     setOpenId(id);
     writeOpen(id);
   }
+
+  const copying = useCompetitionCopy({
+    eventId,
+    canManage,
+    onCopied: (copy, here) => {
+      setCompetitions((rows) => [...(rows ?? []).filter((row) => row.id !== copy.id), copy]);
+      // Left meanwhile: what the reader went on with stays on screen
+      if (here) pick(copy.id);
+      else setOpenId((shown) => shown ?? copy.id);
+    },
+    // What was read before stays when the list cannot be read either
+    onRefused: () => readList().catch(() => undefined),
+  });
 
   const editable = canManage && current !== null && current.status !== 'cancelled';
 
@@ -931,10 +949,18 @@ export function CompetitionBoard({
           title={archived.length || archivedFailed ? 'Güncel yarışma yok' : 'Henüz yarışma yok'}
           action={
             canManage ? (
-              <Button variant="primary" size="sm" onClick={() => setForm('new')}>
-                <Plus aria-hidden />
-                Yarışma ekle
-              </Button>
+              <span className="flex flex-wrap justify-center gap-2">
+                <Button variant="primary" size="sm" onClick={() => setForm('new')}>
+                  <Plus aria-hidden />
+                  Yarışma ekle
+                </Button>
+                {copying.offered ? (
+                  <Button variant="outline" size="sm" onClick={copying.ask}>
+                    <Copy aria-hidden />
+                    Yarışma kopyala…
+                  </Button>
+                ) : null}
+              </span>
             ) : undefined
           }
         />
@@ -1002,6 +1028,13 @@ export function CompetitionBoard({
                           </MenuItem>,
                           <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
                             Yarışma ekle
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...(copying.offered
+                      ? [
+                          <MenuItem key="copy" icon={Copy} onClick={copying.ask}>
+                            Yarışma kopyala…
                           </MenuItem>,
                         ]
                       : []),
@@ -1241,6 +1274,7 @@ export function CompetitionBoard({
           ) : null}
         </section>
       ) : null}
+      {copying.dialog}
       <CompetitionForm
         open={form !== null}
         initial={form === 'edit' ? current : null}
