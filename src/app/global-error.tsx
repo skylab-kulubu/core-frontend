@@ -17,7 +17,11 @@ export default function GlobalError({ error, reset }: { error: Error; reset: () 
   useTheme();
   useEffect(() => {
     console.error(error);
-    recoverFromVersionSkew(error, reloadPage);
+    let here = true;
+    void recoverFromVersionSkew(error, reloadPage, () => here);
+    return () => {
+      here = false;
+    };
   }, [error]);
   return (
     <html lang="tr" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>

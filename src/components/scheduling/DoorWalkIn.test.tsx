@@ -539,6 +539,7 @@ describe('DoorDesk’s Kapıda kayıt', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    window.history.replaceState(null, '', '/events/e1/door');
     (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([door]);
     (eventDaysApi.listByEvent as jest.Mock).mockResolvedValue([
       { id: 'd1', eventId: 'e1', name: 'Gün' },

@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { ProblemError } from '@/lib/api/core';
+import { finishWork } from '@/lib/ui/unsent-work';
 import { UNDO_GRACE_MS, useDeferredUndo } from '@/lib/ui/use-deferred-undo';
 
 function Desk({ run }: { run: () => Promise<unknown> }) {
@@ -78,6 +79,39 @@ describe('useDeferredUndo', () => {
     });
     expect(run).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('sends what waits before the panel loads the page again, and once only', async () => {
+    let answered: (value?: unknown) => void = () => undefined;
+    const run = jest.fn(() => new Promise((resolve) => (answered = resolve)));
+    render(<Desk run={run} />);
+    act(() => screen.getByRole('button', { name: 'Geri al' }).click());
+    const done = jest.fn();
+    await act(async () => {
+      void finishWork()().then(done);
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(done).not.toHaveBeenCalled();
+    // Nothing waits any more: the browser does not ask before the reload
+    expect(unloadAsked()).toBe(false);
+    await act(async () => answered());
+    expect(done).toHaveBeenCalledWith(true);
+    await act(async () => {
+      jest.advanceTimersByTime(UNDO_GRACE_MS);
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds the reload when the page went and its undo failed', async () => {
+    const run = jest.fn().mockRejectedValue(new ProblemError(409, 'Conflict'));
+    const { rerender } = render(<Desk run={run} />);
+    act(() => screen.getByRole('button', { name: 'Geri al' }).click());
+    const finish = finishWork();
+    await act(async () => {
+      rerender(<p>hata ekranı</p>);
+    });
+    await expect(finish()).resolves.toBe(false);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Geri alınamadı');
   });
 
   it('sends nothing on leaving when nothing waits', async () => {

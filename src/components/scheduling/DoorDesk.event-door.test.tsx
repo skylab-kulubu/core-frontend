@@ -83,6 +83,7 @@ function fakeCamera(codes: string[]) {
 describe('DoorDesk at the event’s own door', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    window.history.replaceState(null, '', '/events/e1/door');
     (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([door]);
     (eventDaysApi.listByEvent as jest.Mock).mockResolvedValue([]);
     (eventDaysApi.listSessions as jest.Mock).mockResolvedValue([]);
@@ -205,6 +206,36 @@ describe('DoorDesk at the event’s own door', () => {
     );
     expect(ticketsApi.doorActivity).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Girişi yaz' })).toBeVisible();
+  });
+
+  it('stays at the session’s attendance after a reload, with no second question', async () => {
+    withSessions('venue');
+    window.history.replaceState(null, '', '/events/e1/door?session=s1');
+    render(<DoorDesk eventId="e1" />);
+    await waitFor(() => expect(picker()).toHaveValue('s1'));
+    expect(tab('Oturum katılımı')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('stays on Oturum katılımı after a reload before a session is taken', async () => {
+    withSessions('venue');
+    const user = userEvent.setup();
+    const first = render(<DoorDesk eventId="e1" />);
+    await waitFor(() => expect(tab('Alana giriş')).toHaveAttribute('aria-selected', 'true'));
+    await user.click(tab('Oturum katılımı'));
+    first.unmount();
+    render(<DoorDesk eventId="e1" />);
+    await waitFor(() => expect(tab('Oturum katılımı')).toHaveAttribute('aria-selected', 'true'));
+    expect(picker()).toHaveValue('');
+  });
+
+  it('says it is at Alana giriş when the chosen session is gone', async () => {
+    withSessions('venue');
+    window.history.replaceState(null, '', '/events/e1/door?session=gone');
+    render(<DoorDesk eventId="e1" />);
+    expect(await screen.findByText('Önceki oturum artık yok. Oturum: Alana giriş')).toBeVisible();
+    expect(tab('Alana giriş')).toHaveAttribute('aria-selected', 'true');
+    expect(window.location.search).toBe('?session=event');
   });
 
   it('keeps the two tabs as WAI-ARIA tabs: one panel, the arrow keys and Home/End', async () => {

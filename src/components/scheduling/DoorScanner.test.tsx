@@ -1,6 +1,8 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { DoorScanner, canScanWithCamera } from '@/components/scheduling/DoorScanner';
+import { reloadPage } from '@/lib/reload-page';
 
 const mockQrScanner = {
   NO_QR_CODE_FOUND: 'No QR code found',
@@ -8,6 +10,7 @@ const mockQrScanner = {
   scanImage: jest.fn(),
 };
 
+jest.mock('@/lib/reload-page', () => ({ reloadPage: jest.fn() }));
 jest.mock('qr-scanner', () => ({ __esModule: true, default: mockQrScanner }));
 
 type Global = { BarcodeDetector?: unknown; Worker?: unknown };
@@ -135,5 +138,61 @@ describe('DoorScanner', () => {
     );
     expect(camera.track.stop).toHaveBeenCalled();
     expect(mockQrScanner.scanImage).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Sayfayı yenile' })).not.toBeInTheDocument();
+  });
+
+  it('offers the reload when the reader went with an older version, never reloads by itself', async () => {
+    fakeCamera();
+    mockQrScanner.createQrEngine.mockRejectedValue(
+      Object.assign(new Error('Failed to load chunk /_next/static/chunks/0a1b.js'), {
+        name: 'ChunkLoadError',
+      }),
+    );
+    const realFetch = globalThis.fetch;
+    const health = jest.fn().mockResolvedValueOnce({ ok: false }).mockResolvedValue({ ok: true });
+    globalThis.fetch = health;
+    const user = userEvent.setup();
+    render(<DoorScanner onScan={jest.fn()} onClose={() => undefined} />);
+    const button = await screen.findByRole('button', { name: 'Sayfayı yenile' });
+    expect(health).not.toHaveBeenCalled();
+    expect(reloadPage).not.toHaveBeenCalled();
+
+    await user.click(button);
+    expect(
+      await screen.findByText('Sunucuya ulaşılamadı. Biraz sonra yeniden dene.'),
+    ).toBeInTheDocument();
+    expect(reloadPage).not.toHaveBeenCalled();
+
+    await user.click(button);
+    await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+    globalThis.fetch = realFetch;
+  });
+
+  it('does not reload when the reader is closed while the server is asked', async () => {
+    fakeCamera();
+    mockQrScanner.createQrEngine.mockRejectedValue(
+      Object.assign(new Error('Failed to load chunk /_next/static/chunks/0a1b.js'), {
+        name: 'ChunkLoadError',
+      }),
+    );
+    const realFetch = globalThis.fetch;
+    let answer: (res: { ok: boolean }) => void = () => undefined;
+    const health = jest.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    globalThis.fetch = health as unknown as typeof fetch;
+    const before = (reloadPage as jest.Mock).mock.calls.length;
+    const user = userEvent.setup();
+    const { unmount } = render(<DoorScanner onScan={jest.fn()} onClose={() => undefined} />);
+    await user.click(await screen.findByRole('button', { name: 'Sayfayı yenile' }));
+    expect(health).toHaveBeenCalledTimes(1);
+    unmount();
+    answer({ ok: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reloadPage).toHaveBeenCalledTimes(before);
+    globalThis.fetch = realFetch;
   });
 });

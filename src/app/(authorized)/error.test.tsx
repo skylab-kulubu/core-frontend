@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import AuthorizedError from '@/app/(authorized)/error';
@@ -8,6 +8,15 @@ import { sceneAction, sceneTitle } from '@/test/error-scenes';
 const refresh = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 jest.mock('@/lib/reload-page', () => ({ reloadPage: jest.fn() }));
+
+const realFetch = global.fetch;
+beforeEach(() => {
+  window.sessionStorage.clear();
+  global.fetch = jest.fn().mockResolvedValue({ ok: true });
+});
+afterEach(() => {
+  global.fetch = realFetch;
+});
 
 describe('route error', () => {
   it('logs the error and retries from the server', async () => {
@@ -33,10 +42,11 @@ describe('route error', () => {
       name: 'ChunkLoadError',
     });
     const first = render(<AuthorizedError error={gone} reset={reset} />);
-    expect(reloadPage).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
     first.unmount();
 
     render(<AuthorizedError error={gone} reset={reset} />);
+    await act(async () => undefined);
     expect(reloadPage).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('heading', { name: sceneTitle('error') })).toBeInTheDocument();
     // Drawing the same old page again cures nothing: the button loads it whole
