@@ -7,6 +7,7 @@ import {
   restorable,
   settingsOf,
   type Question,
+  type SettingsSchema,
   type Strategy,
 } from '@/lib/api/competition-questions';
 import { MANUAL, PROBLEMS } from '@/test/competition-strategies';
@@ -49,7 +50,7 @@ describe('the methods core offers', () => {
   });
 
   it('read rules said once per preset too', () => {
-    const schema = {
+    const schema: SettingsSchema = {
       properties: { preset: {}, penaltyMinutes: { type: 'integer' }, attemptPenalty: {} },
       allOf: [
         {
