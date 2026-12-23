@@ -135,5 +135,6 @@ describe('event workspace routes', () => {
     expect(showsCompetitionTab(true, 0)).toBe(true);
     expect(showsCompetitionTab(false, 2)).toBe(true);
     expect(showsCompetitionTab(false, 0)).toBe(false);
+    expect(showsCompetitionTab(false, 0, true)).toBe(true);
   });
 });
