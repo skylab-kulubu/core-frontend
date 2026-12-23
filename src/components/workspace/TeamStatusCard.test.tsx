@@ -15,6 +15,12 @@ jest.mock('@/lib/ui/use-notify', () => ({
 
 const api = teamStatusApi as jest.Mocked<typeof teamStatusApi>;
 
+// jsdom has no PointerEvent; base-ui's Radio sends one on a click
+beforeAll(() => {
+  if (!('PointerEvent' in window)) {
+    Object.defineProperty(window, 'PointerEvent', { value: MouseEvent, configurable: true });
+  }
+});
 beforeEach(() => {
   jest.clearAllMocks();
   api.list.mockResolvedValue([

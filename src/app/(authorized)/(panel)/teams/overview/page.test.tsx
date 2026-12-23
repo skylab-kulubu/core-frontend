@@ -108,7 +108,7 @@ it('shows the club’s figures, the charts and every Team with its status and al
   expect(await screen.findByRole('figure', { name: 'Ekiplere göre teslim' })).toBeInTheDocument();
   expect(screen.getByText('Riskli')).toBeInTheDocument();
   expect(screen.getByText('Devam %50 · Lider yok')).toBeInTheDocument();
-  expect(screen.getByText(/son toplantı dün/, { selector: 'span' })).toBeInTheDocument();
+  expect(screen.getAllByText(/son toplantı dün/)).toHaveLength(2);
   expect(screen.queryByRole('button', { name: 'Durumu güncelle' })).not.toBeInTheDocument();
 });
 
@@ -193,7 +193,7 @@ it('downloads what is shown', async () => {
   );
   expect(api.download).toHaveBeenCalledWith({ season: undefined, weeks: 12, area: undefined });
   api.download.mockRejectedValueOnce(new ProblemError(503, 'x', { code: 'audit_unavailable' }));
-  await user.click(screen.getByRole('button', { name: 'CSV indir' }));
+  await user.click(await screen.findByRole('button', { name: 'CSV indir' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Şu an indirilemiyor. Biraz sonra tekrar dene.',
   );
