@@ -1490,8 +1490,9 @@ describe('Group detail: the Team’s names, descriptions and logo', () => {
     (mediaApi.upload as jest.Mock).mockReturnValue(new Promise((done) => (arrive = done)));
     const user = userEvent.setup();
     render(<GroupPage />);
-    await user.type(await screen.findByLabelText('Görünen ad (Türkçe)'), ' Lab');
-    await user.upload(await screen.findByLabelText('Logo seç'), png());
+    const picker = await screen.findByLabelText('Logo seç');
+    await user.type(screen.getByLabelText('Görünen ad (Türkçe)'), ' Lab');
+    await user.upload(picker, png());
     expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
     await user.type(screen.getByLabelText('Görünen ad (Türkçe)'), '{Enter}');
     expect(identityApi.setTeamProfile).not.toHaveBeenCalled();
