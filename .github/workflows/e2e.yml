@@ -51,6 +51,7 @@ on:
       - 'src/components/scheduling/EventWorkspace.tsx'
       - 'src/components/scheduling/EventTicketPreview.tsx'
       - 'src/components/scheduling/Competition*.tsx'
+      - 'src/lib/competition-*.ts'
       - 'src/components/scheduling/use-event-status-actions.tsx'
       - 'src/lib/event-copy.ts'
       - 'src/lib/navigation/**'
@@ -171,6 +172,9 @@ jobs:
         run: pnpm exec playwright test tests/e2e/workspace-notices.spec.ts --project=chromium --workers=1
       - name: Playwright, Örnek bilet
         run: pnpm exec playwright test tests/e2e/ticket-preview.spec.ts --project=chromium --workers=1
+      - name: Playwright, Puan tablosunu kim görür
+        # On a phone and a desktop, in both themes, by keyboard and with axe
+        run: pnpm exec playwright test tests/e2e/table-visibility.spec.ts --project=chromium --workers=1
       - name: Specs
         # A pull request that changes only the lists' own pages and parts needs their spec alone
         id: specs

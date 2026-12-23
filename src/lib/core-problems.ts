@@ -243,6 +243,7 @@ const CODE_MESSAGES: Record<string, string> = {
   // Competitions and competitors (core docs/problem-codes.md); a board words its own refusals
   competition_status: 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.',
   competition_conflict: 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.',
+  stage_changed: 'Yarışmanın ayarları bu arada değişti; sayfayı yenileyip tekrar dene.',
   score_changed: 'Bu arada başka biri puanı değiştirdi; sayfayı yenile.',
   result_changed: 'Sonuç bu arada değişti; önizlemeyi yenileyip yeniden dene.',
   nothing_to_publish: 'İlan edilecek değişiklik yok.',
@@ -670,6 +671,9 @@ const COMPETITION_REASONS: Record<string, string> = {
   stage_start_required: 'Bu kural süreyi başlangıçtan sayar; başlangıç zamanını yaz.',
   stage_dates_exclude_verdicts:
     'Bu saatlerin dışında kalan gönderimler var. Saatleri onları kapsayacak biçimde yaz ya da önce o gönderimleri geri al.',
+  stage_visibility_unknown: 'Bu seçim geçersiz; sayfayı yenileyip yeniden seç.',
+  stage_freeze_required: 'Donma anını yaz.',
+  stage_freeze_invalid: 'Tablonun donma anı yarışmanın başlangıcı ile bitişi arasında olmalı.',
   stage_takes_no_items: 'Yarışma artık sorularla puanlanmıyor; sayfayı yenile.',
   item_key_invalid:
     'Kod harf ya da rakamla başlar; yalnız A–Z, rakam, - ve _ içerir, en çok 32 karakterdir.',

@@ -1,4 +1,9 @@
-import type { Competition, CompetitionEntry, LeaderboardRow } from './competitions';
+import type {
+  Competition,
+  CompetitionEntry,
+  LeaderboardRow,
+  TableVisibility,
+} from './competitions';
 import { ProblemError, coreFetch } from './core';
 
 /**
@@ -108,6 +113,14 @@ export const questionsApi = {
       configVersion?: number;
       startsAt?: string | null;
       endsAt?: string | null;
+      visibility?: TableVisibility;
+      /** With `frozen` alone, within the Stage's dates. */
+      freezeAt?: string;
+      /**
+       * The Stage's `updatedAt` the change was made on, the text as it was read: another one now,
+       * a change of `visibility` too, is 409 `stage_changed`.
+       */
+      basedOn?: string;
       reason?: string;
     },
   ) => coreFetch<Competition>(stage(id, stageId), { method: 'PATCH', body: JSON.stringify(body) }),

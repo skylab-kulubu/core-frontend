@@ -17,6 +17,7 @@ import {
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { RowMenu } from '@/components/chrome/ListPage';
@@ -441,12 +442,8 @@ function QuestionDrawer({
         {rescored && asks ? (
           <ReasonField value={draft.reason} onChange={(reason) => type({ reason })} />
         ) : null}
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
-        <SaveButton disabled={saving}>
+        {error ? <DrawerProblem>{error}</DrawerProblem> : null}
+        <SaveButton focusableWhenDisabled disabled={saving}>
           {saving ? 'Kaydediliyor…' : question ? 'Kaydet' : 'Ekle'}
         </SaveButton>
       </form>

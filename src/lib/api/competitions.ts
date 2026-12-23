@@ -32,10 +32,18 @@ export type Competition = {
     configVersion?: number;
     startsAt?: string;
     endsAt?: string;
+    /** Who sees the table until the result is published; absent from a core that shows it to none. */
+    visibility?: TableVisibility;
+    /** When a `frozen` one stands still. */
+    freezeAt?: string;
+    /** Of any change of the Stage; sent back as it was read (`basedOn`). */
+    updatedAt?: string;
   }>;
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
+  /** Its address on the club's site: `lib/competition-table.ts`. */
+  slug?: string;
   /** Whether the public pages may show the published result. Absent from a core that publishes none. */
   publicResults?: boolean;
   /** The last published version; null before one. */
@@ -221,10 +229,26 @@ export type StaffedCompetition = {
   grantedAt: string;
 };
 
+/** Whom the organizers show the table to: `participants` are the signed-in people who are in it. */
+export type TableVisibility = 'hidden' | 'live' | 'frozen' | 'participants';
+
+/** The table outside the organizers' screens. */
+export type TableView = {
+  /** `ended`: closed and its result not published, the table as it was last seen. */
+  state: 'hidden' | 'live' | 'frozen' | 'ended' | 'published';
+  audience: 'nobody' | 'participants' | 'everyone';
+  /** The last moment it shows, once it stands still. */
+  asOf?: string | null;
+};
+
 export type Leaderboard = {
   competitionId: string;
   stageId: string;
   strategy: string;
+  /** Absent from a core that shows no table before the result is published. */
+  public?: TableView;
+  /** The rows may hold what not everyone sees: never on a screen others see. */
+  aheadOfPublic?: boolean;
   rows: LeaderboardRow[];
 };
 
@@ -308,8 +332,14 @@ export type EntrantSettings = { entrantMode?: string; teamMin?: number; teamMax?
 
 const competition = (id: string) => `/v1/competitions/${encodeURIComponent(id)}`;
 
-/** The next reads of the competition (its ranking, entrants, scores, history) ask core again. */
-export const forgetReads = (id: string) => dropCoreReads(competition(id));
+/**
+ * The next reads of the competition (its ranking, entrants, scores, history) ask core again, and
+ * those of its Event's list, which has it too.
+ */
+export const forgetReads = ({ id, eventId }: Pick<Competition, 'id' | 'eventId'>) => {
+  dropCoreReads(competition(id));
+  dropCoreReads(`/v1/events/${encodeURIComponent(eventId)}/competitions`);
+};
 
 export type CompetitionMove = 'open' | 'start' | 'close' | 'reopen';
 
@@ -544,6 +574,14 @@ export const COMPETITION_STATUS_LABELS: Record<CompetitionStatus, string> = {
   running: 'Sürüyor',
   closed: 'Kapandı',
   cancelled: 'İptal',
+};
+
+/** Who sees the table until the result is published, in the order offered. */
+export const VISIBILITY_LABELS: Record<TableVisibility, string> = {
+  hidden: 'Kimse',
+  live: 'Herkes, canlı',
+  frozen: 'Herkes, bir ana kadar',
+  participants: 'Yalnız yarışanlar',
 };
 
 /** The next steps a status offers (docs/competitions.md "Status"), in the order shown. */

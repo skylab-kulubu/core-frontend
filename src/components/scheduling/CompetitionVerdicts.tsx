@@ -3,6 +3,7 @@
 import { Button, FilterPills, cn } from '@skylab-kulubu/skylcn-ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
@@ -492,12 +493,8 @@ export function VerdictDrawer({
             </>
           ) : null}
         </div>
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
-        <SaveButton disabled={saving}>
+        {error ? <DrawerProblem>{error}</DrawerProblem> : null}
+        <SaveButton focusableWhenDisabled disabled={saving}>
           {saving ? 'Yazılıyor…' : again ? 'Tekrar dene' : 'Gönderimi yaz'}
         </SaveButton>
       </form>

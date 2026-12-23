@@ -224,7 +224,10 @@ describe('corrections of a competition', () => {
       await user.type(within(drawer).getByLabelText('Puan'), '5');
       await user.type(within(drawer).getByLabelText('Neden'), 'Kural ihlali');
       await user.dblClick(within(drawer).getByRole('button', { name: 'Cezayı yaz' }));
-      expect(within(drawer).getByRole('button', { name: 'Yazılıyor…' })).toBeDisabled();
+      expect(within(drawer).getByRole('button', { name: 'Yazılıyor…' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
       expect(api.adjust).toHaveBeenCalledTimes(1);
       answer(late);
       await waitFor(() => expect(drawer).not.toBeInTheDocument());
@@ -271,7 +274,10 @@ describe('corrections of a competition', () => {
       await waitFor(() => expect(drawer).not.toBeInTheDocument());
       // Another person's drawer meanwhile: nothing is written there before the first one ended
       const next = await open(user, 'Ken Thompson', 'Ceza ya da ek puan…');
-      expect(within(next).getByRole('button', { name: 'Yazılıyor…' })).toBeDisabled();
+      expect(within(next).getByRole('button', { name: 'Yazılıyor…' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
       refuse(problem('entrant_status'));
       // Shown, and read out at once
       expect(await screen.findAllByText('Ada Lovelace: düzeltme yazılamadı')).not.toHaveLength(0);
@@ -330,7 +336,10 @@ describe('corrections of a competition', () => {
       render(<CompetitionBoard eventId="e1" canManage />);
       const drawer = await open(user, 'Ada Lovelace', 'Ceza ya da ek puan…');
       expect(await within(drawer).findByRole('alert')).toBeInTheDocument();
-      expect(within(drawer).getByRole('button', { name: 'Cezayı yaz' })).toBeDisabled();
+      expect(within(drawer).getByRole('button', { name: 'Cezayı yaz' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
       await user.click(within(drawer).getByRole('button', { name: 'Tekrar dene' }));
       expect(await within(drawer).findByText('Ceza −10')).toBeInTheDocument();
       expect(within(drawer).getByRole('button', { name: 'Cezayı yaz' })).toBeEnabled();
@@ -350,7 +359,10 @@ describe('corrections of a competition', () => {
     expect(await within(again).findByRole('alert')).toBeInTheDocument();
     // What was read before stays, under the failure
     expect(within(again).getByText('Ceza −10')).toBeInTheDocument();
-    expect(within(again).getByRole('button', { name: 'Cezayı yaz' })).toBeDisabled();
+    expect(within(again).getByRole('button', { name: 'Cezayı yaz' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     await user.type(within(again).getByLabelText('Neden'), 'Kural ihlali');
     await user.type(within(again).getByLabelText('Puan'), '5');
     fireEvent.submit(within(again).getByLabelText('Puan').closest('form') as HTMLFormElement);
@@ -467,7 +479,10 @@ describe('corrections of a competition', () => {
       expect(await within(drawer).findByRole('alert')).toHaveTextContent(
         'Artık kimseyle eşit değil',
       );
-      expect(within(drawer).getByRole('button', { name: 'Kararı yaz' })).toBeDisabled();
+      expect(within(drawer).getByRole('button', { name: 'Kararı yaz' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
     });
 
     it('is offered only to who shares a rank', async () => {

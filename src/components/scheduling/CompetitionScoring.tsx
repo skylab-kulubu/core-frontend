@@ -3,6 +3,7 @@
 import { Button, cn, useToast } from '@skylab-kulubu/skylcn-ui';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
@@ -34,7 +35,7 @@ import {
   type CompetitionEvent,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
-import { when, worthText } from '@/lib/competition-scoring';
+import { valueText, when, worthText } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -55,6 +56,9 @@ export const asksReason = ({ status }: Competition, ledger: CompetitionEntry[] |
 
 /** Whether a write may have gone through: its answer was lost, or is a server's failure. */
 export const unanswered = (err: unknown) => !(err instanceof ProblemError) || err.status >= 500;
+
+export const isStageChanged = (err: unknown) =>
+  err instanceof ProblemError && err.code === 'stage_changed';
 
 /** Why a drawer or a question of the scoring was refused. */
 export function scoringProblem(err: unknown, fallback: string): string {
@@ -109,6 +113,10 @@ export function useDrawerSave(opening: unknown) {
   return { saving, error, setError, save };
 }
 
+/** Of a `stage_changed` after which the competition could not be read either. */
+export const CHANGED_UNREAD =
+  'Bu arada değişti ama güncel hâli okunamadı. Biraz sonra yeniden kaydet.';
+
 /** Why a result somebody may have seen changes. */
 export function ReasonField({
   value,
@@ -135,6 +143,15 @@ export function ReasonField({
   );
 }
 
+/** What somebody else has saved in a field changed here too: saving again writes over it. */
+export function SavedNow({ id, text }: { id: string; text: string }) {
+  return (
+    <p id={id} className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+      Şimdi kayıtlı: {text}
+    </p>
+  );
+}
+
 const SHARED = 'shared';
 
 /** The rules of a tie, first to last; none, or `shared` alone, lets the tied share their rank. */
@@ -145,18 +162,21 @@ const chainOf = (value: unknown): unknown[] =>
 function TieRules({
   setting,
   value,
+  savedNow,
   onChange,
 }: {
   setting: Setting;
   value: unknown;
+  savedNow?: string;
   onChange: (value: unknown[]) => void;
 }) {
+  const nowId = useId();
   const rules = choicesOf(setting).filter((rule) => rule.const !== SHARED);
   const shared = choicesOf(setting).find((rule) => rule.const === SHARED);
   const chain = chainOf(value);
   if (!rules.length) return null;
   return (
-    <fieldset className="space-y-1">
+    <fieldset className="space-y-1" aria-describedby={savedNow ? nowId : undefined}>
       <legend>
         <FieldLabel>Puanlar eşitse</FieldLabel>
       </legend>
@@ -183,6 +203,7 @@ function TieRules({
           <option value={SHARED}>{shared?.title ?? 'Eşitler aynı dereceyi paylaşır'}</option>
         </Select>
       ))}
+      {savedNow ? <SavedNow id={nowId} text={savedNow} /> : null}
     </fieldset>
   );
 }
@@ -206,10 +227,13 @@ function numberProblem(setting: Setting, text: string): string | null {
 function SettingFields({
   settings,
   values,
+  savedNow,
   onChange,
 }: {
   settings: Record<string, Setting>;
   values: StageConfig;
+  /** What somebody else has saved in a setting changed here too, in words. */
+  savedNow: (name: string) => string | undefined;
   onChange: (name: string, value: unknown) => void;
 }) {
   const noteId = useId();
@@ -217,12 +241,14 @@ function SettingFields({
     // The preset is the method picked above
     if (name === 'preset') return null;
     const label = setting.title ?? name;
+    const theirs = savedNow(name);
     if (name === 'tieChain')
       return (
         <TieRules
           key={name}
           setting={setting}
           value={values[name]}
+          savedNow={theirs}
           onChange={(next) => onChange(name, next)}
         />
       );
@@ -233,25 +259,28 @@ function SettingFields({
           checked={values[name] === true}
           onChange={(next) => onChange(name, next)}
           label={label}
-          hint={setting.description}
+          hint={theirs ? `Şimdi kayıtlı: ${theirs}` : setting.description}
         />
       );
     if (!isNumber(setting)) return null;
     const value = values[name];
+    const [hintId, nowId] = [`${noteId}-${name}`, `${noteId}-${name}-now`];
+    const described = [setting.description && hintId, theirs && nowId].filter(Boolean).join(' ');
     return (
       <div key={name} className="space-y-1">
         <label className="flex flex-col items-start gap-1">
           <FieldLabel>{label}</FieldLabel>
           <Field
             inputMode={setting.type === 'integer' ? 'numeric' : 'decimal'}
-            aria-describedby={setting.description ? `${noteId}-${name}` : undefined}
+            aria-describedby={described || undefined}
             className="w-32 tabular-nums"
             value={typeof value === 'number' ? pointsText(value) : String(value ?? '')}
             onChange={(typed) => onChange(name, typed.target.value)}
           />
         </label>
+        {theirs ? <SavedNow id={nowId} text={theirs} /> : null}
         {setting.description ? (
-          <p id={`${noteId}-${name}`} className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+          <p id={hintId} className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
             {setting.description}
           </p>
         ) : null}
@@ -327,6 +356,28 @@ function rebased(typed: Draft, from: Draft, to: Draft, methods: Method[]): Draft
   };
 }
 
+/**
+ * The fields both have changed since `from`, each its own way: a setting by its name, once both
+ * have the same method.
+ */
+function clashesOf(typed: Draft, from: Draft, to: Draft, methods: Method[]): string[] {
+  const clashes = (['methodId', 'startsAt', 'endsAt'] as const).filter(
+    (name) => typed[name] !== from[name] && to[name] !== from[name] && typed[name] !== to[name],
+  );
+  const now = rebased(typed, from, to, methods);
+  if (now.methodId !== to.methodId) return clashes;
+  const began =
+    typed.methodId === from.methodId
+      ? from.values
+      : (methods.find(({ id }) => id === typed.methodId)?.config ?? {});
+  const settings = Object.keys(to.values).filter(
+    (name) =>
+      !sameValue(name, now.values[name], to.values[name]) &&
+      !sameValue(name, to.values[name], began[name]),
+  );
+  return [...clashes, ...settings];
+}
+
 /** How the competition is scored: the method, its settings and the contest's time. */
 export function ScoringDrawer({
   competition,
@@ -352,8 +403,11 @@ export function ScoringDrawer({
   open: boolean;
   onClose: () => void;
   onSaved: (competition: Competition) => void;
-  /** Reads the competition and its questions again: they changed under the drawer, or may have. */
-  onRefused: () => Promise<unknown>;
+  /**
+   * Reads the competition and its questions again: they changed under the drawer, or may have.
+   * Resolves to whether the competition was read.
+   */
+  onRefused: () => Promise<boolean>;
 }) {
   const notify = useNotify();
   const methods = methodsOf(strategies);
@@ -362,6 +416,8 @@ export function ScoringDrawer({
   const [draft, setDraft] = useState(saved);
   // The scoring the draft was typed on
   const [base, setBase] = useState(saved);
+  // The fields somebody else has saved another way since
+  const [clashes, setClashes] = useState<string[]>([]);
   // The method core refused because the questions have points it does not take
   const [refused, setRefused] = useState<string | null>(null);
   // core wants a reason this page did not know of yet
@@ -372,11 +428,13 @@ export function ScoringDrawer({
     if (open) {
       setDraft(saved);
       setBase(saved);
+      setClashes([]);
       setRefused(null);
       setAsked(false);
     }
   } else if (open && JSON.stringify(base) !== JSON.stringify(saved)) {
     setDraft(rebased(draft, base, saved, methods));
+    setClashes([...clashes, ...clashesOf(draft, base, saved, methods)]);
     setBase(saved);
   }
   const { saving, error, setError, save } = useDrawerSave(open);
@@ -397,6 +455,25 @@ export function ScoringDrawer({
     startsAt !== saved.startsAt ||
     endsAt !== saved.endsAt;
   const clears = dirty && refused !== null && refused === draft.methodId;
+
+  const notes = useId();
+  /** What is saved now in a field both have changed, until it says the same. */
+  const theirs = (name: 'methodId' | 'startsAt' | 'endsAt') => {
+    if (!clashes.includes(name) || draft[name] === saved[name]) return undefined;
+    if (name === 'methodId') return now?.title;
+    return saved[name] ? when(saved[name]) : 'yok';
+  };
+  const theirSetting = (name: string) => {
+    if (!clashes.includes(name) || draft.methodId !== saved.methodId) return undefined;
+    if (sameValue(name, draft.values[name], saved.values[name])) return undefined;
+    const value = saved.values[name];
+    // No rule at all says what `shared` says
+    return valueText(
+      settings[name],
+      name === 'tieChain' && !chainOf(value).length ? [SHARED] : value,
+    );
+  };
+  const [methodNow, startNow, endNow] = [theirs('methodId'), theirs('startsAt'), theirs('endsAt')];
 
   function pick(id: string) {
     const next = methods.find((one) => one.id === id);
@@ -426,6 +503,10 @@ export function ScoringDrawer({
       return 'Yanıt gelmedi; puanlama değişmiş olabilir. Yeniden kaydedebilirsin.';
     const fields = err instanceof ProblemError ? err.fields.fields : undefined;
     const reason = reasonOf(err);
+    if (reason === 'stage_freeze_invalid') {
+      const at = stage.freezeAt ? ` (${when(stage.freezeAt)})` : '';
+      return `Tablonun donma anı${at} yeni tarihlerin dışında kalıyor. Önce Sıralama'daki "Değiştir" ile başka bir seçim yap, sonra tarihi kaydet.`;
+    }
     if (reason === 'item_config_invalid') return 'Bu kural, soruların şimdiki puanlarını almıyor.';
     if (reason === 'stage_config_invalid' && Array.isArray(fields)) {
       const names = fields
@@ -459,13 +540,10 @@ export function ScoringDrawer({
     }
     const date = (typed: string) => toRfc3339(typed) ?? null;
     const configures = switched || !sameConfig(answer.config, saved.values);
-    // Both write over what is not shown here, had it changed since: core refuses that by the
-    // version. The points go by the questions listed as losing theirs.
-    const version = clear
-      ? (questionsVersion ?? stage.configVersion)
-      : configures
-        ? stage.configVersion
-        : undefined;
+    // Had the scoring changed since, a date too, core refuses by the version: nobody's change is
+    // written over unseen. The points go by the questions listed as losing theirs.
+    const version = clear ? (questionsVersion ?? stage.configVersion) : stage.configVersion;
+    let reread = true;
     const done = await save(
       async () => {
         try {
@@ -483,7 +561,7 @@ export function ScoringDrawer({
         } catch (err) {
           if (reasonOf(err) === 'item_config_invalid') setRefused(method.id);
           if (err instanceof ProblemError && err.code === 'reason_required') setAsked(true);
-          await onRefused();
+          reread = await onRefused();
           throw err;
         }
         notify.success('Puanlama kaydedildi');
@@ -493,7 +571,9 @@ export function ScoringDrawer({
         why: (err) =>
           clear && unanswered(err)
             ? 'Yanıt gelmedi; puanlar silinmiş ve kural değişmiş olabilir. Yeniden kaydedebilirsin.'
-            : why(err),
+            : !reread && isStageChanged(err)
+              ? CHANGED_UNREAD
+              : why(err),
       },
     );
     if (done) onClose();
@@ -514,17 +594,24 @@ export function ScoringDrawer({
           void submit(false);
         }}
       >
-        <label className="block space-y-1">
-          <FieldLabel>Yöntem</FieldLabel>
-          <Select value={draft.methodId} onChange={(change) => pick(change.target.value)}>
-            {method ? null : <option value="">Seç</option>}
-            {methods.map((one) => (
-              <option key={one.id} value={one.id}>
-                {one.title}
-              </option>
-            ))}
-          </Select>
-        </label>
+        <div className="space-y-1">
+          <label className="block space-y-1">
+            <FieldLabel>Yöntem</FieldLabel>
+            <Select
+              aria-describedby={methodNow ? `${notes}-method` : undefined}
+              value={draft.methodId}
+              onChange={(change) => pick(change.target.value)}
+            >
+              {method ? null : <option value="">Seç</option>}
+              {methods.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {one.title}
+                </option>
+              ))}
+            </Select>
+          </label>
+          {methodNow ? <SavedNow id={`${notes}-method`} text={methodNow} /> : null}
+        </div>
         {switched && written ? (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
             {questionsAsked
@@ -536,6 +623,7 @@ export function ScoringDrawer({
           <SettingFields
             settings={settings}
             values={draft.values}
+            savedNow={theirSetting}
             onChange={(name, value) =>
               setDraft((typed) => ({ ...typed, values: { ...typed.values, [name]: value } }))
             }
@@ -543,16 +631,24 @@ export function ScoringDrawer({
         ) : null}
         {questionsAsked ? (
           <div className="space-y-3">
-            <DatePicker
-              label="Başlangıç"
-              value={startsAt}
-              onChange={(next) => setDraft((typed) => ({ ...typed, startsAt: next }))}
-            />
-            <DatePicker
-              label="Bitiş"
-              value={endsAt}
-              onChange={(next) => setDraft((typed) => ({ ...typed, endsAt: next }))}
-            />
+            <div className="space-y-1">
+              <DatePicker
+                label="Başlangıç"
+                value={startsAt}
+                onChange={(next) => setDraft((typed) => ({ ...typed, startsAt: next }))}
+                aria-describedby={startNow ? `${notes}-start` : undefined}
+              />
+              {startNow ? <SavedNow id={`${notes}-start`} text={startNow} /> : null}
+            </div>
+            <div className="space-y-1">
+              <DatePicker
+                label="Bitiş"
+                value={endsAt}
+                onChange={(next) => setDraft((typed) => ({ ...typed, endsAt: next }))}
+                aria-describedby={endNow ? `${notes}-end` : undefined}
+              />
+              {endNow ? <SavedNow id={`${notes}-end`} text={endNow} /> : null}
+            </div>
             <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
               Yalnız bu saatler arasındaki gönderimler yazılır.
               {'penaltyMinutes' in settings ? ' Ceza süresi başlangıçtan sayılır.' : ''}
@@ -566,11 +662,7 @@ export function ScoringDrawer({
             onChange={(reason) => setDraft((typed) => ({ ...typed, reason }))}
           />
         ) : null}
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
+        {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         {clears && method ? (
           <div className="border-destructive/40 space-y-2 rounded-md border p-3">
             <p className="text-foreground text-sm break-words">
@@ -593,7 +685,10 @@ export function ScoringDrawer({
             </Button>
           </div>
         ) : null}
-        <SaveButton disabled={saving || !method}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</SaveButton>
+        {/* The keyboard stays on it while it waits */}
+        <SaveButton focusableWhenDisabled disabled={saving || !method}>
+          {saving ? 'Kaydediliyor…' : 'Kaydet'}
+        </SaveButton>
       </form>
     </Drawer>
   );

@@ -368,6 +368,159 @@ test.describe('Soru bazlı yarışma', () => {
     await expect(page.getByText('Yenileniyor…')).toHaveCount(0);
   });
 
+  test('375: puanlamada çakışma ekranda söylenir, kayıtlı değer alanın altında', async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    let penaltyMinutes = 20;
+    const now = () => ({
+      ...COMPETITION,
+      stages: [
+        {
+          ...COMPETITION.stages[0],
+          config: { preset: 'icpc', penaltyMinutes },
+          configVersion: penaltyMinutes,
+        },
+      ],
+    });
+    await start(page, baseURL!, 'light', {
+      '/v1/events/e1/competitions': (query: URLSearchParams) =>
+        query.get('lifecycle') ? [] : [now()],
+      '/v1/competitions/c1': now,
+    });
+    await page.route(
+      (url) => url.pathname.endsWith('/v1/competitions/c1/stages/st1'),
+      (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          json: { type: 'about:blank', title: 'Conflict', status: 409, code: 'stage_changed' },
+        }),
+    );
+    await page.goto('/events/e1/competition');
+    await page.getByRole('button', { name: 'Puanlama', exact: true }).click();
+    const drawer = page.getByRole('dialog', { name: 'Puanlama' });
+    await drawer.getByLabel('Reddedilen deneme başına ceza (dakika)').fill('30');
+    await drawer.getByLabel('Neden').fill('Kural kitapçığı');
+    penaltyMinutes = 10;
+    const keep = drawer.getByRole('button', { name: 'Kaydet' });
+    await keep.focus();
+    await page.keyboard.press('Enter');
+    const refusal = drawer.getByRole('alert');
+    await expect(refusal).toContainText('bu arada değişti');
+    await expect(refusal).toBeInViewport({ ratio: 1 });
+    await expect(keep).toBeFocused();
+    await expect(drawer.getByText('Şimdi kayıtlı: 10')).toBeVisible();
+    await sound(page);
+  });
+
+  test('375: yazılamayan gönderim, soru ve ceza ekranda söylenir', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await start(page, baseURL!, 'light', {
+      '/v1/competitions/c1/leaderboard': {
+        competitionId: 'c1',
+        stageId: 'st1',
+        strategy: 'problems',
+        rows: ROWS.map((one) => ({ ...one, adjustments: 0 })),
+      },
+      '/v1/competitions/c1/adjustments': [],
+    });
+    await page.route(
+      (url) => /\/v1\/competitions\/c1\//.test(url.pathname),
+      (route) =>
+        route.request().method() === 'GET'
+          ? route.fallback()
+          : route.fulfill({
+              status: 409,
+              contentType: 'application/problem+json',
+              json: { type: 'about:blank', title: 'Conflict', status: 409, code: 'stage_changed' },
+            }),
+    );
+    await page.goto('/events/e1/competition');
+    const refused = async (
+      name: string,
+      save: string,
+      fill: (drawer: Locator) => Promise<void>,
+    ) => {
+      const drawer = page.getByRole('dialog', { name });
+      await fill(drawer);
+      const keep = drawer.getByRole('button', { name: save, exact: true });
+      await keep.focus();
+      await page.keyboard.press('Enter');
+      await expect(drawer.getByRole('alert')).toBeInViewport({ ratio: 1 });
+      await expect(keep).toBeFocused();
+      await sound(page);
+      await page.goto('/events/e1/competition');
+    };
+    await page.getByRole('button', { name: 'Gönderim yaz', exact: true }).click();
+    await refused('Gönderimler', 'Gönderimi yaz', async (drawer) => {
+      await drawer.getByLabel('Katılımcı').selectOption('n2');
+      await drawer.getByRole('combobox', { name: 'Soru' }).selectOption('qD');
+      await drawer.getByRole('button', { name: 'Ret', exact: true }).click();
+      await drawer.getByLabel('Gönderim zamanı', { exact: true }).fill('02.10.2026 19:15');
+    });
+    await page.getByRole('button', { name: 'Soru ekle', exact: true }).click();
+    await refused('Soru ekle', 'Ekle', async (drawer) => {
+      await expect(drawer.getByLabel('Kod')).toHaveValue('M');
+    });
+    await page.getByRole('button', { name: 'Bora Örnek: eylemler' }).click();
+    await page.getByRole('menuitem', { name: 'Ceza ya da ek puan…' }).click();
+    await refused('Bora Örnek: ceza ya da ek puan', 'Cezayı yaz', async (drawer) => {
+      await drawer.getByLabel('Puan', { exact: true }).fill('5');
+      await drawer.getByLabel('Neden').fill('Kural ihlali');
+    });
+  });
+
+  test('375: menüden yenilenir; açılan geçmiş ekrana gelir', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    let solved = 3;
+    await start(page, baseURL!, 'dark', {
+      '/v1/competitions/c1/leaderboard': () => ({
+        competitionId: 'c1',
+        stageId: 'st1',
+        strategy: 'problems',
+        rows: [ROWS[0], row(2, 'n2', 'Bora Örnek', solved), ROWS[2]],
+      }),
+    });
+    await page.goto('/events/e1/competition');
+    await expect(page.getByText('ceza süresi 180 dk')).toBeVisible();
+    const more = page
+      .getByRole('group', { name: 'Yarışma komutları' })
+      .getByRole('button', { name: 'Diğer eylemler' });
+    const pick = async (name: string) => {
+      await more.focus();
+      await page.keyboard.press('Enter');
+      const item = page.getByRole('menuitem', { name, exact: true });
+      await expect(async () => {
+        await page.keyboard.press('ArrowDown');
+        await expect(item).toBeFocused({ timeout: 100 });
+      }).toPass();
+      await page.keyboard.press('Enter');
+      await expect(more).toBeFocused();
+    };
+    solved = 5;
+    await pick('Yenile');
+    await expect(page.getByText('ceza süresi 300 dk')).toBeVisible();
+    await expect(more).not.toHaveAttribute('aria-busy');
+
+    const heading = page.getByRole('heading', { name: 'Puan geçmişi' });
+    await pick('Geçmiş');
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    // It stays there once the menu is gone, not under the page's own header
+    await settle(page);
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    expect(
+      await heading.evaluate((title) => {
+        const { x, y } = title.getBoundingClientRect();
+        return title.contains(document.elementFromPoint(x + 2, y + 2));
+      }),
+    ).toBe(true);
+    await sound(page);
+    await pick('Geçmişi gizle');
+    await expect(heading).toBeHidden();
+  });
+
   for (const width of [375, 1280]) {
     test(`${width}: soruların yanında adın kelimeleri bölünmez`, async ({ page, baseURL }) => {
       await page.setViewportSize({ width, height: 900 });

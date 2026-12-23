@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
@@ -579,12 +580,8 @@ export function AdjustmentDrawer({
           </label>
           <ReasonNote id={noteId} />
         </div>
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
-        <SaveButton disabled={saving || !fresh || (tie && !aheadOf.length)}>
+        {error ? <DrawerProblem>{error}</DrawerProblem> : null}
+        <SaveButton focusableWhenDisabled disabled={saving || !fresh || (tie && !aheadOf.length)}>
           {saving
             ? 'Yazılıyor…'
             : tie
