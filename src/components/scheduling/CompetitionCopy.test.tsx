@@ -121,7 +121,10 @@ it('copies the chosen competition under a new name, all with the keyboard', asyn
   await waitFor(() => expect(first).toHaveFocus());
   expect(first).not.toBeChecked();
   await user.keyboard(' ');
-  await user.type(within(drawer).getByLabelText('Yeni ad (isteğe bağlı)'), ' Hafta 3 {Enter}');
+  const name = within(drawer).getByLabelText('Ad');
+  expect(name).toHaveValue('Kod yarışı');
+  await user.clear(name);
+  await user.type(name, ' Hafta 3 {Enter}');
   await waitFor(() =>
     expect(api.copy).toHaveBeenCalledWith('e1', {
       id: expect.any(String),
@@ -195,6 +198,36 @@ it.each([
   await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
   expect(await within(drawer).findByRole('alert')).toHaveTextContent(text);
   expect(onCopied).not.toHaveBeenCalled();
+});
+
+it('makes a new id once the name or the source is another after a lost answer', async () => {
+  const user = userEvent.setup();
+  api.copy.mockRejectedValue(new TypeError('Failed to fetch'));
+  render(<Harness />);
+  const drawer = await openDrawer(user);
+  await user.click(await within(drawer).findByRole('button', { name: /Hafta 2/ }));
+  const send = async (times: number) => {
+    await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
+    await waitFor(() => expect(api.copy).toHaveBeenCalledTimes(times));
+    expect(await within(drawer).findByRole('alert')).toBeInTheDocument();
+    return api.copy.mock.calls[times - 1][1];
+  };
+  await user.click(within(drawer).getByRole('radio', { name: /Kod yarışı/ }));
+  const first = await send(1);
+  await user.type(within(drawer).getByLabelText('Ad'), ' 2');
+  const renamed = await send(2);
+  expect(renamed).toMatchObject({ sourceCompetitionId: 'k2', name: 'Kod yarışı 2' });
+  expect(renamed.id).not.toBe(first.id);
+  await user.click(within(drawer).getByRole('radio', { name: /Takım yarışı/ }));
+  // The typed name stays with another source
+  const other = await send(3);
+  expect(other).toMatchObject({ sourceCompetitionId: 'k3', name: 'Kod yarışı 2' });
+  expect([first.id, renamed.id]).not.toContain(other.id);
+  // As it was the first time: that same request again
+  await user.click(within(drawer).getByRole('radio', { name: /Kod yarışı/ }));
+  await user.clear(within(drawer).getByLabelText('Ad'));
+  await user.type(within(drawer).getByLabelText('Ad'), 'Kod yarışı');
+  expect(await send(4)).toEqual(first);
 });
 
 it('takes a new id when that one is another competition’s', async () => {

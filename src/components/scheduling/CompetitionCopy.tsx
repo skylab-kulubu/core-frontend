@@ -134,15 +134,22 @@ function CompetitionCopyDrawer({
   eventId: string;
   open: boolean;
   onClose: () => void;
-  /** The copy's id for a source: the same one until its copy is made, so a retry lands on it. */
-  idFor: { get: (sourceId: string) => string; drop: (sourceId: string) => void };
+  /**
+   * The copy's id for a source and a name: the same one until that copy is made, so a retry
+   * lands on it. Another name is another copy: core would answer the first one, name and all.
+   */
+  idFor: {
+    get: (sourceId: string, name: string) => string;
+    drop: (sourceId: string, name: string) => void;
+  };
   onCopied: (copy: Competition) => void;
 }) {
   const [query, setQuery] = useState('');
   const sources = useSourceEvents(query);
   const [from, setFrom] = useState<{ event: CoreEvent; competitions: Competition[] } | null>(null);
   const [sourceId, setSourceId] = useState('');
-  const [name, setName] = useState('');
+  // null until the reader types: the field shows the source's name
+  const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // A second click before the first answer is the same request
@@ -150,6 +157,7 @@ function CompetitionCopyDrawer({
   const step = useRef<HTMLDivElement>(null);
   const group = useId();
   const source = from?.competitions.find((row) => row.id === sourceId) ?? null;
+  const name = typed ?? source?.name ?? '';
 
   function choose(row: { event: CoreEvent; competitions: Competition[] } | null) {
     setFrom(row);
@@ -173,22 +181,23 @@ function CompetitionCopyDrawer({
       setError('Yarışma seç.');
       return;
     }
+    const named = name.trim() || source.name;
     running.current = true;
     setSaving(true);
     setError(null);
     try {
       const copy = await competitionsApi.copy(eventId, {
-        id: idFor.get(source.id),
+        id: idFor.get(source.id, named),
         sourceCompetitionId: source.id,
-        ...(name.trim() ? { name: name.trim() } : {}),
+        ...(named === source.name ? {} : { name: named }),
       });
-      idFor.drop(source.id);
+      idFor.drop(source.id, named);
       onClose();
       onCopied(copy);
     } catch (err) {
       // That id is another Competition's: the next try takes a new one
       if (err instanceof ProblemError && err.code === 'competition_conflict') {
-        idFor.drop(source.id);
+        idFor.drop(source.id, named);
       }
       setError(copyProblem(err));
     } finally {
@@ -204,7 +213,7 @@ function CompetitionCopyDrawer({
         if (!saving) onClose();
       }}
       title="Yarışma kopyala"
-      dirty={!saving && Boolean(name.trim())}
+      dirty={!saving && typed !== null}
     >
       <div ref={step}>
         {from ? (
@@ -262,13 +271,13 @@ function CompetitionCopyDrawer({
               </div>
             </fieldset>
             <label className="block space-y-1">
-              <FieldLabel>Yeni ad (isteğe bağlı)</FieldLabel>
+              <FieldLabel>Ad</FieldLabel>
               <Field
                 value={name}
                 maxLength={200}
                 placeholder={source?.name}
                 disabled={saving}
-                onChange={(change) => setName(change.target.value)}
+                onChange={(change) => setTyped(change.target.value)}
               />
             </label>
             {error ? (
@@ -371,12 +380,12 @@ export function useCompetitionCopy({
   const [idFor] = useState(() => {
     const ids = new Map<string, string>();
     return {
-      get: (sourceId: string) => {
-        const id = ids.get(sourceId) ?? crypto.randomUUID();
-        ids.set(sourceId, id);
+      get: (sourceId: string, name: string) => {
+        const id = ids.get(`${sourceId} ${name}`) ?? crypto.randomUUID();
+        ids.set(`${sourceId} ${name}`, id);
         return id;
       },
-      drop: (sourceId: string) => void ids.delete(sourceId),
+      drop: (sourceId: string, name: string) => void ids.delete(`${sourceId} ${name}`),
     };
   });
 
