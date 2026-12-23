@@ -51,6 +51,8 @@ export default App;
 
 Bağlantıya `group` yazılırsa (`group: 'Yönetim'`) aynı gruptakiler bölümün içinde o başlığın altında birlikte çizilir.
 
+Satırları kendi içinde kayan, ekrana sığan bir liste sayfasının en dıştaki öğesi skylcn-ui'nin `AppShellFill`'idir; panel ona ekranın yüksekliğini verir. Onsuz sayfa bütünüyle kayar.
+
 ## Panel ne verir
 
 `ctx` (`PanelContext`) iki dosyaya da gelir; bileşenler `usePanelContext()` ile de okur.
@@ -81,6 +83,7 @@ Yardımcılar: `Link`, `useModuleNavigate`, `useModulePathname`, `useModuleSearc
 - **React'i, `react-dom`'u, skylcn-ui'yi ve bu paketi paketlemez**; hepsini panelden alır.
 - **Başka bir ürünün adresini kendi yazmaz**; `productUrl` ile sorar, çünkü adres ortama göre değişir.
 - **`document.title` yazmaz**; panel onu geri yazar. `useModuleTitle` kullanılır.
+- **Çıkıştan sonrasına kayıt bırakmaz.** Modülün `sessionStorage`'a yazdıkları panelden çıkışta silinir.
 - `window.location` ve `window.history`'ye adres yazarken `ctx.href(...)` kullanır; önek yalnız oradan gelir.
 
 Bu denetimler yanlışlığı önler, düşman kodu durdurmaz: modül panelin sayfasında çalışır. Bu yüzden panel yalnız kulübün kendi depolarından derlenen modülleri yükler.

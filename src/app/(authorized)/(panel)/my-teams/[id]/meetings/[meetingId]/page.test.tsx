@@ -9,6 +9,8 @@ import {
   type Meeting,
   type WorkspaceSummary,
 } from '@/lib/api/workspaces';
+import { ProblemError } from '@/lib/api/core';
+import { minutes } from '@/test/team-minutes';
 
 jest.mock('next/navigation', () => ({
   useParams: () => ({ id: 'airlab', meetingId: 'm1' }),
@@ -34,6 +36,7 @@ jest.mock('@/lib/api/workspaces', () => ({
     putNotice: jest.fn(),
     deleteNotice: jest.fn(),
     checkIn: jest.fn(),
+    getMinutes: jest.fn(),
   },
 }));
 
@@ -127,6 +130,8 @@ const ROWS: AttendanceList = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // A core without minutes answers 404 with no code of its own
+  api.getMinutes.mockRejectedValue(new ProblemError(404, 'Not Found'));
   api.code.mockResolvedValue({
     meetingId: 'm1',
     code: '482913',
@@ -339,4 +344,32 @@ it('keeps a manager’s list when core answers no lines', async () => {
   render(<MeetingPage />);
   expect(await screen.findByText('Beklenen kimse yok')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Yoklamam' })).toBeNull();
+});
+
+it('leads to the minutes with a core that keeps them, published or not', async () => {
+  workspace('member', false);
+  api.getMeeting.mockResolvedValue(meeting({ status: 'closed', can: { self: true } }));
+  api.attendance.mockResolvedValue({ ...ROWS, status: 'closed', rows: null });
+  api.getMinutes.mockRejectedValue(
+    new ProblemError(404, 'Not Found', { code: 'minutes_not_published' }),
+  );
+  const view = render(<MeetingPage />);
+  expect(await screen.findByRole('link', { name: 'Tutanak' })).toHaveAttribute(
+    'href',
+    '/my-teams/airlab/meetings/m1/minutes',
+  );
+  view.unmount();
+  api.getMinutes.mockResolvedValue(minutes());
+  render(<MeetingPage />);
+  expect(await screen.findByRole('link', { name: 'Tutanak' })).toBeInTheDocument();
+});
+
+it('shows no tabs with a core that has no minutes', async () => {
+  workspace('leader', true);
+  api.getMeeting.mockResolvedValue(meeting({ status: 'closed' }));
+  api.attendance.mockResolvedValue({ ...ROWS, status: 'closed' });
+  render(<MeetingPage />);
+  expect(await screen.findByText('Var · 17:52')).toBeInTheDocument();
+  expect(api.getMinutes).toHaveBeenCalled();
+  expect(screen.queryByRole('link', { name: 'Tutanak' })).not.toBeInTheDocument();
 });

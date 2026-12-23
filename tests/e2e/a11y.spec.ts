@@ -23,7 +23,7 @@ import {
  *     pnpm exec playwright test tests/e2e/a11y.spec.ts --project=chromium
  *
  * A violation that needs a design decision is listed in KNOWN (page, rule, a piece of the
- * element's HTML, the reason); any other violation fails the test. No rule is switched off.
+ * element's HTML, the reason); any other violation fails the test. No rule is switched off there.
  */
 const PORT = Number(process.env.E2E_CORE_PORT ?? 0);
 test.skip(!PORT, 'E2E_CORE_PORT gerekir');
@@ -47,6 +47,8 @@ const KNOWN: { page: string; rule: string; html: string; reason: string }[] = [
   },
 ];
 
+const PERSON = 'aaaaaaaa-0000-4000-8000-000000000002';
+
 /**
  * core's reads for an ADMIN whose club is empty: every decision yes (so the pages draw their
  * write buttons too), every list empty, every record a stub.
@@ -69,6 +71,26 @@ function standInCore() {
       },
     },
     '/v1/users/me': {},
+    [`/v1/users/${PERSON}`]: {
+      id: PERSON,
+      email: 'ada@example.com',
+      firstName: 'Ada',
+      lastName: 'Örnek',
+      groups: [],
+    },
+    '/v1/team-audit-records': {
+      items: [
+        {
+          id: 'r1',
+          occurredAt: '2026-12-20T09:00:00Z',
+          action: 'user.roles',
+          outcome: 'pending',
+          actor: { id: 'u2', displayName: 'Bora Örnek', basis: 'privileged' },
+          before: { roles: ['forms:skyforms:access', 'skynotify:skynotify:suppressions:manage'] },
+        },
+      ],
+      next: 'x',
+    },
     '/v1/users/me/shell': { products: [] },
     '/v1/dashboard/summary': {
       generatedAt: new Date().toISOString(),
@@ -97,6 +119,13 @@ const PAGES: { name: string; path: string; h1: string; signedIn: boolean; write?
     h1: 'Kullanıcılar',
     signedIn: true,
     write: 'Kullanıcı ekle',
+  },
+  {
+    name: 'kişi kartı, yetki geçmişi',
+    path: `/users/${PERSON}?tab=gruplar`,
+    h1: 'Ada Örnek',
+    signedIn: true,
+    write: 'Daha eski kayıtlar',
   },
   { name: 'gruplar', path: '/groups', h1: 'Gruplar', signedIn: true, write: 'Grup ekle' },
   { name: 'sezonlar', path: '/seasons', h1: 'Sezonlar', signedIn: true, write: 'Sezon ekle' },
@@ -349,6 +378,30 @@ test.describe('Erişilebilirlik (axe, WCAG 2.2 AA)', () => {
     await close(core);
   });
 
+  test('yetki geçmişi telefonda kesilmez', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 900 });
+    await signIn(page, baseURL!, {
+      id: 'aaaaaaaa-0000-4000-8000-000000000001',
+      first: 'Deneme',
+      last: 'Yönetici',
+      groups: ['/ADMIN'],
+    });
+    await page.goto(`/users/${PERSON}?tab=gruplar`);
+    const row = page.getByRole('row').filter({ hasText: 'Rol alındı' });
+    await expect(row).toBeVisible();
+    // Text wider than the box that cuts it: none in the row, and the page does not scroll sideways
+    const cut = await row.evaluate((node) =>
+      [...node.querySelectorAll('*')]
+        .filter((el) => el.clientWidth > 1 && getComputedStyle(el).overflowX !== 'visible')
+        .filter((el) => el.scrollWidth > el.clientWidth)
+        .map((el) => el.textContent),
+    );
+    expect(cut).toEqual([]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+  });
+
   for (const theme of ['dark', 'light'] as const) {
     for (const { name, path, h1, signedIn, write } of PAGES) {
       test(`${name} (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
@@ -391,5 +444,86 @@ test.describe('Erişilebilirlik (axe, WCAG 2.2 AA)', () => {
         expect(unexpected, `axe: ${path} (${theme})\n  ${unexpected.join('\n  ')}`).toEqual([]);
       });
     }
+  }
+});
+
+test('üyeler: 375 genişlikte klavyeyle toplu çıkarma; kalanlar nedeniyle seçili', async ({
+  page,
+  baseURL,
+}) => {
+  const group = { id: 'g1', name: 'WEBLAB', path: '/UYELER/ARGE/WEBLAB' };
+  const member = (id: string, firstName: string) => ({
+    id: `aaaaaaaa-0000-4000-8000-0000000001${id}`,
+    firstName,
+    lastName: 'Karahasanoğlu',
+    email: `${firstName.toLowerCase()}.karahasanoglu@std.yildiz.edu.tr`,
+    sourceGroupPath: group.path,
+  });
+  // The stand-in refuses every write (404) and still lists them: nobody leaves
+  const core = sharedStandIn({
+    '/v1/users/me': {},
+    '/v1/users/me/shell': { products: [] },
+    '/v1/users/me/capabilities': {
+      can: APP_ALL,
+      otherTeams: { can: TEAM_ALL },
+      noOwnerTeam: { can: TEAM_ALL },
+      managedTeams: [],
+    },
+    '/v1/groups/g1': group,
+    '/v1/groups/g1/members': [member('01', 'Abdurrahman'), member('02', 'Beyza')],
+    '/v1/team-audit-records': { items: [], next: null },
+  });
+  await listen(core, PORT);
+  try {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await prefer(page, 'dark');
+    await signIn(page, baseURL!, {
+      id: 'aaaaaaaa-0000-4000-8000-000000000001',
+      first: 'Deneme',
+      last: 'Yönetici',
+      groups: ['/ADMIN'],
+    });
+    await page.goto('/groups/g1/members');
+    const box = page.getByRole('checkbox', { name: 'Abdurrahman Karahasanoğlu seç' });
+    await box.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Tab');
+    const remove = page.getByRole('toolbar').getByRole('button', { name: 'Gruptan çıkar' });
+    await remove.focus();
+    await page.keyboard.press('Enter');
+    const ask = page.getByRole('alertdialog');
+    await expect(ask.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(ask.getByRole('alert')).toContainText('Abdurrahman Karahasanoğlu:');
+    await page.keyboard.press('Escape');
+    await expect(ask).toHaveCount(0);
+    await expect(remove).toBeFocused();
+    await expect(box).toBeChecked();
+    await expect(page.getByText(/^Kayıt bulunamadı/)).toBeVisible();
+    await settle(page);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+    // axe measures the box, not the label around it that also ticks it (skipped below): the
+    // label's edge ticks, and no link opens
+    const other = page.getByRole('checkbox', { name: 'Beyza Karahasanoğlu seç' });
+    const { x, y, width } = (await other.boundingBox())!;
+    await page.mouse.click(x + width + 4, y - 4);
+    await expect(other).toBeChecked();
+    await expect(page).toHaveURL(/\/groups\/g1\/members/);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(WCAG_22_AA)
+      .include('main')
+      .analyze();
+    const found = violations.flatMap((v) =>
+      v.nodes
+        .filter((node) => v.id !== 'target-size' || !node.html.includes('type="checkbox"'))
+        .map((node) => `${v.id}: ${node.html.slice(0, 200)}`),
+    );
+    expect(found).toEqual([]);
+  } finally {
+    await close(core);
   }
 });

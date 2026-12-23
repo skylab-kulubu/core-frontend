@@ -29,6 +29,7 @@ jest.mock('@/lib/api/certificates', () => ({
     createTemplate: jest.fn(),
     publishTemplate: jest.fn(),
     previewTemplate: jest.fn(),
+    templateFonts: jest.fn(),
   },
 }));
 jest.mock('@/lib/api/media', () => ({ mediaApi: { get: jest.fn(), upload: jest.fn() } }));
@@ -52,6 +53,7 @@ describe('CertificateTemplateEditor on an Event template', () => {
     jest.clearAllMocks();
     api.template.mockResolvedValue(eventTemplate);
     api.updateTemplate.mockResolvedValue(eventTemplate);
+    api.templateFonts.mockResolvedValue([]);
     api.publishTemplate.mockResolvedValue({ version: 2 });
   });
 

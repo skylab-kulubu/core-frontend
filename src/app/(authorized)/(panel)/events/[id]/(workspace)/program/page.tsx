@@ -8,6 +8,7 @@ import {
   DoorOpen,
   Download,
   MessageSquare,
+  MonitorPlay,
   Pencil,
   Plus,
   QrCode,
@@ -30,6 +31,7 @@ import { Select } from '@/components/chrome/Select';
 import { Switch } from '@/components/chrome/Switch';
 import { TextArea } from '@/components/chrome/TextArea';
 import { DatePicker } from '@/components/forms/DatePicker';
+import { useAttendanceDisplays } from '@/components/scheduling/AttendanceDisplays';
 import { DoorAttendeePick } from '@/components/scheduling/DoorAttendeePick';
 import { downloadSessionAttendance } from '@/components/scheduling/exports/ExportMenu';
 import { FeedbackFormPanel } from '@/components/scheduling/EventFeedbackPanel';
@@ -47,6 +49,7 @@ import {
 } from '@/lib/api/sessions';
 import { ticketsApi } from '@/lib/api/tickets';
 import { urlsApi } from '@/lib/api/urls';
+import { displayCreateBlock } from '@/lib/attendance-displays';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { ALREADY_CHECKED_IN, checkInSuccessLine } from '@/lib/door-check-in';
 import { attachFormAliases, type EventFormSlot } from '@/lib/event-forms';
@@ -115,6 +118,7 @@ export default function EventProgramPage() {
     reload,
     canMutate,
     canDesk,
+    canDoor,
     canTickets,
   } = useEventWorkspace();
   const editsDoorStaff = useEditsDoorStaff();
@@ -223,13 +227,20 @@ export default function EventProgramPage() {
 
   // The top Oturum QR opens on the session running now (or the next); the drawer moves on itself
   const qrTarget = sessionForQr(sessions);
+  const displays = useAttendanceDisplays({
+    eventId: event.id,
+    sessions,
+    canRead: canDoor || canTickets,
+    canWrite: canDoor,
+    createBlock: displayCreateBlock(event),
+  });
 
   return (
     <div className="space-y-6">
       <SectionHeading
         title="Günler ve oturumlar"
         actions={
-          canMutate || qrTarget ? (
+          canMutate || qrTarget || displays.shown ? (
             <div className="flex flex-wrap justify-end gap-2">
               {qrTarget ? (
                 <ActionButton
@@ -238,6 +249,15 @@ export default function EventProgramPage() {
                   showLabel
                   iconOnlyOnPhone
                   onClick={() => setQrSession(qrTarget)}
+                />
+              ) : null}
+              {displays.shown ? (
+                <ActionButton
+                  icon={MonitorPlay}
+                  label="Yoklama ekranı"
+                  showLabel
+                  iconOnlyOnPhone
+                  onClick={() => displays.open()}
                 />
               ) : null}
               {editsDoorStaff ? (
@@ -460,6 +480,11 @@ export default function EventProgramPage() {
                               <MenuItem icon={QrCode} onClick={() => setQrSession(session)}>
                                 Oturum QR
                               </MenuItem>
+                              {displays.shown && canDesk && !session.cancelled ? (
+                                <MenuItem icon={MonitorPlay} onClick={() => displays.open(session)}>
+                                  Yoklama ekranı
+                                </MenuItem>
+                              ) : null}
                               {canTickets ? (
                                 <MenuItem
                                   icon={Download}
@@ -802,7 +827,9 @@ export default function EventProgramPage() {
         sessions={sessions}
         canDesk={canDesk}
         onClose={() => setQrSession(null)}
+        onDisplays={displays.shown ? () => displays.open() : undefined}
       />
+      {displays.drawer}
       <Drawer
         open={checkInSession !== null}
         onClose={() => {

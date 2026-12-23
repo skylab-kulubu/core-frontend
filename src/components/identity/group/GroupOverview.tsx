@@ -20,9 +20,10 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /**
  * Genel bakış: the Group's figures on one line (each opening its page), its key facts and,
- * for whoever reads the audit record, the latest changes.
+ * for whoever reads the audit record, the latest changes. `figures={false}` leaves the
+ * figures' line out, under a page that has its own.
  */
-export function GroupOverview() {
+export function GroupOverview({ figures = true }: { figures?: boolean }) {
   const { id, base, group, members, leaders, roles, rolesReadable, managed, isTeam, canReadAudit } =
     useGroupWorkspace();
   const [recent, setRecent] = useState<TeamAuditRecord[] | null>(null);
@@ -47,30 +48,32 @@ export function GroupOverview() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SummaryStrip
-        label="Grup sayıları"
-        items={[
-          { key: 'members', label: 'Üye', value: members.length, href: href('members') },
-          ...(isTeam && managed
-            ? [
-                { key: 'leaders', label: 'Lider', value: leaderCount, href: href('leaders') },
-                { key: 'subTeams', label: 'Alt ekip', value: subTeams, href: href('leaders') },
-              ]
-            : leaderRows > 0
+      {figures ? (
+        <SummaryStrip
+          label="Grup sayıları"
+          items={[
+            { key: 'members', label: 'Üye', value: members.length, href: href('members') },
+            ...(isTeam && managed
               ? [
-                  {
-                    key: 'leaders',
-                    label: 'Lider',
-                    value: leaderRows,
-                    href: `${href('members')}?view=leaders`,
-                  },
+                  { key: 'leaders', label: 'Lider', value: leaderCount, href: href('leaders') },
+                  { key: 'subTeams', label: 'Alt ekip', value: subTeams, href: href('leaders') },
                 ]
+              : leaderRows > 0
+                ? [
+                    {
+                      key: 'leaders',
+                      label: 'Lider',
+                      value: leaderRows,
+                      href: `${href('members')}?view=leaders`,
+                    },
+                  ]
+                : []),
+            ...(rolesReadable
+              ? [{ key: 'roles', label: 'Uygulama rolü', value: roles.length, href: href('roles') }]
               : []),
-          ...(rolesReadable
-            ? [{ key: 'roles', label: 'Uygulama rolü', value: roles.length, href: href('roles') }]
-            : []),
-        ]}
-      />
+          ]}
+        />
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <ObjectEssentials
           editHref={href('settings')}
