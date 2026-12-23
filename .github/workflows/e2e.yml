@@ -133,7 +133,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        # No --with-deps: the runner image has Chrome, so Chromium's libraries are there; apt would add
+        # only fonts no test looks at, and a slow mirror took minutes
+        run: pnpm exec playwright install --only-shell chromium
       - name: Example module
         # Its own packages, apart from the panel's: only this job builds a module
         run: |
