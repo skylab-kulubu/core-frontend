@@ -109,6 +109,9 @@ export type ReviewApplyReceipt = {
 const BASE = '/v1/access-reviews';
 const one = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
 
+/** Others answer at the same time: what is shown is read from core each time. */
+const live: RequestInit = { cache: 'no-store' };
+
 /** The most core answers in one page of items. */
 const PAGE = 200;
 
@@ -121,7 +124,7 @@ export const DECISIONS_AT_ONCE = 200;
  */
 export const accessReviewsApi = {
   /** Newest first. */
-  list: () => coreFetch<AccessReview[]>(BASE),
+  list: () => coreFetch<AccessReview[]>(BASE, live),
   /** Every item the filter names, page after page. */
   async items(id: string, filter: ReviewItemFilter): Promise<ReviewItem[]> {
     const all: ReviewItem[] = [];
@@ -132,6 +135,7 @@ export const accessReviewsApi = {
       if (cursor) query.set('cursor', cursor);
       const page: { items: ReviewItem[] | null; nextCursor: string | null } = await coreFetch(
         `${one(id)}/items?${query}`,
+        live,
       );
       all.push(...(page.items ?? []));
       cursor = page.nextCursor;

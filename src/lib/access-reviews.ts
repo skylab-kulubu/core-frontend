@@ -98,9 +98,12 @@ export function sortTargets(targets: readonly ReviewTarget[]): ReviewTarget[] {
   return [...targets].sort((a, b) => Number(Boolean(b.pending)) - Number(Boolean(a.pending)));
 }
 
-/** Remove answers that took nobody out, for whatever reason. */
-export function notCarriedOut({ remove, skipped, failed }: ReviewCounts): number {
-  return remove + skipped + failed;
+/**
+ * Remove answers that took nobody out, for whatever reason. While core is `applying` them, the
+ * ones it has not come to are not among them.
+ */
+export function notCarriedOut({ remove, skipped, failed }: ReviewCounts, applying = false): number {
+  return (applying ? 0 : remove) + skipped + failed;
 }
 
 /** The answered ones of those still there or taken out by the review: "12/20". */
@@ -143,15 +146,31 @@ export function outcomeText(outcome: ReviewOutcome | null): string | undefined {
   return outcome ? OUTCOME_TEXT[outcome] : undefined;
 }
 
+const names = new Intl.Collator('tr');
+
+export function sortItems(items: readonly ReviewItem[]): ReviewItem[] {
+  return [...items].sort((a, b) => names.compare(itemName(a), itemName(b)));
+}
+
+/** The Teams, packages and apps of `items` by name: "WEBLAB, SkyMail ve 2 yer daha". */
+export function targetNames(items: readonly ReviewItem[]): string {
+  const all = [...new Set(items.map(targetName))];
+  const rest = all.length - 3;
+  return rest > 0 ? `${all.slice(0, 3).join(', ')} ve ${rest} yer daha` : all.join(', ');
+}
+
 /** The decision column's words where the reader has no buttons, and the line under them. */
-export function itemState(item: ReviewItem): { text: string; note?: string } {
+export function itemState(item: ReviewItem, closed = false): { text: string; note?: string } {
   const app = item.scope === 'app_assignment';
   if (item.gone) {
     if (item.outcome === 'removed') return { text: 'Çıkarıldı' };
     return { text: app ? 'Rol kalkmış' : 'Üyelik bitmiş' };
   }
   if (item.self) {
-    return { text: app ? 'Kendi rolün' : 'Kendi üyeliğin', note: 'Karar sonra belli olur' };
+    return {
+      text: app ? 'Kendi rolün' : 'Kendi üyeliğin',
+      note: closed ? undefined : 'Karar sonra belli olur',
+    };
   }
   if (!item.decision) return { text: 'Yanıtsız' };
   return { text: DECISION_LABELS[item.decision], note: decidedLine(item) };

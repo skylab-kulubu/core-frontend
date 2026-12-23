@@ -28,9 +28,11 @@ import {
   reviewProgress,
   reviewStatus,
   reviewTimeLeft,
+  sortItems,
   targetFilter,
   targetKey,
   targetName,
+  targetNames,
 } from '@/lib/access-reviews';
 import {
   accessReviewsApi,
@@ -58,6 +60,11 @@ const TITLE = 'Erişim gözden geçirme';
 const ITEMS_KEPT_DAYS = 30;
 
 type Drafts = ReadonlyMap<string, { item: ReviewItem; decision: ReviewDecision }>;
+const NO_DRAFTS: Drafts = new Map();
+
+/** Vazgeç asks before it drops this many marks. */
+const ASKS_TO_DROP = 10;
+
 type ReviewsState =
   | { status: 'loading' }
   | { status: 'off' }
@@ -66,7 +73,15 @@ type ReviewsState =
   | { status: 'ready'; reviews: AccessReview[] };
 
 /** Some of the reader's own removals were not carried out; the message says whose and why. */
-class RemovalsLeft extends Error {}
+class RemovalsLeft extends Error {
+  constructor(
+    message: string,
+    /** core did not come to some of them: asking again may help. */
+    readonly again: boolean,
+  ) {
+    super(message);
+  }
+}
 
 function chunks<T>(rows: readonly T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(rows.length / size) }, (_, index) =>
@@ -110,20 +125,24 @@ export function AccessReviews() {
   const [state, setState] = useState<ReviewsState>({ status: 'loading' });
   const [today, setToday] = useState(() => todayInTurkey());
   const [read, setRead] = useState<{ of: string; items: ReviewItemsState } | null>(null);
-  const [drafts, setDrafts] = useState<Drafts>(new Map());
+  /** The marked answers, and the review they are for. */
+  const [marked, setMarked] = useState<{ of: string; drafts: Drafts } | null>(null);
   const [saving, setSaving] = useState(false);
   const [alert, setAlert] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [terms, setTerms] = useState(0);
-  const unsaved = useUnsavedChanges(drafts.size > 0, { onDiscard: () => setDrafts(new Map()) });
+  const unsaved = useUnsavedChanges(Boolean(marked?.drafts.size), {
+    onDiscard: () => setMarked(null),
+  });
 
-  /** What is shown stays until the answer comes; `anew` starts over. */
+  /** What is shown stays until the answer comes; `anew` starts over. Returns what core sent. */
   const load = useCallback(async (anew = false) => {
     if (anew) setState({ status: 'loading' });
     try {
       const reviews = (await accessReviewsApi.list()) ?? [];
       setToday(todayInTurkey());
       setState({ status: 'ready', reviews });
+      return reviews;
     } catch (error) {
       if (accessReviewsOff(error)) setState({ status: 'off' });
       else if (error instanceof ProblemError && error.status === 403) {
@@ -134,6 +153,7 @@ export function AccessReviews() {
         setState((shown) => (shown.status === 'ready' ? shown : { status: 'failed', message }));
         setAlert(message);
       }
+      return null;
     }
   }, []);
 
@@ -147,6 +167,7 @@ export function AccessReviews() {
   const review = reviews.find((row) => row.id === asked) ?? running ?? reviews[0];
   const reviewId = review?.id;
   const open = review?.status === 'open';
+  const drafts = marked && marked.of === reviewId ? marked.drafts : NO_DRAFTS;
 
   const deleted = Boolean(review?.summary && !review.targets.length);
   const targets = useMemo(
@@ -189,7 +210,7 @@ export function AccessReviews() {
     };
     try {
       const rows = await accessReviewsApi.items(id, targetFilter(target));
-      answer({ status: 'ready', rows: rows.filter((row) => targetKey(row) === key) });
+      answer({ status: 'ready', rows: sortItems(rows.filter((row) => targetKey(row) === key)) });
     } catch (error) {
       answer({ status: 'failed', message: reviewProblem(error, 'Kişiler yüklenemedi') });
     }
@@ -197,24 +218,39 @@ export function AccessReviews() {
 
   const items: ReviewItemsState =
     read?.of === `${reviewId} ${shownKey}` ? read.items : { status: 'loading' };
-  const targetRef = useRef(target);
-  targetRef.current = target;
+  const shown = useRef({ reviewId, target });
+  shown.current = { reviewId, target };
+  const readShown = useCallback(async () => {
+    const now = shown.current;
+    if (now.reviewId && now.target) await readItems(now.reviewId, now.target);
+  }, [readItems]);
   useEffect(() => {
-    if (reviewId && shownKey && targetRef.current) void readItems(reviewId, targetRef.current);
-  }, [reviewId, shownKey, readItems]);
+    if (reviewId && shownKey) void readShown();
+  }, [reviewId, shownKey, readShown]);
+
+  // Closing the question or the page ends a removal at the request that is out
+  const stopped = useRef(false);
+  useEffect(() => {
+    stopped.current = false;
+    return () => {
+      stopped.current = true;
+    };
+  }, []);
 
   async function refresh() {
-    await Promise.all([
-      load(),
-      reviewId && targetRef.current ? readItems(reviewId, targetRef.current) : undefined,
-    ]);
+    await Promise.all([load(), readShown()]);
   }
 
-  function mark(marked: readonly ReviewItem[], decision: ReviewDecision) {
+  function changeDrafts(of: string, change: (current: Drafts) => Drafts) {
+    setMarked((now) => ({ of, drafts: change(now?.of === of ? now.drafts : NO_DRAFTS) }));
+  }
+
+  function mark(items: readonly ReviewItem[], decision: ReviewDecision) {
+    if (!reviewId || saving) return;
     setAlert(null);
-    setDrafts((current) => {
+    changeDrafts(reviewId, (current) => {
       const next = new Map(current);
-      for (const item of marked) {
+      for (const item of items) {
         // The saved answer again, or the same draft again: nothing to send
         if (item.decision === decision || current.get(item.id)?.decision === decision) {
           next.delete(item.id);
@@ -223,6 +259,16 @@ export function AccessReviews() {
         }
       }
       return next;
+    });
+  }
+
+  function dropDrafts() {
+    const drop = () => setMarked(null);
+    if (drafts.size < ASKS_TO_DROP) return drop();
+    confirm({
+      title: `${drafts.size} kaydedilmemiş karar silinsin mi?`,
+      actionLabel: 'Kararları sil',
+      onConfirm: drop,
     });
   }
 
@@ -286,8 +332,8 @@ export function AccessReviews() {
       (error) =>
         error instanceof ProblemError && (error.code === 'review_closed' || error.status === 404),
     );
-    setDrafts((current) =>
-      over ? new Map() : new Map([...current].filter(([id]) => !settled.has(id))),
+    changeDrafts(review.id, (current) =>
+      over ? NO_DRAFTS : new Map([...current].filter(([id]) => !settled.has(id))),
     );
     if (saved) notify.success(saved === 1 ? 'Karar kaydedildi' : `${saved} karar kaydedildi`);
     if (ended) {
@@ -321,20 +367,25 @@ export function AccessReviews() {
       return;
     }
     const one = mine.length === 1 ? mine[0]! : null;
-    let left = 0;
+    let left = mine.length;
+    stopped.current = false;
     confirm({
       title: one
         ? `${itemName(one)}: ${targetName(one)} erişimi şimdi kaldırılsın mı?`
         : `${mine.length} erişim şimdi kaldırılsın mı?`,
       description: [
-        one ? '' : `${nameList([...new Set(mine.map(reviewedName))])}.`,
+        one ? '' : `${targetNames(mine)}: ${nameList([...new Set(mine.map(reviewedName))])}.`,
         one ? 'Kişiye e-postayla bildirilir.' : 'Kişilere e-postayla bildirilir.',
       ]
         .filter(Boolean)
         .join(' '),
       actionLabel: 'Kaldır',
+      onCancel: () => {
+        stopped.current = true;
+      },
       onConfirm: async (answered) => {
         let removed = 0;
+        let remaining = 0;
         let slowed = false;
         const reasons = new Map<string, string>();
         try {
@@ -342,10 +393,12 @@ export function AccessReviews() {
             const receipt = await accessReviewsApi.apply(review.id);
             answered();
             removed += receipt.removed;
+            left = Math.max(0, left - receipt.removed - receipt.gone);
+            remaining = receipt.remaining;
             for (const { itemId, outcome } of receipt.notApplied ?? []) {
               reasons.set(itemId, outcomeText(outcome) ?? 'Kaldırılamadı.');
             }
-            if (!receipt.remaining) break;
+            if (!remaining || stopped.current) break;
             // core slows a Leader's changes down, or came only to ones it keeps
             if (!receipt.removed && !receipt.gone) {
               slowed = true;
@@ -358,31 +411,45 @@ export function AccessReviews() {
           }
           await refresh();
         }
-        left = reasons.size;
         const why = refusedByReason(
           mine.map((item) => ({ id: item.id, name: reviewedName(item) })),
           reasons,
         );
-        if (why || slowed) {
-          throw new RemovalsLeft(
-            [why, slowed ? 'Kalanlar için biraz sonra tekrar dene.' : ''].filter(Boolean).join(' '),
-          );
+        if (why || remaining) {
+          const rest = slowed
+            ? 'Kalanlar için biraz sonra tekrar dene.'
+            : remaining
+              ? `${remaining} karar uygulanmadı.`
+              : '';
+          throw new RemovalsLeft([why, rest].filter(Boolean).join(' '), remaining > 0);
         }
       },
       failure: (error) =>
         error instanceof RemovalsLeft ? error.message : reviewProblem(error, 'Kaldırılamadı.'),
-      afterFailure: (error) =>
-        error instanceof RemovalsLeft && left
-          ? {
-              title: `${left} erişim kaldırılmadı`,
-              description: 'Dönem kapanınca yeniden denenir.',
-            }
-          : undefined,
+      afterFailure: (error) => {
+        if (error instanceof RemovalsLeft && !error.again) {
+          return {
+            title: `${left} erişim kaldırılmadı`,
+            description: 'Dönem kapanınca yeniden denenir.',
+          };
+        }
+        if (left === mine.length) return undefined;
+        return {
+          title: `${left} erişim şimdi kaldırılsın mı?`,
+          description: 'Kişilere e-postayla bildirilir.',
+        };
+      },
     });
   }
 
-  function askClose() {
-    if (!review) return;
+  /** Reads the figures again first: others may have answered since. */
+  async function askClose() {
+    setAlert(null);
+    const review = (await load())?.find((row) => row.id === reviewId);
+    if (!review || (review.status !== 'open' && review.status !== 'opening')) return;
+    const { undecided } = review.counts;
+    // The ones refused before are tried again at the close
+    const removals = notCarriedOut(review.counts);
     confirm({
       title: 'Dönem şimdi kapatılsın mı?',
       description: [
@@ -390,7 +457,14 @@ export function AccessReviews() {
           ? 'Liste henüz hazır değil; dönem açılmadan kapanır.'
           : review.dryRun
             ? 'Artık karar alınmaz. Deneme olduğu için kimse çıkarılmaz.'
-            : 'Artık karar alınmaz; “Çıksın” kararları uygulanır.',
+            : `${[
+                removals
+                  ? `${removals} “Çıksın” kararı uygulanır`
+                  : 'Uygulanacak “Çıksın” kararı yok',
+                undecided ? `${undecided} kişi yanıtsız` : '',
+              ]
+                .filter(Boolean)
+                .join(', ')}.`,
         review.status === 'opening' && review.kind === 'yearly'
           ? 'Yıllık dönem bir saat içinde yeniden başlar.'
           : 'Geri açılamaz.',
@@ -409,7 +483,15 @@ export function AccessReviews() {
   if (state.status === 'forbidden') return <Forbidden pageTitle={TITLE} />;
   if (state.status === 'loading') return <StateCard title="Yükleniyor…" isLoading />;
 
-  const answers = open && (canWrite || !readsAll);
+  // Whoever reads every Group may still lead a Team of their own (DK)
+  const answers =
+    open &&
+    (canWrite ||
+      !readsAll ||
+      review.pending > 0 ||
+      (capabilities.status === 'ready' && Boolean(capabilities.data.accessReview)));
+  const applying = review?.status === 'closing' && !review.dryRun;
+  const removals = [...drafts.values()].filter(({ decision }) => decision === 'remove').length;
   const start =
     canWrite && state.status === 'ready' && !running ? (
       <Command
@@ -496,16 +578,15 @@ export function AccessReviews() {
             <Command
               primary
               icon={Save}
-              label={saving ? 'Kaydediliyor…' : `Kaydet (${drafts.size})`}
+              label={
+                saving
+                  ? 'Kaydediliyor…'
+                  : `Kaydet (${drafts.size}${removals ? ` · ${removals} Çıksın` : ''})`
+              }
               disabled={saving}
               onClick={() => void save()}
             />
-            <Command
-              icon={Undo2}
-              label="Vazgeç"
-              disabled={saving}
-              onClick={() => setDrafts(new Map())}
-            />
+            <Command icon={Undo2} label="Vazgeç" disabled={saving} onClick={dropDrafts} />
           </>
         ) : (
           <>
@@ -519,7 +600,7 @@ export function AccessReviews() {
               />
             ) : null}
             {canWrite && (open || review.status === 'opening') ? (
-              <Command icon={Lock} label="Dönemi kapat" onClick={askClose} />
+              <Command icon={Lock} label="Dönemi kapat" onClick={() => void askClose()} />
             ) : null}
           </>
         )}
@@ -534,6 +615,7 @@ export function AccessReviews() {
               ? [
                   { key: 'left', label: 'Kalan', value: reviewTimeLeft(review.closesAt, today) },
                   { key: 'progress', label: 'Yanıtlanan', value: reviewProgress(counts) },
+                  { key: 'remove', label: 'Çıksın', value: notCarriedOut(counts) },
                   ...(answers
                     ? [{ key: 'pending', label: 'Seni bekleyen', value: review.pending }]
                     : []),
@@ -541,8 +623,11 @@ export function AccessReviews() {
               : targets.length
                 ? [
                     { key: 'keep', label: 'Kalsın', value: counts.keep },
+                    ...(applying
+                      ? [{ key: 'waiting', label: 'Uygulanacak', value: counts.remove }]
+                      : []),
                     { key: 'removed', label: 'Çıkarılan', value: counts.removed },
-                    { key: 'not', label: 'Çıkarılmayan', value: notCarriedOut(counts) },
+                    { key: 'not', label: 'Çıkarılmayan', value: notCarriedOut(counts, applying) },
                     { key: 'undecided', label: 'Yanıtsız', value: counts.undecided },
                   ]
                 : []),
@@ -608,6 +693,7 @@ export function AccessReviews() {
           target={target}
           items={items}
           open={open}
+          closed={review.status === 'closed'}
           saving={saving}
           drafts={drafts}
           onMark={mark}
@@ -620,6 +706,7 @@ export function AccessReviews() {
           frame={frame}
           targets={targets}
           open={open}
+          applying={applying}
           empty={emptyText(review, today)}
           params={params}
           setParams={setParams}

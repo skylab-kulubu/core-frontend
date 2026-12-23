@@ -52,6 +52,7 @@ export function ReviewItems({
   target,
   items,
   open,
+  closed,
   saving,
   drafts,
   onMark,
@@ -63,6 +64,7 @@ export function ReviewItems({
   items: ReviewItemsState;
   /** The review takes answers. */
   open: boolean;
+  closed: boolean;
   saving: boolean;
   drafts: ReadonlyMap<string, { decision: ReviewDecision }>;
   /** The same answer again takes a draft back. */
@@ -154,7 +156,7 @@ export function ReviewItems({
       interactive: true,
       cell: (item) => {
         const draft = drafts.get(item.id)?.decision;
-        const state = itemState(item);
+        const state = itemState(item, closed);
         const why = item.gone ? undefined : outcomeText(item.outcome);
         const note = draft ? 'Kaydedilmedi' : answers(item) ? decidedLine(item) : state.note;
         return (
@@ -216,8 +218,18 @@ export function ReviewItems({
         <div ref={commands} className="contents">
           {chosen.length ? (
             <SelectionBar count={chosen.length} onClear={selection.clear}>
-              <Command icon={Check} label="Kalsın" onClick={() => markChosen('keep')} />
-              <Command icon={X} label="Çıksın" onClick={() => markChosen('remove')} />
+              <Command
+                icon={Check}
+                label="Kalsın"
+                disabled={saving}
+                onClick={() => markChosen('keep')}
+              />
+              <Command
+                icon={X}
+                label="Çıksın"
+                disabled={saving}
+                onClick={() => markChosen('remove')}
+              />
             </SelectionBar>
           ) : (
             frame.commands

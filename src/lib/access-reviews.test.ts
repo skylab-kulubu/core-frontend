@@ -1,12 +1,15 @@
 import {
   addDays,
   itemState,
+  notCarriedOut,
   refusedItems,
   reviewDaysProblem,
   reviewProgress,
   showsAccessReviews,
+  sortItems,
   sortTargets,
   targetName,
+  targetNames,
 } from '@/lib/access-reviews';
 import type { ReviewItem, ReviewTarget } from '@/lib/api/access-reviews';
 import type { Capabilities } from '@/lib/api/capabilities';
@@ -85,6 +88,28 @@ it('counts the answered ones without those that ended by themselves', () => {
   ).toBe('8/12');
 });
 
+it('leaves the answers core has not come to out of those not carried out', () => {
+  const closing = { ...counts, remove: 4, skipped: 2, failed: 1 };
+  expect(notCarriedOut(closing)).toBe(7);
+  expect(notCarriedOut(closing, true)).toBe(3);
+});
+
+it('orders the people as Turkish does', () => {
+  const named = ['Zeynep', 'Şule', 'Çağla', 'İrem', 'Sude', 'Cem', 'Ilgaz'];
+  expect(
+    sortItems(named.map((firstName) => item({ firstName, lastName: '' }))).map(
+      (row) => row.firstName,
+    ),
+  ).toEqual(['Cem', 'Çağla', 'Ilgaz', 'İrem', 'Sude', 'Şule', 'Zeynep']);
+});
+
+it('names where the access is, then counts the rest', () => {
+  const at = (...codes: string[]) =>
+    codes.map((code) => item({ groupId: code, groupPath: `/UYELER/ARGE/${code}` }));
+  expect(targetNames(at('WEBLAB', 'WEBLAB', 'AIRLAB'))).toBe('WEBLAB, AIRLAB');
+  expect(targetNames(at('A', 'B', 'C', 'D', 'E'))).toBe('A, B, C ve 2 yer daha');
+});
+
 it('puts what waits for the reader first', () => {
   const target = (clientId: string, pending: number): ReviewTarget => ({
     ...counts,
@@ -105,6 +130,7 @@ describe('itemState', () => {
       text: 'Kendi üyeliğin',
       note: 'Karar sonra belli olur',
     });
+    expect(itemState(item({ self: true }), true).note).toBeUndefined();
   });
 
   it.each([

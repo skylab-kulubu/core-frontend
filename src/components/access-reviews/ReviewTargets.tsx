@@ -35,6 +35,7 @@ export function ReviewTargets({
   frame,
   targets,
   open,
+  applying,
   empty,
   params,
   setParams,
@@ -44,6 +45,8 @@ export function ReviewTargets({
   targets: readonly ReviewTarget[];
   /** The review takes answers; else the columns say what became of them. */
   open: boolean;
+  /** Closed to answers, and core is carrying the removals out. */
+  applying: boolean;
   /** What stands in place of an empty list. */
   empty: string;
   params: ListParams;
@@ -65,9 +68,11 @@ export function ReviewTargets({
         { id: 'pending', header: 'Seni bekleyen', value: (target) => target.pending || '—' },
       ]
     : [
-        { id: 'keep', header: 'Kalsın', value: (target) => target.keep },
+        applying
+          ? { id: 'waiting', header: 'Uygulanacak', value: (target) => target.remove }
+          : { id: 'keep', header: 'Kalsın', value: (target) => target.keep },
         { id: 'removed', header: 'Çıkarılan', value: (target) => target.removed },
-        { id: 'left', header: 'Çıkarılmayan', value: notCarriedOut },
+        { id: 'left', header: 'Çıkarılmayan', value: (target) => notCarriedOut(target, applying) },
         { id: 'undecided', header: 'Yanıtsız', value: (target) => target.undecided },
       ];
 

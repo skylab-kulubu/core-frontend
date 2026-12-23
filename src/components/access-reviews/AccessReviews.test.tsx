@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import AccessReviewsPage from '@/app/(authorized)/(panel)/access-reviews/page';
@@ -11,6 +11,9 @@ import {
 import { ProblemError } from '@/lib/api/core';
 import { managementMembershipsApi } from '@/lib/api/management-memberships';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
+import { addDays } from '@/lib/access-reviews';
+import { formatDay, todayInTurkey } from '@/lib/subject-requests';
+import { CONFIRM_STALL_MS } from '@/lib/ui/use-confirm';
 
 let capabilities: CapabilitiesState;
 const mockCorrect = jest.fn();
@@ -174,7 +177,7 @@ describe('Erişim gözden geçirme', () => {
     await user.click(answer('Bora K', 'Çıksın'));
     expect(api.decide).not.toHaveBeenCalled();
     expect(screen.getAllByText('Kaydedilmedi')).toHaveLength(2);
-    await user.click(screen.getByRole('button', { name: 'Kaydet (2)' }));
+    await user.click(screen.getByRole('button', { name: 'Kaydet (2 · 1 Çıksın)' }));
     expect(await screen.findByText('2 karar kaydedildi')).toBeInTheDocument();
     expect(api.decide.mock.calls).toEqual([
       [
@@ -230,7 +233,7 @@ describe('Erişim gözden geçirme', () => {
     await screen.findByText('Ada K');
     await user.click(answer('Ada K', 'Kalsın'));
     await user.click(answer('Bora K', 'Çıksın'));
-    await user.click(screen.getByRole('button', { name: 'Kaydet (2)' }));
+    await user.click(screen.getByRole('button', { name: 'Kaydet (2 · 1 Çıksın)' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Bora K: Bu kişiye karar veremezsin.',
     );
@@ -308,7 +311,7 @@ describe('Erişim gözden geçirme', () => {
     await user.click(answer('Ada K', 'Çıksın'));
     await user.click(screen.getByRole('button', { name: 'Hepsi' }));
     expect(await screen.findByRole('button', { name: 'SkyMail' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Kaydet (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kaydet (1 · 1 Çıksın)' })).toBeInTheDocument();
   });
 
   it('gives DK the answers without a button or a box', async () => {
@@ -354,7 +357,7 @@ describe('Erişim gözden geçirme', () => {
     await user.click(screen.getByRole('button', { name: 'Çıksın kararlarımı uygula' }));
     const ask = await screen.findByRole('alertdialog');
     expect(ask).toHaveTextContent('2 erişim şimdi kaldırılsın mı?');
-    expect(ask).toHaveTextContent('Ada K, Bora K.');
+    expect(ask).toHaveTextContent('WEBLAB: Ada K, Bora K.');
     await user.click(within(ask).getByRole('button', { name: 'Kaldır' }));
     expect(await within(ask).findByRole('alert')).toHaveTextContent(
       'Bora K: Kişi bu arada yönetim görevi aldı.',
@@ -362,6 +365,151 @@ describe('Erişim gözden geçirme', () => {
     expect(ask).toHaveTextContent('1 erişim kaldırılmadı');
     expect(api.apply).toHaveBeenCalledTimes(2);
     expect(await screen.findByText('Erişim kaldırıldı')).toBeInTheDocument();
+  });
+
+  describe('Çıksın kararlarımı uygula', () => {
+    const mine = { decision: 'remove' as const, decidedBy: { id: 'ben', name: 'Ben' } };
+    const ask = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole('button', { name: 'Çıksın kararlarımı uygula' }));
+      const dialog = await screen.findByRole('alertdialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Kaldır' }));
+      return dialog;
+    };
+    const openMine = (names: string[]) =>
+      open(
+        [review({ counts: { ...NONE, remove: names.length } })],
+        names.map((name) => person(name, name, mine)),
+      );
+
+    it('stops once a request gets nowhere, and asks for the ones left', async () => {
+      const user = userEvent.setup();
+      openMine(['Ada', 'Bora', 'Cem']);
+      api.apply
+        .mockResolvedValueOnce({ removed: 1, gone: 0, notApplied: [], remaining: 2 })
+        .mockResolvedValueOnce({ removed: 0, gone: 0, notApplied: [], remaining: 2 });
+      const dialog = await ask(user);
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'Kalanlar için biraz sonra tekrar dene.',
+      );
+      expect(dialog).toHaveTextContent('2 erişim şimdi kaldırılsın mı?');
+      expect(api.apply).toHaveBeenCalledTimes(2);
+    });
+
+    it('says when core is carrying removals out already', async () => {
+      const user = userEvent.setup();
+      openMine(['Ada', 'Bora']);
+      api.apply.mockRejectedValueOnce(new ProblemError(409, 'Conflict', { code: 'review_busy' }));
+      const dialog = await ask(user);
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'Kararlar şu an uygulanıyor. Biraz sonra tekrar dene.',
+      );
+      expect(dialog).toHaveTextContent('2 erişim şimdi kaldırılsın mı?');
+    });
+
+    it('sends no further request once the question is closed', async () => {
+      jest.useFakeTimers();
+      try {
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        openMine(['Ada', 'Bora']);
+        let respond: (receipt: Awaited<ReturnType<typeof api.apply>>) => void = () => {};
+        api.apply.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              respond = resolve;
+            }),
+        );
+        const dialog = await ask(user);
+        await act(async () => {
+          jest.advanceTimersByTime(CONFIRM_STALL_MS);
+        });
+        await user.click(within(dialog).getByRole('button', { name: 'Vazgeç' }));
+        await act(async () => respond({ removed: 1, gone: 0, notApplied: [], remaining: 1 }));
+        expect(await screen.findByText('1 karar uygulanmadı.')).toBeInTheDocument();
+        expect(api.apply).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('is there for a DK member who leads a Team', async () => {
+      open([review({ pending: 0, counts: { ...NONE, remove: 1 } })], PEOPLE, {
+        ...READER,
+        accessReview: { id: 'r1', closesAt: inDays(12), pendingItems: 0 },
+      });
+      expect(
+        await screen.findByRole('button', { name: 'Çıksın kararlarımı uygula' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Seni bekleyen')).toBeInTheDocument();
+    });
+  });
+
+  it('closes the review after saying how many go and how many nobody answered', async () => {
+    const user = userEvent.setup();
+    open([review({ counts: { ...NONE, remove: 79, undecided: 26 } })], PEOPLE, WRITER);
+    await screen.findByText('Ada K');
+    // Someone answered since the page was read
+    api.list.mockResolvedValue([review({ counts: { ...NONE, remove: 80, undecided: 25 } })]);
+    api.close.mockResolvedValue(review({ status: 'closing' }));
+    await user.click(screen.getByRole('button', { name: 'Dönemi kapat' }));
+    const ask = await screen.findByRole('alertdialog');
+    expect(ask).toHaveTextContent('80 “Çıksın” kararı uygulanır, 25 kişi yanıtsız. Geri açılamaz.');
+    expect(api.close).not.toHaveBeenCalled();
+    await user.click(within(ask).getByRole('button', { name: 'Dönemi kapat' }));
+    expect(await screen.findByText('Dönem kapatıldı')).toBeInTheDocument();
+    expect(api.close).toHaveBeenCalledWith('r1');
+  });
+
+  it('counts the removals core has not come to as waiting while it closes', async () => {
+    open([review({ status: 'closing', pending: 0, counts: { ...NONE, remove: 4, skipped: 2 } })]);
+    const figure = async (label: string) =>
+      (await screen.findByText(label)).parentElement as HTMLElement;
+    expect(await figure('Uygulanacak')).toHaveTextContent('4');
+    expect(await figure('Çıkarılmayan')).toHaveTextContent('2');
+  });
+
+  it('drops the marks and says so once the review takes no answers', async () => {
+    const user = userEvent.setup();
+    api.decide.mockRejectedValue(new ProblemError(409, 'Conflict', { code: 'review_closed' }));
+    open([review()]);
+    await screen.findByText('Ada K');
+    await user.click(answer('Ada K', 'Kalsın'));
+    api.list.mockResolvedValue([review({ status: 'closing', pending: 0 })]);
+    await user.click(screen.getByRole('button', { name: 'Kaydet (1)' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ada K: Dönem kapandı; artık karar alınmıyor.',
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^Kaydet|^Kaydediliyor/ })).toBeNull(),
+    );
+    expect(screen.queryByText('Kaydedilmedi')).not.toBeInTheDocument();
+  });
+
+  it('asks before Vazgeç drops many marks', async () => {
+    const user = userEvent.setup();
+    open(
+      [review()],
+      Array.from({ length: 12 }, (_, i) => person(`p${i}`, `Kişi${i}`)),
+    );
+    await user.click(await screen.findByRole('checkbox', { name: 'Sayfadakilerin hepsini seç' }));
+    await user.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Çıksın' }));
+    await user.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    const ask = await screen.findByRole('alertdialog');
+    expect(ask).toHaveTextContent('12 kaydedilmemiş karar silinsin mi?');
+    await user.click(within(ask).getByRole('button', { name: 'Kararları sil' }));
+    await waitFor(() => expect(screen.queryByText('Kaydedilmedi')).not.toBeInTheDocument());
+  });
+
+  it('keeps the marks with their review when the reader looks at another', async () => {
+    const user = userEvent.setup();
+    const old = { id: 'r0', status: 'closed' as const, closedAt: inDays(-1), pending: 0 };
+    open([review(), review(old)]);
+    await screen.findByText('Ada K');
+    await user.click(answer('Ada K', 'Kalsın'));
+    act(() => window.history.pushState(null, '', '/access-reviews?review=r0'));
+    expect(await screen.findByText('Kapandı')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Kaydet/ })).not.toBeInTheDocument();
+    act(() => window.history.pushState(null, '', '/access-reviews'));
+    expect(await screen.findByRole('button', { name: 'Kaydet (1)' })).toBeInTheDocument();
   });
 
   it('offers no removal in a trial', async () => {
@@ -418,6 +566,28 @@ describe('Erişim gözden geçirme', () => {
     await user.click(within(drawer).getByRole('button', { name: 'Başlat' }));
     expect(within(drawer).getByRole('alert')).toHaveTextContent('Başlangıç ve son günü seç.');
     expect(api.start).not.toHaveBeenCalled();
+  });
+
+  it('starts a manual review with its days and scopes', async () => {
+    const user = userEvent.setup();
+    open([], [], WRITER);
+    await user.click(await screen.findByRole('button', { name: 'Gözden geçirme başlat' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Gözden geçirme başlat' });
+    const today = todayInTurkey();
+    const last = addDays(today, 9);
+    await user.type(within(drawer).getByRole('textbox', { name: 'Son gün' }), formatDay(last));
+    await user.click(within(drawer).getByRole('checkbox', { name: 'ADMIN üyeliği' }));
+    const started = review({ kind: 'manual', status: 'opening', openedAt: null, targets: [] });
+    api.start.mockResolvedValue(started);
+    api.list.mockResolvedValue([started]);
+    await user.click(within(drawer).getByRole('button', { name: 'Başlat' }));
+    expect(await screen.findByText('Gözden geçirme başlatıldı')).toBeInTheDocument();
+    expect(api.start).toHaveBeenCalledWith({
+      opensAt: today,
+      closesAt: last,
+      scopes: ['team_member', 'role_group', 'app_assignment'],
+    });
+    expect(await screen.findByText('Hazırlanıyor')).toBeInTheDocument();
   });
 
   it('leaves no old failure behind once a retry reads', async () => {
