@@ -46,6 +46,7 @@ import {
   type BackgroundTextWarning,
   type CertificateFont,
 } from '@/lib/api/certificates';
+import { knowsAwardLayers } from '@/lib/api/certificate-award-layers';
 import { ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
 import { type PublicTeam } from '@/lib/api/teams';
@@ -64,6 +65,7 @@ import { useNotify } from '@/lib/ui/use-notify';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import {
+  AWARD_LAYERS,
   ELEMENT_LABELS,
   FONT_GROUPS,
   SAMPLE,
@@ -301,6 +303,23 @@ function lastVerifier(elements: readonly CertificateElement[], element: Certific
   );
 }
 
+/** Names of any length: a long one is set smaller, not cut. */
+const SHRUNK = new Set<CertificateElementKind>([
+  'recipientName',
+  'eventName',
+  'awardTitle',
+  'competitionName',
+  'teamName',
+]);
+
+const isAwardLayer = (kind: CertificateElementKind) =>
+  (AWARD_LAYERS as readonly CertificateElementKind[]).includes(kind);
+
+/** The layers every core takes. */
+const LAYERS = (Object.keys(ELEMENT_LABELS) as CertificateElementKind[]).filter(
+  (kind) => !isAwardLayer(kind),
+);
+
 function makeElement(kind: CertificateElementKind): CertificateElement {
   const isQr = kind === 'verificationQr';
   const isShape = kind === 'shape';
@@ -326,8 +345,29 @@ function makeElement(kind: CertificateElementKind): CertificateElement {
     align: 'center',
     rotation: 0,
     opacity: 1,
-    fit: kind === 'recipientName' || kind === 'eventName' ? 'shrink' : undefined,
+    fit: SHRUNK.has(kind) ? 'shrink' : undefined,
   };
+}
+
+function AddLayer({
+  kind,
+  disabled,
+  onAdd,
+}: {
+  kind: CertificateElementKind;
+  disabled: boolean;
+  onAdd: (kind: CertificateElementKind) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onAdd(kind)}
+      disabled={disabled}
+      className="border-border-subtle text-muted-foreground hover:bg-accent hover:text-foreground flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-[13px]/5"
+    >
+      <Plus className="h-3.5 w-3.5" /> {ELEMENT_LABELS[kind]}
+    </button>
+  );
 }
 
 export const emptyCertificateDraft = (): CertificateTemplateDraft => ({
@@ -495,6 +535,17 @@ export function CertificateTemplateEditor({
   const [fonts, setFonts] = useState<CertificateFont[] | null>(null);
 
   const elements = draft.layout.elements;
+  // Offered only over a core that prints them
+  const [awardLayersKnown, setAwardLayersKnown] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void knowsAwardLayers().then((known) => {
+      if (!cancelled) setAwardLayersKnown(known);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const selected = useMemo(
     () => elements.find((element) => element.id === selectedId),
     [elements, selectedId],
@@ -1446,17 +1497,26 @@ export function CertificateTemplateEditor({
           className="border-border bg-sidebar/40 hidden space-y-3 rounded-xl border p-3 lg:block"
         >
           <p className="text-secondary-foreground text-[13px]/5 font-semibold">Katman ekle</p>
-          {(Object.keys(ELEMENT_LABELS) as CertificateElementKind[]).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              onClick={() => addElement(kind)}
-              disabled={!canEdit}
-              className="border-border-subtle text-muted-foreground hover:bg-accent hover:text-foreground flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-[13px]/5"
-            >
-              <Plus className="h-3.5 w-3.5" /> {ELEMENT_LABELS[kind]}
-            </button>
+          {LAYERS.map((kind) => (
+            <AddLayer key={kind} kind={kind} disabled={!canEdit} onAdd={addElement} />
           ))}
+          {awardLayersKnown || elements.some((element) => isAwardLayer(element.kind)) ? (
+            <section aria-labelledby="award-layers" className="space-y-3">
+              <p
+                id="award-layers"
+                className="text-secondary-foreground text-[13px]/5 font-semibold"
+              >
+                Derece sertifikası
+              </p>
+              {AWARD_LAYERS.map((kind) => (
+                <AddLayer key={kind} kind={kind} disabled={!canEdit} onAdd={addElement} />
+              ))}
+              <p className="text-subtle-foreground text-xs/4">
+                Yarışma ödülüne seçilecek şablonda Ödül adı gerekir. Katılım sertifikasında bu
+                katmanlar boş basılır.
+              </p>
+            </section>
+          ) : null}
           {draft.layout.elements.length ? (
             <div className="border-border border-t pt-3">
               <p className="text-secondary-foreground mb-2 text-[13px]/5 font-semibold">

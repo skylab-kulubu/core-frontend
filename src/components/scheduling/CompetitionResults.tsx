@@ -5,6 +5,7 @@ import { Award as AwardIcon, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
@@ -19,9 +20,10 @@ import {
   ReasonNote,
   ScoreAdjustment,
   useRead,
+  type Read,
 } from '@/components/scheduling/CompetitionAdjustments';
 import { PenaltyTime, QuestionChips } from '@/components/scheduling/CompetitionQuestions';
-import { awardsApi, type Award } from '@/lib/api/competition-awards';
+import { awardsApi, type Award, type AwardCertificates } from '@/lib/api/competition-awards';
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
@@ -230,6 +232,30 @@ function previewNotes(
   ].filter(Boolean);
 }
 
+/**
+ * What a further version does by itself to certificates that were given: mails go out with it.
+ * Where that is not known (not read yet, not told, failed) it says what happens if there are any.
+ */
+function certificatesNote({
+  found,
+  error,
+  fresh,
+}: Pick<Read<AwardCertificates>, 'found' | 'error' | 'fresh'>) {
+  // An older core has none
+  if (error instanceof ProblemError && error.status === 404) return '';
+  const given = found?.issuedVersion !== undefined;
+  if (fresh && !given) return '';
+  return [
+    !given
+      ? 'Derece sertifikası verildiyse kendiliğinden bu sürüme geçer:'
+      : 'Verilmiş derece sertifikaları kendiliğinden bu sürüme geçer:',
+    'yeni ödül alana ve bilgisi değişene sertifikası e-postayla gider, ödülü kalmayanınki iptal edilir.',
+    given && !found.mailOn ? 'Posta kapalı: e-postalar posta açılınca gider.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** The Awards nobody in the result gets; core names them by id. */
 const unwonAwards = (preview: ResultPreview) =>
   preview.warnings.find((warning) => warning.code === 'awards_without_entrant')?.awardIds ?? [];
@@ -284,6 +310,13 @@ export function PublishDrawer({
   const unwon = preview !== null && unwonAwards(preview).length > 0;
   const awards = useRead<Award[]>(loadAwards, open && unwon, preview);
 
+  const loadCertificates = useCallback(() => awardsApi.certificates(id), [id]);
+  const certificates = useRead<AwardCertificates>(
+    loadCertificates,
+    open && Boolean(competition.latestResult),
+    open,
+  );
+
   async function send() {
     if (sending.current || !ready || !preview) return;
     const why = again ? reason.trim() : '';
@@ -326,7 +359,12 @@ export function PublishDrawer({
     }
   }
 
-  const notes = preview ? previewNotes(preview, competition, nameOf, awards.found ?? []) : [];
+  const notes = preview
+    ? [
+        ...previewNotes(preview, competition, nameOf, awards.found ?? []),
+        ready && again ? certificatesNote(certificates) : '',
+      ].filter(Boolean)
+    : [];
   const words = entrantWords(competition.entrantMode);
   return (
     <Drawer
@@ -346,11 +384,7 @@ export function PublishDrawer({
         </SaveButton>
       }
     >
-      {error ? (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      ) : null}
+      {error ? <DrawerProblem>{error}</DrawerProblem> : null}
       {preview && notes.length ? (
         <ul aria-label="İlandan önce" className="text-secondary-foreground space-y-1 text-sm">
           {notes.map((note) => (

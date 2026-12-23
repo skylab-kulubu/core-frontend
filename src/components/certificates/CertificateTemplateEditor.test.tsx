@@ -6,6 +6,7 @@ import {
   emptyCertificateDraft,
 } from '@/components/certificates/CertificateTemplateEditor';
 import { certificatesApi } from '@/lib/api/certificates';
+import { knowsAwardLayers } from '@/lib/api/certificate-award-layers';
 import { teamsApi } from '@/lib/api/teams';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { problemFromResponse, ProblemError } from '@/lib/api/core';
@@ -66,6 +67,10 @@ jest.mock('@/lib/api/certificates', () => ({
     templateFonts: jest.fn(),
     fontFile: jest.fn(),
   },
+}));
+
+jest.mock('@/lib/api/certificate-award-layers', () => ({
+  knowsAwardLayers: jest.fn(() => Promise.resolve(false)),
 }));
 
 jest.mock('@/lib/api/media', () => ({
@@ -515,6 +520,52 @@ describe('CertificateTemplateEditor', () => {
     await user.click(layer('Etkinlik adı')!);
     await user.click(screen.getByRole('button', { name: /Katmanı sil/ }));
     expect(layer('Etkinlik adı')).toBeUndefined();
+  });
+
+  describe('the layers of an award certificate', () => {
+    const adding = () => screen.getByRole('complementary', { name: 'Katman ekle' });
+    const AWARD = [
+      ['Ödül adı', 'awardTitle', 'Birincilik'],
+      ['Yarışma adı', 'competitionName', 'SKY LAB Yarışması'],
+      ['Derece', 'rank', '1.'],
+      ['Takım adı', 'teamName', 'Örnek Takım'],
+    ] as const;
+
+    it('are added with their samples, and saved as core knows them', async () => {
+      (knowsAwardLayers as jest.Mock).mockResolvedValue(true);
+      const user = userEvent.setup();
+      render(<CertificateTemplateEditor templateId="system-default" />);
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      const group = await within(adding()).findByRole('region', { name: 'Derece sertifikası' });
+      for (const [name, , sample] of AWARD) {
+        await user.click(within(group).getByRole('button', { name }));
+        // On the page itself, not in the list of layers
+        expect(screen.getByText(sample).closest('button')).toHaveClass('absolute');
+      }
+      (certificatesApi.updateTemplate as jest.Mock).mockResolvedValue({});
+      await user.click(screen.getByRole('button', { name: 'Taslağı kaydet' }));
+      await waitFor(() => expect(certificatesApi.updateTemplate).toHaveBeenCalled());
+      const { layout } = (certificatesApi.updateTemplate as jest.Mock).mock.lastCall[1];
+      const kinds = layout.elements.map(({ kind, fit }: { kind: string; fit?: string }) => ({
+        kind,
+        fit,
+      }));
+      expect(kinds.slice(-4)).toEqual([
+        { kind: 'awardTitle', fit: 'shrink' },
+        { kind: 'competitionName', fit: 'shrink' },
+        { kind: 'rank', fit: undefined },
+        { kind: 'teamName', fit: 'shrink' },
+      ]);
+    });
+
+    it('are not offered over a core that refuses them', async () => {
+      (knowsAwardLayers as jest.Mock).mockResolvedValue(false);
+      render(<CertificateTemplateEditor templateId="system-default" />);
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      expect(within(adding()).getByRole('button', { name: 'Etkinlik tarihi' })).toBeInTheDocument();
+      for (const [name] of AWARD)
+        expect(within(adding()).queryByRole('button', { name })).not.toBeInTheDocument();
+    });
   });
 
   it("draws an uploaded PDF from core's PNG and fits the page to it", async () => {

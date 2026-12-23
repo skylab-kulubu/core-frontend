@@ -5,10 +5,12 @@ import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
 import {
   awardsApi,
   type Award,
+  type AwardBatch,
   type AwardCertificate,
   type AwardCertificates,
   type AwardIssue,
 } from '@/lib/api/competition-awards';
+import { certificatesApi } from '@/lib/api/certificates';
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
@@ -39,6 +41,7 @@ jest.mock('@/lib/api/competitions', () => ({
     get: jest.fn(),
     entries: jest.fn(),
     entrants: jest.fn(),
+    entrantsNow: jest.fn(),
     candidates: jest.fn(),
     adjustments: jest.fn(),
     history: jest.fn(),
@@ -65,6 +68,11 @@ jest.mock('@/lib/api/competition-awards', () => ({
     issueCertificates: jest.fn(),
     previewCertificate: jest.fn(),
   },
+}));
+
+jest.mock('@/lib/api/certificates', () => ({
+  ...jest.requireActual('@/lib/api/certificates'),
+  certificatesApi: { batch: jest.fn() },
 }));
 
 const competitions = competitionsApi as jest.Mocked<typeof competitionsApi>;
@@ -161,6 +169,16 @@ const state = (values: Partial<AwardCertificates> = {}): AwardCertificates => ({
   certificates: [],
   ...values,
 });
+const batch = (values: Partial<AwardBatch>): AwardBatch => ({
+  id: 'b1',
+  awardId: 'a1',
+  reason: 'award',
+  status: 'completed',
+  queuedCount: 0,
+  failedCount: 0,
+  createdAt: '2026-12-20T09:00:00Z',
+  ...values,
+});
 const issue = (values: Partial<AwardIssue> = {}): AwardIssue => ({
   queued: 0,
   pending: 0,
@@ -223,6 +241,7 @@ beforeEach(() => {
   competitions.history.mockResolvedValue([]);
   competitions.results.mockResolvedValue([]);
   competitions.candidates.mockResolvedValue([]);
+  competitions.entrantsNow.mockImplementation((id) => competitions.entrants(id));
   competitions.entrants.mockResolvedValue([
     entrant('n1'),
     entrant('n2'),
@@ -236,6 +255,9 @@ beforeEach(() => {
     rows: RANKED,
   });
   api.certificates.mockRejectedValue(refused(404));
+  (certificatesApi.batch as jest.Mock).mockResolvedValue({
+    jobs: [{ id: 'j1', ticketId: 't-x', status: 'failed', attemptCount: 5 }],
+  });
 });
 
 describe('the awards of a competition', () => {
@@ -559,6 +581,42 @@ describe('awards in the published result', () => {
     );
   });
 
+  it.each([
+    [
+      'their mails go',
+      () => Promise.resolve(state({ issuedVersion: 1 })),
+      /^Verilmiş.*iptal edilir\.$/,
+    ],
+    [
+      'their mails wait',
+      () => Promise.resolve(state({ issuedVersion: 1, mailOn: false })),
+      /^Verilmiş.*Posta kapalı/,
+    ],
+    [
+      'the reader may not see them',
+      () => Promise.reject(refused(403)),
+      /^Derece sertifikası veril/,
+    ],
+    ['core failed', () => Promise.reject(refused(500)), /^Derece sertifikası veril/],
+    ['nothing was answered', () => Promise.reject(new TypeError('x')), /^Derece sertifikası veril/],
+    ['they are still being read', () => new Promise<never>(() => {}), /^Derece sertifikası veril/],
+    ['none was given', () => Promise.resolve(state()), null],
+    ['core has none', () => Promise.reject(refused(404)), null],
+  ])('says what a further version does to the certificates: %s', async (_, answer, line) => {
+    shown(competition({ latestResult: { version: 1, publishedAt: '' }, unpublishedChanges: true }));
+    competitions.previewResult.mockResolvedValue({ ...preview, version: 2 });
+    api.certificates.mockImplementation(answer);
+    const { user } = show();
+    await user.click(await screen.findByRole('button', { name: 'Yeniden ilan et…' }));
+    const notes = await screen.findByRole('list', { name: 'İlandan önce' });
+    const said = () => within(notes).queryByText(/kendiliğinden bu sürüme geçer/)?.textContent;
+    if (line) await waitFor(() => expect(said()).toMatch(line));
+    else {
+      await waitFor(() => expect(api.certificates).toHaveBeenCalledTimes(2));
+      expect(said()).toBeUndefined();
+    }
+  });
+
   it('shows a published version with the awards it gave', async () => {
     const version: Result = {
       competitionId: 'c1',
@@ -616,7 +674,7 @@ describe('the certificates of the awards', () => {
     ticketId: `t-${serial}`,
     recipientName: 'Ada Lovelace',
     award: { awardId: 'a1', title: 'Birincilik', rank: 1 },
-    status: 'active',
+    status: 'valid',
     issuedAt: '2026-12-20T10:00:00Z',
     ...values,
   });
@@ -685,12 +743,12 @@ describe('the certificates of the awards', () => {
     api.certificates.mockResolvedValue(state({ latestVersion: undefined }));
     const { unmount } = show();
     expect(await card()).toHaveTextContent('Sonuç ilan edilince verilir.');
-    expect(screen.queryByRole('button', { name: 'Sertifikaları ver…' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Üret ve gönder…' })).not.toBeInTheDocument();
     unmount();
     api.certificates.mockResolvedValue(state({ canIssue: false }));
     show();
     expect(await card()).toHaveTextContent('Henüz verilmedi.');
-    expect(screen.queryByRole('button', { name: 'Sertifikaları ver…' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Üret ve gönder…' })).not.toBeInTheDocument();
   });
 
   it('offers none while the last version gives no award, issued before or not', async () => {
@@ -703,12 +761,12 @@ describe('the certificates of the awards', () => {
     expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(competitions.result).toHaveBeenCalledWith('c1', 2);
     expect(await card()).toHaveTextContent('Henüz verilmedi.');
-    expect(screen.queryByRole('button', { name: 'Sertifikaları ver…' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Üret ve gönder…' })).not.toBeInTheDocument();
     unmount();
     api.certificates.mockResolvedValue(state({ issuedVersion: 2 }));
     show();
     expect(await screen.findByText(reason)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Eksikleri ver…' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Eksikleri gönder…' })).not.toBeInTheDocument();
   });
 
   it('offers none until the last version could be read', async () => {
@@ -716,11 +774,11 @@ describe('the certificates of the awards', () => {
     api.certificates.mockResolvedValue(state());
     const { user } = show();
     const failure = await screen.findByText('İlan edilen sonuç yüklenemedi');
-    expect(screen.queryByRole('button', { name: 'Sertifikaları ver…' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Üret ve gönder…' })).not.toBeInTheDocument();
     await user.click(
       within(failure.parentElement as HTMLElement).getByRole('button', { name: 'Tekrar dene' }),
     );
-    expect(await screen.findByRole('button', { name: 'Sertifikaları ver…' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Üret ve gönder…' })).toBeInTheDocument();
     expect(failure).not.toBeInTheDocument();
   });
 
@@ -731,7 +789,7 @@ describe('the certificates of the awards', () => {
         state({
           mailOn: false,
           issuedVersion: 2,
-          batches: [{ id: 'b1', status: 'queued', queuedCount: 2, failedCount: 0 }],
+          batches: [batch({ status: 'queued', queuedCount: 2, failedCount: 0 })],
         }),
       );
       return issue({ queued: 2, withoutRecipient: 1, revokedByHand: 1 });
@@ -740,35 +798,35 @@ describe('the certificates of the awards', () => {
     expect(await card()).toHaveTextContent(
       'Derece sertifikası postası kapalı; açılınca bekleyenler gönderilir.',
     );
-    await user.click(await screen.findByRole('button', { name: 'Sertifikaları ver…' }));
+    await user.click(await screen.findByRole('button', { name: 'Üret ve gönder…' }));
     const question = await screen.findByRole('alertdialog', {
-      name: 'Sürüm 2 için derece sertifikaları verilsin mi?',
+      name: 'Sürüm 2 için derece sertifikaları üretilip gönderilsin mi?',
     });
     expect(question).toHaveTextContent(
-      'Sonraki sürümlerde yeniden sorulmaz: yeni ödül alanın sertifikası ve e-postası kendiliğinden gider',
+      'Sonraki sürümlerde yeniden sorulmaz: yeni ödül alanın sertifikası kendiliğinden e-postayla gider, değişen yenilenir ve postayla gider, ödülü kalmayanınki iptal edilir.',
     );
-    await user.click(within(question).getByRole('button', { name: 'Sertifikaları ver' }));
+    await user.click(within(question).getByRole('button', { name: 'Üret ve gönder' }));
     await waitFor(() => expect(api.issueCertificates).toHaveBeenCalledWith('c1', 2));
     expect(await screen.findByText('2 sertifika sıraya alındı')).toBeInTheDocument();
-    const notes = await screen.findByRole('list', { name: 'Verilmeyenler ve değişenler' });
+    const notes = await screen.findByRole('list', { name: 'Gönderimin sonucu' });
     expect(notes).toHaveTextContent(
       '1 sertifika verilemedi: sahibinin geçerli bileti, adı ya da adresi yok.',
     );
     expect(notes).toHaveTextContent('1 sertifika elle iptal edildiği için yeniden verilmedi.');
     expect(await card()).toHaveTextContent('0 geçerli · 2 hazırlanıyor');
-    expect(await screen.findByRole('button', { name: 'Eksikleri ver…' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Eksikleri gönder…' })).toBeInTheDocument();
   });
 
   it('says why core refused, and reads the version again', async () => {
     api.certificates.mockResolvedValue(state());
     api.issueCertificates.mockRejectedValue(refused(409, 'result_outdated'));
     const { user } = show();
-    await user.click(await screen.findByRole('button', { name: 'Sertifikaları ver…' }));
+    await user.click(await screen.findByRole('button', { name: 'Üret ve gönder…' }));
     const question = await screen.findByRole('alertdialog', {
-      name: 'Sürüm 2 için derece sertifikaları verilsin mi?',
+      name: 'Sürüm 2 için derece sertifikaları üretilip gönderilsin mi?',
     });
     const reads = api.certificates.mock.calls.length;
-    await user.click(within(question).getByRole('button', { name: 'Sertifikaları ver' }));
+    await user.click(within(question).getByRole('button', { name: 'Üret ve gönder' }));
     expect(await within(question).findByRole('alert')).toHaveTextContent(
       'Bu arada yeni bir sürüm ilan edilmiş; vazgeçip yeniden dene.',
     );
@@ -779,7 +837,7 @@ describe('the certificates of the awards', () => {
     api.certificates.mockResolvedValue(
       state({
         issuedVersion: 1,
-        batches: [{ id: 'b1', status: 'partial', queuedCount: 0, failedCount: 1 }],
+        batches: [batch({ status: 'partial', queuedCount: 0, failedCount: 1 })],
         certificates: [
           certificate('S1', {
             mail: { status: 'queued', attempts: 0, errorCode: 'award_mail_off', updatedAt: '' },
@@ -815,7 +873,7 @@ describe('the certificates of the awards', () => {
       const making = (queuedCount: number) =>
         state({
           issuedVersion: 2,
-          batches: [{ id: 'b1', status: 'running', queuedCount, failedCount: 0 }],
+          batches: [batch({ status: 'running', queuedCount, failedCount: 0 })],
         });
       api.certificates.mockResolvedValue(making(1));
       render(<CompetitionBoard eventId="e1" canManage />);

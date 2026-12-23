@@ -505,11 +505,21 @@ describe('coreProblemMessage for any core refusal', () => {
     ['template_from_invalid', 400, 'Başlangıç şablonu geçersiz; listeden yeniden seç.'],
     ['template_id_required', 400, 'Şablon seç.'],
     ['template_binding_invalid', 400, 'Bu şablon burada kullanılamaz; başka bir şablon seç.'],
-    ['binding_scope_invalid', 400, 'Şablon yalnız etkinliğe, ekibe ya da kulübe atanır.'],
+    ['binding_scope_invalid', 400, 'Şablon buraya atanamaz; sayfayı yenileyip yeniden dene.'],
     [
       'binding_scope_key_invalid',
       400,
-      'Şablonun atanacağı ekip ya da etkinlik geçersiz; yeniden seç.',
+      'Şablonun atanacağı yer geçersiz; sayfayı yenileyip yeniden seç.',
+    ],
+    [
+      'template_award_title_missing',
+      400,
+      'Bu şablonda "Ödül adı" katmanı yok. Şablona ekleyip yayınla ya da başka bir şablon seç.',
+    ],
+    [
+      'award_not_granted',
+      409,
+      'Son ilan edilen sürüm bu ödülü bu kişiye vermiyor; sertifika verilmez.',
     ],
     ['competition_status', 409, 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.'],
     ['competition_conflict', 409, 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.'],
@@ -805,7 +815,7 @@ const DOCUMENTED: Record<number, string> = {
     certificate_rule_invalid certificate_flags_invalid session_list_invalid
     ticket_id_required ticket_invalid attendance_rule_required resend_scope_invalid
     template_from_invalid template_id_required template_binding_invalid binding_scope_invalid
-    binding_scope_key_invalid
+    binding_scope_key_invalid template_award_title_missing
     competition_invalid team_import_refused import_refused file_required file_unreadable reason_required invalid_points missing_field unknown_entrant unknown_stage
     guest_fields_required door_query_required door_target_invalid session_not_in_event
     request_key_too_long ticket_query_required user_id_invalid email_invalid phone_invalid
@@ -817,7 +827,7 @@ const DOCUMENTED: Record<number, string> = {
     competition_conflict competition_status ticket_taken score_changed
     entrant_mode entrants_exist team_name_taken
     import_changed nothing_to_import import_reverted
-    result_changed nothing_to_publish result_outdated award_published
+    result_changed nothing_to_publish result_outdated award_published award_not_granted
     series_owner_mismatch series_changed
     already_checked_in ambiguous_match ticket_cancelled ticket_waitlisted event_full
     ticket_notification_off ticket_holder_erased ticket_checked_in ticket_in_competition

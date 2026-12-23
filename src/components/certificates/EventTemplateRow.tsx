@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@skylab-kulubu/skylcn-ui';
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, FileBadge, FileText, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -77,7 +78,7 @@ export function useEventTemplateState(
 const CLUB_TEAMS = new Set(['', 'YK', 'DK', 'ADMIN']);
 
 /** "GECEKODU ekip şablonu", "SKY LAB varsayılanı", "Kulüp şablonu". */
-function templateKind(template: { ownerTeam: string; system: boolean }): string {
+export function templateKind(template: { ownerTeam: string; system: boolean }): string {
   if (template.system) return 'SKY LAB varsayılanı';
   if (CLUB_TEAMS.has(template.ownerTeam)) return 'Kulüp şablonu';
   return `${template.ownerTeam} ekip şablonu`;
@@ -247,6 +248,49 @@ export function EventTemplateRow({
   );
 }
 
+/** Published templates to choose one of; `disabled`: `line` says why it cannot be. */
+export function TemplateOptions({
+  name,
+  rows,
+  value,
+  onChange,
+}: {
+  name: string;
+  rows: ReadonlyArray<{ id: string; name: string; line: string; disabled?: boolean }>;
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return rows.map((row) => (
+    <label
+      key={row.id}
+      className={cn(
+        'border-border-subtle has-[:checked]:border-skylab-600/60 flex items-center gap-3 rounded-md border p-2',
+        row.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+      )}
+    >
+      <input
+        type="radio"
+        name={name}
+        checked={value === row.id}
+        disabled={row.disabled}
+        onChange={() => onChange(row.id)}
+        className="accent-skylab-400"
+      />
+      <span className="min-w-0">
+        <span
+          className={cn(
+            'block truncate text-sm',
+            row.disabled ? 'text-subtle-foreground' : 'text-foreground',
+          )}
+        >
+          {row.name}
+        </span>
+        <span className={`text-subtle-foreground block ${TEXT_SECONDARY}`}>{row.line}</span>
+      </span>
+    </label>
+  ));
+}
+
 /**
  * Which template the Event takes: a published team or club template, or its
  * own once published ("Etkinliğe özel"); "Varsayılana dön" clears the Event's
@@ -320,24 +364,12 @@ export function TemplateBindingDialog({
         {rows.length === 0 ? (
           <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>Yayınlanmış şablon yok.</p>
         ) : null}
-        {rows.map((row) => (
-          <label
-            key={row.id}
-            className="border-border-subtle has-[:checked]:border-skylab-600/60 flex cursor-pointer items-center gap-3 rounded-md border p-2"
-          >
-            <input
-              type="radio"
-              name="event-template"
-              checked={templateId === row.id}
-              onChange={() => setTemplateId(row.id)}
-              className="accent-skylab-400"
-            />
-            <span className="min-w-0">
-              <span className="text-foreground block truncate text-sm">{row.name}</span>
-              <span className={`text-subtle-foreground block ${TEXT_SECONDARY}`}>{row.line}</span>
-            </span>
-          </label>
-        ))}
+        <TemplateOptions
+          name="event-template"
+          rows={rows}
+          value={templateId}
+          onChange={setTemplateId}
+        />
       </fieldset>
       {error ? (
         <p role="alert" className="text-destructive text-sm">

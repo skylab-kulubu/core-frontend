@@ -455,6 +455,9 @@ export const competitionsApi = {
   entries: (id: string) => coreFetch<CompetitionEntry[]>(`${competition(id)}/entries`),
   /** Everyone added, those withdrawn or disqualified too (the leaderboard leaves them out). */
   entrants: (id: string) => coreFetch<Entrant[]>(`${competition(id)}/entrants`),
+  /** Past the read cache: who is named what decides whom a mail goes to. */
+  entrantsNow: (id: string) =>
+    coreFetch<Entrant[]>(`${competition(id)}/entrants`, { cache: 'no-store' }),
   moveEntrant: (id: string, entrantId: string, move: EntrantMove, reason: string) =>
     coreFetch<Entrant>(`${competition(id)}/entrants/${encodeURIComponent(entrantId)}/${move}`, {
       method: 'POST',

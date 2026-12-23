@@ -1,6 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type http from 'node:http';
+import type { Award as CoreAward } from '../../src/lib/api/competition-awards';
+import type { Competition, Entrant, ResultRow } from '../../src/lib/api/competitions';
+import { AWARD_TEMPLATE_ID } from '../../src/lib/certificate-layout';
+import { awardCertificatesCore, type Reader } from '../../src/test/award-certificates-core';
 import {
   APP_ALL,
   close,
@@ -113,21 +117,40 @@ const JURY = award('a3', 'Jüri özel ödülü', {
   position: 3,
   recipients: ['n4'],
 });
-const certificates = (values = {}) => ({
-  latestVersion: 1,
-  canIssue: true,
-  mailOn: true,
-  awards: [FIRST, LONG].map(({ id, title }) => ({
-    awardId: id,
-    title,
-    templateId: 't1',
-    templateName: 'Derece sertifikası',
-    source: 'clubDefault',
-  })),
-  batches: [],
-  certificates: [],
-  ...values,
-});
+const ENTRANTS = PEOPLE.map(([id, displayName]) => ({
+  id,
+  competitionId: 'c1',
+  kind: 'individual',
+  status: 'active',
+  nameHidden: false,
+  displayName,
+  members: [{ ticketId: `t-${id}`, ticketType: 'REGISTERED', displayName }],
+  createdAt: '2026-10-02T15:00:00Z',
+}));
+const LONG_TEMPLATE = 'Yıldız Teknik Üniversitesi Uzun Adlı Altın Çerçeveli Derece Şablonu';
+const TEMPLATES = [
+  {
+    id: AWARD_TEMPLATE_ID,
+    name: 'SKY LAB Varsayılan Derece Sertifikası',
+    ownerTeam: '',
+    system: true,
+    kinds: ['recipientName', 'awardTitle'],
+  },
+  {
+    id: 'altin',
+    name: LONG_TEMPLATE,
+    ownerTeam: 'AIRLAB',
+    system: false,
+    kinds: ['recipientName', 'awardTitle'],
+  },
+  {
+    id: 'katilim',
+    name: 'Katılım sertifikası',
+    ownerTeam: 'AIRLAB',
+    system: false,
+    kinds: ['recipientName'],
+  },
+];
 const YK = {
   id: 'aaaaaaaa-0000-4000-8000-000000000047',
   first: 'Yasemin',
@@ -138,18 +161,45 @@ const YK = {
 test.describe('Ödüller', () => {
   let core: http.Server;
   let awards: Award[];
-  let issued: object;
+  /** core's own keeping of the certificates; `lose`: the next write is done, its answer lost. */
+  let certificates: ReturnType<typeof awardCertificatesCore>;
+  let lose: boolean;
   /** Whether the published version gives its first two an Award. */
   let awarded: boolean;
 
   async function open(
     page: Page,
     baseURL: string,
-    { theme = 'dark', known = true }: { theme?: 'dark' | 'light'; known?: boolean } = {},
+    {
+      theme = 'dark',
+      known = true,
+      mailOn = true,
+      reader,
+    }: { theme?: 'dark' | 'light'; known?: boolean; mailOn?: boolean; reader?: Reader } = {},
   ) {
     awards = [FIRST, LONG, JURY];
-    issued = certificates();
     awarded = true;
+    lose = false;
+    certificates = awardCertificatesCore({
+      competition: competition() as unknown as Competition,
+      awards: [FIRST, LONG] as CoreAward[],
+      entrants: ENTRANTS as Entrant[],
+      rows: PEOPLE.slice(0, 3).map(
+        ([entrantId, displayName, rank, score]) =>
+          ({
+            rank,
+            entrantId,
+            displayName,
+            nameState: 'shown',
+            score,
+            rawScore: score,
+            awards: rank === 1 ? [{ id: 'a1', title: 'Birincilik' }] : [],
+          }) as ResultRow,
+      ),
+      templates: TEMPLATES,
+      mailOn,
+      reader,
+    });
     core = standInCore({
       '/v1/users/me/capabilities': {
         can: APP_ALL,
@@ -166,16 +216,7 @@ test.describe('Ödüller', () => {
       '/v1/events/e1/competitions': (query: URLSearchParams) =>
         query.get('lifecycle') ? [] : [competition()],
       '/v1/competitions/c1': competition(),
-      '/v1/competitions/c1/entrants': PEOPLE.map(([id, displayName]) => ({
-        id,
-        competitionId: 'c1',
-        kind: 'individual',
-        status: 'active',
-        nameHidden: false,
-        displayName,
-        members: [{ ticketId: `t-${id}`, ticketType: 'REGISTERED', displayName }],
-        createdAt: '2026-10-02T15:00:00Z',
-      })),
+      '/v1/competitions/c1/entrants': ENTRANTS,
       '/v1/competitions/c1/leaderboard': {
         competitionId: 'c1',
         stageId: 'st1',
@@ -235,14 +276,32 @@ test.describe('Ödüller', () => {
         ],
       },
       '/v1/competitions/c1/awards': () => awards,
-      '/v1/competitions/c1/certificates': () => issued,
     });
-    if (!known) {
+    await page.route(
+      (url) => /\/v1\/.*certificate/.test(url.pathname),
+      async (route) => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname.replace(/^.*?(\/v1\/)/, '$1');
+        const answer = known
+          ? certificates.answer(request.method(), path, request.postDataJSON() ?? undefined)
+          : undefined;
+        if (request.method() !== 'GET' && lose) {
+          lose = false;
+          return route.abort();
+        }
+        const { status, body } = answer ?? { status: 404, body: { status: 404, title: 'Refused' } };
+        return route.fulfill({
+          status,
+          contentType: status < 400 ? 'application/json' : 'application/problem+json',
+          body: body === undefined ? '' : JSON.stringify(body),
+        });
+      },
+    );
+    if (!known)
       await page.route(
-        (url) => /\/v1\/competitions\/c1\/(awards|certificates)$/.test(url.pathname),
+        (url) => url.pathname.endsWith('/v1/competitions/c1/awards'),
         refuse(404, {}),
       );
-    }
     await listen(core, PORT);
     await prefer(page, theme);
     await signIn(page, baseURL, YK);
@@ -333,6 +392,7 @@ test.describe('Ödüller', () => {
         await expect(drawer.getByRole('alert')).toHaveText(
           'Bir yarışmada arşivdekilerle en çok 100 ödül olabilir.',
         );
+        await expect(drawer.getByRole('alert')).toBeInViewport();
         await expect(name).toHaveValue('Üçüncülük');
         await sound(page);
         await press(page, 'Kaydet');
@@ -365,6 +425,7 @@ test.describe('Ödüller', () => {
         await sound(page);
         await press(page, 'Bora Örnek: ver');
         await expect(drawer.getByRole('alert')).toContainText('başka bir yönetici yapar');
+        await expect(drawer.getByRole('alert')).toBeInViewport();
         await sound(page);
         await press(page, `${LONG_NAME}: ver`);
         await expect(drawer.getByText(`Verildi: Deniz Örnek, ${LONG_NAME}`)).toBeVisible();
@@ -398,54 +459,79 @@ test.describe('Ödüller', () => {
         await sound(page);
       });
 
-      test('derece sertifikaları istenir', async ({ page, baseURL }) => {
+      test('derece sertifikaları gönderilir, kayıp yanıt ikinci kez göndermez', async ({
+        page,
+        baseURL,
+      }) => {
         await open(page, baseURL!, { theme });
-        const sent = await answers(page, '/v1/competitions/c1/results/1/certificates', 'POST', [
-          (route) => {
-            issued = certificates({
-              issuedVersion: 1,
-              batches: [{ id: 'b1', status: 'completed', queuedCount: 0, failedCount: 0 }],
-              certificates: ['n1', 'n2'].map((id, at) => ({
-                serial: `S${at}`,
-                ticketId: `t-${id}`,
-                recipientName: PEOPLE[at][1],
-                award: { awardId: 'a1', title: 'Birincilik', rank: 1 },
-                status: 'active',
-                issuedAt: '2026-10-02T19:10:00Z',
-                mail: { status: 'sent', attempts: 1, updatedAt: '2026-10-02T19:11:00Z' },
-              })),
-            });
-            return route.fulfill({
-              status: 202,
-              json: {
-                queued: 2,
-                pending: 0,
-                unchanged: 0,
-                revoked: 0,
-                withoutRecipient: 1,
-                revokedByHand: 0,
-                mailsQueued: 0,
-                batches: [],
-              },
-            });
-          },
-        ]);
-        await press(page, 'Sertifikaları ver…');
+        await press(page, 'Üret ve gönder…');
         const question = page.getByRole('alertdialog');
+        await expect(question).toContainText(
+          'En çok 2 kişiye 2 sertifika üretilir ve e-postayla gönderilir.',
+        );
         await expect(question).toContainText('Sonraki sürümlerde yeniden sorulmaz');
         await expect(question).toContainText('İlan edilmemiş değişiklikler sertifikaya girmez.');
         await sound(page);
-        await press(page, 'Sertifikaları ver');
+        lose = true;
+        await press(page, 'Üret ve gönder');
+        await expect(question.getByRole('alert')).toContainText('kimseye ikinci kez gönderilmez');
+        await expect(question.getByRole('alert')).toBeInViewport();
+        await sound(page);
+        certificates.work();
+        certificates.post();
+        await press(page, 'Üret ve gönder');
         await expect(question).toBeHidden();
-        await expect(page.getByRole('list', { name: 'Verilmeyenler ve değişenler' })).toContainText(
-          '1 sertifika verilemedi',
+        await expect(page.getByRole('list', { name: 'Gönderimin sonucu' })).toContainText(
+          '2 sertifika değişmedi',
         );
-        expect(sent).toHaveLength(1);
+        certificates.work();
+        certificates.post();
+        expect([...certificates.mailed].sort()).toEqual(['t-n1', 't-n2']);
+        await expect(page.getByRole('list', { name: 'Sertifika şablonları' })).toContainText(
+          '2 geçerli · posta: 2 gönderildi',
+        );
         const list = page.getByRole('region', { name: 'Verilen sertifikalar' });
         await list.getByRole('button', { name: 'Göster' }).focus();
         await page.keyboard.press('Enter');
         await expect(list).toContainText(LONG_NAME);
         await expect(list).toContainText('Posta: gönderildi');
+        await sound(page);
+
+        await press(page, `${LONG_NAME}, Birincilik: eylemler`);
+        await page.getByRole('menuitem', { name: 'Yeniden ver…' }).press('Enter');
+        await expect(question).toContainText('Eskisi iptal edilir.');
+        await sound(page);
+        await press(page, 'Yeniden ver');
+        await expect(question).toBeHidden();
+        await expect(page.getByText('2 geçerli · 1 hazırlanıyor').first()).toBeVisible();
+      });
+
+      test('üretilemeyenin nedeni yazar, ödülün şablonu seçilir', async ({ page, baseURL }) => {
+        await open(page, baseURL!, { theme, mailOn: false });
+        certificates.breakTicket('t-n1', 'invalid_input');
+        certificates.issue();
+        certificates.work();
+        await page.reload();
+        const failed = page.getByRole('list', { name: 'Üretilemeyen sertifikalar' });
+        await expect(failed).toContainText(LONG_NAME);
+        await expect(failed).toContainText('Kişinin bilgisi ya da şablon uygun değil');
+        await expect(page.getByText('Derece sertifikası postası kapalı')).toBeVisible();
+        await sound(page);
+
+        await press(page, `${LONG_AWARD}: şablon seç`);
+        const drawer = page.getByRole('dialog', { name: `${LONG_AWARD}: sertifika şablonu` });
+        await expect(drawer.getByRole('radio', { name: /Varsayılan Derece/ })).toBeEnabled();
+        await expect(drawer.getByRole('radio', { name: /Katılım/ })).toBeDisabled();
+        await sound(page);
+        await drawer.getByRole('radio', { name: new RegExp(LONG_TEMPLATE) }).check();
+        lose = true;
+        await press(page, 'Uygula');
+        await expect(drawer.getByRole('alert')).toBeInViewport();
+        await page.keyboard.press('Escape');
+        await expect(drawer).toBeHidden();
+        await expect(page.getByRole('list', { name: 'Sertifika şablonları' })).toContainText(
+          `${LONG_TEMPLATE} · ödülün şablonu`,
+        );
         await sound(page);
       });
     });
@@ -457,7 +543,7 @@ test.describe('Ödüller', () => {
     awarded = false;
     await page.reload();
     await expect(page.getByText('İlan edilen sonuçta ödül yok.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sertifikaları ver…' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Üret ve gönder…' })).toHaveCount(0);
     await sound(page);
   });
 
@@ -477,6 +563,24 @@ test.describe('Ödüller', () => {
       await fits(page);
     });
   }
+
+  test('sertifikaları okuyamayan düzenleyici yalnız şablonları seçer', async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await open(page, baseURL!, { reader: { edit: true } });
+    const templates = page.getByRole('list', { name: 'Sertifika şablonları' });
+    await expect(templates).toContainText('Varsayılan şablon');
+    await expect(page.getByRole('button', { name: 'Üret ve gönder…' })).toHaveCount(0);
+    await press(page, 'Hepsi için seç: bütün ödüllerin şablonu');
+    const drawer = page.getByRole('dialog', { name: 'Bütün ödüller: sertifika şablonu' });
+    await drawer.getByRole('radio', { name: new RegExp(LONG_TEMPLATE) }).check();
+    await press(page, 'Uygula');
+    await expect(drawer).toBeHidden();
+    await expect(templates).toContainText(`${LONG_TEMPLATE} · yarışmanın şablonu`);
+    await sound(page);
+  });
 
   test('ödülü olmayan core: yarışmada iz yok', async ({ page, baseURL }) => {
     await open(page, baseURL!, { known: false });

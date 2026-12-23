@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { RowMenu } from '@/components/chrome/ListPage';
@@ -20,7 +21,10 @@ import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { ReadFailure, useRead } from '@/components/scheduling/CompetitionAdjustments';
-import { CompetitionAwardCertificates } from '@/components/scheduling/CompetitionAwardCertificates';
+import {
+  CompetitionAwardCertificates,
+  type AwardCertificateRights,
+} from '@/components/scheduling/CompetitionAwardCertificates';
 import { MemberNames, namedList, unanswered } from '@/components/scheduling/CompetitionResults';
 import { awardsApi, rankWords, type Award, type AwardChange } from '@/lib/api/competition-awards';
 import {
@@ -80,6 +84,7 @@ export function CompetitionAwards({
   competition,
   board,
   canManage,
+  certificateRights,
   nameOf,
   onChanged,
 }: {
@@ -87,6 +92,7 @@ export function CompetitionAwards({
   /** The ranking as it is; null until it is read. */
   board: Leaderboard | null;
   canManage: boolean;
+  certificateRights: AwardCertificateRights;
   nameOf: NameOf;
   /** Reads the competition again: an Award changes what is left to publish. */
   onChanged: () => Promise<unknown>;
@@ -207,11 +213,7 @@ export function CompetitionAwards({
                 onRetry={awards.retry}
               />
             ) : null}
-            {error ? (
-              <p role="alert" className="text-destructive text-sm">
-                {error}
-              </p>
-            ) : null}
+            {error ? <DrawerProblem>{error}</DrawerProblem> : null}
             {live.length && competition.latestResult ? (
               <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
                 İlan edilen sürümdeki ödüller değişmez; değişiklik yeni sürüm ilan edilince görünür.
@@ -357,7 +359,12 @@ export function CompetitionAwards({
         </div>
       ) : null}
       {all.length ? (
-        <CompetitionAwardCertificates competition={competition} onStale={onChanged} />
+        <CompetitionAwardCertificates
+          competition={competition}
+          awards={all}
+          rights={certificateRights}
+          onStale={onChanged}
+        />
       ) : null}
       {editable ? (
         <>
@@ -651,11 +658,7 @@ function AwardDrawer({
             İlan edilen sürüm {version} değişmez; yeni sürüm ilan edilince güncellenir.
           </p>
         ) : null}
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
+        {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         <SaveButton focusableWhenDisabled disabled={saving}>
           {saving ? 'Kaydediliyor…' : 'Kaydet'}
         </SaveButton>
@@ -758,11 +761,7 @@ function GiveDrawer({
         value={query}
         onChange={(change) => setQuery(change.target.value)}
       />
-      {error ? (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      ) : null}
+      {error ? <DrawerProblem>{error}</DrawerProblem> : null}
       <section ref={list} tabIndex={-1} aria-label={words.title} className="outline-hidden">
         {found.length ? (
           <ul className="border-border-subtle divide-border-subtle divide-y rounded-lg border">
