@@ -1,4 +1,4 @@
-import { coreFetch } from './core';
+import { coreFetch, ProblemError } from './core';
 
 /** core-backend docs/competitions.md (ADR-0068): a Competition of one Event, scored from a ledger. */
 export type CompetitionStatus = 'draft' | 'open' | 'running' | 'closed' | 'cancelled';
@@ -137,6 +137,28 @@ export const competitionsApi = {
       method: 'POST',
       body: JSON.stringify({ ...body, entrantMode: 'individual' }),
     }),
+  /**
+   * A draft in the Event from a Competition of any Event the caller manages, its stages with it.
+   * The same `id`, source and Event again answers the copy it made. 404: the source is archived
+   * or out of reach; 409 `event_cancelled`, `competition_conflict` (`id` is another one's).
+   */
+  copy: (eventId: string, body: { id: string; sourceCompetitionId: string; name?: string }) =>
+    coreFetch<Competition>(`/v1/events/${encodeURIComponent(eventId)}/competitions/copy`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  /**
+   * Whether core has the copy route, written to nowhere: read, a route that only takes a POST
+   * answers 405, one that is not there 404.
+   */
+  takesCopies: async (eventId: string): Promise<boolean> => {
+    try {
+      await coreFetch(`/v1/events/${encodeURIComponent(eventId)}/competitions/copy`);
+      return false;
+    } catch (err) {
+      return err instanceof ProblemError && err.status === 405;
+    }
+  },
   update: (id: string, body: { name?: string; description?: string }) =>
     coreFetch<Competition>(competition(id), { method: 'PATCH', body: JSON.stringify(body) }),
   move: (id: string, to: CompetitionMove) =>

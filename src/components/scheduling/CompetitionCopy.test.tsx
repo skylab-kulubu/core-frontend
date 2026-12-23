@@ -1,0 +1,238 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import React from 'react';
+import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
+import { useAuth } from '@/context/AuthContext';
+import { capabilitiesApi } from '@/lib/api/capabilities';
+import { competitionsApi } from '@/lib/api/competitions';
+import { ProblemError } from '@/lib/api/core';
+import { eventsApi } from '@/lib/api/events';
+
+jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
+jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
+jest.mock('@/lib/api/events', () => ({ eventsApi: { list: jest.fn() } }));
+jest.mock('@/lib/api/competitions', () => ({
+  ...jest.requireActual('@/lib/api/competitions'),
+  competitionsApi: { takesCopies: jest.fn(), listByEvent: jest.fn(), copy: jest.fn() },
+}));
+
+const api = competitionsApi as jest.Mocked<typeof competitionsApi>;
+const listEvents = eventsApi.list as jest.Mock;
+const onCopied = jest.fn();
+
+const event = (id: string, name: string, month: number, ownerTeam = 'WEBLAB') => ({
+  id,
+  name,
+  ownerTeam,
+  startDate: new Date(2026, month, 5, 18).toISOString(),
+});
+const row = (id: string, name: string, status = 'closed') => ({ id, name, status, stages: [] });
+
+const lists: Record<string, unknown> = {
+  hafta1: [row('k1', 'Algoritma yarışı')],
+  hafta2: [row('k2', 'Kod yarışı'), row('k3', 'Takım yarışı', 'cancelled')],
+  bos: [],
+};
+
+function Harness({ canManage = true }: { canManage?: boolean }) {
+  const copying = useCompetitionCopy({ eventId: 'e1', canManage, onCopied });
+  return (
+    <>
+      {copying.offered ? (
+        <button type="button" onClick={copying.ask}>
+          Yarışma kopyala…
+        </button>
+      ) : null}
+      {copying.dialog}
+    </>
+  );
+}
+
+async function openDrawer(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Yarışma kopyala…' }));
+  return screen.findByRole('dialog', { name: 'Yarışma kopyala' });
+}
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  (useAuth as jest.Mock).mockReturnValue({ user: { id: 'u1', groups: [] } });
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+    teams: [{ team: 'WEBLAB', can: { 'competition.manage': true } }],
+    otherTeams: { can: {} },
+  });
+  listEvents.mockResolvedValue([
+    event('hafta1', 'Işık Kupası 1', 9),
+    event('hafta2', 'Hafta 2', 10),
+    event('bos', 'Söyleşi', 11),
+    event('baska', 'Başka ekibin etkinliği', 11, 'AIRLAB'),
+  ]);
+  api.takesCopies.mockResolvedValue(true);
+  api.listByEvent.mockImplementation((id) => Promise.resolve(lists[id] as never));
+  api.copy.mockResolvedValue({ ...row('yeni', 'Kod yarışı', 'draft') } as never);
+});
+
+it('is not there from a core without it, nor for who does not manage', async () => {
+  api.takesCopies.mockResolvedValue(false);
+  const { unmount } = render(<Harness />);
+  await waitFor(() => expect(api.takesCopies).toHaveBeenCalledWith('e1'));
+  expect(screen.queryByRole('button', { name: 'Yarışma kopyala…' })).not.toBeInTheDocument();
+  unmount();
+  api.takesCopies.mockClear();
+  render(<Harness canManage={false} />);
+  expect(api.takesCopies).not.toHaveBeenCalled();
+});
+
+it('lists the Events the reader manages that have a competition, newest first, and searches', async () => {
+  const user = userEvent.setup();
+  render(<Harness />);
+  const drawer = await openDrawer(user);
+  await within(drawer).findByText('Hafta 2');
+  const names = within(drawer)
+    .getAllByRole('button')
+    .map((button) => button.textContent)
+    .filter((text) => text?.includes('yarışma'));
+  expect(names).toEqual([
+    expect.stringMatching(/Hafta 2.*2 yarışma/),
+    expect.stringMatching(/Işık Kupası 1.*1 yarışma/),
+  ]);
+  expect(within(drawer).queryByText('Söyleşi')).not.toBeInTheDocument();
+  // Another team's: neither shown nor asked for
+  expect(api.listByEvent).not.toHaveBeenCalledWith('baska');
+  expect(listEvents).toHaveBeenCalledWith(undefined, undefined, { drafts: true });
+
+  await user.type(within(drawer).getByRole('searchbox', { name: 'Etkinlik ara' }), 'IŞIK');
+  expect(within(drawer).queryByText('Hafta 2')).not.toBeInTheDocument();
+  expect(within(drawer).getByText('Işık Kupası 1')).toBeInTheDocument();
+  await user.type(within(drawer).getByRole('searchbox', { name: 'Etkinlik ara' }), 'x');
+  expect(await within(drawer).findByText('Yarışması olan etkinlik bulunamadı')).toBeInTheDocument();
+});
+
+it('copies the chosen competition under a new name, all with the keyboard', async () => {
+  const user = userEvent.setup();
+  render(<Harness />);
+  const drawer = await openDrawer(user);
+  const search = within(drawer).getByRole('searchbox', { name: 'Etkinlik ara' });
+  await within(drawer).findByRole('button', { name: /Hafta 2/ });
+  await waitFor(() => expect(search).toHaveFocus());
+  await user.tab();
+  await user.keyboard('{Enter}');
+  // The list is gone: focus is on the first competition, none of them chosen
+  const first = await within(drawer).findByRole('radio', { name: /Kod yarışı.*Kapandı/ });
+  await waitFor(() => expect(first).toHaveFocus());
+  expect(first).not.toBeChecked();
+  await user.keyboard(' ');
+  await user.type(within(drawer).getByLabelText('Yeni ad (isteğe bağlı)'), ' Hafta 3 {Enter}');
+  await waitFor(() =>
+    expect(api.copy).toHaveBeenCalledWith('e1', {
+      id: expect.any(String),
+      sourceCompetitionId: 'k2',
+      name: 'Hafta 3',
+    }),
+  );
+  await waitFor(() =>
+    expect(onCopied).toHaveBeenCalledWith(expect.objectContaining({ id: 'yeni' })),
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it('asks for a competition and goes back to the Events', async () => {
+  const user = userEvent.setup();
+  render(<Harness />);
+  const drawer = await openDrawer(user);
+  await user.click(await within(drawer).findByRole('button', { name: /Hafta 2/ }));
+  await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
+  expect(within(drawer).getByRole('alert')).toHaveTextContent('Yarışma seç.');
+  expect(api.copy).not.toHaveBeenCalled();
+  await user.click(within(drawer).getByRole('button', { name: 'Etkinliği değiştir' }));
+  await waitFor(() =>
+    expect(within(drawer).getByRole('searchbox', { name: 'Etkinlik ara' })).toHaveFocus(),
+  );
+});
+
+it('sends the same id again when the answer was lost, also after closing', async () => {
+  const user = userEvent.setup();
+  api.copy.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  render(<Harness />);
+  let drawer = await openDrawer(user);
+  await user.click(await within(drawer).findByRole('button', { name: /Işık Kupası 1/ }));
+  // The Event's only competition is chosen already
+  expect(within(drawer).getByRole('radio', { name: /Algoritma yarışı/ })).toBeChecked();
+  await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
+  expect(await within(drawer).findByRole('alert')).toHaveTextContent('Sunucuya ulaşılamadı');
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  drawer = await openDrawer(user);
+  await user.click(await within(drawer).findByRole('button', { name: /Işık Kupası 1/ }));
+  await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
+  await waitFor(() => expect(onCopied).toHaveBeenCalledTimes(1));
+  const [first, second] = api.copy.mock.calls;
+  expect(first[1]).toEqual({ id: expect.any(String), sourceCompetitionId: 'k1' });
+  expect(second).toEqual(first);
+
+  // Copied: the next one is another copy
+  drawer = await openDrawer(user);
+  await user.click(await within(drawer).findByRole('button', { name: /Işık Kupası 1/ }));
+  await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
+  await waitFor(() => expect(api.copy).toHaveBeenCalledTimes(3));
+  expect(api.copy.mock.calls[2][1].id).not.toBe(first[1].id);
+});
+
+it.each([
+  [new ProblemError(404, 'x'), 'Kaynak yarışma bulunamadı; arşivlenmiş olabilir.'],
+  [new ProblemError(403, 'x'), 'Bu yarışmayı kopyalama yetkin yok.'],
+  [new ProblemError(409, 'x', { code: 'event_cancelled' }), 'Etkinlik iptal edilmiş.'],
+])('says why core refused (%#)', async (problem, text) => {
+  const user = userEvent.setup();
+  api.copy.mockRejectedValue(problem);
+  render(<Harness />);
+  const drawer = await openDrawer(user);
+  await user.click(await within(drawer).findByRole('button', { name: /Işık Kupası 1/ }));
+  await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
+  expect(await within(drawer).findByRole('alert')).toHaveTextContent(text);
+  expect(onCopied).not.toHaveBeenCalled();
+});
+
+it('takes a new id when that one is another competition’s', async () => {
+  const user = userEvent.setup();
+  api.copy.mockRejectedValueOnce(new ProblemError(409, 'x', { code: 'competition_conflict' }));
+  render(<Harness />);
+  const drawer = await openDrawer(user);
+  await user.click(await within(drawer).findByRole('button', { name: /Işık Kupası 1/ }));
+  await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
+  expect(await within(drawer).findByRole('alert')).toHaveTextContent('Yeniden dene.');
+  await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
+  await waitFor(() => expect(onCopied).toHaveBeenCalled());
+  const [first, second] = api.copy.mock.calls;
+  expect(second[1].id).not.toBe(first[1].id);
+});
+
+it('says the Events it could not look into and reads them again', async () => {
+  const user = userEvent.setup();
+  api.listByEvent.mockRejectedValueOnce(new ProblemError(500, 'x'));
+  render(<Harness />);
+  const drawer = await openDrawer(user);
+  expect(await within(drawer).findByText('Bazı etkinlikler yüklenemedi.')).toBeInTheDocument();
+  await user.click(within(drawer).getByRole('button', { name: 'Tekrar dene' }));
+  await waitFor(() =>
+    expect(within(drawer).queryByText('Bazı etkinlikler yüklenemedi.')).not.toBeInTheDocument(),
+  );
+  expect(within(drawer).getByText('Hafta 2')).toBeInTheDocument();
+});
+
+it('looks into older Events only when asked', async () => {
+  const user = userEvent.setup();
+  listEvents.mockResolvedValue(
+    Array.from({ length: 30 }, (_, i) => event(`e-${i}`, `Etkinlik ${i}`, -i)),
+  );
+  api.listByEvent.mockImplementation((id) =>
+    Promise.resolve((id === 'e-29' ? [row('k9', 'Eski yarış')] : []) as never),
+  );
+  render(<Harness />);
+  const drawer = await openDrawer(user);
+  await within(drawer).findByText('Yarışması olan etkinlik bulunamadı');
+  expect(api.listByEvent).toHaveBeenCalledTimes(24);
+  await user.click(within(drawer).getByRole('button', { name: 'Daha eski etkinlikler' }));
+  expect(await within(drawer).findByText('Etkinlik 29')).toBeInTheDocument();
+  expect(api.listByEvent).toHaveBeenCalledTimes(30);
+});

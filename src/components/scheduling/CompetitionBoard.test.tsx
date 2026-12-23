@@ -10,6 +10,7 @@ jest.mock('@/lib/api/competitions', () => ({
   competitionsApi: {
     listByEvent: jest.fn(),
     create: jest.fn(),
+    takesCopies: jest.fn(),
     update: jest.fn(),
     move: jest.fn(),
     cancel: jest.fn(),
@@ -80,6 +81,19 @@ describe('CompetitionBoard', () => {
     render(<CompetitionBoard eventId="e1" canManage />);
     expect(await screen.findByText('Henüz yarışma yok')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Yarışma ekle' })).toBeInTheDocument();
+  });
+
+  it('offers a copy where core copies competitions, beside adding one and in the menu', async () => {
+    api.takesCopies.mockResolvedValue(true);
+    api.listByEvent.mockResolvedValue([]);
+    const { unmount } = render(<CompetitionBoard eventId="e1" canManage />);
+    expect(await screen.findByRole('button', { name: 'Yarışma kopyala…' })).toBeInTheDocument();
+    unmount();
+    api.listByEvent.mockResolvedValue([competition]);
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
+    expect(await screen.findByRole('menuitem', { name: 'Yarışma kopyala…' })).toBeInTheDocument();
   });
 
   it('creates a competition from its name', async () => {

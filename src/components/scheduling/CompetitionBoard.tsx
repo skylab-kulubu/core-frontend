@@ -13,6 +13,7 @@ import {
   Archive,
   ArchiveRestore,
   Ban,
+  Copy,
   History,
   ListOrdered,
   Pencil,
@@ -54,6 +55,7 @@ import {
   type Leaderboard,
   type LeaderboardRow,
 } from '@/lib/api/competitions';
+import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   AdjustmentDrawer,
@@ -652,6 +654,15 @@ export function CompetitionBoard({
     writeOpen(id);
   }
 
+  const copying = useCompetitionCopy({
+    eventId,
+    canManage,
+    onCopied: (copy) => {
+      setCompetitions((rows) => [...(rows ?? []).filter((row) => row.id !== copy.id), copy]);
+      pick(copy.id);
+    },
+  });
+
   const editable = canManage && current !== null && current.status !== 'cancelled';
 
   async function save(row: LeaderboardRow, points: number, revert: () => void) {
@@ -931,10 +942,18 @@ export function CompetitionBoard({
           title={archived.length || archivedFailed ? 'Güncel yarışma yok' : 'Henüz yarışma yok'}
           action={
             canManage ? (
-              <Button variant="primary" size="sm" onClick={() => setForm('new')}>
-                <Plus aria-hidden />
-                Yarışma ekle
-              </Button>
+              <span className="flex flex-wrap justify-center gap-2">
+                <Button variant="primary" size="sm" onClick={() => setForm('new')}>
+                  <Plus aria-hidden />
+                  Yarışma ekle
+                </Button>
+                {copying.offered ? (
+                  <Button variant="outline" size="sm" onClick={copying.ask}>
+                    <Copy aria-hidden />
+                    Yarışma kopyala…
+                  </Button>
+                ) : null}
+              </span>
             ) : undefined
           }
         />
@@ -1002,6 +1021,13 @@ export function CompetitionBoard({
                           </MenuItem>,
                           <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
                             Yarışma ekle
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...(copying.offered
+                      ? [
+                          <MenuItem key="copy" icon={Copy} onClick={copying.ask}>
+                            Yarışma kopyala…
                           </MenuItem>,
                         ]
                       : []),
@@ -1241,6 +1267,7 @@ export function CompetitionBoard({
           ) : null}
         </section>
       ) : null}
+      {copying.dialog}
       <CompetitionForm
         open={form !== null}
         initial={form === 'edit' ? current : null}
