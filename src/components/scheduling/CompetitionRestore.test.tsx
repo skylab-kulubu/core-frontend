@@ -306,6 +306,31 @@ describe('bringing back a score that was revoked', () => {
     expect(screen.queryByRole('button', { name: /geri getir$/ })).not.toBeInTheDocument();
   });
 
+  it('says that the scoring rules could not be read, and has the button once they are', async () => {
+    questions.strategies.mockRejectedValueOnce(new ProblemError(503, 'Service Unavailable'));
+    const user = await show();
+    const why = await screen.findByText(/^Puanlama kuralları yüklenemedi;/);
+    expect(button(ADA)).not.toBeInTheDocument();
+    await user.click(within(why.parentElement!).getByRole('button', { name: 'Tekrar dene' }));
+    expect(await screen.findByRole('button', { name: ADA })).toBeInTheDocument();
+    expect(why).not.toBeInTheDocument();
+  });
+
+  it.each<[string, number, Competition]>([
+    ['over an older core', 404, competition()],
+    [
+      'to who only reads',
+      503,
+      competition({ can: { publish: false, assignStaff: false, archive: false } }),
+    ],
+  ])('says nothing of the rules %s', async (_, status, of) => {
+    questions.strategies.mockRejectedValue(new ProblemError(status, 'Core title'));
+    await show(of, status === 404);
+    await waitFor(() => expect(questions.strategies).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(screen.queryByText(/^Puanlama kuralları yüklenemedi;/)).not.toBeInTheDocument();
+  });
+
   it('has none on who left the ranking', async () => {
     core.withdraw('n3');
     await show();

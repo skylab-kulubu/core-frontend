@@ -858,6 +858,12 @@ export function CompetitionBoard({
   const strategies = useRead<Strategy[]>(questionsApi.strategies, stage !== null, stage?.id);
   const methods = Array.isArray(strategies.found) ? strategies.found : [];
   const byQuestions = asksQuestions(stage);
+  // By hand it is told only to who misses "Geri getir" by it; an older core has none to read
+  const olderCore = strategies.error instanceof ProblemError && strategies.error.status === 404;
+  const rulesUnread =
+    Boolean(strategies.error) &&
+    !methods.length &&
+    (byQuestions || (editable && stage !== null && !olderCore));
   const stageId = stage?.id;
   // The questions, and the version of the scoring known when they were asked for: they are no older
   const configVersion = stage?.configVersion;
@@ -1545,9 +1551,13 @@ export function CompetitionBoard({
             </p>
           ) : null}
 
-          {byQuestions && strategies.error && !methods.length ? (
+          {rulesUnread ? (
             <ReadFailure
-              message={coreProblemMessage(strategies.error, 'Puanlama kuralları yüklenemedi')}
+              message={
+                byQuestions
+                  ? coreProblemMessage(strategies.error, 'Puanlama kuralları yüklenemedi')
+                  : 'Puanlama kuralları yüklenemedi; geri alınmış puanlar şimdilik geri getirilemez.'
+              }
               onRetry={strategies.retry}
             />
           ) : null}

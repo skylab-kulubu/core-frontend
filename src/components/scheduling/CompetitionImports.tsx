@@ -106,7 +106,7 @@ export function useCompetitionImports({
     reason.current = '';
     confirm({
       title: `${FORMAT_LABELS[row.format] ?? row.format} aktarması geri alınsın mı?`,
-      description: `Bugün geçerli ${count(row.live)} satırı geri alınır; hepsi puan geçmişinde nedeniyle kalır. Elle düzeltilmiş puanlar ve ilan edilmiş sonuç değişmez.`,
+      description: `Bugün geçerli ${count(row.live)} satırı geri alınır; hepsi puan geçmişinde nedeniyle kalır. Elle düzeltilmiş ya da geri getirilmiş puanlar ve ilan edilmiş sonuç değişmez.`,
       content: (
         <ImportReason
           onChange={(typed) => {

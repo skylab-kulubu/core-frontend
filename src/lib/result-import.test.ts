@@ -64,7 +64,7 @@ it('says what is skipped and warned of', () => {
   expect(warned('external_rank_contradicts', 2)).toMatch(/2 yerde puanlarla uyuşmuyor/);
   expect(warned('entrants_missing', 4)).toBe('4 yarışmacının dosyada sonucu yok.');
   expect(warned('rejected_without_subtasks', 1200)).toBe(
-    '1.200 reddedilen gönderim 0 puan alacak: dosyada alt görev puanı yok. Puan alanları elle girin.',
+    '1.200 reddedilen gönderim 0 puan alacak: dosyada alt görev puanı yok. Puan alanları elle gir.',
   );
   // Never left out in silence
   expect(warned('a_new_code')).toMatch(/^Panelin tanımadığı bir uyarı/);

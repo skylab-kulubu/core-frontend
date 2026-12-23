@@ -132,7 +132,7 @@ export function warningText({ code, count: many = 0 }: ImportWarning): string {
     case 'submissions_same_minute':
       return `${count(many)} gönderim, aynı dakikada daha önce aktarılmış bir gönderimin yanına yazılacak. Önceki aktarma başka biçimdeyse önce onu geri al, yoksa aynı gönderim iki kez sayılır.`;
     case 'rejected_without_subtasks':
-      return `${count(many)} reddedilen gönderim 0 puan alacak: dosyada alt görev puanı yok. Puan alanları elle girin.`;
+      return `${count(many)} reddedilen gönderim 0 puan alacak: dosyada alt görev puanı yok. Puan alanları elle gir.`;
     case 'external_rank_unused':
       return `Kaynak, eşit puanlı ${count(many)} yarışmacıyı ayırmış; burada aynı dereceyi paylaşıyorlar.`;
     case 'external_rank_contradicts':
