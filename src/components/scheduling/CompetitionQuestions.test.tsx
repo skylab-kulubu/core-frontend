@@ -359,6 +359,60 @@ describe('a competition scored by its questions', () => {
     expect(penalty).toHaveValue('10');
   });
 
+  describe('once somebody else has changed the scoring under the drawer', () => {
+    const read = { status: 'open', latestResult: null, publicResults: true } as const;
+    const refuse = async (theirs: object, act: (drawer: HTMLElement) => Promise<void>) => {
+      const user = await show(competition(read));
+      const drawer = await openScoring(user);
+      await act(drawer);
+      questions.updateStage.mockRejectedValueOnce(refused(400, 'reason_required'));
+      questions.updateStage.mockResolvedValue(competition(read));
+      api.get.mockResolvedValue(competition(read, theirs));
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      await user.type(await within(drawer).findByLabelText('Neden'), 'Kural yanlıştı');
+      return { user, drawer };
+    };
+    const again = async (user: ReturnType<typeof userEvent.setup>, drawer: HTMLElement) => {
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(questions.updateStage).toHaveBeenCalledTimes(2));
+      return questions.updateStage.mock.lastCall![2];
+    };
+
+    it('leaves their time as it is when only the rule is changed', async () => {
+      const { user, drawer } = await refuse({ startsAt: '2026-12-23T14:30:00' }, async (on) => {
+        await userEvent.selectOptions(within(on).getByLabelText('Yöntem'), 'Sorular: Sabit puan');
+      });
+      expect(within(drawer).getByLabelText('Başlangıç')).toHaveValue('23.12.2026 14:30');
+      expect(within(drawer).getByLabelText('Yöntem')).toHaveDisplayValue('Sorular: Sabit puan');
+      const body = await again(user, drawer);
+      expect(body).toMatchObject({ config: { preset: 'fixed' }, reason: 'Kural yanlıştı' });
+      expect(body).not.toHaveProperty('startsAt');
+      expect(body).not.toHaveProperty('endsAt');
+    });
+
+    it('keeps their settings beside the one typed here', async () => {
+      const { user, drawer } = await refuse(
+        { config: { preset: 'icpc', penaltyMinutes: 15, compileErrorPenalty: true } },
+        async (on) => {
+          await userEvent.selectOptions(
+            within(on).getByLabelText('2. eşitlik kuralı'),
+            'Eşitler aynı dereceyi paylaşır',
+          );
+        },
+      );
+      const body = await again(user, drawer);
+      expect(body).toEqual({
+        config: {
+          preset: 'icpc',
+          penaltyMinutes: 15,
+          compileErrorPenalty: true,
+          tieChain: ['penalty_time'],
+        },
+        reason: 'Kural yanlıştı',
+      });
+    });
+  });
+
   describe('its questions', () => {
     it('are added one after another, each with the next letter', async () => {
       questions.create.mockResolvedValue(question('D', 5));
