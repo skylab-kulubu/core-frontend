@@ -12,6 +12,7 @@ import { ProblemError } from '@/lib/api/core';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { identityApi } from '@/lib/api/identity';
 import { managementMembershipsApi } from '@/lib/api/management-memberships';
+import { mediaApi } from '@/lib/api/media';
 import { useAuth } from '@/context/AuthContext';
 
 const mockPush = jest.fn();
@@ -25,6 +26,8 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/api/management-memberships', () => ({
   managementMembershipsApi: { list: jest.fn(() => Promise.resolve([])) },
 }));
+
+jest.mock('@/lib/api/media', () => ({ mediaApi: { get: jest.fn(), upload: jest.fn() } }));
 
 const SECTIONS = {
   overview: GroupOverview,
@@ -65,6 +68,7 @@ beforeEach(() => {
   (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'group.write': true } });
   (identityApi.managedGroups as jest.Mock).mockResolvedValue([]);
   (identityApi.teamLeaders as jest.Mock).mockResolvedValue([]);
+  (identityApi.hasTeamProfile as jest.Mock).mockResolvedValue(false);
   (useAuth as jest.Mock).mockReturnValue({ user: { id: 'yk', groups: ['/UYELER/YK'] } });
 });
 
@@ -86,6 +90,8 @@ jest.mock('@/lib/api/identity', () => ({
     removeMember: jest.fn(),
     managedGroups: jest.fn(),
     setTeamSettings: jest.fn(),
+    setTeamProfile: jest.fn(),
+    hasTeamProfile: jest.fn(),
     teamLeaders: jest.fn(),
     addTeamLeader: jest.fn(),
     removeTeamLeader: jest.fn(),
@@ -1401,6 +1407,356 @@ describe('Group detail: who manages the Team’s Competitions (yarışma 27)', (
     );
     expect(identityApi.updateGroup).not.toHaveBeenCalled();
     expect(screen.queryByText(/Bu ayarları ekibin liderleri/)).toBeNull();
+  });
+});
+
+describe('Group detail: the Team’s names, descriptions and logo', () => {
+  const SAVED = {
+    display_name_tr: 'Web',
+    description_tr: 'Eski metin',
+    logo_media_id: 'logo-1',
+    team_competition_manage: 'true',
+    slack_channel: '#weblab',
+  };
+  const weblab = (attributes: Record<string, string> = SAVED) => ({
+    id: 'g1',
+    name: 'WEBLAB',
+    path: '/UYELER/ARGE/WEBLAB',
+    attributes,
+  });
+  const media = (id: string) => ({ id, url: `images/${id}.webp`, purpose: 'team_logo' });
+  const leads = (can: Record<string, boolean> = { 'team.settings': true }) => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 'lead', groups: ['/UYELER/ARGE/WEBLAB/LIDERLER'] },
+    });
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: { 'group.write': false },
+      managedTeams: [{ id: 'g1', path: '/UYELER/ARGE/WEBLAB', code: 'WEBLAB' }],
+    });
+    (identityApi.managedGroups as jest.Mock).mockResolvedValue([
+      { id: 'g1', code: 'WEBLAB', path: '/UYELER/ARGE/WEBLAB', can },
+    ]);
+  };
+  const png = () => new File(['x'], 'logo.png', { type: 'image/png' });
+  const save = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: 'Kaydet' }));
+
+  beforeEach(() => {
+    section = 'settings';
+    jest.clearAllMocks();
+    (identityApi.hasTeamProfile as jest.Mock).mockResolvedValue(true);
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab());
+    (identityApi.members as jest.Mock).mockResolvedValue([]);
+    (identityApi.groupRoles as jest.Mock).mockResolvedValue([]);
+    (identityApi.updateGroup as jest.Mock).mockResolvedValue(undefined);
+    (identityApi.setTeamProfile as jest.Mock).mockResolvedValue({});
+    (mediaApi.get as jest.Mock).mockImplementation((id: string) => Promise.resolve(media(id)));
+  });
+
+  it('lets the Leader change them and sends only what changed', async () => {
+    leads();
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    expect(await screen.findByRole('img', { name: 'Ekip logosu' })).toHaveAttribute(
+      'src',
+      expect.stringMatching(/images\/logo-1\.webp$/),
+    );
+    expect(screen.getByLabelText('Grup kodu')).toBeDisabled();
+    const text = screen.getByLabelText('Açıklama (Türkçe)');
+    await user.clear(text);
+    await user.type(text, 'Yeni{Enter}metin');
+    await user.clear(screen.getByLabelText('Görünen ad (Türkçe)'));
+    await save(user);
+    await waitFor(() =>
+      expect(identityApi.setTeamProfile).toHaveBeenCalledWith('g1', {
+        displayNameTr: null,
+        descriptionTr: 'Yeni metin',
+      }),
+    );
+    expect(identityApi.updateGroup).not.toHaveBeenCalled();
+    expect(identityApi.setTeamSettings).not.toHaveBeenCalled();
+  });
+
+  it('counts characters as core does and keeps a too long text off the wire', async () => {
+    leads({ 'team.settings': true });
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab({}));
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    const name = await screen.findByLabelText('Görünen ad (İngilizce)');
+    await waitFor(() => expect(name).toBeEnabled());
+    await user.click(name);
+    await user.paste('🚀'.repeat(64));
+    expect(screen.getByText('64/64')).toBeInTheDocument();
+    await user.paste('a');
+    expect(screen.getByText('65/64')).toBeInTheDocument();
+    await save(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Görünen ad (İngilizce) en çok 64 karakter olabilir.',
+    );
+    expect(identityApi.setTeamProfile).not.toHaveBeenCalled();
+  });
+
+  it('uploads a logo, shows it and saves it with Kaydet', async () => {
+    leads();
+    (mediaApi.upload as jest.Mock).mockResolvedValue(media('logo-2'));
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await user.upload(await screen.findByLabelText('Logo seç'), png());
+    expect(mediaApi.upload).toHaveBeenCalledWith(expect.any(File), 'team_logo');
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'Ekip logosu' })).toHaveAttribute(
+        'src',
+        expect.stringMatching(/logo-2/),
+      ),
+    );
+    expect(identityApi.setTeamProfile).not.toHaveBeenCalled();
+    await save(user);
+    await waitFor(() =>
+      expect(identityApi.setTeamProfile).toHaveBeenCalledWith('g1', { logoMediaId: 'logo-2' }),
+    );
+  });
+
+  it('waits for the logo’s upload before Kaydet', async () => {
+    leads();
+    let arrive: (value: unknown) => void = () => undefined;
+    (mediaApi.upload as jest.Mock).mockReturnValue(new Promise((done) => (arrive = done)));
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    const picker = await screen.findByLabelText('Logo seç');
+    await user.type(screen.getByLabelText('Görünen ad (Türkçe)'), ' Lab');
+    await user.upload(picker, png());
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Görünen ad (Türkçe)'), '{Enter}');
+    expect(identityApi.setTeamProfile).not.toHaveBeenCalled();
+    arrive(media('logo-2'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled());
+    await save(user);
+    await waitFor(() =>
+      expect(identityApi.setTeamProfile).toHaveBeenCalledWith('g1', {
+        displayNameTr: 'Web Lab',
+        logoMediaId: 'logo-2',
+      }),
+    );
+  });
+
+  it('keeps the caret where Enter was pressed in the middle of the description', async () => {
+    leads();
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    const text = (await screen.findByLabelText('Açıklama (Türkçe)')) as HTMLTextAreaElement;
+    await waitFor(() => expect(text).toBeEnabled());
+    await user.type(text, '{Enter}bir ', { initialSelectionStart: 4, initialSelectionEnd: 5 });
+    expect(text).toHaveValue('Eski bir metin');
+    expect(text.selectionStart).toBe('Eski bir '.length);
+  });
+
+  it('says a character core refuses before anything is written', async () => {
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await screen.findByRole('region', { name: 'Logo' });
+    await user.click(screen.getByRole('switch', { name: /Ekip kapı taraması/ }));
+    await user.type(screen.getByLabelText('Açıklama (Türkçe)'), ' <b>');
+    await save(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Açıklama (Türkçe): satır sonu, < ve > gibi karakterler kullanılamaz.',
+    );
+    expect(identityApi.updateGroup).not.toHaveBeenCalled();
+    expect(identityApi.setTeamProfile).not.toHaveBeenCalled();
+  });
+
+  it('reads the Group again when only the first write went through, and keeps the rest typed', async () => {
+    (identityApi.setTeamProfile as jest.Mock).mockRejectedValueOnce(
+      new ProblemError(503, 'Unavailable', { code: 'team_code_unavailable' }),
+    );
+    (identityApi.updateGroup as jest.Mock).mockImplementation((_, body) => {
+      (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab(body.attributes));
+      return Promise.resolve();
+    });
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await screen.findByRole('region', { name: 'Logo' });
+    await user.click(screen.getByRole('switch', { name: /Ekip kapı taraması/ }));
+    await user.type(screen.getByLabelText('Görünen ad (Türkçe)'), ' Lab');
+    await save(user);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByLabelText('Görünen ad (Türkçe)')).toHaveValue('Web Lab');
+    expect(screen.getByRole('switch', { name: /Ekip kapı taraması/ })).toBeChecked();
+    // Only what is left goes the second time
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled());
+    await save(user);
+    await waitFor(() => expect(identityApi.setTeamProfile).toHaveBeenCalledTimes(2));
+    expect(identityApi.setTeamProfile).toHaveBeenLastCalledWith('g1', { displayNameTr: 'Web Lab' });
+    expect(identityApi.updateGroup).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the logo off', async () => {
+    leads();
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await screen.findByRole('img', { name: 'Ekip logosu' });
+    const logo = screen.getByRole('region', { name: 'Logo' });
+    await user.click(within(logo).getByRole('button', { name: 'Kaldır' }));
+    expect(screen.queryByRole('img', { name: 'Ekip logosu' })).toBeNull();
+    await save(user);
+    await waitFor(() =>
+      expect(identityApi.setTeamProfile).toHaveBeenCalledWith('g1', { logoMediaId: null }),
+    );
+  });
+
+  it.each([
+    [
+      413,
+      { code: 'media_too_large', fields: { purpose: 'team_logo', maxBytes: 1048576 } },
+      'Dosya çok büyük: Ekip logosu için en fazla 1 MB yüklenebilir.',
+    ],
+    [
+      415,
+      {
+        code: 'media_type_not_allowed',
+        fields: { purpose: 'team_logo', allowedTypes: ['image/png', 'image/webp'] },
+      },
+      'Bu dosya türü Ekip logosu için kabul edilmiyor. Kabul edilenler: PNG, WebP.',
+    ],
+  ])('says why an upload was refused (%s)', async (status, details, message) => {
+    leads();
+    (mediaApi.upload as jest.Mock).mockRejectedValue(new ProblemError(status, 'Refused', details));
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await user.upload(await screen.findByLabelText('Logo seç'), png());
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByRole('button', { name: 'Kaydet' })).toBeNull();
+  });
+
+  it('says why the logo was not saved and keeps the form', async () => {
+    leads();
+    (mediaApi.upload as jest.Mock).mockResolvedValue(media('logo-2'));
+    (identityApi.setTeamProfile as jest.Mock).mockRejectedValue(
+      new ProblemError(422, 'Unprocessable', { code: 'media_not_square' }),
+    );
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await user.upload(await screen.findByLabelText('Logo seç'), png());
+    await user.click(await screen.findByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Logo kare olmalı.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeInTheDocument();
+  });
+
+  it('carries the logo and the texts as they are now when YK saves the other fields', async () => {
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await screen.findByRole('region', { name: 'Logo' });
+    await user.click(screen.getByRole('button', { name: 'Göster (1)' }));
+    expect(screen.queryByDisplayValue('logo_media_id')).toBeNull();
+    // A Leader changed both after YK opened the page
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(
+      weblab({ ...SAVED, description_tr: 'Liderin metni', logo_media_id: 'logo-9' }),
+    );
+    await user.click(screen.getByRole('switch', { name: /Ekip kapı taraması/ }));
+    const english = screen.getByLabelText('Görünen ad (İngilizce)');
+    await user.type(english, 'Web lab');
+    await save(user);
+    await waitFor(() =>
+      expect(identityApi.setTeamProfile).toHaveBeenCalledWith('g1', { displayNameEn: 'Web lab' }),
+    );
+    expect(identityApi.getGroup).toHaveBeenCalledWith('g1', true);
+    expect(identityApi.updateGroup).toHaveBeenCalledWith('g1', {
+      name: 'WEBLAB',
+      attributes: {
+        ...SAVED,
+        team_door_scan: 'true',
+        description_tr: 'Liderin metni',
+        logo_media_id: 'logo-9',
+      },
+    });
+  });
+
+  it('writes the whole map only for the fields the profile route does not take', async () => {
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await screen.findByRole('region', { name: 'Logo' });
+    await user.type(screen.getByLabelText('Görünen ad (Türkçe)'), ' Lab');
+    await save(user);
+    await waitFor(() =>
+      expect(identityApi.setTeamProfile).toHaveBeenCalledWith('g1', { displayNameTr: 'Web Lab' }),
+    );
+    expect(identityApi.updateGroup).not.toHaveBeenCalled();
+  });
+
+  it('takes the logo as no typed attribute', async () => {
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await user.click(await screen.findByRole('button', { name: 'Göster (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Öznitelik ekle' }));
+    await user.type(screen.getAllByLabelText('Anahtar')[1], 'logo_media_id');
+    await save(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('logo buradan değiştirilemez.');
+    expect(identityApi.updateGroup).not.toHaveBeenCalled();
+  });
+
+  it('shows no trace of it on an older core, whose texts YK saves as before', async () => {
+    (identityApi.hasTeamProfile as jest.Mock).mockResolvedValue(false);
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await user.type(await screen.findByLabelText('Görünen ad (Türkçe)'), ' Lab');
+    await waitFor(() => expect(identityApi.hasTeamProfile).toHaveBeenCalledWith('g1'));
+    expect(screen.queryByRole('region', { name: 'Logo' })).toBeNull();
+    expect(screen.queryByText('7/64')).toBeNull();
+    await save(user);
+    await waitFor(() =>
+      expect(identityApi.updateGroup).toHaveBeenCalledWith('g1', {
+        name: 'WEBLAB',
+        attributes: { ...SAVED, display_name_tr: 'Web Lab' },
+      }),
+    );
+    expect(identityApi.setTeamProfile).not.toHaveBeenCalled();
+  });
+
+  it('leaves the Leader’s page read-only on an older core', async () => {
+    leads();
+    (identityApi.hasTeamProfile as jest.Mock).mockResolvedValue(false);
+    render(<GroupPage />);
+    await waitFor(() => expect(identityApi.hasTeamProfile).toHaveBeenCalled());
+    expect(screen.getByLabelText('Görünen ad (Türkçe)')).toBeDisabled();
+    expect(screen.queryByRole('region', { name: 'Logo' })).toBeNull();
+  });
+
+  it.each([
+    ['a Leader of a Sub-team or of a protected Team', () => leads({ 'team.settings': false })],
+    [
+      'DK',
+      () => {
+        leads({ 'team.settings': false });
+        (useAuth as jest.Mock).mockReturnValue({ user: { id: 'dk', groups: ['/UYELER/DK'] } });
+      },
+    ],
+  ])('shows %s nothing of it and asks core nothing', async (_, who) => {
+    who();
+    render(<GroupPage />);
+    expect(await screen.findByText(/Bu ayarları ekibin liderleri/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Açıklama (Türkçe)')).toBeDisabled();
+    expect(screen.queryByRole('region', { name: 'Logo' })).toBeNull();
+    expect(identityApi.hasTeamProfile).not.toHaveBeenCalled();
+  });
+
+  it('keeps a group that is no Team on the whole map', async () => {
+    (identityApi.getGroup as jest.Mock).mockResolvedValue({
+      id: 'g1',
+      name: 'YK',
+      path: '/UYELER/YK',
+      attributes: {},
+    });
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await user.type(await screen.findByLabelText('Görünen ad (Türkçe)'), 'Yönetim');
+    await save(user);
+    await waitFor(() =>
+      expect(identityApi.updateGroup).toHaveBeenCalledWith('g1', {
+        name: 'YK',
+        attributes: { display_name_tr: 'Yönetim' },
+      }),
+    );
+    expect(identityApi.hasTeamProfile).not.toHaveBeenCalled();
+    expect(identityApi.setTeamProfile).not.toHaveBeenCalled();
   });
 });
 
