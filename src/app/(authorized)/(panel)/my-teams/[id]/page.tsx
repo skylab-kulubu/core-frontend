@@ -10,7 +10,8 @@ import { readsWholeReport } from '@/lib/team-report';
 /**
  * A Team's overview under Ekibim: the Team's board for whom reads its report, over the Group's
  * facts for whom leads it. Anyone else in the workspace has their own summary first, with the
- * board under it for a Sub-team's Leader, Privileged and DK. Without a workspace, or with a core
+ * board under it for a Sub-team's Leader, Privileged and DK; who reads the Team from above has
+ * the board alone. Without a workspace, or with a core
  * that has no report yet, the overviews as they were before the board.
  */
 export default function MyTeamPage() {
@@ -21,7 +22,8 @@ export default function MyTeamPage() {
   const role = workspace.summary?.role ?? workspace.team.role;
   const board =
     (readsWholeReport(role) || role === 'subteam_leader') && withoutReport !== workspace.teamId;
-  const own = !workspace.groupPages && (workspace.team.role !== 'leader' || !board);
+  const own =
+    !workspace.groupPages && !workspace.outside && (workspace.team.role !== 'leader' || !board);
   return (
     <div className="flex min-w-0 flex-col gap-6">
       {board ? <WorkspaceSummaryNotice workspace={workspace} /> : null}

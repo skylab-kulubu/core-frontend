@@ -51,10 +51,16 @@ it('offers a Sub-team’s Leader their own Sub-teams alone', () => {
 it('says rates and their change in points', () => {
   expect(percentText(0.839)).toBe('%84');
   expect(percentText(null)).toBe('—');
-  expect(changeText(0.05)).toEqual({ text: '+5 puan', tone: 'positive' });
-  expect(changeText(-0.12)).toEqual({ text: '−12 puan', tone: 'negative' });
-  expect(changeText(0.001)).toEqual({ text: 'değişmedi', tone: 'neutral' });
-  expect(changeText(null)).toBeNull();
+  const change = (recent: number | null, previous: number | null) =>
+    changeText({
+      recent: { ...tally(), rate: recent },
+      previous: { ...tally(), rate: previous },
+    });
+  expect(change(0.9, 0.85)).toEqual({ text: '+5 puan', tone: 'positive' });
+  expect(change(0.7, 0.82)).toEqual({ text: '−12 puan', tone: 'negative' });
+  // %78 and %78 are written beside it, though the difference itself rounds to a point
+  expect(change(0.784, 0.776)).toEqual({ text: 'değişmedi', tone: 'neutral' });
+  expect(change(0.9, null)).toBeNull();
   expect(trendText({ recent: tally(9, 0, 0, 1), previous: tally(1, 0, 0, 1) })).toBe(
     'Son 4 hafta %90, önceki 4 hafta %50',
   );

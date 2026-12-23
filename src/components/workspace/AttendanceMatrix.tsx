@@ -7,6 +7,7 @@ import type { ReportMeeting, ReportPerson } from '@/lib/api/workspace-report';
 import type { MarkStatus } from '@/lib/api/workspaces';
 import { columnDay, percentText, personName } from '@/lib/team-report';
 import { ATTENDANCE_LABELS } from '@/lib/team-workspace';
+import { STICKY_CELL } from '@/lib/ui/sticky-cell';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /** The meetings shown at first; the older ones come with "Hepsini göster". */
@@ -90,7 +91,7 @@ export function AttendanceMatrix({
               <caption className="sr-only">Üyelerin toplantılardaki yoklaması</caption>
               <thead>
                 <tr className="text-subtle-foreground">
-                  <th scope="col" className="bg-card sticky left-0 z-10 py-1 pr-3 text-left">
+                  <th scope="col" className={cn(STICKY_CELL, 'py-1 pr-3 text-left')}>
                     <span className="font-medium">Üye</span>
                   </th>
                   {shown.map((meeting) => (
@@ -114,7 +115,10 @@ export function AttendanceMatrix({
                   <tr key={person.userId} className="border-border-subtle border-t">
                     <th
                       scope="row"
-                      className="bg-card sticky left-0 z-10 max-w-32 py-1 pr-3 text-left font-normal sm:max-w-56"
+                      className={cn(
+                        STICKY_CELL,
+                        'max-w-32 py-1 pr-3 text-left font-normal sm:max-w-56',
+                      )}
                     >
                       <button
                         type="button"

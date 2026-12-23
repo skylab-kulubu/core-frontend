@@ -182,6 +182,21 @@ describe('buildSidebarNavigation', () => {
     expect(leader({ managedTeamsVisible: true })).toContain('/my-teams');
   });
 
+  it('lists Ekip panosu in Kulüp yönetimi once core says the person reads every Team', () => {
+    const dk = person(['/DK']);
+    const club = (context: SidebarNavigationContext) =>
+      buildSidebarNavigation(dk, context).find((section) => section.id === 'club')?.links ?? [];
+    expect(club({}).map((link) => link.href)).not.toContain('/teams/overview');
+    const board = (context: SidebarNavigationContext) =>
+      club({ clubOverviewVisible: true, ...context }).find(
+        (link) => link.href === '/teams/overview',
+      );
+    expect(board({})?.label).toBe('Ekip panosu');
+    // A Team opened from it keeps it current, unless Ekibim is there to be
+    expect(board({})?.also).toEqual(['/my-teams']);
+    expect(board({ workspaceVisible: true })?.also ?? []).toEqual([]);
+  });
+
   it('lists Dönem devri under Kulüp yönetimi once core says the person reads Groups', () => {
     const hrefs = (context: SidebarNavigationContext) =>
       filterSidebarNavForUser(person(['/UYELER/YK']), context).map((link) => link.href);

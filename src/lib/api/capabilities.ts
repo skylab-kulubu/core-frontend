@@ -84,6 +84,8 @@ export type Capabilities = {
     accessReviewsTrial?: boolean;
     /** Whether core copies one Competition into another Event. */
     competitionCopy?: boolean;
+    /** Whether this core serves the club overview; `workspace.clubOverview` says who reads it. */
+    clubOverview?: boolean;
   };
   /**
    * The Team workspace (TEAM_WORKSPACE): the switch, the workspaces the person is in or leads

@@ -10,9 +10,19 @@ const FIRST = 'var(--chart-categorical-1)';
 const SECOND = 'var(--chart-categorical-2)';
 const NONE = 'var(--muted-foreground)';
 
-/** The attendance rate week by week. */
-export function WeeklyAttendance({ weeks }: { weeks: readonly ReportWeek[] }) {
-  const data = weekPoints(weeks);
+/** The attendance rate week by week, over the club's average when there is one. */
+export function WeeklyAttendance({
+  weeks,
+  average = null,
+}: {
+  weeks: readonly ReportWeek[];
+  average?: number | null;
+}) {
+  const points = weekPoints(weeks);
+  const data =
+    average === null
+      ? points
+      : points.map((point) => ({ ...point, club: Math.round(average * 100) }));
   return (
     <LineChart
       className="h-full min-w-0"
@@ -21,7 +31,10 @@ export function WeeklyAttendance({ weeks }: { weeks: readonly ReportWeek[] }) {
       data={data}
       x="week"
       xLabel="Hafta"
-      series={{ rate: { label: 'Devam oranı', color: FIRST } }}
+      series={{
+        rate: { label: 'Devam oranı', color: FIRST },
+        ...(average === null ? {} : { club: { label: 'Kulüp ortalaması', color: NONE } }),
+      }}
       markers={data.length <= 12}
       formatValue={(value) => `%${value}`}
       emptyMessage="Kapanmış toplantı yok"

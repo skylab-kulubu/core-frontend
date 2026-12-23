@@ -65,6 +65,18 @@ export function workspaceTeams(capabilities: CapabilitiesState): WorkspaceTeam[]
   return workspace.teams ?? [];
 }
 
+/**
+ * Whether core lets the person read every Team side by side (ADMIN, YK, DK) while the switch is
+ * on, and serves it: a core before the overview already gave its readers `workspace.clubOverview`.
+ */
+export function readsClubOverview(capabilities: CapabilitiesState): boolean {
+  if (capabilities.status !== 'ready') return false;
+  const { workspace, features } = capabilities.data;
+  return Boolean(
+    workspace && workspace.mode !== 'off' && workspace.clubOverview && features?.clubOverview,
+  );
+}
+
 /** A Team by its Turkish name, else its code. */
 export function workspaceTeamName(team: Pick<TeamRef, 'code' | 'displayName'>): string {
   return team.displayName?.tr?.trim() || team.code;
@@ -394,6 +406,11 @@ export function managesSomething(summary: Pick<WorkspaceSummary, 'can'> | null |
 }
 
 /** The workspace's pages under a Team's page. */
+/** A Team's overview: its workspace, or its Group's pages. */
+export function teamHref(teamId: string): string {
+  return `/my-teams/${encodeURIComponent(teamId)}`;
+}
+
 export function meetingsHref(teamId: string): string {
   return `/my-teams/${encodeURIComponent(teamId)}/meetings`;
 }
