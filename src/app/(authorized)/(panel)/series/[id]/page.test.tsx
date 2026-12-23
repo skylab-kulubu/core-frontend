@@ -65,8 +65,10 @@ describe('A Series and who opens it', () => {
     mockSearch = managed ? '' : 'bolum=ayarlar';
     render(<SeriesPage />);
     expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
-    expect(screen.queryAllByRole('link', { name: 'Ayarlar' })).toHaveLength(managed ? 1 : 0);
-    expect(screen.queryAllByRole('link', { name: /Dönemler/ })).toHaveLength(managed ? 1 : 0);
+    // The menu may be on the page twice, as the wide screen's and the phone's
+    for (const name of [/^Ayarlar/, /^Dönemler/]) {
+      expect(screen.queryAllByRole('link', { name }).length > 0).toBe(managed);
+    }
     expect(screen.queryByRole('button', { name: 'Seriyi arşivle' })).toBeNull();
   });
 
