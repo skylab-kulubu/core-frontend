@@ -35,6 +35,7 @@ import {
   type AwardFailure,
 } from '@/lib/competition-certificates';
 import { MAIL_STATUS, mailReason } from '@/lib/certificate-attendance';
+import { GIVEN_ALREADY, giveAnew } from '@/lib/certificate-reissue';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -76,14 +77,14 @@ class CertificateChanged extends Error {}
 class StateUnread extends Error {}
 
 /** Why a write on one certificate did not go through; `pending`: what a 409 without a code means. */
-function rowProblem(err: unknown, failure: string, pending: string): string {
+function rowProblem(err: unknown, failure: string, pending?: string): string {
   if (err instanceof CertificateChanged)
     return 'Sertifika bu arada iptal edilmiş; vazgeçip listeye yeniden bak.';
   if (err instanceof StateUnread)
     return 'Sertifikanın son hâli okunamadı; işlem yapılmadı. Yeniden dene.';
   if (unanswered(err) && !(err instanceof ProblemError && err.code))
     return 'Yanıt gelmedi; işlem yapılmış olabilir. Yeniden denersen önce sertifikanın son hâline bakılır.';
-  if (err instanceof ProblemError && err.status === 409 && !err.code) return pending;
+  if (pending && err instanceof ProblemError && err.status === 409 && !err.code) return pending;
   return coreProblemMessage(err, failure);
 }
 
@@ -300,7 +301,8 @@ export function CompetitionAwardCertificates({
     }: {
       /** Whether core has it done already; throws when it must not be done any more. */
       isDone: (now: AwardCertificate | undefined, all: AwardCertificate[]) => boolean;
-      write: () => Promise<unknown>;
+      /** What it did, when that is not `done`. */
+      write: () => Promise<string | void>;
       done: string;
     },
   ) {
@@ -313,8 +315,8 @@ export function CompetitionAwardCertificates({
         throw new StateUnread();
       }
       const now = all.find((other) => other.serial === one.serial);
-      if (!isDone(now, all)) await write();
-      notify.success(done);
+      const did = isDone(now, all) ? undefined : await write();
+      notify.success(did ?? done);
     } finally {
       await read();
     }
@@ -332,8 +334,7 @@ export function CompetitionAwardCertificates({
         .join(' '),
       actionLabel: 'Yeniden ver',
       destructive: false,
-      failure: (err) =>
-        rowProblem(err, 'Sertifika yeniden verilemedi', 'Yeni sertifikası zaten hazırlanıyor.'),
+      failure: (err) => rowProblem(err, 'Sertifika yeniden verilemedi'),
       onConfirm: () =>
         writeOne(one, {
           isDone: (now, all) => {
@@ -341,8 +342,13 @@ export function CompetitionAwardCertificates({
             if (now?.revokedAt && !one.revokedAt) throw new CertificateChanged();
             return false;
           },
-          write: () => certificatesApi.reissue(one.serial),
-          done: `${one.recipientName}: sertifika yeniden sıraya alındı`,
+          write: async () => {
+            const outcome = await giveAnew(one.serial);
+            return outcome === 'queued'
+              ? `${one.recipientName}: sertifika yeniden sıraya alındı`
+              : `${one.recipientName}: ${GIVEN_ALREADY[outcome]}`;
+          },
+          done: `${one.recipientName}: ${GIVEN_ALREADY.issued}`,
         }),
     });
   }
@@ -362,14 +368,16 @@ export function CompetitionAwardCertificates({
           isDone: (now) =>
             now?.mail?.status === 'queued' ||
             (now?.mail?.status === 'sent' && now.mail.sentAt !== one.mail?.sentAt),
-          write: () => certificatesApi.resendMail(one.serial),
+          write: async () => {
+            await certificatesApi.resendMail(one.serial);
+          },
           done: `${one.recipientName}: posta sıraya alındı`,
         }),
     });
   }
 
   function askRevoke(one: AwardCertificate) {
-    // Whose it is, is not in the list: a reissue waiting is made whatever is revoked meanwhile
+    // Whose it is, is not in the list: core cancels the one that waits for this certificate
     const reissuing = found?.batches.some(
       (batch) =>
         batch.reason === 'reissue' && batch.awardId === one.award.awardId && batch.queuedCount > 0,
@@ -379,10 +387,11 @@ export function CompetitionAwardCertificates({
       description: [
         'Doğrulama sayfası "iptal edildi" gösterir, bekleyen e-postası gitmez.',
         `Kişiye iptal bildirimi gidebilir${canIssue ? '; 10 dakika içinde yeniden verirsen gitmez' : ''}.`,
-        reissuing
-          ? 'Yeniden verilmesi sıradaysa yenisi yine verilir; onu ayrıca iptal et.'
-          : `Kendiliğinden yeniden verilmez${canIssue ? '; gerekirse satırından Yeniden ver' : ''}.`,
-      ].join(' '),
+        reissuing ? 'Yeniden verilmesi sıradaysa o da iptal olur.' : '',
+        `Kendiliğinden yeniden verilmez${canIssue ? '; gerekirse satırından Yeniden ver' : ''}.`,
+      ]
+        .filter(Boolean)
+        .join(' '),
       actionLabel: 'Sertifikayı iptal et',
       // Its menu goes away when nothing is left to do with it
       focusAfter: canIssue ? undefined : () => place.current,

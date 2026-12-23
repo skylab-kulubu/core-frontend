@@ -578,9 +578,14 @@ export const certificatesApi = {
     coreFetch<CertificateRescan>(`${eventPath(eventId)}/certificates/rescan`, { method: 'POST' }),
   revoke: (serial: string) =>
     coreFetch<void>(`/v1/certificates/${encodeURIComponent(serial)}/revoke`, { method: 'POST' }),
+  /**
+   * A new one in its place, unless that was done already: 409 `certificate_replaced` once a later
+   * one was issued, 409 without a code while one waits. See `giveAnew`.
+   */
   reissue: (serial: string) =>
     coreFetch<CertificateBatch>(`/v1/certificates/${encodeURIComponent(serial)}/reissue`, {
       method: 'POST',
+      body: JSON.stringify({ unlessReplaced: true }),
     }),
   /** With its jobs; the lists leave them out. */
   batch: (id: string) =>
@@ -598,6 +603,7 @@ export const certificatesApi = {
       method: 'POST',
       body: JSON.stringify({ scope }),
     }),
+  /** Its failed jobs again, those with nothing left to issue left out; 409 when none is left. */
   retryBatch: (id: string) =>
     coreFetch<CertificateBatch>(`/v1/certificate-batches/${encodeURIComponent(id)}/retry`, {
       method: 'POST',

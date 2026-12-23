@@ -183,10 +183,45 @@ describe('EventCertificatesPanel failed batches', () => {
     expect(api.retryBatch).toHaveBeenCalledWith('b-failed');
     expect(retry).toBeDisabled();
 
-    finish(batch('b-failed', 0, '2026-10-01T10:00:00Z'));
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      '2 başarısız sertifika yeniden kuyruğa alındı.',
+    finish({ ...batch('b-failed', 0, '2026-10-01T10:00:00Z'), queuedCount: 2 });
+    expect(await screen.findByRole('status')).toHaveTextContent(/^2 sertifika yeniden kuyrukta\.$/);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('says how many core took when some have nothing left to make', async () => {
+    const user = userEvent.setup();
+    api.summary.mockResolvedValueOnce(summary(3)).mockResolvedValue(summary(0));
+    api.listBatches.mockResolvedValue([batch('b1', 3, '2026-10-01T10:00:00Z')]);
+    api.retryBatch.mockResolvedValue({
+      ...batch('b1', 0, '2026-10-01T10:00:00Z'),
+      queuedCount: 1,
+    });
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yeniden dene' }),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '1 sertifika yeniden kuyrukta. Ötekilerin sertifikası bu arada verilmiş, iptal edilmiş ya da hazırlanıyor.',
+    );
+  });
+
+  it('says that nothing is left to make, and reads the tab again', async () => {
+    const user = userEvent.setup();
+    api.summary.mockResolvedValueOnce(summary(1)).mockResolvedValue(summary(0));
+    api.listBatches.mockResolvedValue([batch('b1', 1, '2026-10-01T10:00:00Z')]);
+    api.retryBatch.mockRejectedValue(new ProblemError(409, 'Conflict'));
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yeniden dene' }),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Yeniden üretilecek sertifika kalmadı',
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument(),
     );
@@ -219,15 +254,13 @@ describe('EventCertificatesPanel failed batches', () => {
     const user = userEvent.setup();
     api.summary.mockResolvedValue(summary(1));
     api.listBatches.mockResolvedValue([batch('b1', 1, '2026-10-01T10:00:00Z')]);
-    api.retryBatch.mockRejectedValue(new ProblemError(409, 'Conflict'));
+    api.retryBatch.mockRejectedValue(new ProblemError(403, 'Forbidden'));
     renderPanel();
     await user.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
     await user.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yeniden dene' }),
     );
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Kayıt şu anki durumunda buna uygun değil',
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu işlem için yetkin yok.');
     expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeEnabled();
   });
 
@@ -316,6 +349,7 @@ describe('EventCertificatesPanel issued certificates', () => {
     const confirm = await screen.findByRole('alertdialog', {
       name: 'Ada Lovelace sertifikası iptal edilsin mi?',
     });
+    expect(confirm).toHaveTextContent('Yeniden verilmesi sıradaysa o da iptal olur.');
     expect(api.revoke).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole('button', { name: 'Sertifikayı iptal et' }));
     await waitFor(() => expect(api.revoke).toHaveBeenCalledWith('SKY-0001'));
@@ -367,6 +401,21 @@ describe('EventCertificatesPanel issued certificates', () => {
     expect(
       await screen.findByText('Ada Lovelace sertifikası yeniden sıraya alındı'),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    [undefined, 'Ada Lovelace: yeni sertifikası zaten hazırlanıyor'],
+    ['certificate_replaced', 'Ada Lovelace: yeni sertifikası zaten verildi'],
+  ])('takes a reissue already asked for as done (409 %s)', async (code, said) => {
+    const user = userEvent.setup();
+    api.listIssued.mockResolvedValue([{ ...issued, revokedAt: '2026-10-11T10:00:00Z' }]);
+    api.reissue.mockRejectedValue(new ProblemError(409, 'Conflict', { code }));
+    renderIssued();
+    await choose(user, 'Yeniden ver');
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // The list as it is now
+    await waitFor(() => expect(api.listIssued).toHaveBeenCalledTimes(2));
   });
 
   it('finds a certificate by name or code and narrows to the revoked', async () => {

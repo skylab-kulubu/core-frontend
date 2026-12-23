@@ -75,6 +75,7 @@ import {
   viewAttendance,
   type AttendanceView,
 } from '@/lib/certificate-attendance';
+import { GIVEN_ALREADY, giveAnew } from '@/lib/certificate-reissue';
 import { ruleSummaryParts } from '@/lib/certificate-rule';
 import type { Ticket } from '@/lib/api/tickets';
 import { listStatus } from '@/lib/list-status';
@@ -124,6 +125,26 @@ const batchReasonLabel: Record<CertificateBatch['reason'], string> = {
   rescan: 'Yeniden tarama',
   award: 'Derece sertifikası',
 };
+
+/**
+ * Tries a batch's failed jobs again and tells what came of it. core leaves out a job whose
+ * certificate was issued or revoked meanwhile, or whose new one waits; with none left it answers
+ * 409, which is no failure to the reader: there is nothing to make.
+ */
+async function retryFailed({ id, failedCount }: CertificateBatch): Promise<string> {
+  try {
+    const { queuedCount } = await certificatesApi.retryBatch(id);
+    const left =
+      queuedCount < failedCount
+        ? ' Ötekilerin sertifikası bu arada verilmiş, iptal edilmiş ya da hazırlanıyor.'
+        : '';
+    return `${queuedCount} sertifika yeniden kuyrukta.${left}`;
+  } catch (cause) {
+    if (cause instanceof ProblemError && cause.status === 409 && !cause.code)
+      return 'Yeniden üretilecek sertifika kalmadı: bu arada verilmiş, iptal edilmiş ya da hazırlanıyor.';
+    throw cause;
+  }
+}
 
 /** Batches with failed jobs, newest first: what "Yeniden dene" can act on. */
 export function failedBatches(batches: readonly CertificateBatch[]): CertificateBatch[] {
@@ -382,7 +403,7 @@ export function EventCertificatesPanel({
   function askRevoke(certificate: IssuedCertificate) {
     confirm({
       title: `${certificate.recipientName} sertifikası iptal edilsin mi?`,
-      description: `Doğrulama sayfası ${certificate.serial} için "iptal edildi" gösterir. İptal geri alınamaz; gerekirse Yeniden ver yeni bir üretim başlatır.`,
+      description: `Doğrulama sayfası ${certificate.serial} için "iptal edildi" gösterir. Yeniden verilmesi sıradaysa o da iptal olur. İptal geri alınamaz; gerekirse Yeniden ver yeni bir üretim başlatır.`,
       actionLabel: 'Sertifikayı iptal et',
       onConfirm: async () => {
         setBusy(true);
@@ -402,8 +423,12 @@ export function EventCertificatesPanel({
     setBusy(true);
     setError(undefined);
     try {
-      await certificatesApi.reissue(certificate.serial);
-      done(`${certificate.recipientName} sertifikası yeniden sıraya alındı`);
+      const outcome = await giveAnew(certificate.serial);
+      done(
+        outcome === 'queued'
+          ? `${certificate.recipientName} sertifikası yeniden sıraya alındı`
+          : `${certificate.recipientName}: ${GIVEN_ALREADY[outcome]}`,
+      );
       await load();
     } catch (cause) {
       setError(coreProblemMessage(cause, 'Sertifika yeniden verilemedi'));
@@ -1047,10 +1072,7 @@ export function EventCertificatesPanel({
                         onConfirm: async () => {
                           setBusy(true);
                           try {
-                            await certificatesApi.retryBatch(batch.id);
-                            settled(
-                              `${batch.failedCount} başarısız sertifika yeniden kuyruğa alındı.`,
-                            );
+                            settled(await retryFailed(batch));
                             await load();
                           } finally {
                             setBusy(false);
