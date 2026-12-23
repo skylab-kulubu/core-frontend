@@ -44,9 +44,10 @@ export type ConfirmRequest = {
   destructive?: boolean;
   /**
    * Does the work and says it went through (the success or Geri al toast).
-   * A throw keeps the dialog open with `failure` in it.
+   * A throw keeps the dialog open with `failure` in it. Work made of several requests calls
+   * `answered` after each one: the wait for core starts over, so a long batch does not stall.
    */
-  onConfirm: () => void | Promise<void>;
+  onConfirm: (answered: () => void) => void | Promise<void>;
   /**
    * Runs when the reader leaves the question without the action going through (Vazgeç,
    * Escape), for a field that showed the change being asked about to show what is saved again.
@@ -105,6 +106,8 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [stalled, setStalled] = useState(false);
+  // How many of the action's requests have answered; each one restarts the wait
+  const [answers, setAnswers] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   // Synchronous guards: a second click in the same batch, and a late answer for an earlier question
@@ -118,7 +121,7 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
     if (!pending) return;
     const timer = setTimeout(() => setStalled(true), CONFIRM_STALL_MS);
     return () => clearTimeout(timer);
-  }, [pending]);
+  }, [pending, answers]);
 
   // Once the wait runs out, Vazgeç is the way out: put the keyboard on it
   useEffect(() => {
@@ -150,7 +153,11 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
     setStalled(false);
     setError(null);
     try {
-      await request.onConfirm();
+      await request.onConfirm(() => {
+        if (id !== run.current) return;
+        setAnswers((count) => count + 1);
+        setStalled(false);
+      });
       if (id === run.current) {
         succeeded.current = true;
         setOpen(false);

@@ -8,7 +8,7 @@ function Remover({
   onConfirm,
   failure,
 }: {
-  onConfirm: () => void | Promise<void>;
+  onConfirm: ConfirmRequest['onConfirm'];
   failure?: ConfirmRequest['failure'];
 }) {
   const [ask, dialog] = useConfirm();
@@ -202,7 +202,7 @@ describe('useConfirm', () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());
 
-    async function askAndHang(onConfirm: () => Promise<void>) {
+    async function askAndHang(onConfirm: ConfirmRequest['onConfirm']) {
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
       render(<Remover onConfirm={onConfirm} failure="Oturum silinemedi" />);
       await user.click(screen.getByRole('button', { name: 'Sil' }));
@@ -236,6 +236,29 @@ describe('useConfirm', () => {
 
       fireEvent.keyDown(dialog, { key: 'Escape' });
       await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    });
+
+    it('starts the wait over each time a request of the action answers', async () => {
+      let answered: () => void = () => {};
+      const { dialog } = await askAndHang(
+        (step) =>
+          new Promise<void>(() => {
+            answered = step;
+          }),
+      );
+      for (let request = 0; request < 3; request += 1) {
+        await act(async () => {
+          jest.advanceTimersByTime(CONFIRM_STALL_MS - 1_000);
+        });
+        await act(async () => answered());
+      }
+      expect(within(dialog).queryByRole('alert')).toBeNull();
+      expect(within(dialog).getByRole('button', { name: 'Vazgeç' })).toBeDisabled();
+
+      await act(async () => {
+        jest.advanceTimersByTime(CONFIRM_STALL_MS);
+      });
+      expect(within(dialog).getByRole('alert')).toHaveTextContent('Sunucu yanıt vermedi');
     });
 
     it('says a late refusal as an error toast once the reader has left', async () => {
