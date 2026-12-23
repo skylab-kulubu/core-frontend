@@ -3,7 +3,7 @@
 import { Radio, RadioGroup } from '@skylab-kulubu/skylcn-ui';
 import { Plus, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
@@ -33,6 +33,7 @@ import {
   competitionManagers,
   extraGroupAttrs,
   groupTextLength,
+  groupTextProblem,
   isKnownGroupAttr,
   isRetiredGroupAttr,
   isTeamSettingAttr,
@@ -133,6 +134,20 @@ function useTeamProfileRoute(id: string, wanted: boolean): boolean {
   return wanted && there;
 }
 
+const onOneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ');
+
+/**
+ * core keeps a Team's description on one line. The field itself is changed, so that
+ * the caret stays where the reader types.
+ */
+function keepOneLine(field: HTMLTextAreaElement) {
+  const text = onOneLine(field.value);
+  if (text === field.value) return;
+  const caret = onOneLine(field.value.slice(0, field.selectionStart)).length;
+  field.value = text;
+  field.setSelectionRange(caret, caret);
+}
+
 /** One of the Group's texts; `counted` shows how much of core's limit it takes. */
 function GroupText({
   row,
@@ -169,10 +184,10 @@ function GroupText({
         <TextArea
           {...field}
           rows={3}
-          // core keeps a Team's description on one line
-          onChange={(e) =>
-            onChange(counted ? e.target.value.replace(/\s*[\r\n]+\s*/g, ' ') : e.target.value)
-          }
+          onChange={(e) => {
+            if (counted) keepOneLine(e.target);
+            onChange(e.target.value);
+          }}
         />
       ) : (
         <Field {...field} onChange={(e) => onChange(e.target.value)} />
@@ -195,6 +210,9 @@ export function GroupSettings() {
   const saved = useMemo(() => formOf(group), [group]);
   const [form, setForm] = useState<Form>(saved);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  // What a save that went through halfway did not write: it stays typed over the Group read again
+  const unwritten = useRef<((typed: Form, fresh: Form) => Form) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(false);
   const capabilities = useCapabilities();
@@ -202,8 +220,10 @@ export function GroupSettings() {
   const newsOn = capabilities.status === 'ready' && capabilities.data.news?.mode === 'on';
 
   useEffect(() => {
-    setForm(saved);
-    setError(null);
+    const keep = unwritten.current;
+    unwritten.current = null;
+    setForm((typed) => (keep ? keep(typed, saved) : saved));
+    if (!keep) setError(null);
   }, [saved]);
 
   // A Team's settings show to whoever reads the Team; whoever manages it (its
@@ -227,6 +247,9 @@ export function GroupSettings() {
   async function write() {
     setSaving(true);
     setError(null);
+    unwritten.current = null;
+    let groupWritten = false;
+    let profileWritten = false;
     try {
       if (canWrite && groupDirty) {
         const extra = Object.fromEntries(
@@ -249,12 +272,14 @@ export function GroupSettings() {
         } catch (err) {
           throw new SaveRefused(groupWriteProblemMessage(err, 'save', 'Kaydedilemedi'));
         }
+        groupWritten = true;
       }
       if (profileDirty) {
         const change: TeamProfileChange = {};
         for (const row of changedTexts) change[row.field] = form.texts[row.key].trim() || null;
         if (form.logo !== saved.logo) change.logoMediaId = form.logo || null;
         await identityApi.setTeamProfile(id, change);
+        profileWritten = true;
       }
       if (settingsWrite && settingsDirty) {
         // Only what changed: a field left out keeps its value
@@ -265,6 +290,25 @@ export function GroupSettings() {
       }
       notify.success('Ayarlar kaydedildi');
       await reload();
+    } catch (err) {
+      if (groupWritten || profileWritten) {
+        unwritten.current = (typed, fresh) => ({
+          ...fresh,
+          ...(profileDirty && !profileWritten
+            ? {
+                texts: {
+                  ...fresh.texts,
+                  ...Object.fromEntries(changedTexts.map((row) => [row.key, typed.texts[row.key]])),
+                },
+                logo: form.logo !== saved.logo ? typed.logo : fresh.logo,
+              }
+            : {}),
+          competition: competitionDirty ? typed.competition : fresh.competition,
+          news: newsDirty ? typed.news : fresh.news,
+        });
+        await reload();
+      }
+      throw err;
     } finally {
       setSaving(false);
     }
@@ -281,11 +325,12 @@ export function GroupSettings() {
       setError(problem);
       return;
     }
-    const long = profileRoute
-      ? changedTexts.find((row) => groupTextLength(form.texts[row.key]) > row.max)
-      : undefined;
-    if (long) {
-      setError(`${long.label} en çok ${long.max} karakter olabilir.`);
+    // Before the first write: a text core refuses must not leave the rest saved without it
+    const refused = profileRoute
+      ? changedTexts.map((row) => groupTextProblem(row, form.texts[row.key])).find(Boolean)
+      : null;
+    if (refused) {
+      setError(refused);
       return;
     }
     const widensCompetition = competitionDirty && form.competition === 'members';
@@ -342,10 +387,12 @@ export function GroupSettings() {
   return (
     <SettingsPage
       dirty={dirty}
+      uploading={uploading}
       saving={saving}
       error={error}
       onSave={save}
       onDiscard={() => {
+        unwritten.current = null;
         setForm(saved);
         setError(null);
       }}
@@ -372,6 +419,8 @@ export function GroupSettings() {
           <TeamLogoField
             mediaId={form.logo}
             disabled={saving}
+            uploading={uploading}
+            onUploading={setUploading}
             onChange={(logo) => setForm((current) => ({ ...current, logo }))}
           />
         </SettingsSection>

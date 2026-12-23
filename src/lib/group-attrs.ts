@@ -53,6 +53,23 @@ export function groupTextLength(text: string): number {
   return [...text.trim()].length;
 }
 
+/** What core keeps in no text of a Team: a control character, a line break, < or >. */
+const REFUSED_CHARACTERS = /[<>\u2028\u2029\uFFFD\p{Cc}\p{Bidi_Control}]/u;
+
+export const groupTextTooLong = (label: string, max: number) =>
+  `${label} en çok ${max} karakter olabilir.`;
+export const groupTextBadCharacters = (label: string) =>
+  `${label}: satır sonu, < ve > gibi karakterler kullanılamaz.`;
+
+/** Why core would refuse a Team's text; null when it takes it. */
+export function groupTextProblem(
+  row: Pick<(typeof GROUP_TEXTS)[number], 'label' | 'max'>,
+  value: string,
+): string | null {
+  if (groupTextLength(value) > row.max) return groupTextTooLong(row.label, row.max);
+  return REFUSED_CHARACTERS.test(value.trim()) ? groupTextBadCharacters(row.label) : null;
+}
+
 /**
  * A Team's logo, written through core's profile route. core refuses a whole-map
  * save whose value is not the Group's current one, and a map without it takes

@@ -1,5 +1,5 @@
 import { ProblemError } from '@/lib/api/core';
-import { GROUP_TEXTS } from '@/lib/group-attrs';
+import { GROUP_TEXTS, groupTextBadCharacters, groupTextTooLong } from '@/lib/group-attrs';
 import { mediaPurposeLabel, mediaRoleName } from '@/lib/media-purposes';
 import { rolePlacementMessage } from '@/lib/role-placement';
 import { passwordPolicyMessage } from '@/lib/user-account';
@@ -437,10 +437,10 @@ function groupTextMessage(error: ProblemError): string {
   const row = GROUP_TEXTS.find((text) => text.field === field || text.key === attribute);
   const label = row?.label ?? (text(attribute) || 'Alan');
   if (reason === 'invalid_characters') {
-    return `${label}: satır sonu, < ve > gibi karakterler kullanılamaz.`;
+    return groupTextBadCharacters(label);
   }
   return Number(max) > 0
-    ? `${label} en çok ${Number(max)} karakter olabilir.`
+    ? groupTextTooLong(label, Number(max))
     : `${label} geçersiz; düzeltip tekrar dene.`;
 }
 

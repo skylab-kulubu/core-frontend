@@ -3,6 +3,7 @@ import {
   competitionManagers,
   extraGroupAttrs,
   groupTextLength,
+  groupTextProblem,
   isKnownGroupAttr,
   isRetiredGroupAttr,
   isTeamSettingAttr,
@@ -69,6 +70,17 @@ describe('group attributes', () => {
         slack_channel: '#weblab',
       }),
     ).toEqual({ slack_channel: '#weblab' });
+  });
+
+  it('refuses the text core would refuse', () => {
+    const row = { label: 'Ad', max: 64 } as Parameters<typeof groupTextProblem>[0];
+    expect(groupTextProblem(row, 'Yapay zekâ & 🚀')).toBeNull();
+    expect(groupTextProblem(row, 'a'.repeat(65))).toBe('Ad en çok 64 karakter olabilir.');
+    for (const bad of ['<b>', 'a > b', 'a\nb', 'a\u2028b', 'a\u202Eb']) {
+      expect(groupTextProblem(row, bad)).toBe(
+        'Ad: satır sonu, < ve > gibi karakterler kullanılamaz.',
+      );
+    }
   });
 
   it('omits off toggles and empty texts so unset stays hidden', () => {

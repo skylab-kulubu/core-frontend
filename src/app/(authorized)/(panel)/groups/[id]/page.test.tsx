@@ -1484,6 +1484,78 @@ describe('Group detail: the Team’s names, descriptions and logo', () => {
     );
   });
 
+  it('waits for the logo’s upload before Kaydet', async () => {
+    leads();
+    let arrive: (value: unknown) => void = () => undefined;
+    (mediaApi.upload as jest.Mock).mockReturnValue(new Promise((done) => (arrive = done)));
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await user.type(await screen.findByLabelText('Görünen ad (Türkçe)'), ' Lab');
+    await user.upload(await screen.findByLabelText('Logo seç'), png());
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Görünen ad (Türkçe)'), '{Enter}');
+    expect(identityApi.setTeamProfile).not.toHaveBeenCalled();
+    arrive(media('logo-2'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled());
+    await save(user);
+    await waitFor(() =>
+      expect(identityApi.setTeamProfile).toHaveBeenCalledWith('g1', {
+        displayNameTr: 'Web Lab',
+        logoMediaId: 'logo-2',
+      }),
+    );
+  });
+
+  it('keeps the caret where Enter was pressed in the middle of the description', async () => {
+    leads();
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    const text = (await screen.findByLabelText('Açıklama (Türkçe)')) as HTMLTextAreaElement;
+    await waitFor(() => expect(text).toBeEnabled());
+    await user.type(text, '{Enter}bir ', { initialSelectionStart: 4, initialSelectionEnd: 5 });
+    expect(text).toHaveValue('Eski bir metin');
+    expect(text.selectionStart).toBe('Eski bir '.length);
+  });
+
+  it('says a character core refuses before anything is written', async () => {
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await screen.findByRole('region', { name: 'Logo' });
+    await user.click(screen.getByRole('switch', { name: /Ekip kapı taraması/ }));
+    await user.type(screen.getByLabelText('Açıklama (Türkçe)'), ' <b>');
+    await save(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Açıklama (Türkçe): satır sonu, < ve > gibi karakterler kullanılamaz.',
+    );
+    expect(identityApi.updateGroup).not.toHaveBeenCalled();
+    expect(identityApi.setTeamProfile).not.toHaveBeenCalled();
+  });
+
+  it('reads the Group again when only the first write went through, and keeps the rest typed', async () => {
+    (identityApi.setTeamProfile as jest.Mock).mockRejectedValueOnce(
+      new ProblemError(503, 'Unavailable', { code: 'team_code_unavailable' }),
+    );
+    (identityApi.updateGroup as jest.Mock).mockImplementation((_, body) => {
+      (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab(body.attributes));
+      return Promise.resolve();
+    });
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await screen.findByRole('region', { name: 'Logo' });
+    await user.click(screen.getByRole('switch', { name: /Ekip kapı taraması/ }));
+    await user.type(screen.getByLabelText('Görünen ad (Türkçe)'), ' Lab');
+    await save(user);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByLabelText('Görünen ad (Türkçe)')).toHaveValue('Web Lab');
+    expect(screen.getByRole('switch', { name: /Ekip kapı taraması/ })).toBeChecked();
+    // Only what is left goes the second time
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled());
+    await save(user);
+    await waitFor(() => expect(identityApi.setTeamProfile).toHaveBeenCalledTimes(2));
+    expect(identityApi.setTeamProfile).toHaveBeenLastCalledWith('g1', { displayNameTr: 'Web Lab' });
+    expect(identityApi.updateGroup).toHaveBeenCalledTimes(1);
+  });
+
   it('takes the logo off', async () => {
     leads();
     const user = userEvent.setup();

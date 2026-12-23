@@ -32,16 +32,20 @@ async function isSquare(file: File): Promise<boolean | null> {
 export function TeamLogoField({
   mediaId,
   onChange,
+  uploading,
+  onUploading,
   disabled = false,
 }: {
   /** The logo's Media; '' without one. */
   mediaId: string;
   onChange: (mediaId: string) => void;
+  /** Held by the page: its Kaydet waits for the upload. */
+  uploading: boolean;
+  onUploading: (uploading: boolean) => void;
   disabled?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [addresses, setAddresses] = useState<Record<string, string>>({});
-  const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const known = !mediaId || mediaId in addresses;
 
@@ -62,7 +66,7 @@ export function TeamLogoField({
   async function pick(file: File | undefined) {
     if (!file) return;
     setProblem(null);
-    setUploading(true);
+    onUploading(true);
     try {
       if ((await isSquare(file)) === false) {
         setProblem('Logo kare olmalı.');
@@ -76,7 +80,7 @@ export function TeamLogoField({
       }
       setProblem(refused[0]?.message ?? stopped?.message ?? null);
     } finally {
-      setUploading(false);
+      onUploading(false);
     }
   }
 
