@@ -1,5 +1,6 @@
 import { parsePoints, pointsProblem, pointsText } from '@/lib/api/competitions';
 import type { Series, SeriesAggregation, SeriesPeriod, SeriesTieRule } from '@/lib/api/series';
+import type { PublicTeam } from '@/lib/api/teams';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
 
 /** Every Team scope of core's capabilities. */
@@ -35,6 +36,21 @@ export function seriesTeams(state: CapabilitiesState): { everyTeam: boolean; tea
       .filter((row) => row.can?.['series.manage'])
       .map((row) => row.team),
   };
+}
+
+/**
+ * Whether core takes an Event of `eventTeam` into a Series of `seriesTeam`: the same Team, or one
+ * of its Sub-teams by their paths in `teams`.
+ */
+export function seriesTakes(
+  seriesTeam: string,
+  eventTeam: string,
+  teams: readonly PublicTeam[],
+): boolean {
+  if (seriesTeam === eventTeam) return true;
+  const pathOf = (code: string) => teams.find((one) => one.team === code)?.path;
+  const [above, its] = [pathOf(seriesTeam), pathOf(eventTeam)];
+  return Boolean(above && its?.startsWith(`${above}/`));
 }
 
 export type SeriesSection = 'tablo' | 'donemler' | 'ayarlar';
@@ -159,19 +175,21 @@ export function rebasePeriods(
     const before = bySlug(base, period.slug);
     const row = mine.find((one) => one.slug === period.slug);
     const plain = { key: row?.key ?? period.slug, ...period };
-    if (!before) return [plain];
     if (!row) {
+      if (!before) return [plain];
       return samePeriod(before, period)
         ? []
         : [{ ...plain, note: 'Silmiştin; bu arada değiştiği için geri geldi.' }];
     }
-    if (samePeriod(row, before) || samePeriod(row, period)) return [plain];
+    if (samePeriod(row, period) || (before && samePeriod(row, before))) return [plain];
     return [
       {
         ...row,
-        note: samePeriod(before, period)
-          ? undefined
-          : `Bu arada değişti: ${periodText(period)}. Kaydedersen seninki kalır.`,
+        // Without `before` it was removed and written again meanwhile
+        note:
+          before && samePeriod(before, period)
+            ? undefined
+            : `Bu arada değişti: ${periodText(period)}. Kaydedersen seninki kalır.`,
       },
     ];
   });

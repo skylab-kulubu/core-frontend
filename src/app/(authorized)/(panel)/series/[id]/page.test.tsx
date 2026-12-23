@@ -163,6 +163,25 @@ describe('Its table', () => {
       'Bütün yarışmalar',
     );
   });
+
+  it('leads back to every Competition from a period that has not begun', async () => {
+    const later = {
+      slug: 'sonra',
+      name: 'Sonraki dönem',
+      startsOn: '2999-01-01',
+      endsOn: '2999-06-30',
+    };
+    api.get.mockResolvedValue(seriesFixture({ periods: [later] }));
+    api.leaderboard.mockResolvedValue(seriesTable({ period: later, rows: [], competitions: [] }));
+    mockSearch = 'donem=sonra';
+    const user = userEvent.setup();
+    render(<SeriesPage />);
+    await screen.findByText('İlan edilen sonuç yok');
+    const pick = screen.getByRole('combobox', { name: 'Dönem ya da sezon' });
+    expect(pick).toHaveDisplayValue('Sonraki dönem');
+    await user.selectOptions(pick, 'Bütün yarışmalar');
+    expect(mockReplace).toHaveBeenLastCalledWith('/series/s1', { scroll: false });
+  });
 });
 
 describe('Its periods', () => {
@@ -223,6 +242,17 @@ describe('Its periods', () => {
     // Correcting it takes the reason away
     await day(bahar, 'Son gün', '30.06.2026');
     expect(within(bahar).queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the periods typed when Yenile cannot read', async () => {
+    render(<SeriesPage />);
+    const guz = await row('2026 Güz');
+    await day(guz, 'Son gün', '07.02.2027');
+    api.get.mockRejectedValueOnce(new Error('ağ'));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Yenile' }));
+    expect(await screen.findByText('Seri yenilenemedi')).toBeInTheDocument();
+    expect(within(guz).getByLabelText('Son gün')).toHaveValue('07.02.2027');
+    expect(guz).toBeInTheDocument();
   });
 
   it('marks the name core refused', async () => {
@@ -374,6 +404,25 @@ describe('Its settings', () => {
     api.update.mockResolvedValue(seriesFixture({ name: 'AGC ligi' }));
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(api.update).toHaveBeenCalledWith('s1', { name: 'AGC ligi' }));
+  });
+
+  it('keeps what is typed when Yenile cannot read, says so, and reads again', async () => {
+    const user = userEvent.setup();
+    render(<SeriesPage />);
+    const name = await screen.findByLabelText('Ad');
+    await user.clear(name);
+    await user.type(name, 'AGC ligi');
+    api.get.mockRejectedValueOnce(new Error('ağ'));
+    await user.click(screen.getByRole('button', { name: 'Yenile' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Seri yenilenemedi');
+    // The form itself stays, not a new one
+    expect(name).toBeInTheDocument();
+    expect(name).toHaveValue('AGC ligi');
+    await user.click(screen.getByRole('button', { name: 'Tekrar dene' }));
+    await waitFor(() => expect(screen.queryByText('Seri yenilenemedi')).toBeNull());
+    expect(name).toBeInTheDocument();
+    expect(name).toHaveValue('AGC ligi');
+    expect(document.body).not.toHaveFocus();
   });
 
   it('archives after asking, and Geri al brings it back', async () => {

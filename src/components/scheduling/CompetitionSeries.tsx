@@ -14,8 +14,9 @@ import { ProblemError } from '@/lib/api/core';
 import { competitionsApi, type Competition } from '@/lib/api/competitions';
 import type { CoreEvent } from '@/lib/api/events';
 import { seriesApi, type Series } from '@/lib/api/series';
+import { teamsApi, type PublicTeam } from '@/lib/api/teams';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { seriesHref } from '@/lib/series-view';
+import { seriesHref, seriesTakes } from '@/lib/series-view';
 import type { ConfirmRequest } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -24,6 +25,7 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 export type SeriesEvent = Pick<CoreEvent, 'id' | 'name' | 'ownerTeam' | 'status' | 'startDate'>;
 
 const readSeries = () => seriesApi.list('all');
+const readTeams = () => teamsApi.ownerTeams();
 const quoted = (series: Series) => `"${series.name}"`;
 
 /**
@@ -96,12 +98,24 @@ export function useCompetitionSeries({
   const read = useRead<Series[]>(readSeries, event !== null && (canManage || inOne), event?.id);
   const all = read.found ?? [];
   const current = all.find((one) => one.id === competition?.seriesId);
-  // Its own Team's first: the ones above it may have some too
-  const attachable = all
-    .filter((one) => one.can.attach && !one.archivedAt)
-    .sort(
-      (a, b) => Number(b.ownerTeam === event?.ownerTeam) - Number(a.ownerTeam === event?.ownerTeam),
-    );
+  // core puts an Event into its own Team's Series, or into one of a Team above it; an Event of no
+  // Team into none
+  const eventTeam = event?.ownerTeam;
+  const theirs = eventTeam ? all.filter((one) => one.can.attach && !one.archivedAt) : [];
+  const teams = useRead<PublicTeam[]>(
+    readTeams,
+    theirs.some((one) => one.ownerTeam !== eventTeam),
+    eventTeam,
+  );
+  const attachable = theirs
+    .filter(
+      (one) =>
+        // Who may not read the Teams (403: a member who creates no Event) may put Competitions
+        // into their own Teams' Series alone; core has the last word
+        teams.error !== null || seriesTakes(one.ownerTeam, eventTeam ?? '', teams.found ?? []),
+    )
+    // Its own Team's first
+    .sort((a, b) => Number(b.ownerTeam === eventTeam) - Number(a.ownerTeam === eventTeam));
   const others = attachable.filter((one) => one.id !== competition?.seriesId);
   const failed =
     read.error && !(read.error instanceof ProblemError && read.error.status === 404)

@@ -8,8 +8,10 @@ import { ObjectPage, ObjectPageHeader } from '@/components/chrome/object-page/Ob
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { EmptyState, Forbidden, NotFoundState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
+import { useRetryFocus } from '@/components/chrome/use-retry-focus';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
+import { ReadFailure } from '@/components/scheduling/CompetitionAdjustments';
 import { ProblemError } from '@/lib/api/core';
 import { seriesApi, type Series } from '@/lib/api/series';
 import { coreProblemMessage } from '@/lib/core-problems';
@@ -43,6 +45,9 @@ export default function SeriesPage() {
   const router = useRouter();
   const notify = useNotify();
   const [state, setState] = useState<Load>({ kind: 'loading' });
+  // Yenile that could not read: said over what was read before, with what is typed in it
+  const [stale, setStale] = useState<string | null>(null);
+  const { place, retry } = useRetryFocus();
   // Yenile and a changed setting read the table again
   const [turn, setTurn] = useState(0);
   // A write's answer is newer than a read that left before it
@@ -52,16 +57,21 @@ export default function SeriesPage() {
     const mine = ++reads.current;
     try {
       const series = await seriesApi.get(id);
-      if (mine === reads.current) setState({ kind: 'ready', series });
+      if (mine !== reads.current) return;
+      setState({ kind: 'ready', series });
+      setStale(null);
     } catch (error) {
       if (mine !== reads.current) return;
       const status = error instanceof ProblemError ? error.status : 0;
-      setState(
-        status === 404
-          ? { kind: 'missing' }
-          : status === 403
-            ? { kind: 'forbidden' }
-            : { kind: 'failed', message: coreProblemMessage(error, 'Seri yüklenemedi') },
+      if (status === 404 || status === 403) {
+        setState({ kind: status === 404 ? 'missing' : 'forbidden' });
+        return;
+      }
+      setStale(coreProblemMessage(error, 'Seri yenilenemedi'));
+      setState((shown) =>
+        shown.kind === 'ready' && shown.series.id === id
+          ? shown
+          : { kind: 'failed', message: coreProblemMessage(error, 'Seri yüklenemedi') },
       );
     }
   }, [id]);
@@ -76,6 +86,7 @@ export default function SeriesPage() {
   const replace = useCallback((next: Series) => {
     reads.current += 1;
     setState({ kind: 'ready', series: next });
+    setStale(null);
   }, []);
 
   if (state.kind === 'missing') return <NotFoundState />;
@@ -135,6 +146,7 @@ export default function SeriesPage() {
           />
         </CommandBar>
       }
+      notices={stale ? <ReadFailure message={stale} onRetry={() => retry(load)} /> : null}
       menu={{
         label: 'Seri',
         sections: [
@@ -149,20 +161,22 @@ export default function SeriesPage() {
         activeHref: seriesHref(series.id, section),
       }}
     >
-      {section === 'donemler' ? (
-        <SeriesPeriods series={series} onSaved={replace} />
-      ) : section === 'ayarlar' ? (
-        <SeriesSettings
-          series={series}
-          onSaved={(next) => {
-            replace(next);
-            notify.success('Seri kaydedildi');
-          }}
-          onArchive={() => archive(series)}
-        />
-      ) : (
-        <SeriesTable series={series} turn={turn} />
-      )}
+      <div ref={place} tabIndex={-1} className="outline-hidden">
+        {section === 'donemler' ? (
+          <SeriesPeriods series={series} onSaved={replace} />
+        ) : section === 'ayarlar' ? (
+          <SeriesSettings
+            series={series}
+            onSaved={(next) => {
+              replace(next);
+              notify.success('Seri kaydedildi');
+            }}
+            onArchive={() => archive(series)}
+          />
+        ) : (
+          <SeriesTable series={series} turn={turn} />
+        )}
+      </div>
     </ObjectPage>
   );
 }

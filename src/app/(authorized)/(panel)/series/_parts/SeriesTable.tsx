@@ -24,7 +24,7 @@ import {
   type SeriesRow,
 } from '@/lib/api/series';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { competitionHref, periodRange, seriesHref } from '@/lib/series-view';
+import { competitionHref, currentPeriod, periodRange, seriesHref } from '@/lib/series-view';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 const DAY = new Intl.DateTimeFormat('tr-TR', {
@@ -134,7 +134,9 @@ export function SeriesTable({ series, turn }: { series: Series; turn: number }) 
         <FieldLabel>Dönem ya da sezon</FieldLabel>
         <Select value={picked} onChange={(change) => pick(change.target.value)}>
           {/* core's own choice while no period has begun, and until its answer names one */}
-          {picked === 'd:' ? <option value="d:">Bütün yarışmalar</option> : null}
+          {picked === 'd:' || !currentPeriod(series.periods, new Date()) ? (
+            <option value="d:">Bütün yarışmalar</option>
+          ) : null}
           {!known && !season ? (
             <option value={picked}>{board?.period?.name ?? 'Bu dönem yok'}</option>
           ) : null}

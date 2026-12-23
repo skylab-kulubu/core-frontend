@@ -11,6 +11,7 @@ import {
   rebasePeriods,
   ruleText,
   samePeriods,
+  seriesTakes,
   seriesTeams,
   worksWithSeries,
 } from './series-view';
@@ -47,6 +48,33 @@ describe('who sees Series', () => {
   it('draws nothing of them before core has answered', () => {
     expect(knowsSeries({ status: 'loading' })).toBe(false);
     expect(knowsSeries({ status: 'failed' })).toBe(false);
+  });
+});
+
+describe('the Events a Series takes', () => {
+  const team = (code: string, path: string) => ({ team: code, path, displayName: { tr: code } });
+  const teams = [
+    team('ARGELAB', '/UYELER/ARGELAB'),
+    team('WEBLAB', '/UYELER/ARGELAB/WEBLAB'),
+    team('WEBLAB2', '/UYELER/WEBLAB2'),
+    team('WEB', '/UYELER/WEB'),
+  ];
+
+  it.each([
+    ['WEBLAB', 'WEBLAB', true],
+    ['ARGELAB', 'WEBLAB', true],
+    // Not of a Team above it, nor of one whose name merely begins alike
+    ['WEBLAB', 'ARGELAB', false],
+    ['WEB', 'WEBLAB2', false],
+    ['WEBLAB2', 'WEBLAB', false],
+    ['YOK', 'WEBLAB', false],
+  ])('a Series of %s, an Event of %s: %s', (series, event, takes) => {
+    expect(seriesTakes(series, event, teams)).toBe(takes);
+  });
+
+  it('takes its own Team’s while the others are not read', () => {
+    expect(seriesTakes('WEBLAB', 'WEBLAB', [])).toBe(true);
+    expect(seriesTakes('ARGELAB', 'WEBLAB', [])).toBe(false);
   });
 });
 
@@ -130,6 +158,13 @@ describe('periods two people edit at once', () => {
       name: 'Bahar 2026',
       note: 'Silmiştin; bu arada değiştiği için geri geldi.',
     });
+  });
+
+  it('says so when one they removed is written again otherwise', () => {
+    const [kept] = rebasePeriods([bahar], [{ ...mine[0], name: 'B' }], []);
+    const [again] = rebasePeriods([], [kept], [{ ...bahar, endsOn: '2026-07-15' }]);
+    expect(again).toMatchObject({ name: 'B', endsOn: '2026-06-30' });
+    expect(again.note).toMatch(/^Bu arada değişti: "2026 Bahar", .*Kaydedersen seninki kalır\.$/);
   });
 
   it('counts one period both added once', () => {

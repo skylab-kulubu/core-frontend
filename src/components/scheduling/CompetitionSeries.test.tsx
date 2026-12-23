@@ -1,4 +1,5 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { Button } from '@skylab-kulubu/skylcn-ui';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
@@ -6,6 +7,7 @@ import { attachEffect } from '@/components/scheduling/CompetitionSeries';
 import { ProblemError } from '@/lib/api/core';
 import { competitionsApi, type Competition } from '@/lib/api/competitions';
 import { seriesApi } from '@/lib/api/series';
+import { teamsApi } from '@/lib/api/teams';
 import { seriesFixture } from '@/test/series';
 
 jest.mock('@/lib/api/competitions', () => ({
@@ -25,6 +27,8 @@ jest.mock('@/lib/api/competitions', () => ({
 jest.mock('@/lib/api/series', () => ({
   seriesApi: { list: jest.fn(), openCompetition: jest.fn() },
 }));
+
+jest.mock('@/lib/api/teams', () => ({ teamsApi: { ownerTeams: jest.fn() } }));
 
 const api = competitionsApi as jest.Mocked<typeof competitionsApi>;
 const series = seriesApi as jest.Mocked<typeof seriesApi>;
@@ -55,6 +59,7 @@ const competition = (values: Partial<Competition> = {}): Competition => ({
   scorePresets: [],
   ...values,
 });
+const team = (code: string, path: string) => ({ team: code, path, displayName: { tr: code } });
 const agc = seriesFixture();
 const lig = seriesFixture({ id: 's2', name: 'Lig' });
 const menu = async () => {
@@ -90,6 +95,73 @@ describe('A Competition and its Series', () => {
     api.history.mockResolvedValue([]);
     api.results.mockResolvedValue([]);
     series.list.mockResolvedValue([agc]);
+    (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
+      team('AGC', '/UYELER/AGC'),
+      team('AGC-MOBIL', '/UYELER/AGC/AGC-MOBIL'),
+      team('WEBLAB', '/UYELER/ARGE/WEBLAB'),
+    ]);
+  });
+
+  describe('of another Team', () => {
+    // YK may attach to every Series (`can.attach`); core takes only the Team's own Events
+    const at = (ownerTeam: string | undefined) => ({
+      seriesEvent: { ...EVENT, ownerTeam: ownerTeam as string },
+    });
+
+    it('is not offered to YK: Yarışma ekle is the main command', async () => {
+      api.listByEvent.mockResolvedValue([]);
+      board(at('WEBLAB'));
+      await waitFor(() => expect(teamsApi.ownerTeams).toHaveBeenCalled());
+      const add = await screen.findByRole('button', { name: 'Yarışma ekle' });
+      await act(async () => undefined);
+      expect(screen.queryByRole('button', { name: 'Seriye bağlı yarışma aç' })).toBeNull();
+      const primary = render(
+        <Button variant="primary" size="sm">
+          Asıl
+        </Button>,
+      ).getByRole('button', { name: 'Asıl' });
+      expect(add.className).toBe(primary.className);
+    });
+
+    it('is not offered to put the Competition in either', async () => {
+      board(at('WEBLAB'));
+      await waitFor(() => expect(teamsApi.ownerTeams).toHaveBeenCalled());
+      expect(within(await menu()).queryByRole('menuitem', { name: /[Ss]eri/ })).toBeNull();
+    });
+
+    it('is offered to an Event of its Sub-team', async () => {
+      board(at('AGC-MOBIL'));
+      const items = await menu();
+      expect(
+        await within(items).findByRole('menuitem', { name: 'Seriye bağla…' }),
+      ).toBeInTheDocument();
+      expect(
+        within(items).getByRole('menuitem', { name: 'Seriye bağlı yarışma aç…' }),
+      ).toBeInTheDocument();
+    });
+
+    it('is offered to no Event without a Team', async () => {
+      board(at(undefined));
+      await waitFor(() => expect(series.list).toHaveBeenCalled());
+      expect(within(await menu()).queryByRole('menuitem', { name: /[Ss]eri/ })).toBeNull();
+      expect(teamsApi.ownerTeams).not.toHaveBeenCalled();
+    });
+
+    it('stays on the list of who may not read the Teams (403)', async () => {
+      (teamsApi.ownerTeams as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
+      board(at('AGC-MOBIL'));
+      expect(
+        await within(await menu()).findByRole('menuitem', { name: 'Seriye bağla…' }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('reads no Teams while every Series is the Event’s own Team’s', async () => {
+    board();
+    expect(
+      await within(await menu()).findByRole('menuitem', { name: 'Seriye bağla…' }),
+    ).toBeInTheDocument();
+    expect(teamsApi.ownerTeams).not.toHaveBeenCalled();
   });
 
   it('opens the week’s Competition in the only Series in one step', async () => {
