@@ -197,12 +197,14 @@ function coreFor(role: Role) {
   });
 }
 
-/** The sidebar's links, in order. */
+/** The sidebar's links, in order, as they are now. */
 async function menu(page: Page): Promise<string[]> {
   const nav = page.getByRole('complementary', { name: 'Gezinme' }).getByRole('navigation').first();
-  await expect(nav).toBeVisible();
   return (await nav.getByRole('link').allInnerTexts()).map((text) => text.trim());
 }
+
+/** The sidebar once it is whole: some links (Kapı, Ekibim) come only with core's answers. */
+const settledMenu = (page: Page) => expect.poll(() => menu(page));
 
 /** An event row's "⋯" menu: present only when the role may do something to that event. */
 const rowMenu = (page: Page, name: string) =>
@@ -239,7 +241,7 @@ test.describe('Roller', () => {
     baseURL,
   }) => {
     await open(page, baseURL!, 'yk', '/events');
-    expect(await menu(page)).toEqual(
+    await settledMenu(page).toEqual(
       expect.arrayContaining(['Özet', 'Etkinlikler', 'Kullanıcılar', 'Gruplar', 'Sezonlar']),
     );
     await expect(page.getByRole('button', { name: OWN.name, exact: true })).toBeVisible();
@@ -254,11 +256,10 @@ test.describe('Roller', () => {
 
   test('DK: her şeyi okur, hiçbir şey yazmaz', async ({ page, baseURL }) => {
     await open(page, baseURL!, 'dk', '/events');
-    const links = await menu(page);
-    expect(links).toEqual(
+    await settledMenu(page).toEqual(
       expect.arrayContaining(['Özet', 'Etkinlikler', 'Kullanıcılar', 'Gruplar', 'Sezonlar']),
     );
-    expect(links).not.toContain('Harita bölgeleri');
+    expect(await menu(page)).not.toContain('Harita bölgeleri');
     await expect(page.getByRole('button', { name: OWN.name, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: OTHER.name, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Etkinlik ekle' })).toHaveCount(0);
@@ -289,7 +290,7 @@ test.describe('Roller', () => {
     baseURL,
   }) => {
     await open(page, baseURL!, 'leader', '/events');
-    expect(await menu(page)).toEqual(['Özet', 'Etkinlikler', 'Ekibim', 'Sertifika şablonları']);
+    await settledMenu(page).toEqual(['Özet', 'Etkinlikler', 'Ekibim', 'Sertifika şablonları']);
     await expect(page.getByRole('button', { name: 'Etkinlik ekle' }).first()).toBeVisible();
     // Bütün etkinlikler: the other Team's event is listed, with nothing to do to it
     await page.getByRole('button', { name: 'Bütün etkinlikler' }).click();
@@ -313,7 +314,7 @@ test.describe('Roller', () => {
     baseURL,
   }) => {
     await open(page, baseURL!, 'door', '/dashboard');
-    expect(await menu(page)).toEqual(['Kapı']);
+    await settledMenu(page).toEqual(['Kapı']);
 
     await page.goto(`/events/${OTHER.id}`);
     await expect(page.getByRole('heading', { level: 1, name: OTHER.name })).toBeVisible();
