@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
 import { questionsApi } from '@/lib/api/competition-questions';
+import { awardsApi } from '@/lib/api/competition-awards';
 import { competitionsApi, type Competition, type CompetitionEntry } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
 import { pickCommand } from '@/test/competition-menu';
@@ -14,8 +15,8 @@ jest.mock('@/lib/api/events', () => ({ eventsApi: { list: jest.fn() } }));
 jest.mock('@/lib/api/competition-awards', () => ({
   ...jest.requireActual('@/lib/api/competition-awards'),
   awardsApi: {
-    list: () => Promise.resolve([]),
-    certificates: () => Promise.resolve({ awards: [], batches: [], certificates: [] }),
+    list: jest.fn(),
+    certificates: jest.fn(),
   },
 }));
 jest.mock('@/lib/api/competitions', () => ({
@@ -39,6 +40,8 @@ jest.mock('@/lib/api/competition-questions', () => ({
 }));
 
 const api = competitionsApi as jest.Mocked<typeof competitionsApi>;
+const certificates = awardsApi.certificates as jest.MockedFunction<typeof awardsApi.certificates>;
+const awards = awardsApi.list as jest.MockedFunction<typeof awardsApi.list>;
 const questions = questionsApi as jest.Mocked<typeof questionsApi>;
 
 const MANUAL = { key: 'manual', title: 'Elle puan', presets: [], configSchema: {} };
@@ -127,6 +130,14 @@ describe('bringing back a score that was revoked', () => {
     api.restoreEntry.mockImplementation(restored);
     for (const read of [api.entrants, api.adjustments, api.history, api.results, api.staff])
       (read as jest.Mock).mockResolvedValue([]);
+    awards.mockResolvedValue([]);
+    certificates.mockResolvedValue({
+      canIssue: false,
+      mailOn: true,
+      awards: [],
+      batches: [],
+      certificates: [],
+    });
     questions.strategies.mockResolvedValue([MANUAL, PROBLEMS]);
     questions.list.mockResolvedValue([]);
     questions.entries.mockResolvedValue([]);
@@ -161,6 +172,39 @@ describe('bringing back a score that was revoked', () => {
     // The keyboard goes on from the history
     const list = screen.getByText('Puan geçmişi').closest<HTMLElement>('[tabindex="-1"]')!;
     await waitFor(() => expect(list).toContainElement(document.activeElement as HTMLElement));
+  });
+
+  it('reads the table outside, the awards and their certificates again', async () => {
+    awards.mockResolvedValue([
+      {
+        id: 'a1',
+        title: 'Birincilik',
+        kind: 'rank_range',
+        rankFrom: 1,
+        rankTo: 1,
+        position: 1,
+        recipients: [],
+        published: true,
+        createdAt: '',
+        updatedAt: '',
+      },
+    ]);
+    let state: 'live' | 'published' = 'live';
+    api.leaderboard.mockImplementation(async () => ({
+      ...core.leaderboard(),
+      public: { state, audience: 'everyone' },
+    }));
+    const user = await show(competition({}, { visibility: 'live' }));
+    expect(await screen.findByText('Herkes görüyor.')).toBeInTheDocument();
+    expect(await screen.findByText('Şu an 1 kişi: Grace Hopper')).toBeInTheDocument();
+    const question = await ask(user);
+    // Published meanwhile by somebody else
+    state = 'published';
+    certificates.mockClear();
+    await send(user, question);
+    expect(await screen.findByText('Herkes son ilan edilen sonucu görüyor.')).toBeInTheDocument();
+    expect(await screen.findByText('Şu an 1 kişi: Ada Lovelace')).toBeInTheDocument();
+    expect(certificates).toHaveBeenCalledWith('c1');
   });
 
   it('says which score was written meanwhile, and leaves it', async () => {

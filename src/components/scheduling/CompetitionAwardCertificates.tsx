@@ -12,6 +12,7 @@ import {
   AwardTemplateList,
   boundTo,
   inheritedLine,
+  lacksAward,
   readTemplateChoices,
   templateLine,
 } from '@/components/scheduling/CompetitionAwardTemplates';
@@ -558,11 +559,17 @@ function TemplatesOnly({ competition, awards }: { competition: Competition; awar
   const { found, error, read, retry, place } = useRead(load, true, competition);
   const line = (awardId: string) => {
     if (!found) return '';
-    const own = boundTo(found.bindings, 'award', awardId);
-    const id = own ?? boundTo(found.bindings, 'competition', competition.id);
-    if (!id) return inheritedLine(found);
-    const name = [...found.choices, found.clubAward].find((one) => one.id === id)?.name;
-    return templateLine(name, own ? 'award' : 'competition');
+    for (const [scope, key] of [
+      ['award', awardId],
+      ['competition', competition.id],
+    ] as const) {
+      const id = boundTo(found.bindings, scope, key);
+      // One whose latest version has lost the Award's layer is passed over, as core does
+      if (!id || lacksAward(id, found.templates)) continue;
+      const name = [...found.choices, found.clubAward].find((one) => one.id === id)?.name;
+      return templateLine(name, scope);
+    }
+    return inheritedLine(found);
   };
   return (
     <div ref={place} tabIndex={-1} className="outline-hidden">

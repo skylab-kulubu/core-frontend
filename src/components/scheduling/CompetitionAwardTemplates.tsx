@@ -88,7 +88,7 @@ export const boundTo = (
 ) => bindings.find((one) => one.scope === scope && one.scopeKey === key)?.templateId;
 
 /** Whether the template surely lacks the layer an Award certificate must have. */
-const lacksAward = (id: string, templates: readonly CertificateTemplate[]) => {
+export const lacksAward = (id: string, templates: readonly CertificateTemplate[]) => {
   const elements = templates.find((one) => one.id === id)?.publishedVersion?.layout.elements;
   return Boolean(elements && !elements.some((one) => one.kind === 'awardTitle'));
 };

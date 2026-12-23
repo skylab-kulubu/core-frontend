@@ -629,6 +629,39 @@ describe('who sees what', () => {
     expect(await templates()).not.toHaveTextContent('Varsayılan şablon');
   });
 
+  it('passes over a chosen template whose latest version has lost the name of the Award', async () => {
+    const ofAll = { ...GOLD_ONE };
+    const ofFirst = { ...GOLD_ONE, id: 'gumus', name: 'Gümüş çerçeve' };
+    const { user } = show(
+      { reader: { edit: true }, templates: [CLUB_AWARD, ofAll, ofFirst] },
+      { bindTemplate: true, revoke: false },
+      () => {
+        for (const [scope, scopeKey, templateId] of [
+          ['competition', 'c1', ofAll.id],
+          ['award', 'a1', ofFirst.id],
+        ])
+          core.answer('PUT', '/v1/certificate-template-bindings', { scope, scopeKey, templateId });
+        // Published anew without it, after it was chosen
+        ofFirst.kinds = PLAIN_ONE.kinds;
+      },
+    );
+    await waitFor(async () =>
+      expect(await templates()).toHaveTextContent(/(Altın çerçeve · yarışmanın şablonu.*){2}/),
+    );
+    expect(await templates()).not.toHaveTextContent('Gümüş çerçeve');
+
+    ofAll.kinds = PLAIN_ONE.kinds;
+    // Any choice reads them again
+    await press(user, 'İkincilik: şablon seç');
+    const drawer = await screen.findByRole('dialog', { name: 'İkincilik: sertifika şablonu' });
+    await user.click(await within(drawer).findByRole('radio', { name: /SKY LAB/ }));
+    await user.click(within(drawer).getByRole('button', { name: 'Uygula' }));
+    await waitFor(async () => expect(await templates()).toHaveTextContent('ödülün şablonu'));
+    const [first] = within(await templates()).getAllByRole('listitem');
+    expect(first).toHaveTextContent('Varsayılan şablon');
+    expect(await templates()).not.toHaveTextContent('çerçeve');
+  });
+
   it('shows the staff nothing of them, and asks nothing about templates', async () => {
     show({ reader: {} }, { bindTemplate: false, revoke: false });
     await screen.findByRole('list', { name: 'Ödüller' });
