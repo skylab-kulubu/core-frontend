@@ -17,16 +17,18 @@ import {
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
+  isTeam,
   type Entrant,
   type EntrantMove,
   type Leaderboard,
 } from '@/lib/api/competitions';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { MemberNames } from '@/components/scheduling/CompetitionResults';
 import type { ConfirmRequest } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
-type Who = { id: string; displayName: string };
+type Who = Pick<Entrant, 'id' | 'displayName' | 'kind'>;
 
 const REASON_REQUIRED = 'Neden gerekli.';
 
@@ -71,16 +73,18 @@ const MOVES: Record<
   },
 };
 
-function moveProblem(err: unknown, fallback: string): string {
+function moveProblem(err: unknown, fallback: string, team: boolean): string {
   if (err instanceof Error && err.message === REASON_REQUIRED) return REASON_REQUIRED;
   if (err instanceof ProblemError) {
     switch (err.code) {
       case 'entrant_status':
-        return 'Bu kişinin durumu bu arada değişmiş; liste yenilendi.';
+        return `Bu ${team ? 'takımın' : 'kişinin'} durumu bu arada değişmiş; liste yenilendi.`;
       case 'entrant_ticket_inactive':
-        return 'Bu kişinin bileti iptal edilmiş; yarışmaya yeniden alınamaz.';
+        return team
+          ? 'Takımda bileti iptal edilmiş biri var; önce onu takımdan çıkar.'
+          : 'Bu kişinin bileti iptal edilmiş; yarışmaya yeniden alınamaz.';
       case 'own_entrant':
-        return 'Kendi durumunu değiştiremezsin; başka bir yönetici değiştirir.';
+        return `Kendi ${team ? 'takımının durumunu' : 'durumunu'} değiştiremezsin; başka bir yönetici değiştirir.`;
     }
   }
   return coreProblemMessage(err, fallback);
@@ -128,7 +132,7 @@ export function useEntrantMove({
       ),
       actionLabel: text.action,
       destructive: move !== 'reinstate',
-      failure: (err) => moveProblem(err, text.failure),
+      failure: (err) => moveProblem(err, text.failure, isTeam(who)),
       focusAfter: () => place(who.id),
       onConfirm: async () => {
         const why = reason.current.trim();
@@ -154,6 +158,7 @@ export function EntrantsOut({
   editable,
   onMove,
   hiddenNote,
+  teamItem = () => null,
   hideItem,
 }: {
   entrants: ReturnType<typeof useEntrants>;
@@ -163,8 +168,10 @@ export function EntrantsOut({
   onMove: (who: Who, move: EntrantMove) => void;
   /** Said under a person whose name the published results do not show. */
   hiddenNote: ReactNode;
+  /** The menu's way to edit a team, which it may be while it is out; null for a person. */
+  teamItem?: (one: Entrant) => ReactNode;
   /** The menu's way to hide a name; null for who may not, or a name already hidden. */
-  hideItem: (who: Who) => ReactNode;
+  hideItem: (one: Entrant) => ReactNode;
 }) {
   const { out, retry, place } = entrants;
   const error = known ? entrants.error : null;
@@ -199,6 +206,7 @@ export function EntrantsOut({
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
+                  {isTeam(one) ? <MemberNames members={one.members} /> : null}
                   {one.nameHidden ? hiddenNote : null}
                 </div>
                 {editable || hideItem(one) ? (
@@ -208,6 +216,7 @@ export function EntrantsOut({
                         Yeniden al…
                       </MenuItem>
                     ) : null}
+                    {editable ? teamItem(one) : null}
                     {editable && one.status === 'withdrawn' ? (
                       <MenuItem icon={Ban} destructive onClick={() => onMove(one, 'disqualify')}>
                         Diskalifiye et…
@@ -225,7 +234,7 @@ export function EntrantsOut({
   );
 }
 
-/** A ranked person's ways out of the competition, for their row's menu. */
+/** A ranked person's, or team's, ways out of the competition, for their row's menu. */
 export function outItems(who: Who, onMove: (who: Who, move: EntrantMove) => void) {
   return [
     <MenuItem key="withdraw" icon={LogOut} onClick={() => onMove(who, 'withdraw')}>

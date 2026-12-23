@@ -475,7 +475,7 @@ describe('publishing a competition’s result', () => {
       await who.type(within(dialog).getByLabelText('Neden'), 'İtiraz etti');
       await who.click(within(dialog).getByRole('button', { name: 'Adı gizle' }));
       expect(await screen.findByText('Ada Lovelace: adı gizlendi')).toBeInTheDocument();
-      expect(api.hideName).toHaveBeenCalledWith('c1', 'n1', 'İtiraz etti');
+      expect(api.hideName).toHaveBeenCalledWith('c1', 'n1', 'İtiraz etti', undefined);
       expect(screen.getByText('İlan edilen sonuçta adı gizli')).toBeInTheDocument();
       await waitFor(() => expect(dialog).not.toBeInTheDocument());
       const menu = screen.getByRole('button', { name: 'Ada Lovelace: eylemler' });

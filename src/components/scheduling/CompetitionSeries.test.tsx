@@ -343,6 +343,12 @@ describe('attachEffect', () => {
     expect(effect({}, agc)).toContain('"AGC" tablosundan hemen çıkar.');
   });
 
+  it('says teams are not added up from one Competition to the next', () => {
+    expect(effect({ entrantMode: 'team' })).toContain(
+      'Takımlar her yarışmada ayrı satır olur; puanları toplanmaz.',
+    );
+  });
+
   it('waits for the Event to be published, and says one without a date is in no period', () => {
     expect(effect({}, undefined, { status: 'draft' })).toContain(
       'İlan edilen son sonuç, etkinlik yayımlanınca "Lig" tablosuna girer.',

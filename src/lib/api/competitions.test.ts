@@ -33,6 +33,42 @@ describe('competitionsApi', () => {
   });
 });
 
+describe('teams', () => {
+  const sent = () => (coreFetch as jest.Mock).mock.calls.at(-1) as [string, RequestInit];
+
+  it('makes, changes and imports them on the entrants’ addresses', () => {
+    void competitionsApi.addTeam('c1', 'Kediler', ['t1', 't2']);
+    expect(sent()).toEqual([
+      '/v1/competitions/c1/entrants',
+      { method: 'POST', body: '{"kind":"team","teamName":"Kediler","ticketIds":["t1","t2"]}' },
+    ]);
+    void competitionsApi.changeTeam('c1', 'n1', { removeTicketIds: ['t2'] });
+    expect(sent()).toEqual([
+      '/v1/competitions/c1/entrants/n1',
+      { method: 'PATCH', body: '{"removeTicketIds":["t2"]}' },
+    ]);
+    void competitionsApi.importTeams('c1', 'Takım;E-posta', { dryRun: true });
+    expect(sent()).toEqual([
+      '/v1/competitions/c1/entrants/import?dryRun=true',
+      { method: 'POST', body: '{"text":"Takım;E-posta"}' },
+    ]);
+    void competitionsApi.importTeams('c1', 'Takım;E-posta', { dryRun: false });
+    expect(sent()[0]).toBe('/v1/competitions/c1/entrants/import');
+  });
+
+  it('hides one member’s name by their ticket', () => {
+    void competitionsApi.hideName('c1', 'n1', 'İtiraz etti', 't2');
+    expect(sent()[1].body).toBe('{"reason":"İtiraz etti","ticketId":"t2"}');
+  });
+
+  it('opens a competition of people unless it is said otherwise', () => {
+    void competitionsApi.create('e1', { name: 'Hafta 1' });
+    expect(sent()[1].body).toBe('{"entrantMode":"individual","name":"Hafta 1"}');
+    void competitionsApi.create('e1', { name: 'Hafta 1', entrantMode: 'team', teamMin: 2 });
+    expect(sent()[1].body).toBe('{"entrantMode":"team","name":"Hafta 1","teamMin":2}');
+  });
+});
+
 describe('points typed in a box', () => {
   it.each([
     ['40,5', 40.5],
