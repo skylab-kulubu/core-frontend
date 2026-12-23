@@ -415,6 +415,15 @@ describe('Erişim gözden geçirme', () => {
     expect(api.start).not.toHaveBeenCalled();
   });
 
+  it('leaves no old failure behind once a retry reads', async () => {
+    const user = userEvent.setup();
+    api.list.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    open([review()]);
+    await user.click(await screen.findByRole('button', { name: /dene/i }));
+    expect(await screen.findByText('Ada K')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('is closed while core serves no reviews', async () => {
     capabilities = { status: 'ready', data: WRITER };
     api.list.mockRejectedValue(new ProblemError(404, 'Not Found'));

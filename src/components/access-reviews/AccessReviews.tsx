@@ -419,7 +419,16 @@ export function AccessReviews() {
         onClick={() => setStarting(true)}
       />
     ) : null;
-  const reload = <Command icon={RefreshCw} label="Yenile" onClick={() => void refresh()} />;
+  const reload = (
+    <Command
+      icon={RefreshCw}
+      label="Yenile"
+      onClick={() => {
+        setAlert(null);
+        void refresh();
+      }}
+    />
+  );
   const drawer = (
     <StartReviewDrawer
       open={starting}
@@ -445,7 +454,14 @@ export function AccessReviews() {
         }
       >
         {state.status === 'failed' ? (
-          <EmptyState kind="failed" title={state.message} onRetry={() => void load(true)} />
+          <EmptyState
+            kind="failed"
+            title={state.message}
+            onRetry={() => {
+              setAlert(null);
+              void load(true);
+            }}
+          />
         ) : (
           <EmptyState kind="first-use" title="Henüz gözden geçirme yok" />
         )}
