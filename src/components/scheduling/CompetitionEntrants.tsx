@@ -2,7 +2,7 @@
 
 import { MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
 import { Ban, LogOut, RotateCcw } from 'lucide-react';
-import { useCallback, useId, useRef } from 'react';
+import { useCallback, useId, useRef, type ReactNode } from 'react';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { RowMenu } from '@/components/chrome/ListPage';
@@ -153,12 +153,18 @@ export function EntrantsOut({
   known,
   editable,
   onMove,
+  hiddenNote,
+  hideItem,
 }: {
   entrants: ReturnType<typeof useEntrants>;
   /** Whether there may be some: a failed read is said only then. */
   known: boolean;
   editable: boolean;
   onMove: (who: Who, move: EntrantMove) => void;
+  /** Said under a person whose name the published results do not show. */
+  hiddenNote: ReactNode;
+  /** The menu's way to hide a name; null for who may not, or a name already hidden. */
+  hideItem: (who: Who) => ReactNode;
 }) {
   const { out, retry, place } = entrants;
   const error = known ? entrants.error : null;
@@ -193,17 +199,21 @@ export function EntrantsOut({
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
+                  {one.nameHidden ? hiddenNote : null}
                 </div>
-                {editable ? (
+                {editable || hideItem(one) ? (
                   <RowMenu rowName={one.displayName}>
-                    <MenuItem icon={RotateCcw} onClick={() => onMove(one, 'reinstate')}>
-                      Yeniden al…
-                    </MenuItem>
-                    {one.status === 'withdrawn' ? (
+                    {editable ? (
+                      <MenuItem icon={RotateCcw} onClick={() => onMove(one, 'reinstate')}>
+                        Yeniden al…
+                      </MenuItem>
+                    ) : null}
+                    {editable && one.status === 'withdrawn' ? (
                       <MenuItem icon={Ban} destructive onClick={() => onMove(one, 'disqualify')}>
                         Diskalifiye et…
                       </MenuItem>
                     ) : null}
+                    {hideItem(one)}
                   </RowMenu>
                 ) : null}
               </li>
