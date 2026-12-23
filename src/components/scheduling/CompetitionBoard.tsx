@@ -43,6 +43,7 @@ import { TextArea } from '@/components/chrome/TextArea';
 import { useRetryFocus } from '@/components/chrome/use-retry-focus';
 import { ProblemError } from '@/lib/api/core';
 import {
+  COMPETITION_STATUS_KIND,
   COMPETITION_STATUS_LABELS,
   MOVE_LABELS,
   competitionMoves,
@@ -51,6 +52,7 @@ import {
   formatPoints,
   isTeam,
   keepsResults,
+  knowsStaff,
   knowsTeams,
   parsePoints,
   pointsProblem,
@@ -61,7 +63,6 @@ import {
   tiedWith,
   type Competition,
   type CompetitionEntry,
-  type CompetitionStatus,
   type EntrantSettings,
   type Leaderboard,
   type LeaderboardRow,
@@ -92,6 +93,7 @@ import {
   useHideName,
 } from '@/components/scheduling/CompetitionResults';
 import { useCompetitionSeries, type SeriesEvent } from '@/components/scheduling/CompetitionSeries';
+import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
 import { TeamImportDrawer } from '@/components/scheduling/CompetitionTeamImport';
 import {
   EntrantSettingsFields,
@@ -105,17 +107,6 @@ import {
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
-
-const STATUS_KIND: Record<
-  CompetitionStatus,
-  'draft' | 'upcoming' | 'live' | 'ended' | 'cancelled'
-> = {
-  draft: 'draft',
-  open: 'upcoming',
-  running: 'live',
-  closed: 'ended',
-  cancelled: 'cancelled',
-};
 
 /** The address keeps the competition open: a link or a reload returns to it. */
 const PARAM = 'yarisma';
@@ -517,13 +508,17 @@ function CompetitionForm({
  * leaders and the score history.
  */
 export function CompetitionBoard({
-  eventId,
-  canManage,
+  eventId = '',
+  canManage = false,
   canArchive = false,
   seriesEvent = null,
+  eventDated,
+  only = null,
 }: {
-  eventId: string;
-  canManage: boolean;
+  /** Whose Competitions; left out with `only`. */
+  eventId?: string;
+  /** Opens new ones in the Event; each Competition's own `can` says who manages it. */
+  canManage?: boolean;
   /**
    * Archives and restores, and hides a name in the published results: core's
    * competition.archive (not the members' team setting).
@@ -531,7 +526,16 @@ export function CompetitionBoard({
   canArchive?: boolean;
   /** The Event as its Series see it; null over a core without Series. */
   seriesEvent?: SeriesEvent | null;
+  /** Whether the Event has a date, for when its staff's right ends; left out with `only`. */
+  eventDated?: boolean;
+  /**
+   * One Competition for its staff: nothing of the Event is asked for. `onClosed` is told when core
+   * does not give it to the reader (`onClosed` stays the same function).
+   */
+  only?: { id: string; onClosed: (status: 403 | 404) => void } | null;
 }) {
+  const onlyId = only?.id;
+  const onClosed = only?.onClosed;
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
   const [competitions, setCompetitions] = useState<Competition[] | null>(null);
@@ -576,7 +580,9 @@ export function CompetitionBoard({
   }, [loadArchived]);
 
   const readList = useCallback(async () => {
-    const rows = await competitionsApi.listByEvent(eventId);
+    const rows = onlyId
+      ? [await competitionsApi.get(onlyId)]
+      : await competitionsApi.listByEvent(eventId);
     setCompetitions(rows);
     setFailed(null);
     const wanted = readOpen();
@@ -587,15 +593,19 @@ export function CompetitionBoard({
       const by = (status: Competition['status']) => rows.find((row) => row.status === status);
       return (by('running') ?? by('open') ?? rows[0])?.id ?? null;
     });
-  }, [eventId]);
+  }, [eventId, onlyId]);
   const load = useCallback(async () => {
     try {
       await readList();
     } catch (err) {
-      setFailed(coreProblemMessage(err, 'Yarışmalar yüklenemedi'));
+      if (onClosed && err instanceof ProblemError && (err.status === 403 || err.status === 404)) {
+        onClosed(err.status);
+        return;
+      }
+      setFailed(coreProblemMessage(err, onlyId ? 'Yarışma yüklenemedi' : 'Yarışmalar yüklenemedi'));
       setCompetitions([]);
     }
-  }, [readList]);
+  }, [readList, onlyId, onClosed]);
 
   useEffect(() => {
     void load();
@@ -718,7 +728,10 @@ export function CompetitionBoard({
     onRefused: () => readList().catch(() => undefined),
   });
 
-  const editable = canManage && current !== null && current.status !== 'cancelled';
+  // core's word on this one: its staff manage it without a right on the Event
+  const manages = canManage || current?.can?.publish === true;
+  const archives = !onlyId && (current?.can?.archive ?? canArchive);
+  const editable = manages && current !== null && current.status !== 'cancelled';
 
   async function save(row: LeaderboardRow, points: number, revert: () => void) {
     if (!current) return;
@@ -903,7 +916,7 @@ export function CompetitionBoard({
     place: (id) => rowOf(id) ?? boardFocus.place.current,
   });
   // The organizers' alone, in every status: an objection does not wait for the competition
-  const canHide = canArchive && withResults;
+  const canHide = (current?.can?.archive ?? canArchive) && withResults;
   const entrantOf = (id: string) => entrants.all.find((one) => one.id === id);
   /** Said under a person whose name the published results do not show; nothing under another. */
   const hiddenNote = (one: ReturnType<typeof entrantOf>) =>
@@ -1090,7 +1103,7 @@ export function CompetitionBoard({
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-foreground-strong text-lg font-semibold">{current.name}</h2>
               <StatusChip
-                kind={STATUS_KIND[current.status]}
+                kind={COMPETITION_STATUS_KIND[current.status]}
                 label={COMPETITION_STATUS_LABELS[current.status]}
               />
               {current.unpublishedChanges ? (
@@ -1120,7 +1133,7 @@ export function CompetitionBoard({
               <p className={cn('text-destructive', TEXT_SECONDARY)}>{current.cancelReason}</p>
             ) : null}
             <CommandBar label="Yarışma komutları">
-              {canManage && takesEntrants(current.status) ? (
+              {manages && takesEntrants(current.status) ? (
                 <>
                   {takesPeople ? (
                     <Command
@@ -1159,7 +1172,7 @@ export function CompetitionBoard({
                   onClick={() => setPublishing(true)}
                 />
               ) : null}
-              {canManage
+              {manages
                 ? competitionMoves(current.status).map((to) => (
                     <Command
                       key={to}
@@ -1175,14 +1188,18 @@ export function CompetitionBoard({
                 label={history ? 'Geçmişi gizle' : 'Geçmiş'}
                 onClick={() => setHistory((shown) => !shown)}
               />
-              {canManage || canArchive || series.items.length ? (
+              {manages || archives || series.items.length ? (
                 <CommandMenu
                   items={[
-                    ...(canManage
+                    ...(manages
                       ? [
                           <MenuItem key="edit" icon={Pencil} onClick={() => setForm('edit')}>
                             Düzenle
                           </MenuItem>,
+                        ]
+                      : []),
+                    ...(canManage
+                      ? [
                           <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
                             Yarışma ekle
                           </MenuItem>,
@@ -1201,14 +1218,14 @@ export function CompetitionBoard({
                         ]
                       : []),
                     ...series.items,
-                    ...(canManage && current.status !== 'cancelled'
+                    ...(manages && current.status !== 'cancelled'
                       ? [
                           <MenuItem key="cancel" icon={Ban} onClick={askCancel}>
                             İptal et…
                           </MenuItem>,
                         ]
                       : []),
-                    ...(canArchive
+                    ...(archives
                       ? [
                           <MenuItem key="archive" icon={Archive} onClick={askArchive}>
                             Arşivle…
@@ -1307,9 +1324,17 @@ export function CompetitionBoard({
             <CompetitionResults
               key={`sonuc-${current.id}`}
               competition={current}
-              canManage={canManage}
+              canManage={manages}
               onSaved={replaceCompetition}
               onStale={refresh}
+            />
+          ) : null}
+          {knowsStaff(current) ? (
+            <CompetitionStaff
+              key={`gorevli-${current.id}`}
+              competition={current}
+              eventDated={eventDated}
+              onChanged={refresh}
             />
           ) : null}
           {history ? (
@@ -1368,7 +1393,7 @@ export function CompetitionBoard({
               nameOf={nameOf}
               seriesNameOf={series.nameOf}
               entrants={entrants.all}
-              canReadTickets={canManage}
+              canReadTickets={manages}
               onChanged={refresh}
             />
           ) : null}
@@ -1454,7 +1479,7 @@ export function CompetitionBoard({
                     {row.name}
                   </span>
                   <StatusChip
-                    kind={STATUS_KIND[row.status]}
+                    kind={COMPETITION_STATUS_KIND[row.status]}
                     label={COMPETITION_STATUS_LABELS[row.status]}
                   />
                   <Button

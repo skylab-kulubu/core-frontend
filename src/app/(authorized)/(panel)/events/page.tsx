@@ -23,6 +23,7 @@ import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SidePanel, panelNeighbours } from '@/components/chrome/SidePanel';
 import { StatusChip, StatusDot } from '@/components/chrome/StatusChip';
 import { EventCalendar } from '@/components/scheduling/EventCalendar';
+import { StaffedCompetitions } from '@/components/scheduling/StaffedCompetitions';
 import { useEventCopy } from '@/components/scheduling/EventCopyDialog';
 import { EventListPanel, ShareBar } from '@/components/scheduling/EventListPanel';
 import {
@@ -527,6 +528,34 @@ function EventsPageContent() {
     </div>
   );
 
+  const figures =
+    events.length && !archived ? (
+      <SummaryStrip
+        items={[
+          // Sürüyor, Yaklaşan and Taslak are the view pills' counts under it; only what
+          // the pills do not say stays here. The drafts that lack facts only say: Taslak
+          // turns the list to every draft
+          ...(summary.lacking
+            ? [
+                {
+                  key: 'lacking',
+                  label: 'Eksik bilgili taslak',
+                  value: <span className="text-warning">{summary.lacking}</span>,
+                },
+              ]
+            : []),
+          {
+            key: 'registrations',
+            label: 'Son 14 gün kayıt',
+            value: summary.recent,
+            hint: stats.size
+              ? `bu hafta ${summary.lastWeek}, önceki ${summary.weekBefore}`
+              : undefined,
+          },
+        ]}
+      />
+    ) : null;
+
   return (
     <ListPage
       title="Etkinlikler"
@@ -546,32 +575,10 @@ function EventsPageContent() {
         </CommandBar>
       }
       summary={
-        events.length && !archived ? (
-          <SummaryStrip
-            items={[
-              // Sürüyor, Yaklaşan and Taslak are the view pills' counts under it; only what
-              // the pills do not say stays here. The drafts that lack facts only say: Taslak
-              // turns the list to every draft
-              ...(summary.lacking
-                ? [
-                    {
-                      key: 'lacking',
-                      label: 'Eksik bilgili taslak',
-                      value: <span className="text-warning">{summary.lacking}</span>,
-                    },
-                  ]
-                : []),
-              {
-                key: 'registrations',
-                label: 'Son 14 gün kayıt',
-                value: summary.recent,
-                hint: stats.size
-                  ? `bu hafta ${summary.lastWeek}, önceki ${summary.weekBefore}`
-                  : undefined,
-              },
-            ]}
-          />
-        ) : null
+        <div className="space-y-4 empty:hidden">
+          <StaffedCompetitions />
+          {figures}
+        </div>
       }
       toolbar={
         <ListToolbar<EventStatusFilter>

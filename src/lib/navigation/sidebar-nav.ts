@@ -69,6 +69,8 @@ export type SidebarNavigationContext = Readonly<{
    * the Team's setting gives them to (series-view worksWithSeries). The Privileged read them all.
    */
   seriesVisible?: boolean;
+  /** The person is staff of a Competition: Etkinlikler lists theirs, whatever else is in it. */
+  hasStaffedCompetition?: boolean;
   /** core has Series (it sends `series.manage`, yes or no); an older one has no page for them. */
   seriesKnown?: boolean;
   /** "Siteyi düzenle": the editor sign-in of each site the person may edit (external links). */
@@ -135,7 +137,11 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     keywords: 'yoklama kodu toplantı',
     visibleWhen: ({ context }) => context.workspaceVisible === true,
   },
-  { href: '/events', label: 'Etkinlikler', visibleWhen: seesEvents },
+  {
+    href: '/events',
+    label: 'Etkinlikler',
+    visibleWhen: (facts) => seesEvents(facts) || facts.context.hasStaffedCompetition === true,
+  },
   // The standing tables of the Competitions run in the events
   {
     href: '/series',
@@ -378,6 +384,10 @@ export function buildSidebarNavigation(
   return sections.filter((section) => section.links.length > 0);
 }
 
+/** Whether the menu has Etkinlikler by the person's groups and roles, before core answers. */
+export const showsEvents = (user: UserDto) =>
+  visibleLinks(user, {}).some((link) => link.href === '/events');
+
 /**
  * Where the panel opens for this person: the first page of their menu. Özet heads the menu
  * of ADMIN, YK, DK and the Leaders; anyone else lands on their one job (a member with short
@@ -402,6 +412,7 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   mapRegionsVisible: true,
   seriesVisible: true,
   seriesKnown: true,
+  hasStaffedCompetition: true,
   newsVisible: true,
   newsQueueVisible: true,
   newsHealthVisible: true,

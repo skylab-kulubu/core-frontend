@@ -30,6 +30,8 @@ jest.mock('@/lib/api/competitions', () => ({
     adjustments: jest.fn(),
     history: jest.fn(),
     leaderboard: jest.fn(),
+    results: jest.fn(),
+    staff: jest.fn(),
   },
 }));
 
@@ -750,6 +752,54 @@ describe('CompetitionBoard', () => {
     expect(await screen.findByRole('menuitem', { name: 'Düzenle' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Arşivle…' })).not.toBeInTheDocument();
     expect(api.listByEvent).not.toHaveBeenCalledWith('e1', 'inactive');
+  });
+
+  it('takes core’s word on each Competition over the Event’s rights', async () => {
+    api.staff.mockResolvedValue([]);
+    api.listByEvent.mockResolvedValue([
+      { ...competition, can: { publish: true, assignStaff: false, archive: false } },
+    ]);
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage={false} canArchive />);
+    expect(await screen.findByLabelText('Grace Hopper: puan')).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
+    const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+    expect(items).toEqual(['Düzenle', 'İptal et…']);
+  });
+
+  it('shows the staff only over a core that has them, and names them in the history', async () => {
+    api.history.mockResolvedValue([
+      {
+        id: 'h1',
+        kind: 'staff_granted',
+        at: '2026-10-01T10:00:00Z',
+        actorName: 'Leyla Lider',
+        personName: 'Ada Görevli',
+        data: { staffId: 's1' },
+      },
+      {
+        id: 'h2',
+        kind: 'staff_revoked',
+        at: '2026-10-02T10:00:00Z',
+        actorName: 'Leyla Lider',
+        personName: 'Ada Görevli',
+        data: { staffId: 's1' },
+      },
+    ]);
+    const user = userEvent.setup();
+    const { unmount } = render(<CompetitionBoard eventId="e1" canManage />);
+    await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
+    expect(await screen.findByText('Ada Görevli görevli oldu')).toBeInTheDocument();
+    expect(screen.getByText('Ada Görevli görevden alındı')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Görevliler' })).not.toBeInTheDocument();
+    expect(api.staff).not.toHaveBeenCalled();
+    unmount();
+    api.staff.mockResolvedValue([]);
+    api.listByEvent.mockResolvedValue([
+      { ...competition, can: { publish: true, assignStaff: true, archive: true } },
+    ]);
+    render(<CompetitionBoard eventId="e1" canManage />);
+    expect(await screen.findByRole('heading', { name: 'Görevliler' })).toBeInTheDocument();
   });
 
   it('moves the status with its own command', async () => {

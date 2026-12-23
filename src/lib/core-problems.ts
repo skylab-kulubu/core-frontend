@@ -251,6 +251,9 @@ const CODE_MESSAGES: Record<string, string> = {
   entrants_exist: 'Yarışmaya katılımcı eklenmiş; katılım biçimi artık değişmez.',
   team_name_taken: 'Bu yarışmada aynı adda bir takım var; başka bir ad yaz.',
   team_import_refused: 'Listede hatalı satırlar var; hiçbir takım eklenmedi.',
+  staff_assigned: 'Bu kişi zaten görevli; sayfayı yenile.',
+  staff_expired: 'Etkinlik biteli 30 günü geçti; artık görevli eklenemez.',
+  staff_not_found: 'Bu kişi artık görevli değil; sayfayı yenile.',
   // Series: the standing tables of a Team's Competitions
   series_owner_mismatch:
     'Bu etkinlik serinin ekibinin ya da alt ekiplerinin değil; başka bir seri seç.',
@@ -659,6 +662,10 @@ const COMPETITION_REASONS: Record<string, string> = {
     'Seçilenlerden birinin bu etkinlikte geçerli bileti yok; sayfayı yenileyip yeniden seç.',
   stage_not_manual: 'Bu aşamaya elle puan yazılmaz.',
   candidate_query_too_long: 'Arama en çok 100 karakter olabilir.',
+  staff_query_too_short: 'Aramak için en az 3 karakter yaz.',
+  staff_query_too_long: 'Arama en çok 64 karakter olabilir.',
+  staff_not_member: 'Bu kişi kulüp üyesi değil; görevli olamaz.',
+  staff_no_account: 'Bu kişi henüz giriş yapmamış; bir kez giriş yapınca görevli olabilir.',
   owner_team_required: 'Sahip ekibi seç.',
   aggregation_invalid: 'Toplama kuralı geçersiz; sayfayı yenileyip yeniden seç.',
   tie_rule_invalid: 'Eşitlik kuralı geçersiz; sayfayı yenileyip yeniden seç.',
@@ -829,6 +836,8 @@ export function coreProblemMessage(
         COMPETITION_REASONS[text(fields.reason)] ??
         'Yarışma bilgileri geçersiz; alanları denetleyip tekrar dene.'
       );
+    case 'staff_search_rate_limited':
+      return `Çok fazla arama yapıldı; ${tryAgain(fields)}`;
     case 'walk_in_rate_limited':
     case 'guest_apply_rate_limited':
       return `Çok fazla kayıt; ${tryAgain(fields)}`;

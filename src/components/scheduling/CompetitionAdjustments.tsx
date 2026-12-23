@@ -651,7 +651,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 /** What a change of the competition was; a kind this panel does not know says no more than that. */
 function eventText(
-  { kind, data }: CompetitionEvent,
+  { kind, data, personName }: CompetitionEvent,
   nameOf: NameOf,
   seriesNameOf: (id: unknown) => string | undefined,
   memberNameOf: (ticketId: unknown) => string | undefined,
@@ -702,6 +702,10 @@ function eventText(
       if (!series) return into ? 'Bir seriye bağlandı' : 'Seriden ayrıldı';
       return into ? `"${series}" serisine bağlandı` : `"${series}" serisinden ayrıldı`;
     }
+    case 'staff_granted':
+      return `${personName ?? 'Bir kişi'} görevli oldu`;
+    case 'staff_revoked':
+      return `${personName ?? 'Bir kişi'} görevden alındı`;
     default:
       return 'Yarışmada değişiklik';
   }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import DashboardPage from '@/app/(authorized)/(panel)/dashboard/page';
 import {
@@ -11,6 +11,7 @@ import {
 } from '@/components/layout/use-navigation-context';
 import { useAuth } from '@/context/AuthContext';
 import { capabilitiesApi } from '@/lib/api/capabilities';
+import { competitionsApi } from '@/lib/api/competitions';
 import { newsApi } from '@/lib/api/news';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
 import { ProblemError } from '@/lib/api/core';
@@ -23,6 +24,7 @@ jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('@/lib/api/dashboard', () => ({ dashboardApi: { summary: jest.fn() } }));
 jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listDoorEvents: jest.fn() } }));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
+jest.mock('@/lib/api/competitions', () => ({ competitionsApi: { mineStaff: jest.fn() } }));
 jest.mock('@/lib/api/news', () => ({ newsApi: { list: jest.fn() } }));
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
@@ -92,6 +94,7 @@ function renderInChrome(navigation: SidebarNavigationContext) {
 beforeEach(() => {
   // The page's own read of core's capabilities (the News queue lines) outside the chrome
   (capabilitiesApi.get as jest.Mock).mockResolvedValue({});
+  (competitionsApi.mineStaff as jest.Mock).mockResolvedValue([]);
   jest.useFakeTimers({
     now: new Date('2026-11-22T12:00:00Z'),
     doNotFake: ['setTimeout', 'queueMicrotask', 'nextTick'],
@@ -322,6 +325,21 @@ it('does not say "no page" when core answers 503 for the doors and the capabilit
   );
   expect(await screen.findByText('Yüklenemedi')).toBeInTheDocument();
   expect(screen.queryByText('Panelde senin için bir sayfa yok')).not.toBeInTheDocument();
+});
+
+it('opens Etkinlikler for a member who is only staff of a Competition', async () => {
+  const user = signIn(['/UYELER/ARGE/WEBLAB']);
+  (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([]);
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: {} });
+  (competitionsApi.mineStaff as jest.Mock).mockResolvedValue([{ competition: { id: 'c1' } }]);
+  render(
+    <ReadFacts user={user}>
+      <DashboardPage />
+    </ReadFacts>,
+  );
+  // The clock is faked, so React's own effects run only inside act
+  await act(async () => undefined);
+  expect(mockReplace).toHaveBeenCalledWith('/events');
 });
 
 it('says "no page" when core reads fine and gives the member nothing', async () => {

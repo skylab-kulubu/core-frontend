@@ -42,6 +42,10 @@ jest.mock('@/lib/api/events', () => ({
 }));
 jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listByEvent: jest.fn() } }));
 jest.mock('@/lib/api/identity', () => ({ identityApi: { getUser: jest.fn() } }));
+jest.mock('@/lib/api/competitions', () => ({
+  ...jest.requireActual('@/lib/api/competitions'),
+  competitionsApi: { mineStaff: () => Promise.resolve([]) },
+}));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/dashboard', () => ({ dashboardApi: { summary: jest.fn() } }));
 
