@@ -25,6 +25,8 @@ jest.mock('@/lib/api/series', () => ({
     archive: jest.fn(),
     restore: jest.fn(),
     leaderboard: jest.fn(),
+    hideName: jest.fn(),
+    showName: jest.fn(),
   },
 }));
 jest.mock('@/lib/api/seasons', () => ({ seasonsApi: { list: jest.fn() } }));
@@ -91,7 +93,9 @@ describe('Its table', () => {
     expect(first).toHaveTextContent('3');
     expect(screen.getByText('Adı gizli yarışmacı')).toBeInTheDocument();
     expect(
-      screen.getByText('Adı gizlenen ya da hesabı silinen kişi her yarışma için ayrı satırdır.'),
+      screen.getByText(
+        'Adı tek yarışmada gizlenen ya da hesabı silinen kişi her yarışma için ayrı satırdır.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Hafta 1' })).toHaveAttribute(
       'href',
@@ -99,6 +103,153 @@ describe('Its table', () => {
     );
     const closed = screen.getByRole('link', { name: 'Hafta 2' }).closest('li')!;
     expect(closed).toHaveTextContent('Sonucu herkese kapalı');
+  });
+
+  describe('a name hidden in the whole Series', () => {
+    const HIDER = { manage: true, attach: true, hideNames: true };
+    const [ada, gone] = seriesTable().rows;
+    const table = (hidden: boolean) =>
+      seriesTable({
+        rows: [
+          { ...ada, entrantId: 'n1', nameHiddenInSeries: hidden },
+          { ...gone, entrantId: 'n2', nameHiddenInSeries: false },
+        ],
+      });
+    const menuOf = (name: string) => screen.findByRole('button', { name: `${name}: eylemler` });
+
+    it('is hidden after asking and shown again, the row marked and read again', async () => {
+      const user = userEvent.setup();
+      api.get.mockResolvedValue(seriesFixture({ can: HIDER }));
+      api.leaderboard.mockResolvedValue(table(false));
+      render(<SeriesPage />);
+      await user.click(await menuOf('Ada Lovelace'));
+      await user.click(await screen.findByRole('menuitem', { name: 'Adını gizle…' }));
+      const ask = await screen.findByRole('alertdialog', {
+        name: 'Ada Lovelace: adı seride gizlensin mi?',
+      });
+      expect(ask).toHaveTextContent(
+        'Serinin ilan edilmiş ve edilecek bütün sonuçlarında ve herkese açık tablosunda "Gizli yarışmacı" yazar. Burada görünmeye devam eder; yeniden gösterebilirsin.',
+      );
+      // No reason is asked for here
+      expect(within(ask).queryByRole('textbox')).toBeNull();
+      expect(api.hideName).not.toHaveBeenCalled();
+      api.hideName.mockResolvedValue(undefined);
+      api.leaderboard.mockResolvedValue(table(true));
+      await user.click(within(ask).getByRole('button', { name: 'Adı gizle' }));
+      expect(await screen.findByText('Ada Lovelace: adı seride gizlendi')).toBeInTheDocument();
+      expect(api.hideName).toHaveBeenCalledWith('s1', 'n1');
+      const row = screen.getByText('Seride adı gizli').closest('[role="row"]')!;
+      expect(row).toHaveTextContent('Ada Lovelace');
+      await waitFor(() => expect(ask).not.toBeInTheDocument());
+      const menu = await menuOf('Ada Lovelace');
+      await waitFor(() => expect(menu).toHaveFocus());
+
+      await user.click(menu);
+      await user.click(await screen.findByRole('menuitem', { name: 'Adını yeniden göster…' }));
+      const back = await screen.findByRole('alertdialog', {
+        name: 'Ada Lovelace: adı seride yeniden gösterilsin mi?',
+      });
+      expect(back).toHaveTextContent('Tek yarışmanın sonucundan kaldırılmış ad geri gelmez.');
+      api.showName.mockResolvedValue(undefined);
+      api.leaderboard.mockResolvedValue(table(false));
+      await user.click(within(back).getByRole('button', { name: 'Adı göster' }));
+      expect(await screen.findByText('Ada Lovelace: adı yeniden görünüyor')).toBeInTheDocument();
+      expect(api.showName).toHaveBeenCalledWith('s1', 'n1');
+      expect(screen.queryByText('Seride adı gizli')).toBeNull();
+    });
+
+    it('is not offered for a name already gone from its result', async () => {
+      api.get.mockResolvedValue(seriesFixture({ can: HIDER }));
+      api.leaderboard.mockResolvedValue(table(false));
+      render(<SeriesPage />);
+      await menuOf('Ada Lovelace');
+      expect(screen.queryByRole('button', { name: 'Adı gizli yarışmacı: eylemler' })).toBeNull();
+    });
+
+    it('is not offered for a team; a row without its kind is a person', async () => {
+      api.get.mockResolvedValue(seriesFixture({ can: HIDER }));
+      const row = (entrantId: string, displayName: string, kind?: string) => ({
+        ...ada,
+        entrantId,
+        displayName,
+        kind,
+      });
+      api.leaderboard.mockResolvedValue(
+        seriesTable({
+          rows: [
+            row('n1', 'Ada Lovelace'),
+            row('n2', 'Grace Hopper', 'individual'),
+            row('n3', 'Kediler', 'team'),
+          ],
+        }),
+      );
+      render(<SeriesPage />);
+      await menuOf('Ada Lovelace');
+      await menuOf('Grace Hopper');
+      expect(screen.getByText('Kediler')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Kediler: eylemler' })).toBeNull();
+    });
+
+    it('is not shown again for a deleted account', async () => {
+      api.get.mockResolvedValue(seriesFixture({ can: HIDER }));
+      const [first] = table(false).rows;
+      api.leaderboard.mockResolvedValue(
+        seriesTable({
+          rows: [
+            first,
+            {
+              ...gone,
+              entrantId: 'n2',
+              displayName: 'Silinmiş kullanıcı',
+              nameState: 'erased',
+              nameHiddenInSeries: true,
+            },
+          ],
+        }),
+      );
+      render(<SeriesPage />);
+      await menuOf('Ada Lovelace');
+      expect(screen.getByText('Silinmiş kullanıcı')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Silinmiş kullanıcı: eylemler' })).toBeNull();
+    });
+
+    it.each([
+      ['a member through the Team setting', { ...MEMBER, hideNames: false }],
+      ['DK', { ...READER, hideNames: false }],
+      ['a core before it', { manage: true, attach: true }],
+    ])('is not offered to %s, who still reads the mark', async (_, can) => {
+      api.get.mockResolvedValue(seriesFixture({ can }));
+      api.leaderboard.mockResolvedValue(table(true));
+      render(<SeriesPage />);
+      expect(await screen.findByText('Seride adı gizli')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /: eylemler$/ })).toBeNull();
+    });
+
+    it.each([
+      [
+        'a person core cannot find in the other rounds',
+        refusal(400, 'competition_invalid', { reason: 'entrant_person_unknown' }),
+        /serinin öteki yarışmalarındaki kayıtlarla eşlenemiyor/,
+      ],
+      [
+        'no answer',
+        new ProblemError(504, 'x'),
+        'Yanıt gelmedi; ad gizlenmiş olabilir. Yeniden deneyebilirsin.',
+      ],
+    ])('stays in the question on %s', async (_, cause, said) => {
+      const user = userEvent.setup();
+      api.get.mockResolvedValue(seriesFixture({ can: HIDER }));
+      api.leaderboard.mockResolvedValue(table(false));
+      api.hideName.mockRejectedValue(cause);
+      render(<SeriesPage />);
+      await user.click(await menuOf('Ada Lovelace'));
+      await user.click(await screen.findByRole('menuitem', { name: 'Adını gizle…' }));
+      const ask = await screen.findByRole('alertdialog');
+      await user.click(within(ask).getByRole('button', { name: 'Adı gizle' }));
+      expect(await within(ask).findByRole('alert')).toHaveTextContent(said);
+      // What core has now is under the question
+      expect(api.leaderboard).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('opens on the period core picks, and keeps another in the address', async () => {

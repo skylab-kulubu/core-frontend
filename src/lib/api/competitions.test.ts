@@ -1,5 +1,6 @@
 import { coreFetch } from '@/lib/api/core';
 import { competitionsApi, parsePoints, pointsProblem, pointsText } from '@/lib/api/competitions';
+import { seriesApi } from '@/lib/api/series';
 
 jest.mock('@/lib/api/core', () => ({ coreFetch: jest.fn() }));
 
@@ -25,6 +26,10 @@ describe('competitionsApi', () => {
     expect(coreFetch).toHaveBeenLastCalledWith('/v1/competitions/c1/results/2', {
       cache: 'no-store',
     });
+    void seriesApi.hideName('s1', 'n1');
+    expect(coreFetch).toHaveBeenLastCalledWith('/v1/series/s1/names/n1/hide', { method: 'POST' });
+    void seriesApi.showName('s1', 'n1');
+    expect(coreFetch).toHaveBeenLastCalledWith('/v1/series/s1/names/n1/show', { method: 'POST' });
     void competitionsApi.hideName('c1', 'n1', 'İtiraz etti');
     expect(coreFetch).toHaveBeenLastCalledWith('/v1/competitions/c1/results/names/n1/hide', {
       method: 'POST',

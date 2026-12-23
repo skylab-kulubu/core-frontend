@@ -905,7 +905,11 @@ export function CompetitionBoard({
   // The organizers' alone, in every status: an objection does not wait for the competition
   const canHide = canArchive && withResults;
   const entrantOf = (id: string) => entrants.all.find((one) => one.id === id);
-  const nameHidden = (id: string) => entrantOf(id)?.nameHidden === true;
+  /** Said under a person whose name the published results do not show; nothing under another. */
+  const hiddenNote = (one: ReturnType<typeof entrantOf>) =>
+    one?.nameHidden || one?.nameHiddenInSeries ? (
+      <HiddenNameNote inSeries={!one.nameHidden} />
+    ) : null;
   const hideItemOf = (who: Parameters<typeof askHide>[0]) =>
     canHide && hasShownName(who) ? hideItem(who, askHide) : null;
   const words = entrantWords(current?.entrantMode ?? 'individual');
@@ -957,7 +961,7 @@ export function CompetitionBoard({
             {/* Read whole, on as many lines as it takes */}
             <span className="block leading-[18px] break-words">{row.displayName}</span>
             {isTeam(row) ? <MemberNames members={row.members} /> : null}
-            {nameHidden(row.entrantId) ? <HiddenNameNote /> : null}
+            {hiddenNote(entrantOf(row.entrantId))}
           </span>
           {row.rank === 1 ? (
             <Trophy className="text-warning size-4 shrink-0 max-sm:hidden" aria-hidden />
@@ -1294,7 +1298,7 @@ export function CompetitionBoard({
               known={adjustable || !rows.length}
               editable={editable}
               onMove={askMove}
-              hiddenNote={<HiddenNameNote />}
+              hiddenNote={hiddenNote}
               teamItem={(one) => (isTeam(one) ? teamMenuItem(one.id, setTeam) : null)}
               hideItem={hideItemOf}
             />

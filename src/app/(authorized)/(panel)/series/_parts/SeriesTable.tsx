@@ -1,18 +1,20 @@
 'use client';
 
-import { cn, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
+import { MenuItem, cn, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
+import { Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
-import { SummaryStrip } from '@/components/chrome/ListPage';
+import { RowMenu, SummaryStrip } from '@/components/chrome/ListPage';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { EmptyState } from '@/components/chrome/PageState';
 import { Select } from '@/components/chrome/Select';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { useRead } from '@/components/scheduling/CompetitionAdjustments';
+import { HiddenNameNote, unanswered } from '@/components/scheduling/CompetitionResults';
 import { ProblemError } from '@/lib/api/core';
 import { formatPoints } from '@/lib/api/competitions';
 import { seasonsApi, type Season } from '@/lib/api/seasons';
@@ -26,6 +28,8 @@ import {
 import { coreProblemMessage } from '@/lib/core-problems';
 import { competitionHref, currentPeriod, periodRange, seriesHref } from '@/lib/series-view';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { useConfirm } from '@/lib/ui/use-confirm';
+import { useNotify } from '@/lib/ui/use-notify';
 
 const DAY = new Intl.DateTimeFormat('tr-TR', {
   day: 'numeric',
@@ -55,13 +59,16 @@ const COLUMNS: DataListColumn<SeriesRow>[] = [
     width: 'minmax(0,1fr)',
     header: 'Katılımcı',
     cell: (row) => (
-      <span
-        className={cn(
-          'min-w-0 text-sm break-words',
-          row.nameState === 'shown' ? 'text-foreground' : 'text-subtle-foreground',
-        )}
-      >
-        {row.displayName}
+      <span className="min-w-0 text-sm break-words">
+        <span
+          className={cn(
+            'block',
+            row.nameState === 'shown' ? 'text-foreground' : 'text-subtle-foreground',
+          )}
+        >
+          {row.displayName}
+        </span>
+        {row.nameHiddenInSeries ? <HiddenNameNote inSeries /> : null}
       </span>
     ),
   },
@@ -86,6 +93,17 @@ const COLUMNS: DataListColumn<SeriesRow>[] = [
     ),
   },
 ];
+
+/**
+ * Whether the row's name can be hidden, or shown again: a name core has taken off is neither, and
+ * one gone with its account does not come back even where the Series hid it. A team is nobody core
+ * could find in the other rounds: its name is hidden in its own result.
+ */
+const nameable = (row: SeriesRow) =>
+  Boolean(row.entrantId) &&
+  row.kind !== 'team' &&
+  row.nameState !== 'erased' &&
+  (row.nameHiddenInSeries || row.nameState === 'shown');
 
 /** The Series' table: of a period or a season picked in the address, else core's own choice. */
 export function SeriesTable({ series, turn }: { series: Series; turn: number }) {
@@ -126,6 +144,59 @@ export function SeriesTable({ series, turn }: { series: Series; turn: number }) 
   };
   const known = picked === 'd:' || series.periods.some((one) => `d:${one.slug}` === picked);
   const gone = table.error instanceof ProblemError && table.error.code === 'period_not_found';
+  const notify = useNotify();
+  const [confirm, dialog] = useConfirm();
+  const askName = ({ entrantId = '', displayName, nameHiddenInSeries: hidden }: SeriesRow) =>
+    confirm({
+      title: hidden
+        ? `${displayName}: adı seride yeniden gösterilsin mi?`
+        : `${displayName}: adı seride gizlensin mi?`,
+      description: hidden
+        ? 'Ad, serinin herkese açık sonuçlarında ve tablosunda yeniden görünür. Tek yarışmanın sonucundan kaldırılmış ad geri gelmez.'
+        : 'Serinin ilan edilmiş ve edilecek bütün sonuçlarında ve herkese açık tablosunda "Gizli yarışmacı" yazar. Burada görünmeye devam eder; yeniden gösterebilirsin.',
+      actionLabel: hidden ? 'Adı göster' : 'Adı gizle',
+      destructive: !hidden,
+      failure: (err) =>
+        unanswered(err)
+          ? `Yanıt gelmedi; ad ${hidden ? 'yeniden görünüyor' : 'gizlenmiş'} olabilir. Yeniden deneyebilirsin.`
+          : coreProblemMessage(err, hidden ? 'Ad gösterilemedi' : 'Ad gizlenemedi'),
+      focusAfter: () =>
+        table.place.current?.querySelector<HTMLElement>(`[data-entrant="${entrantId}"]`) ??
+        table.place.current,
+      onConfirm: async () => {
+        try {
+          await (hidden ? seriesApi.showName : seriesApi.hideName)(series.id, entrantId);
+        } finally {
+          await table.read();
+        }
+        notify.success(`${displayName}: adı ${hidden ? 'yeniden görünüyor' : 'seride gizlendi'}`);
+      },
+    });
+  const columns: DataListColumn<SeriesRow>[] =
+    series.can.hideNames && board?.rows.some(nameable)
+      ? [
+          ...COLUMNS,
+          {
+            id: 'menu',
+            width: { base: '2.25rem', sm: '2.5rem' },
+            interactive: true,
+            cell: (row) =>
+              nameable(row) ? (
+                <span data-entrant={row.entrantId}>
+                  <RowMenu rowName={row.displayName}>
+                    <MenuItem
+                      icon={row.nameHiddenInSeries ? Eye : EyeOff}
+                      destructive={!row.nameHiddenInSeries}
+                      onClick={() => askName(row)}
+                    >
+                      {row.nameHiddenInSeries ? 'Adını yeniden göster…' : 'Adını gizle…'}
+                    </MenuItem>
+                  </RowMenu>
+                </span>
+              ) : null,
+          },
+        ]
+      : COLUMNS;
   const unnamed = board?.rows.some((row) => row.nameState !== 'shown');
 
   return (
@@ -209,14 +280,15 @@ export function SeriesTable({ series, turn }: { series: Series; turn: number }) 
                   <DataList
                     aria-label="Sıralama"
                     className="max-sm:[&_[role=row]]:gap-2 max-sm:[&_[role=row]]:px-0"
-                    columns={COLUMNS}
+                    columns={columns}
                     rows={board.rows.map((row, at) => ({ ...row, at }))}
                     // core names no person here, so a row is its place in the table
                     getRowId={(row) => String(row.at)}
                   />
                   {unnamed ? (
                     <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                      Adı gizlenen ya da hesabı silinen kişi her yarışma için ayrı satırdır.
+                      Adı tek yarışmada gizlenen ya da hesabı silinen kişi her yarışma için ayrı
+                      satırdır.
                     </p>
                   ) : null}
                 </>
@@ -232,6 +304,7 @@ export function SeriesTable({ series, turn }: { series: Series; turn: number }) 
           </div>
         </>
       )}
+      {dialog}
     </div>
   );
 }

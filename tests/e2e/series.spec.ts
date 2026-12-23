@@ -328,6 +328,63 @@ test.describe('Seriler', () => {
         ]);
       });
 
+      test('ad seride gizlenir ve yeniden gösterilir, klavyeyle', async ({ page, baseURL }) => {
+        let hidden = false;
+        await open(page, baseURL!, '/series/s1', {
+          theme,
+          reads: {
+            '/v1/series/s1': series({ can: { manage: true, attach: true, hideNames: true } }),
+            '/v1/series/s1/leaderboard': () => ({
+              ...TABLE,
+              rows: TABLE.rows.map((row, i) => ({
+                ...row,
+                entrantId: `n${i + 1}`,
+                nameHiddenInSeries: i === 0 && hidden,
+              })),
+            }),
+          },
+        });
+        const sent: string[] = [];
+        await page.route(
+          (url) => url.pathname.includes('/v1/series/s1/names/'),
+          async (route) => {
+            const path = new URL(route.request().url()).pathname;
+            sent.push(path.slice(path.indexOf('/v1/')));
+            hidden = path.endsWith('/hide');
+            return route.fulfill({ status: 204 });
+          },
+        );
+        const menu = page.getByRole('button', { name: `${LONG}: eylemler` });
+        const pick = async (item: string, action: string) => {
+          await menu.focus();
+          await page.keyboard.press('Enter');
+          const entry = page.getByRole('menuitem', { name: item });
+          await expect(entry).toBeVisible();
+          await entry.focus();
+          await page.keyboard.press('Enter');
+          const ask = page.getByRole('alertdialog');
+          await expect(ask).toBeVisible();
+          await fits(page);
+          expect(await problems(page)).toEqual([]);
+          await ask.getByRole('button', { name: action }).focus();
+          await page.keyboard.press('Enter');
+          await expect(ask).toBeHidden();
+          await expect(menu).toBeFocused();
+        };
+        await expect(menu).toBeVisible();
+        const box = (await menu.boundingBox())!;
+        expect(box.x + box.width).toBeLessThanOrEqual(375);
+        await pick('Adını gizle…', 'Adı gizle');
+        const table = page.getByRole('table', { name: 'Sıralama' });
+        await expect(table.getByText('Seride adı gizli')).toBeVisible();
+        await expect(table.getByText(LONG, { exact: true })).toBeVisible();
+        await fits(page);
+        expect(await problems(page)).toEqual([]);
+        await pick('Adını yeniden göster…', 'Adı göster');
+        await expect(table.getByText('Seride adı gizli')).toHaveCount(0);
+        expect(sent).toEqual(['/v1/series/s1/names/n1/hide', '/v1/series/s1/names/n1/show']);
+      });
+
       test('ayarlar', async ({ page, baseURL }) => {
         await open(page, baseURL!, '/series/s1?bolum=ayarlar', {
           theme,
