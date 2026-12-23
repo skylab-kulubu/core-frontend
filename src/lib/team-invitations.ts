@@ -43,13 +43,19 @@ export function looksLikeAddress(text: string): boolean {
  * Whether a first read that failed is one of core's invitations at all. Anything else may come
  * from a core whose switch is off (404), a Group that is no Team (400) or one whose members the
  * reader may not change (403), or say nothing about it (a bare 5xx): no command is drawn on it.
+ * core looks at a Group's protection only once its switch is on.
  */
 export function invitationsOn(error: unknown): boolean {
   return (
     error instanceof ProblemError &&
     error.status >= 500 &&
-    (error.code?.startsWith('invitation_') ?? false)
+    (error.code === 'protection_unverified' || (error.code?.startsWith('invitation_') ?? false))
   );
+}
+
+/** Whether a failed read says nothing about core's invitations, so another may tell. */
+export function invitationsUnknown(error: unknown): boolean {
+  return !(error instanceof ProblemError) || (error.status >= 500 && !error.code);
 }
 
 /** Why the waiting invitation was not sent again or taken back, in Turkish. */

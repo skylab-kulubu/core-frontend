@@ -496,6 +496,12 @@ export function GroupMembers() {
     setMemberOpen(true);
   }
 
+  // The first read did not tell whether core takes invitations: once more as the picker opens
+  const askAgain = memberOpen && invitations.status === 'off' && invitations.unknown === true;
+  useEffect(() => {
+    if (askAgain) void reloadInvitations();
+  }, [askAgain, reloadInvitations]);
+
   const typedAddress = looksLikeAddress(memberQuery);
   const nobodyMatched =
     memberSearch.ready &&

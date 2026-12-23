@@ -18,6 +18,12 @@ it.each([
   expect(matchesMasked(query, 'a***@example.com', 'Ada Yılmaz')).toBe(found);
 });
 
+it('reads İ as core does', () => {
+  expect(matchesMasked('İrem@example.com', 'i***@example.com', 'İrem K')).toBe(true);
+  expect(matchesMasked('İREM', 'i***@example.com', 'İrem K')).toBe(true);
+  expect(matchesMasked('irem', 'i***@example.com', 'İrem K')).toBe(true);
+});
+
 it('does not fall over a row without an address', () => {
   expect(matchesMasked('ada@example.com', undefined, 'Ada')).toBe(false);
 });

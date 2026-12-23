@@ -169,6 +169,7 @@ describe('E-postayla davet et', () => {
     expect(await screen.findByText(/Kişinin önce my\.yildizskylab\.com/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'E-postayla davet et' })).not.toBeInTheDocument();
     expect(screen.queryByText('Davetler')).not.toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(1);
   });
 
   it('offers no invitation on a failure that does not say core takes them', async () => {
@@ -177,6 +178,18 @@ describe('E-postayla davet et', () => {
     await waitFor(() => expect(list).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.queryByText('Davetler')).not.toBeInTheDocument();
+  });
+
+  it('reads once more with Üye ekle after a failure that says nothing', async () => {
+    const user = userEvent.setup();
+    list.mockRejectedValueOnce(new ProblemError(502, 'Bad Gateway')).mockResolvedValue([]);
+    render(<GroupMembers />);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    await user.click(screen.getByRole('button', { name: 'Üye ekle' }));
+    await user.type(screen.getByPlaceholderText('Ad veya tam e-posta'), 'yeni@example.com');
+    expect(await screen.findByRole('button', { name: 'E-postayla davet et' })).toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it('does not ask core for whoever cannot change the members (DK)', async () => {
@@ -293,15 +306,16 @@ describe('Davetler', () => {
     expect(screen.getByRole('alertdialog')).toBe(ask);
   });
 
-  it('offers another try when core cannot read them', async () => {
+  it.each([
+    ['invitation_unavailable', /Davetler şu an okunamıyor/],
+    ['protection_unverified', /rol koruması doğrulanamadı/],
+  ])('offers another try when core cannot read them (%s)', async (code, text) => {
     const user = userEvent.setup();
     list
-      .mockRejectedValueOnce(
-        new ProblemError(503, 'Service Unavailable', { code: 'invitation_unavailable' }),
-      )
+      .mockRejectedValueOnce(new ProblemError(503, 'Service Unavailable', { code }))
       .mockResolvedValue([waiting('a')]);
     render(<GroupMembers />);
-    expect(await screen.findByText(/Davetler şu an okunamıyor/)).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tekrar dene' }));
     expect(await screen.findByText('a***@example.com')).toBeInTheDocument();
   });

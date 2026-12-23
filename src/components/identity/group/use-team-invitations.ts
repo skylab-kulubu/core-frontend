@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { teamInvitationsApi, type TeamInvitation } from '@/lib/api/team-invitations';
-import { invitationProblem, invitationsOn } from '@/lib/team-invitations';
+import { invitationProblem, invitationsOn, invitationsUnknown } from '@/lib/team-invitations';
 
 export type TeamInvitationsState =
-  /** Not read yet, or core takes no invitation here: nothing about them is drawn. */
-  | { status: 'off' }
+  /**
+   * Not read yet, or core takes no invitation here: nothing about them is drawn. `unknown`: the
+   * read failed without telling which.
+   */
+  | { status: 'off'; unknown?: boolean }
   | { status: 'failed'; message: string }
   | { status: 'ready'; rows: TeamInvitation[] };
 
@@ -27,9 +30,9 @@ export function useTeamInvitations(
       setRead((shown) => ({
         groupId,
         state:
-          invitationsOn(error) || (shown?.groupId === groupId && shown.state !== OFF)
+          invitationsOn(error) || (shown?.groupId === groupId && shown.state.status !== 'off')
             ? { status: 'failed', message }
-            : OFF,
+            : { status: 'off', unknown: invitationsUnknown(error) },
       }));
       return;
     }
