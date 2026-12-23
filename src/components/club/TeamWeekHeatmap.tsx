@@ -8,6 +8,7 @@ import type { TeamOverview } from '@/lib/api/club-overview';
 import type { ReportWeek } from '@/lib/api/workspace-report';
 import { weekLabel } from '@/lib/club-overview';
 import { teamHref, workspaceTeamName } from '@/lib/team-workspace';
+import { STICKY_CELL } from '@/lib/ui/sticky-cell';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 const CELL = 'grid h-6 w-full min-w-9 place-items-center rounded-sm text-xs tabular-nums';
@@ -56,10 +57,7 @@ export function TeamWeekHeatmap({
           <caption className="sr-only">Ekiplerin hafta hafta devam oranı, yüzde</caption>
           <thead>
             <tr className="text-subtle-foreground">
-              <th
-                scope="col"
-                className="bg-card sticky left-0 z-10 py-1 pr-3 text-left font-medium"
-              >
+              <th scope="col" className={cn(STICKY_CELL, 'py-1 pr-3 text-left font-medium')}>
                 Ekip
               </th>
               {weeks.map((week) => (
@@ -78,7 +76,10 @@ export function TeamWeekHeatmap({
               <tr key={team.id}>
                 <th
                   scope="row"
-                  className="bg-card sticky left-0 z-10 max-w-28 py-0.5 pr-3 text-left font-normal sm:max-w-48"
+                  className={cn(
+                    STICKY_CELL,
+                    'max-w-28 py-0.5 pr-3 text-left font-normal sm:max-w-48',
+                  )}
                 >
                   <Link
                     href={teamHref(team.id)}

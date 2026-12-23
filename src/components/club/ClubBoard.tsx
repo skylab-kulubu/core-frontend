@@ -215,6 +215,7 @@ export function ClubBoard() {
           <ClubFigures overview={overview} narrowed={Boolean(area)} />
           <Charts overview={overview} filters={filters} onFilters={setFilters} />
           <section aria-label="Ekipler" className="flex min-w-0 flex-col gap-2">
+            <h2 className="text-foreground-strong text-sm font-semibold">Ekipler</h2>
             {isPast(overview.period, new Date()) ? (
               <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>
                 Üye, son toplantı, durum ve uyarılar bugünkü; devam ve teslim seçilen dönemin.
@@ -321,7 +322,7 @@ function ClubFigures({ overview, narrowed }: { overview: ClubOverview; narrowed:
   const past = isPast(overview.period, new Date());
   // Core counts these three as of now in every period
   const now = (hint: string) => (past ? `Bugün: ${hint.toLocaleLowerCase('tr')}` : hint);
-  const change = changeText(attendance.change);
+  const change = changeText(attendance);
   const more = teams.active - teams.previouslyActive;
   const trend = attendance.weeks.flatMap((week) => (week.rate === null ? [] : [week.rate * 100]));
   return (

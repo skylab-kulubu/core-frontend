@@ -87,12 +87,16 @@ export function percentText(rate: number | null | undefined): string {
   return typeof rate === 'number' && Number.isFinite(rate) ? `%${Math.round(rate * 100)}` : '—';
 }
 
-/** "+5 puan", "−5 puan": the last four weeks against the four before; none without a change. */
+/**
+ * "+5 puan", "−5 puan": the last four weeks against the four before, the difference of the two
+ * figures as written beside it (trendText); none without both.
+ */
 export function changeText(
-  change: number | null,
+  trend: Pick<AttendanceTrend, 'recent' | 'previous'>,
 ): { text: string; tone: 'positive' | 'negative' | 'neutral' } | null {
-  if (change === null || !Number.isFinite(change)) return null;
-  const points = Math.round(change * 100);
+  const { recent, previous } = trend;
+  if (recent.rate === null || previous.rate === null) return null;
+  const points = Math.round(recent.rate * 100) - Math.round(previous.rate * 100);
   if (points === 0) return { text: 'değişmedi', tone: 'neutral' };
   return points > 0
     ? { text: `+${points} puan`, tone: 'positive' }

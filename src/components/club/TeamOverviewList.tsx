@@ -12,17 +12,28 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 const FIGURE = cn('text-secondary-foreground tabular-nums', TEXT_SECONDARY);
 
-/** Every alert in full: the line wraps, nothing waits behind a pointer. */
+/** Every alert in full, a line each: nothing waits behind a pointer. */
 function Alerts({ team, className }: { team: TeamOverview; className?: string }) {
   if (!team.alerts.length) return null;
   return (
-    <p className={cn('text-warning flex min-w-0 items-start gap-1.5', TEXT_SECONDARY, className)}>
-      <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      <span className="min-w-0 text-pretty">{team.alerts.map(alertText).join(' · ')}</span>
-    </p>
+    <ul aria-label="Uyarılar" className={cn('text-warning min-w-0', TEXT_SECONDARY, className)}>
+      {team.alerts.map((alert) => (
+        <li key={alert.code} className="flex items-start gap-1.5">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 text-pretty">{alertText(alert)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
+function Status({ team }: { team: TeamOverview }) {
+  const facts = statusFacts(team.status);
+  return <StatusChip kind={facts.chip} label={facts.label} />;
+}
+
+// The figures come from lg up and the alerts' own column from xl: under them the menu beside the
+// page leaves a tablet a phone's width
 const COLUMNS: DataListColumn<TeamOverview>[] = [
   {
     id: 'team',
@@ -42,15 +53,18 @@ const COLUMNS: DataListColumn<TeamOverview>[] = [
             </span>
           }
         />
-        {/* Until there is room for their own column */}
-        <Alerts team={row} className="mt-0.5 xl:hidden" />
+        {/* Until there is room for their own columns */}
+        <div className="mt-1 sm:hidden">
+          <Status team={row} />
+        </div>
+        <Alerts team={row} className="mt-1 xl:hidden" />
       </div>
     ),
   },
   {
     id: 'members',
     width: '6rem',
-    from: 'md',
+    from: 'lg',
     align: 'end',
     header: 'Aktif üye',
     sortValue: (row) => row.members.active,
@@ -62,7 +76,7 @@ const COLUMNS: DataListColumn<TeamOverview>[] = [
   },
   {
     id: 'attendance',
-    width: { base: '3.5rem', lg: '9rem' },
+    width: { base: '4rem', xl: '9rem' },
     align: 'end',
     header: 'Devam',
     sortValue: (row) => row.attendance.rate,
@@ -71,7 +85,7 @@ const COLUMNS: DataListColumn<TeamOverview>[] = [
       return (
         <span className={cn(FIGURE, 'flex items-center gap-2')}>
           {rates.length > 1 ? (
-            <span className="hidden lg:block" aria-hidden>
+            <span className="hidden xl:block" aria-hidden>
               <Sparkline values={rates} className="h-5 w-16" />
             </span>
           ) : null}
@@ -83,7 +97,7 @@ const COLUMNS: DataListColumn<TeamOverview>[] = [
   {
     id: 'tasks',
     width: '6rem',
-    from: 'md',
+    from: 'lg',
     align: 'end',
     header: 'Teslim',
     sortValue: (row) => row.tasks.rate,
@@ -91,13 +105,11 @@ const COLUMNS: DataListColumn<TeamOverview>[] = [
   },
   {
     id: 'status',
-    width: { base: 'auto', sm: '8rem' },
+    width: '8rem',
+    from: 'sm',
     header: 'Durum',
     sortValue: (row) => (row.status ? TEAM_STATUSES.indexOf(row.status.status) : null),
-    cell: (row) => {
-      const facts = statusFacts(row.status);
-      return <StatusChip kind={facts.chip} label={facts.label} />;
-    },
+    cell: (row) => <Status team={row} />,
   },
   {
     id: 'alerts',
