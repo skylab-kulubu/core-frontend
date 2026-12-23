@@ -279,10 +279,20 @@ describe('Event workspace layout', () => {
   it('shows no Yarışma to a reader who may not read the competitors (403)', async () => {
     signInAs(['/UYELER/ARGE/WEBLAB']);
     const { competitorsApi } = jest.requireMock('@/lib/api/competitors');
-    competitorsApi.listByEvent.mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    let refuse: (reason: Error) => void = () => undefined;
+    competitorsApi.listByEvent.mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+    );
     await renderEventTab(<EventOverviewPage />);
     await screen.findByRole('heading', { name: 'GeceKodu' });
-    await waitFor(() => expect(tabNames()).not.toContain('Yarışma'));
+    // The answer comes last, and is taken in before the menu is looked at
+    await act(async () => {
+      refuse(new ProblemError(403, 'Forbidden'));
+      await new Promise((taken) => setTimeout(taken, 0));
+    });
+    expect(tabNames()).not.toContain('Yarışma');
   });
 
   it.each([
