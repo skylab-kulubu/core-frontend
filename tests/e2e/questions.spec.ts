@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type http from 'node:http';
 import {
   APP_ALL,
+  brokenWords,
   close,
   listen,
   prefer,
@@ -302,6 +303,64 @@ test.describe('Soru bazlı yarışma', () => {
       expect(sent[0].key).toBeTruthy();
       expect(sent[0].body).toMatchObject({ entrantId: 'n2', itemId: 'qD', verdict: 'rejected' });
       expect(Date.parse(String(sent[0].body.occurredAt))).not.toBeNaN();
+    });
+  }
+
+  for (const width of [375, 1280]) {
+    test(`${width}: soruların yanında adın kelimeleri bölünmez`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const names = ['Abdurrahman Karaoğlu', 'Bora Örnek', 'Ceyda Uzunsoyadlı Örnekoğlu'];
+      const rows = names.map((name, at) => row(at + 1, `n${at + 1}`, name, 9 - at));
+      const version = {
+        competitionId: 'c1',
+        version: 1,
+        publishedAt: '2026-10-02T19:00:00Z',
+        publishedByName: 'Yasemin Kurul',
+        entrants: rows.length,
+      };
+      const published = { ...COMPETITION, latestResult: { version: 1, publishedAt: '' } };
+      await start(page, baseURL!, 'dark', {
+        '/v1/events/e1/competitions': (query: URLSearchParams) =>
+          query.get('lifecycle') ? [] : [published],
+        '/v1/competitions/c1': published,
+        '/v1/competitions/c1/leaderboard': {
+          competitionId: 'c1',
+          stageId: 'st1',
+          strategy: 'problems',
+          rows,
+        },
+        '/v1/competitions/c1/results': [version],
+        '/v1/competitions/c1/results/1': {
+          ...version,
+          rows: rows.map((one) => ({
+            ...one,
+            nameState: 'shown',
+            nameHiddenInSeries: true,
+            awards: [{ id: 'a1', title: 'Birincilik' }],
+          })),
+        },
+      });
+      const whole = async (table: Locator) => {
+        await expect(table).toBeVisible();
+        await settle(page);
+        for (const name of names) {
+          expect(await brokenWords(table.getByText(name, { exact: true }))).toEqual([]);
+        }
+        expect(await table.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThan(1);
+        await fits(page);
+      };
+      await page.goto('/events/e1/competition');
+      const board = page.getByRole('table').filter({ hasText: names[0] });
+      await expect(board.getByRole('list', { name: 'Soru sonuçları' }).first()).toBeVisible();
+      await whole(board);
+      // A published name has its mark, its award and its questions under it
+      await page.getByRole('button', { name: 'Sürüm 1: aç' }).click();
+      const result = page.getByRole('dialog', { name: 'Sürüm 1' }).getByRole('table');
+      const first = result.getByRole('row').filter({ hasText: names[0] });
+      await expect(first).toContainText('Seride adı gizli');
+      await expect(first).toContainText('Birincilik');
+      await expect(first.getByRole('list', { name: 'Soru sonuçları' })).toBeVisible();
+      await whole(result);
     });
   }
 

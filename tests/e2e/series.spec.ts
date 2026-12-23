@@ -4,6 +4,7 @@ import type http from 'node:http';
 import {
   APP_ALL,
   APP_KEYS,
+  brokenWords,
   close,
   decisions,
   listen,
@@ -514,19 +515,7 @@ test.describe('Seriler', () => {
       );
       await settle(page);
       for (const name of names) {
-        // The words that take more than one line
-        const broken = await table.getByText(name, { exact: true }).evaluate((box) => {
-          const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode()!;
-          return [...text.textContent!.matchAll(/\S+/g)]
-            .filter((word) => {
-              const range = document.createRange();
-              range.setStart(text, word.index);
-              range.setEnd(text, word.index + word[0].length);
-              return new Set([...range.getClientRects()].map((rect) => rect.top)).size > 1;
-            })
-            .map((word) => word[0]);
-        });
-        expect(broken).toEqual([]);
+        expect(await brokenWords(table.getByText(name, { exact: true }))).toEqual([]);
       }
       // No figure or header is wider than its column
       const cut = await table.locator('[role="cell"], [role="columnheader"]').evaluateAll((cells) =>

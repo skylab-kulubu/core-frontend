@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import http from 'node:http';
 
 /**
@@ -182,3 +182,17 @@ export async function settle(page: Page) {
     }
   });
 }
+
+/** The words of a name that take more than one line: broken in the middle for want of room. */
+export const brokenWords = (name: Locator) =>
+  name.evaluate((box) => {
+    const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode()!;
+    return [...text.textContent!.matchAll(/\S+/g)]
+      .filter((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        return new Set([...range.getClientRects()].map((rect) => rect.top)).size > 1;
+      })
+      .map((word) => word[0]);
+  });
