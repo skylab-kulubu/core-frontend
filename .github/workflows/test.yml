@@ -69,6 +69,10 @@ jobs:
           else
             pnpm exec jest --ci "${coverage[@]}"
           fi
+      # The whole tree, warnings too, as the commit hook asks of the files it is given
+      - name: ESLint
+        if: ${{ !cancelled() }}
+        run: pnpm lint --max-warnings=0
       # The contract between the panel and its runtime modules (packages/panel-modul): types, tests,
       # build. A pull request that touches neither it nor the dependencies skips it.
       - name: Contract package
