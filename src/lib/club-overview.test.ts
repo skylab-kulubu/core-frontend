@@ -17,9 +17,9 @@ const alert = (code: string, value: number | null = null, since: string | null =
 it('writes each alert with the figure that raised it', () => {
   expect(alert('no_recent_meeting', 25)).toBe('25 gündür toplantı yok');
   expect(alert('no_recent_meeting')).toBe('Toplantı yok');
-  expect(alert('low_attendance', 0.55)).toBe('Devam %55');
+  expect(alert('low_attendance', 0.55)).toBe('Son 4 haftada devam %55');
   expect(alert('attendance_drop', 0.2)).toBe('Devam 20 puan düştü');
-  expect(alert('low_on_time', 0.4)).toBe('Zamanında teslim %40');
+  expect(alert('low_on_time', 0.4)).toBe('Son 4 haftada zamanında teslim %40');
   expect(alert('no_leader')).toBe('Lider yok');
   expect(alert('no_leader', null, '2026-11-30T21:00:00Z')).toBe('Liderin süresi doldu');
   expect(alert('no_status', 34)).toBe('Durum 34 gündür yazılmadı');

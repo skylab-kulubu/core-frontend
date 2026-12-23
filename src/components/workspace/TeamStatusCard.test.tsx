@@ -43,7 +43,9 @@ it('shows the last status, the ones before it on request, and what core counts n
   );
   expect(await screen.findByText('Vize haftası')).toBeInTheDocument();
   expect(screen.getByText('Riskli')).toBeInTheDocument();
-  expect(screen.getByRole('list', { name: 'Uyarılar' })).toHaveTextContent(/^Devam %50$/);
+  expect(screen.getByRole('list', { name: 'Uyarılar' })).toHaveTextContent(
+    /^Son 4 haftada devam %50$/,
+  );
   expect(screen.queryByText('İyi gidiyor')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Önceki durumlar (1)' }));
   expect(screen.getByText('İyi gidiyor')).toBeInTheDocument();
@@ -67,6 +69,9 @@ it('writes a new status, which becomes the last', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Durumu seç.');
   expect(api.write).not.toHaveBeenCalled();
   await user.click(screen.getByRole('radio', { name: 'Yolunda değil' }));
+  expect(screen.getByRole('textbox', { name: 'Not' })).toHaveAccessibleDescription(
+    'YK ve DK da görür, sonradan silinmez. Kişi adı ya da sağlık bilgisi yazma.',
+  );
   await user.type(screen.getByRole('textbox', { name: 'Not' }), ' Lider değişti ');
   await user.click(screen.getByRole('button', { name: 'Kaydet' }));
   await waitFor(() =>

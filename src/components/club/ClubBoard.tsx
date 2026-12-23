@@ -198,20 +198,6 @@ export function ClubBoard() {
               </option>
             ))}
           </Select>
-          <Select
-            aria-label="Hafta sayısı"
-            className="w-32"
-            value={String(weeks)}
-            onChange={(event) => setFilters({ weeks: Number(event.target.value) })}
-          >
-            {[...CLUB_WEEKS]
-              .sort((a, b) => a - b)
-              .map((count) => (
-                <option key={count} value={count}>
-                  {count} hafta
-                </option>
-              ))}
-          </Select>
         </div>
       </div>
 
@@ -227,12 +213,15 @@ export function ClubBoard() {
           aria-busy={loading}
         >
           <ClubFigures overview={overview} narrowed={Boolean(area)} />
-          <Charts
-            overview={overview}
-            compare={filters.compare}
-            onCompare={(id) => setFilters({ compare: toggleCompared(filters.compare, id) })}
-          />
-          <TeamOverviewList teams={overview.teams} />
+          <Charts overview={overview} filters={filters} onFilters={setFilters} />
+          <section aria-label="Ekipler" className="flex min-w-0 flex-col gap-2">
+            {isPast(overview.period, new Date()) ? (
+              <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>
+                Üye, son toplantı, durum ve uyarılar bugünkü; devam ve teslim seçilen dönemin.
+              </p>
+            ) : null}
+            <TeamOverviewList teams={overview.teams} />
+          </section>
         </div>
       )}
     </div>
@@ -241,12 +230,12 @@ export function ClubBoard() {
 
 function Charts({
   overview,
-  compare,
-  onCompare,
+  filters: { compare, weeks },
+  onFilters,
 }: {
   overview: ClubOverview;
-  compare: readonly string[];
-  onCompare: (id: string) => void;
+  filters: ClubFilters;
+  onFilters: (change: Partial<ClubFilters>) => void;
 }) {
   const { teams, club, period } = overview;
   // A Season none holds today counts nothing: only the statuses and the alerts are left
@@ -255,12 +244,36 @@ function Charts({
   }
   const compared = compare.map((id) => teams.find((row) => row.team.id === id));
   const full = compared.filter(Boolean).length >= COMPARED;
+  // A pick the board does not show (another area's, a closed Team) holds no place
+  const shown = compared.map((team) => team?.team.id ?? '');
   return (
     <>
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <ChartBoundary title="Ekiplere göre devam">
           <TeamAttendance teams={teams} average={club.attendance.rate} />
         </ChartBoundary>
+        <ChartBoundary title="Ekiplere göre teslim">
+          <TeamDeliveries teams={teams} />
+        </ChartBoundary>
+      </div>
+      <section aria-label="Haftalar" className="flex min-w-0 flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-foreground-strong text-sm font-semibold">Hafta hafta</h2>
+          <Select
+            aria-label="Hafta sayısı"
+            className="w-32"
+            value={String(weeks)}
+            onChange={(event) => onFilters({ weeks: Number(event.target.value) })}
+          >
+            {[...CLUB_WEEKS]
+              .sort((a, b) => a - b)
+              .map((count) => (
+                <option key={count} value={count}>
+                  {count} hafta
+                </option>
+              ))}
+          </Select>
+        </div>
         <ChartBoundary title="Devam eğilimi">
           <ClubTrend
             overview={overview}
@@ -283,7 +296,9 @@ function Charts({
                         key={team.id}
                         checked={checked}
                         disabled={full && !checked}
-                        onCheckedChange={() => onCompare(team.id)}
+                        onCheckedChange={() =>
+                          onFilters({ compare: toggleCompared(shown, team.id) })
+                        }
                       >
                         {workspaceTeamName(team)}
                       </MenuCheckboxItem>
@@ -294,11 +309,8 @@ function Charts({
             }
           />
         </ChartBoundary>
-      </div>
-      <TeamWeekHeatmap weeks={club.attendance.weeks} teams={teams} />
-      <ChartBoundary title="Ekiplere göre teslim">
-        <TeamDeliveries teams={teams} />
-      </ChartBoundary>
+        <TeamWeekHeatmap weeks={club.attendance.weeks} teams={teams} />
+      </section>
     </>
   );
 }
@@ -307,6 +319,8 @@ function Charts({
 function ClubFigures({ overview, narrowed }: { overview: ClubOverview; narrowed: boolean }) {
   const { teams, members, meetings, attendance, tasks } = overview.club;
   const past = isPast(overview.period, new Date());
+  // Core counts these three as of now in every period
+  const now = (hint: string) => (past ? `Bugün: ${hint.toLocaleLowerCase('tr')}` : hint);
   const change = changeText(attendance.change);
   const more = teams.active - teams.previouslyActive;
   const trend = attendance.weeks.flatMap((week) => (week.rate === null ? [] : [week.rate * 100]));
@@ -321,12 +335,12 @@ function ClubFigures({ overview, narrowed }: { overview: ClubOverview; narrowed:
           value={`${teams.active} / ${teams.total}`}
           delta={more ? `${more > 0 ? '+' : '−'}${Math.abs(more)}` : undefined}
           deltaTone={more > 0 ? 'positive' : 'negative'}
-          hint="Son 21 günde toplandı"
+          hint={now('Son 21 günde toplandı')}
         />
         <StatCard
           label="Aktif üye"
           value={`${members.active} / ${members.total}`}
-          hint="Son 28 gün"
+          hint={now('Son 28 gün')}
         />
         <StatCard label="Toplantı" value={meetings} hint="Dönemde kapanan" />
         <StatCard
@@ -342,7 +356,11 @@ function ClubFigures({ overview, narrowed }: { overview: ClubOverview; narrowed:
           value={percentText(tasks.rate)}
           hint={`${tasks.onTime} zamanında, ${tasks.late} geç, ${tasks.missing} eksik`}
         />
-        <StatCard label="Uyarılı ekip" value={`${teams.alerted} / ${teams.total}`} />
+        <StatCard
+          label="Uyarılı ekip"
+          value={`${teams.alerted} / ${teams.total}`}
+          hint={past ? 'Bugün' : undefined}
+        />
       </div>
     </section>
   );

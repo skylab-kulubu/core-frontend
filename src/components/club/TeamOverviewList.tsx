@@ -12,16 +12,14 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 const FIGURE = cn('text-secondary-foreground tabular-nums', TEXT_SECONDARY);
 
-function Alerts({ team }: { team: TeamOverview }) {
+/** Every alert in full: the line wraps, nothing waits behind a pointer. */
+function Alerts({ team, className }: { team: TeamOverview; className?: string }) {
   if (!team.alerts.length) return null;
   return (
-    <span
-      className={cn('text-warning flex min-w-0 items-center gap-1.5', TEXT_SECONDARY)}
-      title={team.alerts.map(alertText).join('\n')}
-    >
-      <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-      <span className="truncate">{team.alerts.map(alertText).join(' · ')}</span>
-    </span>
+    <p className={cn('text-warning flex min-w-0 items-start gap-1.5', TEXT_SECONDARY, className)}>
+      <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0 text-pretty">{team.alerts.map(alertText).join(' · ')}</span>
+    </p>
   );
 }
 
@@ -32,17 +30,21 @@ const COLUMNS: DataListColumn<TeamOverview>[] = [
     header: 'Ekip',
     sortValue: (row) => workspaceTeamName(row.team),
     cell: (row) => (
-      <DataListTitle
-        title={workspaceTeamName(row.team)}
-        subtitle={
-          <span className={TEXT_SECONDARY}>
-            {workspaceTeamName(row.area)} ·{' '}
-            {row.lastMeetingAt
-              ? `son toplantı ${daysAgo(row.lastMeetingAt, new Date())}`
-              : 'toplantı yok'}
-          </span>
-        }
-      />
+      <div className="min-w-0">
+        <DataListTitle
+          title={workspaceTeamName(row.team)}
+          subtitle={
+            <span className={TEXT_SECONDARY}>
+              {workspaceTeamName(row.area)} ·{' '}
+              {row.lastMeetingAt
+                ? `son toplantı ${daysAgo(row.lastMeetingAt, new Date())}`
+                : 'toplantı yok'}
+            </span>
+          }
+        />
+        {/* Until there is room for their own column */}
+        <Alerts team={row} className="mt-0.5 xl:hidden" />
+      </div>
     ),
   },
   {
@@ -100,7 +102,7 @@ const COLUMNS: DataListColumn<TeamOverview>[] = [
   {
     id: 'alerts',
     width: 'minmax(0,1fr)',
-    from: 'sm',
+    from: 'xl',
     header: 'Uyarılar',
     sortValue: (row) => row.alerts.length,
     cell: (row) => <Alerts team={row} />,

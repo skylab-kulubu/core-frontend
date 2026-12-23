@@ -96,9 +96,20 @@ describe('Ekibim', () => {
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({
       managedTeams: [],
       workspace: { mode: 'on', teams: [], clubOverview: true },
+      features: { clubOverview: true },
     });
     render(<MyTeamsPage />);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/teams/overview'));
+  });
+
+  it('stays with a core that has no club board yet', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      managedTeams: [],
+      workspace: { mode: 'on', teams: [], clubOverview: true },
+    });
+    render(<MyTeamsPage />);
+    expect(await screen.findByText('Ekibin yok')).toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it('lists a member’s Team workspaces with their role in each', async () => {

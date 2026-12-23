@@ -34,17 +34,17 @@ export function statusAuthor(update: Pick<StatusUpdate, 'author'>): string {
   return `${update.author.firstName} ${update.author.lastName}`.trim() || 'Adsız';
 }
 
-/** An alert in a few words, with the figure that raised it. */
+/** An alert in a few words, with the figure that raised it: the last four weeks', not the period's. */
 export function alertText({ code, value, since }: TeamAlert): string {
   switch (code) {
     case 'no_recent_meeting':
       return value === null ? 'Toplantı yok' : `${value} gündür toplantı yok`;
     case 'low_attendance':
-      return `Devam ${percentText(value)}`;
+      return `Son 4 haftada devam ${percentText(value)}`;
     case 'attendance_drop':
       return value === null ? 'Devam düştü' : `Devam ${Math.round(value * 100)} puan düştü`;
     case 'low_on_time':
-      return `Zamanında teslim ${percentText(value)}`;
+      return `Son 4 haftada zamanında teslim ${percentText(value)}`;
     case 'no_leader':
       return since ? 'Liderin süresi doldu' : 'Lider yok';
     case 'no_status':

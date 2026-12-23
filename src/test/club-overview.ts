@@ -74,7 +74,7 @@ export function clubOverview(over: Partial<ClubOverview> = {}): ClubOverview {
       teamOverview('weblab', 5, {
         status: statusUpdate(),
         alerts: [
-          { code: 'low_attendance', value: 0.5, threshold: 0.6, since: null },
+          { code: 'low_attendance', value: 0.45, threshold: 0.6, since: null },
           { code: 'no_leader', value: null, threshold: null, since: null },
         ],
       }),

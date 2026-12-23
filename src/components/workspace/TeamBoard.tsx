@@ -101,6 +101,9 @@ export function TeamBoard({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [seasonsRead, setSeasonsRead] = useState(false);
+  // What core counts against the whole Team now, kept while the board shows a Sub-team; null until
+  // a report says this core has statuses
+  const [alerts, setAlerts] = useState<TeamReport['alerts']>(null);
   const [named, setNamed] = useState<Pick<Season, 'id' | 'name'> | null>(null);
   const missing = useRef(onMissing);
   missing.current = onMissing;
@@ -136,6 +139,7 @@ export function TeamBoard({
       if (mine !== round.current) return;
       heldNow.current = { report, query, past: isPast(report.period, new Date()) };
       setHeld(heldNow.current);
+      if (report.alerts !== undefined) setAlerts((known) => report.alerts ?? known ?? []);
     } catch (cause) {
       if (mine !== round.current) return;
       heldNow.current = null;
@@ -223,12 +227,8 @@ export function TeamBoard({
 
   return (
     <section aria-label="Ekip panosu" className="flex min-w-0 flex-col gap-4">
-      {whole ? (
-        <TeamStatusCard
-          teamId={teamId}
-          canWrite={summary?.can.manage === true}
-          alerts={report?.alerts ?? []}
-        />
+      {whole && alerts ? (
+        <TeamStatusCard teamId={teamId} canWrite={summary?.can.manage === true} alerts={alerts} />
       ) : null}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {scopes.length > (whole ? 0 : 1) ? (

@@ -167,6 +167,27 @@ it('has the Team’s status on top, written by whom manages the whole Team', asy
   expect(teamStatusApi.list).not.toHaveBeenCalled();
 });
 
+it('keeps what core counts against the whole Team while a Sub-team is shown', async () => {
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  const alert = { code: 'no_leader', value: null, threshold: null, since: null };
+  api.report.mockResolvedValue(report({ alerts: [alert] }));
+  workspace('leader');
+  render(<MyTeamPage />);
+  expect(await screen.findByText('Lider yok')).toBeInTheDocument();
+  api.report.mockResolvedValue(report({ alerts: null }));
+  await user.click(screen.getByRole('button', { name: 'CV' }));
+  await waitFor(() => expect(api.report).toHaveBeenCalledTimes(2));
+  expect(await screen.findByText('Lider yok')).toBeInTheDocument();
+});
+
+it('asks no status of a core that has none', async () => {
+  api.report.mockResolvedValue(report({ alerts: undefined }));
+  workspace('leader');
+  render(<MyTeamPage />);
+  expect(await screen.findByText('Son 28 günde 9 aktif')).toBeInTheDocument();
+  expect(teamStatusApi.list).not.toHaveBeenCalled();
+});
+
 it('shows whoever reads the Team from above its board, nothing of their own', async () => {
   workspace('reader');
   const value = (useTeamWorkspace as jest.Mock)();

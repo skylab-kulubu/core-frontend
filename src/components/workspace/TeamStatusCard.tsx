@@ -2,7 +2,7 @@
 
 import { Button, Radio, RadioGroup, cn } from '@skylab-kulubu/skylcn-ui';
 import { TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
@@ -180,6 +180,7 @@ function StatusDrawer({
   const [form, setForm] = useState(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const hintId = useId();
   const dirty = useDirtySince(open, form);
   const notify = useNotify();
 
@@ -236,15 +237,21 @@ function StatusDrawer({
             <Radio key={status} value={status} label={statusFacts({ status }).label} />
           ))}
         </RadioGroup>
-        <label className="block space-y-1">
-          <FieldLabel>Not</FieldLabel>
-          <TextArea
-            rows={5}
-            maxLength={STATUS_NOTE_MAX}
-            value={form.note}
-            onChange={(event) => setForm({ ...form, note: event.target.value })}
-          />
-        </label>
+        <div className="space-y-1">
+          <label className="block space-y-1">
+            <FieldLabel>Not</FieldLabel>
+            <TextArea
+              rows={5}
+              aria-describedby={hintId}
+              maxLength={STATUS_NOTE_MAX}
+              value={form.note}
+              onChange={(event) => setForm({ ...form, note: event.target.value })}
+            />
+          </label>
+          <p id={hintId} className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+            YK ve DK da görür, sonradan silinmez. Kişi adı ya da sağlık bilgisi yazma.
+          </p>
+        </div>
         {error ? (
           <p role="alert" className="text-destructive text-sm">
             {error}

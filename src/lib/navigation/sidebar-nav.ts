@@ -32,7 +32,7 @@ export type SidebarNavigationContext = Readonly<{
    * işlerim, and Ekibim for its members too.
    */
   workspaceVisible?: boolean;
-  /** core's `workspace.clubOverview`: ADMIN, YK and DK read every Team side by side. */
+  /** ADMIN, YK and DK read every Team side by side, with a core that serves it (readsClubOverview). */
   clubOverviewVisible?: boolean;
   /**
    * core's `news` capabilities with the switch on: the person writes some Team's News, approves,

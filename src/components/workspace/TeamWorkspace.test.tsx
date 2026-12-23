@@ -115,11 +115,13 @@ describe('read from above (ADMIN, YK, DK)', () => {
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({
       managedTeams: [],
       workspace: { mode: 'on', teams: [], clubOverview: true },
+      features: { clubOverview: true },
     });
   }
 
   it('opens the workspace of a Team the reader is not in, with the role core gives', async () => {
     readsClub();
+    (workspacesApi.listPolls as jest.Mock).mockResolvedValue([]);
     (workspacesApi.summary as jest.Mock).mockResolvedValue({
       team: TEAM,
       role: 'reader',
@@ -133,6 +135,7 @@ describe('read from above (ADMIN, YK, DK)', () => {
       </TeamWorkspaceLayout>,
     );
     expect(await screen.findByText('çalışma alanı: reader')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Oylamalar' })).toBeInTheDocument();
     expect(screen.queryByTestId('group-workspace')).not.toBeInTheDocument();
   });
 

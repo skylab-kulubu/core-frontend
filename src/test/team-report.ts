@@ -53,6 +53,7 @@ export function report(over: Partial<TeamReport> = {}): TeamReport {
   return {
     team: TEAM,
     scope: null,
+    alerts: [],
     period: PERIOD,
     members: { total: 12, active: 9, activeSince: '2026-11-04T09:00:00Z' },
     attendance: {

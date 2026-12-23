@@ -72,7 +72,10 @@ const api = clubOverviewApi as jest.Mocked<typeof clubOverviewApi>;
 function reads(overview: boolean) {
   (useCapabilities as jest.Mock).mockReturnValue({
     status: 'ready',
-    data: { workspace: { mode: 'on', teams: [], clubOverview: overview } },
+    data: {
+      workspace: { mode: 'on', teams: [], clubOverview: overview },
+      features: { clubOverview: true },
+    },
   });
 }
 
@@ -107,7 +110,8 @@ it('shows the club’s figures, the charts and every Team with its status and al
   );
   expect(await screen.findByRole('figure', { name: 'Ekiplere göre teslim' })).toBeInTheDocument();
   expect(screen.getByText('Riskli')).toBeInTheDocument();
-  expect(screen.getByText('Devam %50 · Lider yok')).toBeInTheDocument();
+  // Under the Team's name, and in their own column where there is room
+  expect(screen.getAllByText('Son 4 haftada devam %45 · Lider yok')).toHaveLength(2);
   expect(screen.getAllByText(/son toplantı dün/)).toHaveLength(2);
   expect(screen.queryByRole('button', { name: 'Durumu güncelle' })).not.toBeInTheDocument();
 });
@@ -161,6 +165,28 @@ it('compares up to three Teams, each in its own place', async () => {
   await waitFor(() => expect(chart).toHaveTextContent('WEBLAB,AIRLAB'));
   // Only the drawing changed: core is not asked again
   expect(api.get).toHaveBeenCalledTimes(1);
+});
+
+it('does not count picks the board does not show against the three', async () => {
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  act(() => window.history.replaceState(null, '', '/teams/overview?compare=gone,old,airlab'));
+  render(<ClubOverviewPage />);
+  const chart = await screen.findByRole('figure', { name: 'Devam eğilimi' });
+  await user.click(within(chart).getByRole('button', { name: 'Ekip ekle' }));
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: 'WEBLAB' }));
+  await waitFor(() => expect(chart).toHaveTextContent('WEBLAB,-,AIRLAB'));
+});
+
+it('says which figures are today’s in a Season that is over', async () => {
+  const past = clubOverview();
+  api.get.mockResolvedValue(
+    clubOverview({ period: { ...past.period, seasonId: 's0', asOf: '2026-06-30T21:00:00Z' } }),
+  );
+  render(<ClubOverviewPage />);
+  const figures = await screen.findByRole('region', { name: 'Kulüp geneli' });
+  expect(figures).toHaveTextContent('Bugün: son 21 günde toplandı');
+  expect(figures).toHaveTextContent('Bugün: son 28 gün');
+  expect(screen.getByText(/durum ve uyarılar bugünkü/)).toBeInTheDocument();
 });
 
 it('shows the whole club when a link’s area is gone', async () => {
