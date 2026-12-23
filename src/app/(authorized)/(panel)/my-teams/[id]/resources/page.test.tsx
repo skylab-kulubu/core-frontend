@@ -124,6 +124,23 @@ it('opens a clean file through its own link, a scanned one not yet', async () =>
   expect(screen.getByText(/taranıyor/)).toBeInTheDocument();
 });
 
+it('says a file’s tab was blocked, and offers the file’s address', async () => {
+  workspace('member');
+  api.resources.mockResolvedValue([fileResource()]);
+  api.resourceLink.mockResolvedValue({
+    url: 'https://files.test/x',
+    expiresAt: new Date(Date.now() + 300_000).toISOString(),
+  });
+  const open = jest.spyOn(window, 'open').mockReturnValue(null);
+  render(<ResourcesPage />);
+  await userEvent.click(await screen.findByRole('button', { name: /CNN sunumu/ }));
+  expect(await screen.findByText('Sekme açılamadı.')).toBeInTheDocument();
+  expect(open).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole('button', { name: 'Dosyayı aç' }));
+  expect(open).toHaveBeenLastCalledWith('https://files.test/x', '_blank', 'noopener,noreferrer');
+  open.mockRestore();
+});
+
 async function openForm(kind: string) {
   await userEvent.click((await screen.findAllByRole('button', { name: 'Kaynak ekle' }))[0]);
   const drawer = within(await screen.findByRole('dialog', { name: 'Kaynak ekle' }));
