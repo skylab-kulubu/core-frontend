@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { TeamWorkspaceLayout, useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
 import { capabilitiesApi } from '@/lib/api/capabilities';
+import { ProblemError } from '@/lib/api/core';
 import { workspacesApi } from '@/lib/api/workspaces';
 import { itemsWithoutIcon } from '@/test/menu-icons';
 
@@ -14,7 +15,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/workspaces', () => ({
   ...jest.requireActual('@/lib/api/workspaces'),
-  workspacesApi: { summary: jest.fn() },
+  workspacesApi: { summary: jest.fn(), listPolls: jest.fn() },
 }));
 // The Group's own frame reads identity; here it only says which workspace pages it was given
 jest.mock('@/components/identity/group/GroupWorkspace', () => ({
@@ -55,6 +56,8 @@ function capabilities(role: string | null, led = false) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockPath = '/my-teams/airlab';
+  // A core without polls answers 404
+  (workspacesApi.listPolls as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
   (workspacesApi.summary as jest.Mock).mockResolvedValue({
     team: TEAM,
     role: 'member',
@@ -117,4 +120,46 @@ it('is the Group’s pages as before while the switch is off', async () => {
   expect(await screen.findByText('çalışma alanı yok')).toBeInTheDocument();
   expect(screen.getByTestId('group-workspace')).toHaveAttribute('data-work', '');
   expect(workspacesApi.summary).not.toHaveBeenCalled();
+});
+
+it('adds Oylamalar with a core that has polls', async () => {
+  (workspacesApi.listPolls as jest.Mock).mockResolvedValue([]);
+  capabilities('leader', true);
+  const view = render(
+    <TeamWorkspaceLayout>
+      <Probe />
+    </TeamWorkspaceLayout>,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId('group-workspace')).toHaveAttribute(
+      'data-work',
+      'Toplantılar,Görevler,Oylamalar',
+    ),
+  );
+  view.unmount();
+
+  capabilities('member');
+  render(
+    <TeamWorkspaceLayout>
+      <Probe />
+    </TeamWorkspaceLayout>,
+  );
+  expect((await screen.findAllByRole('link', { name: 'Oylamalar' }))[0]).toHaveAttribute(
+    'href',
+    '/my-teams/airlab/polls',
+  );
+  const menu = screen.getAllByRole('navigation', { name: 'Ekip' })[0];
+  expect(itemsWithoutIcon(menu)).toEqual([]);
+});
+
+it('does not refuse a poll opened by its address while core is asked', async () => {
+  (workspacesApi.listPolls as jest.Mock).mockReturnValue(new Promise(() => {}));
+  capabilities('member');
+  mockPath = '/my-teams/airlab/polls/p1';
+  render(
+    <TeamWorkspaceLayout>
+      <Probe />
+    </TeamWorkspaceLayout>,
+  );
+  expect(await screen.findByText('çalışma alanı: member')).toBeInTheDocument();
 });
