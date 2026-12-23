@@ -191,6 +191,69 @@ describe('CompetitionBoard', () => {
     expect(api.addEntrants).toHaveBeenCalledWith('c1', ['t1']);
   });
 
+  describe('when a picked person turns out to be an entrant already', () => {
+    const linus = {
+      ticketId: 't1',
+      displayName: 'Linus T',
+      ticketType: 'REGISTERED' as const,
+      checkedIn: true,
+      entrant: false,
+    };
+    const ken = { ...linus, ticketId: 't2', displayName: 'Ken T' };
+
+    async function addBoth() {
+      api.addEntrants.mockRejectedValue(
+        new ProblemError(409, 'Conflict', { code: 'ticket_taken' }),
+      );
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      await user.click(await screen.findByRole('button', { name: 'Katılımcı ekle' }));
+      const drawer = await screen.findByRole('dialog', { name: 'Katılımcı ekle' });
+      await user.click(await within(drawer).findByRole('checkbox', { name: /Linus T/ }));
+      await user.click(within(drawer).getByRole('checkbox', { name: /Ken T/ }));
+      await user.click(within(drawer).getByRole('button', { name: '2 kişiyi ekle' }));
+      return drawer;
+    }
+
+    it('reads the list again and clears the selection', async () => {
+      api.candidates
+        .mockResolvedValueOnce([linus, ken])
+        .mockResolvedValue([{ ...linus, entrant: true }, ken]);
+      const drawer = await addBoth();
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+        'Seçilenlerden biri zaten katılımcı; liste yenilendi, yeniden seç.',
+      );
+      expect(within(drawer).queryByText('Linus T')).not.toBeInTheDocument();
+      expect(within(drawer).getByRole('checkbox', { name: /Ken T/ })).not.toBeChecked();
+      expect(within(drawer).getByRole('button', { name: 'Kişi seç' })).toBeDisabled();
+    });
+
+    it('does not call the list renewed when it could not be read', async () => {
+      api.candidates
+        .mockResolvedValueOnce([linus, ken])
+        .mockRejectedValue(new ProblemError(500, 'Internal Server Error'));
+      const drawer = await addBoth();
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+        'Seçilenlerden biri zaten katılımcı; liste yenilenemedi. Kapatıp yeniden aç.',
+      );
+      expect(within(drawer).getByRole('button', { name: 'Kişi seç' })).toBeDisabled();
+    });
+  });
+
+  it('says a score history that could not be read, and reads it again', async () => {
+    api.entries
+      .mockRejectedValueOnce(new ProblemError(503, 'Service Unavailable'))
+      .mockResolvedValue([{ id: 'x1', entrantId: 'n1', points: 50, recordedAt: '2026-12-05' }]);
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('Puan yazılmadı')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tekrar dene' }));
+    expect(await screen.findByText('Ada Lovelace: 50')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('takes a written score back with its reason, writing none instead', async () => {
     api.revoke.mockResolvedValue({
       id: 'x1',
@@ -216,6 +279,44 @@ describe('CompetitionBoard', () => {
     expect(api.score).not.toHaveBeenCalled();
     // The table is read again: the row has no live score left
     await waitFor(() => expect(api.leaderboard).toHaveBeenCalledTimes(2));
+  });
+
+  it.each([
+    ['competition_conflict', 'Bu puan bu arada değişti ya da geri alındı; tablo yenilendi.'],
+    [undefined, 'Bu puan zaten geri alınmış; tablo yenilendi.'],
+    ['event_cancelled', 'Etkinlik iptal edilmiş.'],
+  ])('says why a score was not taken back: 409 %s', async (code, text) => {
+    api.revoke.mockRejectedValue(new ProblemError(409, 'Conflict', { code }));
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await user.click(await screen.findByRole('button', { name: 'Ada Lovelace: eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Puanı geri al…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.type(within(dialog).getByLabelText('Neden'), 'Yanlış kişi');
+    await user.click(within(dialog).getByRole('button', { name: 'Puanı geri al' }));
+    expect(await within(dialog).findByText(text)).toBeInTheDocument();
+  });
+
+  it('says the reason is missing in the cancel question, then core’s own refusal', async () => {
+    api.cancel.mockRejectedValue(
+      new ProblemError(400, 'Bad Request', {
+        code: 'competition_invalid',
+        fields: { reason: 'reason_too_long' },
+      }),
+    );
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'İptal et…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Yarışmayı iptal et' }));
+    expect(await within(dialog).findByText('Neden gerekli.')).toBeInTheDocument();
+    expect(api.cancel).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByLabelText('Neden'), 'Hava');
+    await user.click(within(dialog).getByRole('button', { name: 'Yarışmayı iptal et' }));
+    expect(
+      await within(dialog).findByText('Neden en çok 1000 karakter olabilir.'),
+    ).toBeInTheDocument();
   });
 
   it('offers no score menu to a row without a score, nor to who does not manage', async () => {

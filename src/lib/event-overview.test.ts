@@ -48,6 +48,8 @@ describe('eventReadiness', () => {
       '/events/e1/settings/general#kapak',
     );
     expect(items.find((item) => item.key === 'program')?.href).toBe('/events/e1/program');
+    // A form or an external link: the checklist names what both are
+    expect(items.find((item) => item.key === 'form')?.label).toBe('Kayıt yolu');
     // No limit on places and no certificate are choices, not gaps
     expect(items.map((item) => item.key)).toEqual([
       'date',
@@ -66,7 +68,7 @@ describe('eventReadiness', () => {
       ['Yer ekle', 'Ayarlar › Zaman ve yer'],
       ['Kapak ekle', 'Ayarlar › Genel'],
       ['Açıklama yaz', 'Ayarlar › Genel'],
-      ['Başvuru formu bağla', 'Katılımcılar › Kayıt ayarları'],
+      ['Kayıt yolu ekle', 'Katılımcılar › Kayıt ayarları'],
       ['Program ekle', 'Program'],
     ]);
   });
@@ -84,6 +86,19 @@ describe('eventReadiness', () => {
       3,
     );
     expect(items.every((item) => item.done)).toBe(true);
+  });
+
+  it('asks for a form only without one, an extra one and an external registration link', () => {
+    const formDone = (event: Partial<Parameters<typeof eventReadiness>[0]>) =>
+      eventReadiness({ id: 'e1', description: '', location: '', ...event }, 0).find(
+        (item) => item.key === 'form',
+      )?.done;
+    expect(formDone({ formUrl: '', extraFormUrls: [], externalRegistrationUrl: '' })).toBe(false);
+    expect(formDone({ formUrl: 'https://forms.example.test/x' })).toBe(true);
+    expect(
+      formDone({ extraFormUrls: [{ label: 'Mentor', url: 'https://forms.example.test/2' }] }),
+    ).toBe(true);
+    expect(formDone({ externalRegistrationUrl: 'https://forms.office.com/r/x' })).toBe(true);
   });
 });
 

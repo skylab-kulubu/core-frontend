@@ -8,7 +8,7 @@ import { StatusChip } from '@/components/chrome/StatusChip';
 import { useGroupWorkspace } from '@/components/identity/group/GroupWorkspace';
 import { identityApi, type TeamAuditRecord } from '@/lib/api/identity';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { auditActionLabel, auditOutcomeLabel } from '@/lib/group-page';
+import { auditActionLabel, auditByline, auditOutcomeLabel } from '@/lib/group-page';
 import { formatApplicantWhen } from '@/lib/tickets-ui';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -79,7 +79,7 @@ export function GroupAudit() {
             title={`${auditActionLabel(row.action)}${row.target?.displayName ? `: ${row.target.displayName}` : ''}`}
             subtitle={
               <span className={TEXT_SECONDARY}>
-                {[row.actor?.displayName || 'Sistem', where].filter(Boolean).join(' · ')}
+                {[auditByline(row), where].filter(Boolean).join(' · ')}
               </span>
             }
           />

@@ -1,3 +1,4 @@
+import type { PanelModule } from '@/lib/modules/registry';
 import { coreFetch } from './core';
 
 /**
@@ -13,6 +14,8 @@ export type ShellApp = {
   icon?: string;
   /** The app's address in this deployment. */
   url: string;
+  /** Its admin pages as a module the panel loads; core sends it only to who may open the app. */
+  module?: PanelModule;
 };
 
 /** How long the launcher waits for core before it keeps the consoles it had. */

@@ -1,6 +1,18 @@
 'use client';
 
-import { DoorOpen, Mail } from 'lucide-react';
+import {
+  Award,
+  ClipboardList,
+  DoorOpen,
+  FileText,
+  Gift,
+  LayoutDashboard,
+  Mail,
+  Settings2,
+  Trophy,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Command, CommandBar, CommandMenu } from '@/components/chrome/object-page/CommandBar';
 import { ObjectPage, ObjectPageHeader } from '@/components/chrome/object-page/ObjectPage';
@@ -27,6 +39,19 @@ export const EVENT_TAB_LABELS: Record<EventTab, string> = {
   certificates: 'Sertifikalar',
   content: 'Dosyalar',
   raffles: 'Çekiliş',
+};
+
+/** The icon before each page's name in the menu; the one the panel draws for it elsewhere. */
+const EVENT_TAB_ICONS: Record<EventTab, LucideIcon> = {
+  overview: LayoutDashboard,
+  participants: Users,
+  program: ClipboardList,
+  checkin: DoorOpen,
+  competition: Trophy,
+  emails: Mail,
+  certificates: Award,
+  content: FileText,
+  raffles: Gift,
 };
 
 /** The menu's one item for the event's own settings; its pages are tabs on the page. */
@@ -117,6 +142,7 @@ export function EventShell({
   const item = (tab: EventTab) => ({
     href: eventTabHref(event.id, tab),
     label: EVENT_TAB_LABELS[tab],
+    icon: EVENT_TAB_ICONS[tab],
     badge: pages.counts[tab],
   });
   const sections = [
@@ -135,7 +161,7 @@ export function EventShell({
     },
     {
       items: pages.settings
-        ? [{ href: eventSettingsHref(event.id), label: EVENT_SETTINGS_LABEL }]
+        ? [{ href: eventSettingsHref(event.id), label: EVENT_SETTINGS_LABEL, icon: Settings2 }]
         : [],
     },
   ].filter((section) => section.items.length > 0);

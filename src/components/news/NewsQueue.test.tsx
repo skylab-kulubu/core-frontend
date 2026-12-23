@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import React from 'react';
-import NewsQueuePage from '@/app/(authorized)/news/queue/page';
+import NewsQueuePage from '@/app/(authorized)/(panel)/news/queue/page';
 import { newsApi, type NewsCapabilities, type NewsSummary } from '@/lib/api/news';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
 

@@ -30,6 +30,19 @@ describe('EventListPanel', () => {
     expect(screen.getByText('Eksikler')).toBeInTheDocument();
   });
 
+  it('names the missing way to register, gone with an external registration link', () => {
+    const { rerender } = render(<EventListPanel event={event} canEdit />);
+    expect(screen.getByText('Kayıt yolu')).toBeInTheDocument();
+    rerender(
+      <EventListPanel
+        event={{ ...event, externalRegistrationUrl: 'https://forms.office.com/r/x' }}
+        canEdit
+      />,
+    );
+    expect(screen.getByText('Eksikler')).toBeInTheDocument();
+    expect(screen.queryByText('Kayıt yolu')).not.toBeInTheDocument();
+  });
+
   it('links nowhere for an archived Event: its pages answer 404', () => {
     render(<EventListPanel event={event} canEdit archived />);
     expect(screen.getByText('YTÜ')).toBeInTheDocument();

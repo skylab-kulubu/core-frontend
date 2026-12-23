@@ -322,10 +322,7 @@ describe('coreProblemMessage for any core refusal', () => {
     );
   });
 
-  it("says core's own English titles without a code in Turkish", () => {
-    expect(coreProblemMessage(new ProblemError(409, 'Ambiguous Match'), 'x')).toBe(
-      'Bu adla birden fazla kayıt var; e-posta ile dene.',
-    );
+  it('says the mail list titles of a core without their codes in Turkish', () => {
     expect(coreProblemMessage(new ProblemError(422, 'No mail recipients'), 'x')).toBe(
       'E-posta gönderilecek alıcı yok.',
     );
@@ -419,6 +416,111 @@ describe('coreProblemMessage for any core refusal', () => {
     ['reserved_name', 422, 'Bu grup adı ayrılmış; başka bir ad seç.'],
     ['name_taken', 409, 'Bu ad başka bir grupta ya da kayıtta kullanılıyor; başka bir ad seç.'],
     ['privileged_root', 409, 'Bu grubun adı değiştirilemez: üyelerinin yönetim yetkisi değişirdi.'],
+    ['ticket_status_unavailable', 503, 'Bilet durumuna şu an ulaşılamıyor; yöneticiye haber ver.'],
+    ['ticket_query_required', 400, 'Aramak için e-posta ya da kişi gerekli.'],
+    ['request_key_too_long', 400, 'İstek geçersiz; sayfayı yenileyip tekrar dene.'],
+    ['user_id_invalid', 400, 'Kişi geçersiz; listeden yeniden seç.'],
+    ['already_checked_in', 409, 'Bu kişi bu oturuma zaten girmiş.'],
+    ['ambiguous_match', 409, 'Birden fazla bilet eşleşti; bilet koduyla dene.'],
+    ['door_query_required', 400, 'Ad, e-posta ya da bilet kodu yaz.'],
+    ['door_target_invalid', 400, 'Kişi geçersiz; listeden yeniden seç.'],
+    ['session_not_in_event', 400, 'Bu bilet oturumun etkinliğine ait değil.'],
+    ['skypass_qr_expired', 401, 'SkyPass kodunun süresi dolmuş; karttaki yeni kodu okut.'],
+    [
+      'skypass_wallet_code_used',
+      409,
+      'Bu SkyPass kodu kullanılmış; bir dakika içinde çıkan yeni kodu okut.',
+    ],
+    [
+      'media_name_invalid',
+      400,
+      'Dosya adında geçersiz karakter var; dosyayı yeniden adlandırıp yükle.',
+    ],
+    ['media_busy', 503, 'Sunucu şu an başka görselleri işliyor; biraz sonra tekrar yükle.'],
+    [
+      'private_media_unavailable',
+      503,
+      'Dosya deposuna şu an ulaşılamıyor; biraz sonra tekrar dene.',
+    ],
+    [
+      'ticket_image_invalid',
+      400,
+      'Bilet görseli geçersiz: görseli yeniden seç, seçili alan görselin içinde kalsın.',
+    ],
+    ['raffle_directory_unavailable', 503, 'Üye listesi okunamadı; biraz sonra tekrar dene.'],
+    ['event_status_invalid', 400, 'Yeni etkinlik yalnız taslak ya da yayında oluşturulur.'],
+    ['feedback_mode_invalid', 400, 'Geri bildirim seçimi geçersiz; listeden yeniden seç.'],
+    ['entry_mode_invalid', 400, 'Kapı düzeni geçersiz; listeden yeniden seç.'],
+    ['copy_fields_required', 400, 'Ad ve başlangıç gerekli.'],
+    [
+      'event_list_filter_invalid',
+      400,
+      'Etkinlik filtresi geçersiz; filtreleri temizleyip tekrar dene.',
+    ],
+    ['no_mail_recipients', 422, 'E-posta gönderilecek alıcı yok.'],
+    ['mail_unavailable', 503, 'E-posta gönderimi şu an kullanılamıyor; yöneticiye haber ver.'],
+    [
+      'mail_upstream_refused',
+      502,
+      'E-posta listesi oluşturulamadı. Biraz sonra tekrar dene; sürerse yöneticiye haber ver.',
+    ],
+    ['ticket_id_required', 400, 'Sertifika verilecek kişiyi seç.'],
+    ['ticket_invalid', 400, 'Bu bilete sertifika verilemez; sayfayı yenileyip kişiyi yeniden seç.'],
+    [
+      'attendance_rule_required',
+      400,
+      'Önce sertifika kuralını seç; kural "Yok" iken sertifika üretilmez.',
+    ],
+    [
+      'resend_scope_invalid',
+      400,
+      'Kimlere yeniden gönderileceği seçilmedi; sayfayı yenileyip tekrar dene.',
+    ],
+    [
+      'certificate_mail_unavailable',
+      503,
+      'Sertifika postası şu an gönderilemiyor; yöneticiye haber ver.',
+    ],
+    [
+      'certificate_queue_unavailable',
+      503,
+      'Sertifika üretimi şu an kullanılamıyor; yöneticiye haber ver.',
+    ],
+    [
+      'certificate_templates_unavailable',
+      503,
+      'Sertifika şablonları şu an kullanılamıyor; yöneticiye haber ver.',
+    ],
+    [
+      'certificate_fonts_unavailable',
+      503,
+      'Sertifika yazı tipleri şu an kullanılamıyor; yöneticiye haber ver.',
+    ],
+    ['template_from_invalid', 400, 'Başlangıç şablonu geçersiz; listeden yeniden seç.'],
+    ['template_id_required', 400, 'Şablon seç.'],
+    ['template_binding_invalid', 400, 'Bu şablon burada kullanılamaz; başka bir şablon seç.'],
+    ['binding_scope_invalid', 400, 'Şablon yalnız etkinliğe, ekibe ya da kulübe atanır.'],
+    [
+      'binding_scope_key_invalid',
+      400,
+      'Şablonun atanacağı ekip ya da etkinlik geçersiz; yeniden seç.',
+    ],
+    ['competition_status', 409, 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.'],
+    ['competition_conflict', 409, 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.'],
+    ['score_changed', 409, 'Bu arada başka biri puanı değiştirdi; sayfayı yenile.'],
+    ['ticket_taken', 409, 'Seçilenlerden biri zaten katılımcı; sayfayı yenileyip yeniden seç.'],
+    ['own_entrant', 403, 'Kendi puanını yazamazsın; başka bir yönetici yazar.'],
+    ['own_competitor', 403, 'Kendi puanını yazamazsın; başka bir yönetici yazar.'],
+    ['reason_required', 400, 'Neden gerekli.'],
+    ['invalid_points', 400, 'Puan en çok üç ondalıklı bir sayı olmalı.'],
+    ['missing_field', 400, 'Katılımcı ve puan gerekli.'],
+    ['unknown_entrant', 400, 'Bu kişi artık yarışmanın katılımcısı değil; sayfayı yenile.'],
+    ['unknown_stage', 400, 'Yarışmanın bu aşaması bulunamadı; sayfayı yenile.'],
+    [
+      'competitor_exists',
+      409,
+      'Bu kişinin zaten yarışmacı kaydı var; "Eski yarışmacı kayıtları" listesinden aç. Listede yoksa silinmiştir; yöneticiye haber ver.',
+    ],
   ])('says %s in Turkish', (code, status, message) => {
     expect(
       coreProblemMessage(
@@ -427,6 +529,243 @@ describe('coreProblemMessage for any core refusal', () => {
       ),
     ).toBe(message);
   });
+});
+
+describe('coreProblemMessage with what core says to fix', () => {
+  it.each<[string, number, Record<string, unknown>, string]>([
+    ['invalid_id', 400, { param: 'eventId' }, 'Bağlantı geçersiz (etkinlik); listeden yeniden aç.'],
+    ['invalid_id', 400, { param: 'checkInId' }, 'Bağlantı geçersiz; listeden yeniden aç.'],
+    [
+      'invalid_query',
+      400,
+      { param: 'template' },
+      'Seçim geçersiz (şablon); sayfayı yenileyip tekrar dene.',
+    ],
+    [
+      'invalid_query',
+      400,
+      { param: 'lifecycle' },
+      'Seçim geçersiz; sayfayı yenileyip tekrar dene.',
+    ],
+    [
+      'invalid_body',
+      400,
+      {},
+      'Gönderilen bilgiler okunamadı; alanları denetle, sürerse sayfayı yenile.',
+    ],
+    [
+      'body_too_large',
+      413,
+      { max: 16384 },
+      'Gönderilen bilgiler çok uzun (en çok 16 KB); kısaltıp tekrar dene.',
+    ],
+    ['body_too_large', 413, {}, 'Gönderilen bilgiler çok uzun; kısaltıp tekrar dene.'],
+    ['cancel_reason_too_long', 400, { max: 500 }, 'İptal açıklaması en çok 500 karakter olabilir.'],
+    ['field_required', 400, { field: 'location' }, 'Konum gerekli.'],
+    ['field_required', 400, { field: 'ownerTeam' }, 'Sahip ekip gerekli.'],
+    ['field_required', 400, { field: 'newField' }, 'Zorunlu bir alan boş; alanları denetle.'],
+    [
+      'field_not_nullable',
+      400,
+      { field: 'ranked' },
+      '"Sıralamalı" ayarı boş gönderildi; sayfayı yenileyip tekrar kaydet.',
+    ],
+    [
+      'field_not_nullable',
+      400,
+      { field: 'newField' },
+      'Bir ayar boş gönderildi; sayfayı yenileyip tekrar kaydet.',
+    ],
+    [
+      'walk_in_rate_limited',
+      429,
+      { retryAfterSeconds: 240 },
+      'Çok fazla kayıt; 4 dakika sonra dene.',
+    ],
+    ['walk_in_rate_limited', 429, {}, 'Çok fazla kayıt; biraz sonra dene.'],
+    [
+      'guest_apply_rate_limited',
+      429,
+      { retryAfterSeconds: 30 },
+      'Çok fazla kayıt; 30 saniye sonra dene.',
+    ],
+    [
+      'skypass_wallet_rate_limited',
+      429,
+      { retryAfterSeconds: 60 },
+      'Bu SkyPass ile çok fazla yanlış kod okundu; 1 dakika sonra dene.',
+    ],
+    [
+      'certificate_rule_invalid',
+      400,
+      { reason: 'unknown_rule' },
+      'Sertifika kuralı geçersiz; listeden yeniden seç.',
+    ],
+    [
+      'certificate_rule_invalid',
+      400,
+      { reason: 'min_count_too_low' },
+      'Sertifika için en az 1 oturum istenmeli.',
+    ],
+    [
+      'certificate_rule_invalid',
+      400,
+      { reason: 'ratio_read_only' },
+      'Oran kuralı artık seçilemez; "Oturum sayısı" kuralını seç.',
+    ],
+    [
+      'certificate_rule_invalid',
+      400,
+      { reason: 'ratio_out_of_range' },
+      "Katılım oranı 0'dan büyük, en çok 1 olmalı.",
+    ],
+    [
+      'certificate_flags_invalid',
+      400,
+      { reason: 'missing_flag' },
+      'Bir oturumun Sayılır ya da Zorunlu işareti eksik; sayfayı yenileyip tekrar kaydet.',
+    ],
+    [
+      'certificate_flags_invalid',
+      400,
+      { reason: 'required_not_counted' },
+      'Zorunlu oturum sayılmalı.',
+    ],
+    [
+      'session_list_invalid',
+      400,
+      { reason: 'duplicate_id' },
+      'Bir oturum listede iki kez var; sayfayı yenileyip tekrar kaydet.',
+    ],
+    [
+      'session_list_invalid',
+      400,
+      { reason: 'invalid_session' },
+      'Listedeki bir oturum silinmiş ya da başka bir etkinliğe ait; sayfayı yenileyip tekrar kaydet.',
+    ],
+    ['competition_invalid', 400, { reason: 'name_required' }, 'Ad gerekli.'],
+    ['competition_invalid', 400, { reason: 'name_too_long' }, 'Ad en çok 200 karakter olabilir.'],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'description_too_long' },
+      'Açıklama en çok 5000 karakter olabilir.',
+    ],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'reason_too_long' },
+      'Neden en çok 1000 karakter olabilir.',
+    ],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'team_mode_unavailable' },
+      'Takımlı yarışma henüz açılamıyor; bireysel yarışma oluştur.',
+    ],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'entrant_mode_invalid' },
+      'Katılım biçimi geçersiz; sayfayı yenileyip tekrar dene.',
+    ],
+    ['competition_invalid', 400, { reason: 'ticket_list_empty' }, 'Önce kişi seç.'],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'too_many_tickets' },
+      'Tek seferde en çok 500 kişi eklenir; bölerek ekle.',
+    ],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'ticket_id_required' },
+      'Seçim geçersiz; sayfayı yenileyip kişileri yeniden seç.',
+    ],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'duplicate_ticket' },
+      'Aynı kişi iki kez seçilmiş; sayfayı yenileyip yeniden seç.',
+    ],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'ticket_invalid' },
+      'Seçilenlerden birinin bu etkinlikte geçerli bileti yok; sayfayı yenileyip yeniden seç.',
+    ],
+    ['competition_invalid', 400, { reason: 'stage_not_manual' }, 'Bu aşamaya elle puan yazılmaz.'],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'candidate_query_too_long' },
+      'Arama en çok 100 karakter olabilir.',
+    ],
+    [
+      'certificate_rule_invalid',
+      400,
+      { reason: 'new_reason' },
+      'Sertifika kuralı geçersiz; kuralı denetle.',
+    ],
+    ['certificate_flags_invalid', 400, {}, 'Oturumların Sayılır ve Zorunlu işaretlerini denetle.'],
+    [
+      'session_list_invalid',
+      400,
+      { reason: 'id_required' },
+      'Oturum listesi geçersiz; sayfayı yenileyip tekrar kaydet.',
+    ],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'invalid_input' },
+      'Yarışma bilgileri geçersiz; alanları denetleyip tekrar dene.',
+    ],
+  ])('words %s (%i) %j', (code, status, fields, message) => {
+    expect(coreProblemMessage(problem(status, code, fields), 'x')).toBe(message);
+  });
+});
+
+/**
+ * The codes of core docs/problem-codes.md on the routes the panel calls. A new code there is added
+ * here first: without a sentence of its own it would read as its bare status.
+ */
+const DOCUMENTED: Record<number, string> = {
+  400: `
+    invalid_id invalid_body invalid_query
+    field_required field_not_nullable event_status_invalid feedback_mode_invalid entry_mode_invalid
+    copy_fields_required cancel_reason_too_long
+    certificate_rule_invalid certificate_flags_invalid session_list_invalid
+    ticket_id_required ticket_invalid attendance_rule_required resend_scope_invalid
+    template_from_invalid template_id_required template_binding_invalid binding_scope_invalid
+    binding_scope_key_invalid
+    competition_invalid reason_required invalid_points missing_field unknown_entrant unknown_stage
+    guest_fields_required door_query_required door_target_invalid session_not_in_event
+    request_key_too_long ticket_query_required user_id_invalid email_invalid phone_invalid
+    grade_invalid university_too_long department_too_long`,
+  403: 'own_competitor own_entrant event_closed session_closed',
+  409: `
+    competitor_exists account_not_active event_archived event_not_published event_cancelled
+    competition_conflict competition_status ticket_taken score_changed
+    already_checked_in ambiguous_match ticket_cancelled ticket_waitlisted event_full
+    ticket_notification_off ticket_holder_erased ticket_checked_in ticket_in_competition
+    event_ended registration_closed`,
+  413: 'body_too_large import_too_large import_too_many_rows',
+  422: 'no_mail_recipients',
+  429: 'walk_in_rate_limited ticket_resend_rate_limited resend_too_soon',
+  502: 'mail_upstream_refused',
+  503: 'mail_unavailable certificate_mail_unavailable',
+};
+
+it.each(
+  Object.entries(DOCUMENTED).flatMap(([status, codes]) =>
+    codes
+      .trim()
+      .split(/\s+/)
+      .map((code): [string, number] => [code, Number(status)]),
+  ),
+)('has a sentence of its own for %s (%i)', (code, status) => {
+  const unknown = coreProblemMessage(problem(status, 'a_code_the_panel_does_not_know'), 'x');
+  expect(coreProblemMessage(problem(status, code), 'x')).not.toBe(unknown);
 });
 
 describe('coreProblemMessage for the role rules', () => {

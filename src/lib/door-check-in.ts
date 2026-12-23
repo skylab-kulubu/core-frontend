@@ -172,7 +172,7 @@ export type ScanRefusal = { kind: 'already' | 'refused'; title: string; text: st
  * core's 409s on the door's ways in (core handlers ticketError): `already_checked_in` (a bare
  * 409 from a core before that code) means "already in"; `ticket_cancelled` and
  * `ticket_waitlisted` refuse a Ticket that is not active (core docs/ticket-cancellation.md);
- * `ambiguous_match` (title `Ambiguous Match` before the code; resolve by name) found two people.
+ * `ambiguous_match` (resolve by name or e-mail) found more than one Ticket.
  * Null for any other answer, and for a 409 whose code the door does not know (a refusal).
  */
 export function doorConflict(error: unknown): ScanRefusal | null {
@@ -196,7 +196,7 @@ export function doorConflict(error: unknown): ScanRefusal | null {
       };
     }
     case 'ambiguous_match':
-      return { kind: 'refused', title: 'Birden fazla kişi', text: coreProblemMessage(error) };
+      return { kind: 'refused', title: 'Birden fazla bilet', text: coreProblemMessage(error) };
     case 'already_checked_in':
     case undefined:
       break;
@@ -207,15 +207,12 @@ export function doorConflict(error: unknown): ScanRefusal | null {
         text: coreProblemMessage(error, 'Giriş yazılamadı'),
       };
   }
-  if (error.title === 'Ambiguous Match') {
-    return { kind: 'refused', title: 'Birden fazla kişi', text: coreProblemMessage(error) };
-  }
   return { kind: 'already', title: 'Zaten girmiş', text: ALREADY_CHECKED_IN[409] };
 }
 
 /**
  * What a refused scan says (core docs/ticket-qr.md): already in, a cancelled or waitlisted
- * ticket, another event's ticket, an expired, renewed or foreign code, a closed session. Never null: anything else is "Okunamadı"
+ * ticket, another event's ticket, an expired (Ticket or SkyPass), renewed or foreign code, a closed session. Never null: anything else is "Okunamadı"
  * with core's reason.
  */
 export function scanRefusal(error: unknown): ScanRefusal {
@@ -236,7 +233,7 @@ export function scanRefusal(error: unknown): ScanRefusal {
     return { ...conflict, text: 'Bu bilet bu oturumda daha önce okundu.' };
   }
   if (conflict) return conflict;
-  if (status === 404) {
+  if (status === 404 || code === 'session_not_in_event') {
     return {
       kind: 'refused',
       title: 'Bu etkinliğin bileti değil',
@@ -248,6 +245,9 @@ export function scanRefusal(error: unknown): ScanRefusal {
   }
   if (code === 'ticket_qr_superseded') {
     return { kind: 'refused', title: 'Bilet yenilenmiş', text: 'Kişi son postadaki bileti açsın.' };
+  }
+  if (code === 'skypass_qr_expired') {
+    return { kind: 'refused', title: 'Kodun süresi dolmuş', text: 'SkyPass’teki yeni kodu okut.' };
   }
   if (status === 401) {
     return { kind: 'refused', title: 'Geçersiz bilet', text: 'Bu kod bir SKY LAB bileti değil.' };

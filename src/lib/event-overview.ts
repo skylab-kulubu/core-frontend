@@ -9,6 +9,7 @@ import {
   eventTabHref,
   withCard,
 } from '@/lib/event-workspace';
+import { lacksForm } from '@/lib/events-view';
 import { hasCheckIn } from '@/lib/roster-insights';
 import { percentWithEnding } from '@/lib/text/turkish-number';
 
@@ -27,13 +28,20 @@ export type ReadinessItem = {
 
 /**
  * What the event has and lacks, in the order an organizer fills them: date and
- * place, cover and description, the application form and a programme. No limit
+ * place, cover and description, the way to register and a programme. No limit
  * on places and no certificate are choices, not gaps: the essentials show them.
  */
 export function eventReadiness(
   event: Pick<
     CoreEvent,
-    'id' | 'startDate' | 'location' | 'coverImageUrl' | 'description' | 'formUrl'
+    | 'id'
+    | 'startDate'
+    | 'location'
+    | 'coverImageUrl'
+    | 'description'
+    | 'formUrl'
+    | 'extraFormUrls'
+    | 'externalRegistrationUrl'
   >,
   sessionCount: number,
 ): ReadinessItem[] {
@@ -76,10 +84,11 @@ export function eventReadiness(
     },
     {
       key: 'form',
-      label: 'Başvuru formu',
-      todo: 'Başvuru formu bağla',
+      // A form or an external registration link: either is how people register
+      label: 'Kayıt yolu',
+      todo: 'Kayıt yolu ekle',
       where: 'Katılımcılar › Kayıt ayarları',
-      done: Boolean(event.formUrl),
+      done: !lacksForm(event),
       href: withCard(eventRegistrationSettingsHref(event.id), EVENT_CARDS.registrationForm),
     },
     {

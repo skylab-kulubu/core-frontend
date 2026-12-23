@@ -1,4 +1,13 @@
 import type { SideNavSection } from '@skylab-kulubu/skylcn-ui';
+import {
+  Crown,
+  History,
+  LayoutDashboard,
+  LayoutGrid,
+  Settings2,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import type { Person, TeamAuditRecord, TeamLeader } from '@/lib/api/identity';
 import type { ManagementTerm } from '@/lib/api/management-memberships';
 import { isLeaderGroupPath, isPrivileged, isTeamGroupPath } from '@/lib/auth/groups';
@@ -14,6 +23,16 @@ export const GROUP_SECTION_LABELS: Record<GroupSection, string> = {
   roles: 'Uygulama rolleri',
   settings: 'Ayarlar',
   audit: 'Denetim kaydı',
+};
+
+/** The icon before each page's name in the menu; the one the panel draws for it elsewhere. */
+export const GROUP_SECTION_ICONS: Record<GroupSection, LucideIcon> = {
+  overview: LayoutDashboard,
+  members: Users,
+  leaders: Crown,
+  roles: LayoutGrid,
+  settings: Settings2,
+  audit: History,
 };
 
 const SEGMENTS: Record<Exclude<GroupSection, 'overview'>, string> = {
@@ -76,7 +95,7 @@ export type GroupPages = {
 };
 
 /** A page of a Team's workspace beside the Group's own pages (Toplantılar, …). */
-export type WorkspacePage = { href: string; label: string; badge?: number };
+export type WorkspacePage = { href: string; label: string; icon: LucideIcon; badge?: number };
 
 /**
  * The Group's menu: its overview, then the Team workspace's pages when it has one, then its
@@ -91,6 +110,7 @@ export function groupMenuSections(
   const item = (section: GroupSection) => ({
     href: groupSectionHref(base, id, section),
     label: GROUP_SECTION_LABELS[section],
+    icon: GROUP_SECTION_ICONS[section],
     badge: pages.counts[section],
   });
   return [
@@ -197,6 +217,7 @@ const AUDIT_ACTIONS: Record<string, string> = {
   'team.create': 'Grup açıldı',
   'team.delete': 'Grup silindi',
   'team.code': 'Kod değişti',
+  'team.profile': 'Ekip bilgileri değişti',
   'team.move': 'Taşındı',
   'group.attributes': 'Ayarlar değişti',
   'group.roles': 'Roller değişti',
@@ -208,10 +229,80 @@ const AUDIT_ACTIONS: Record<string, string> = {
   'co_organizer.add': 'Ortak düzenleyen eklendi',
   'co_organizer.remove': 'Ortak düzenleyen çıkarıldı',
   'co_organizer.change': 'Ortak düzenleyen ayarı değişti',
+  'ticket.resend': 'Bilet yeniden gönderildi',
+  'ticket.link.renew': 'Bilet bağlantısı yenilendi',
+  'ticket.cancel': 'Bilet iptal edildi',
+  'ticket.restore': 'Bilet iptali geri alındı',
+  'ticket.promote': 'Bilet öne alındı',
+  'ticket.import': 'Katılımcılar eklendi',
+  'ticket.import.preview': 'İçe aktarma önizlendi',
+  'ticket.walk_in': 'Kapıda kayıt yapıldı',
+  'ticket.export': 'Rapor indirildi',
+  'raffle.draw': 'Çekiliş yapıldı',
+  'raffle.forfeit': 'Çekilişte yedek çağrıldı',
+  'user.enable': 'Hesap açıldı',
+  'user.disable': 'Hesap kapatıldı',
+  'user.password.set': 'Geçici parola verildi',
+  'user.password.mail': 'Parola sıfırlama e-postası gönderildi',
+  'user.email.change': 'E-posta değişti',
+  'user.email.verify': 'E-posta doğrulandı',
+  'user.email.mail': 'Doğrulama e-postası gönderildi',
+  'user.email.primary': 'Birincil adres değişti',
+  'user.required_actions': 'Girişte istenenler değişti',
+  'user.credential.remove': 'Giriş yöntemi kaldırıldı',
+  'user.idp.unlink': 'Hesap bağlantısı kaldırıldı',
+  'user.lockout.clear': 'Hesap kilidi açıldı',
+  'user.profile': 'Profil değişti',
+  'user.roles': 'Kişinin rolleri değişti',
+  'keycloak.client': 'Uygulama ayarı değişti',
+  'keycloak.role': 'Rol tanımı değişti',
 };
 
 export function auditActionLabel(action: string): string {
-  return AUDIT_ACTIONS[action] ?? action;
+  return AUDIT_ACTIONS[action] ?? `Başka bir değişiklik (${action})`;
+}
+
+/** Who made a change when core knows no name for them, from what allowed it (the row's basis). */
+const AUDIT_BASES: Record<string, string> = {
+  privileged: 'Yönetici',
+  leader: 'Lider',
+  none: 'Yetkisiz kişi',
+  system: 'Sistem',
+  event_editor: 'Etkinliği düzenleyen',
+  door_staff: 'Kapı görevlisi',
+  // A service account, or a person core has never seen: the row does not say which
+  console: 'Adsız hesap',
+};
+
+/** What signed in to Keycloak for a console row: its own administrators' realm, or an automation. */
+const KEYCLOAK_ADMINS = 'keycloak:master';
+const KEYCLOAK_AUTOMATION = 'keycloak:reconcile';
+
+export function auditActorLabel(actor: TeamAuditRecord['actor']): string {
+  if (actor?.displayName) return actor.displayName;
+  if (actor?.client === KEYCLOAK_AUTOMATION) return 'Sistem';
+  if (actor?.client === KEYCLOAK_ADMINS) return 'Yönetici hesabı';
+  return AUDIT_BASES[actor?.basis ?? ''] ?? 'Bilinmeyen kişi';
+}
+
+/** Where a change came from when not directly from the panel. */
+const AUDIT_VIAS: Record<string, string> = {
+  invitation: 'Davet',
+  access_request: 'Erişim talebi',
+  access_review: 'Erişim gözden geçirme',
+  console: 'Keycloak konsolu',
+};
+
+/** The source of a change; null for one made directly in the panel. */
+export function auditViaLabel(via: string | null | undefined): string | null {
+  return via ? (AUDIT_VIAS[via] ?? `Başka yol (${via})`) : null;
+}
+
+/** Who made a change and, when not directly in the panel, from where: "Ada L · Davet". */
+export function auditByline(row: Pick<TeamAuditRecord, 'actor' | 'via'>): string {
+  // Nobody sat at the console for an automation's change
+  const via = row.actor?.client === KEYCLOAK_AUTOMATION ? null : auditViaLabel(row.via);
+  return [auditActorLabel(row.actor), via].filter(Boolean).join(' · ');
 }
 
 const AUDIT_OUTCOMES: Record<TeamAuditRecord['outcome'], string> = {
@@ -222,7 +313,7 @@ const AUDIT_OUTCOMES: Record<TeamAuditRecord['outcome'], string> = {
 };
 
 export function auditOutcomeLabel(outcome: TeamAuditRecord['outcome']): string {
-  return AUDIT_OUTCOMES[outcome] ?? outcome;
+  return AUDIT_OUTCOMES[outcome] ?? `Bilinmiyor (${outcome})`;
 }
 
 /** A Group as a row of the Groups tree: how deep it sits and whether Groups sit under it. */

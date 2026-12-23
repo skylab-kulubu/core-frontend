@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["DOM", "DOM.Iterable", "ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "rewriteRelativeImportExtensions": true,
+    "esModuleInterop": true,
+    "noEmit": true,
+    "types": ["jest", "@testing-library/jest-dom"],
+    "paths": {
+      "@skylab-kulubu/panel-modul": ["./src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

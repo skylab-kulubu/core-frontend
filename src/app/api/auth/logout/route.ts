@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { endKeycloakSession, panelOrigin } from '@/lib/auth/oauth2';
-import { clearSessionCookies, readSessionRefreshToken } from '@/lib/auth/session-cookies';
+import {
+  clearSessionCookies,
+  readSessionAccessToken,
+  readSessionRefreshToken,
+} from '@/lib/auth/session-cookies';
+import { processProductTokens } from '@/lib/bff/product-tokens';
 
 /**
  * Signs the admin out on the server first, then in the browser. Keycloak ends the session the
@@ -40,6 +45,9 @@ export async function POST(request: NextRequest) {
     const cookieStore = await cookies();
 
     await endServerSession(readSessionRefreshToken(cookieStore));
+    // After Keycloak: from here on it gives this session no new token for a product either
+    const accessToken = readSessionAccessToken(cookieStore);
+    if (accessToken) processProductTokens.drop(accessToken);
 
     // Oturum cookie'lerini (güncel __Host- adları ve eski öneksiz adlar) maxAge 0 ile geçersizleştir.
     clearSessionCookies(cookieStore);

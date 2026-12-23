@@ -3,7 +3,8 @@ import { mediaPurposeLabel, mediaRoleName } from '@/lib/media-purposes';
 import { rolePlacementMessage } from '@/lib/role-placement';
 import { passwordPolicyMessage } from '@/lib/user-account';
 
-const MIB = 1024 * 1024;
+const KIB = 1024;
+const MIB = 1024 * KIB;
 const GIB = 1024 * MIB;
 
 function oneDecimal(value: number): string {
@@ -12,6 +13,7 @@ function oneDecimal(value: number): string {
 
 function formatBytes(bytes: number): string {
   if (bytes >= GIB) return `${oneDecimal(bytes / GIB)} GB`;
+  if (bytes < MIB) return `${Math.max(1, Math.round(bytes / KIB))} KB`;
   return `${oneDecimal(bytes / MIB)} MB`;
 }
 
@@ -130,21 +132,50 @@ const CODE_MESSAGES: Record<string, string> = {
   ticket_waitlisted: 'Bilet bekleme listesinde.',
   ticket_checked_in: 'Girişi olan bilet iptal edilemez; önce girişi geri al.',
   ticket_in_competition: 'Kişi yarışmada; önce yarışmadan çıkar.',
+  ticket_status_unavailable: 'Bilet durumuna şu an ulaşılamıyor; yöneticiye haber ver.',
+  ticket_query_required: 'Aramak için e-posta ya da kişi gerekli.',
+  request_key_too_long: 'İstek geçersiz; sayfayı yenileyip tekrar dene.',
+  user_id_invalid: 'Kişi geçersiz; listeden yeniden seç.',
+  // The door: the desk's search, a session's check-in, a scanned SkyPass code
+  already_checked_in: 'Bu kişi bu oturuma zaten girmiş.',
+  ambiguous_match: 'Birden fazla bilet eşleşti; bilet koduyla dene.',
+  door_query_required: 'Ad, e-posta ya da bilet kodu yaz.',
+  door_target_invalid: 'Kişi geçersiz; listeden yeniden seç.',
+  session_not_in_event: 'Bu bilet oturumun etkinliğine ait değil.',
+  skypass_qr_expired: 'SkyPass kodunun süresi dolmuş; karttaki yeni kodu okut.',
+  skypass_wallet_code_used: 'Bu SkyPass kodu kullanılmış; bir dakika içinde çıkan yeni kodu okut.',
   audit_unavailable: 'İşlem kaydı açılamadı; hiçbir şey gönderilmedi. Biraz sonra tekrar dene.',
   // Kapıda kayıt (the door's walk-in): the three fields, a full event, too many at once
   guest_fields_required: 'Ad, soyad ve e-posta gerekli.',
   event_full: 'Kontenjan dolu.',
-  walk_in_rate_limited: 'Çok fazla kayıt; biraz sonra dene.',
   phone_invalid: 'Telefon geçersiz.',
   grade_invalid: 'Sınıf geçersiz.',
   university_too_long: 'Üniversite en çok 200 karakter.',
   department_too_long: 'Bölüm en çok 200 karakter.',
+  // An upload, the ticket image, a raffle's member list
+  media_name_invalid: 'Dosya adında geçersiz karakter var; dosyayı yeniden adlandırıp yükle.',
+  media_busy: 'Sunucu şu an başka görselleri işliyor; biraz sonra tekrar yükle.',
+  private_media_unavailable: 'Dosya deposuna şu an ulaşılamıyor; biraz sonra tekrar dene.',
+  ticket_image_invalid:
+    'Bilet görseli geçersiz: görseli yeniden seç, seçili alan görselin içinde kalsın.',
+  raffle_directory_unavailable: 'Üye listesi okunamadı; biraz sonra tekrar dene.',
   // A form is used in one place only (ADR 0069); the named Event: formInUseOf
   form_in_use: 'Bu form başka bir yerde kullanılıyor; başka bir form seç.',
   // Linking a form the person is not on the team of in Forms (core docs/form-respondents.md)
   forms_access_denied: 'Bu forma erişimin yok.',
   forms_unavailable: 'Forms yanıt vermedi. Biraz sonra dene.',
   feedback_form_missing: 'Geri bildirim formu bağlı değil.',
+  // An Event's create, edit, copy and list (core docs/problem-codes.md)
+  event_status_invalid: 'Yeni etkinlik yalnız taslak ya da yayında oluşturulur.',
+  feedback_mode_invalid: 'Geri bildirim seçimi geçersiz; listeden yeniden seç.',
+  entry_mode_invalid: 'Kapı düzeni geçersiz; listeden yeniden seç.',
+  copy_fields_required: 'Ad ve başlangıç gerekli.',
+  event_list_filter_invalid: 'Etkinlik filtresi geçersiz; filtreleri temizleyip tekrar dene.',
+  // The Event's mail list on SkyNotify
+  no_mail_recipients: 'E-posta gönderilecek alıcı yok.',
+  mail_unavailable: 'E-posta gönderimi şu an kullanılamıyor; yöneticiye haber ver.',
+  mail_upstream_refused:
+    'E-posta listesi oluşturulamadı. Biraz sonra tekrar dene; sürerse yöneticiye haber ver.',
   feedback_not_sendable: 'Taslak, iptal edilmiş ya da arşivlenmiş etkinliğin formu gönderilmez.',
   ytu_managed_field: 'Bu alan YTÜ hesabından geliyor; buradan değiştirilemez.',
   // A person's account from the person card (core docs/user-accounts.md)
@@ -166,6 +197,37 @@ const CODE_MESSAGES: Record<string, string> = {
   provider_not_found: 'Bağlantı bulunamadı; sayfayı yenile.',
   mail_not_sent: 'E-posta gönderilemedi. Biraz sonra tekrar dene.',
   resend_too_soon: 'Herkese yeniden gönderme 10 dakikada bir yapılabilir.',
+  // Certificates: issue, finalize, mail (core docs/problem-codes.md)
+  ticket_id_required: 'Sertifika verilecek kişiyi seç.',
+  ticket_invalid: 'Bu bilete sertifika verilemez; sayfayı yenileyip kişiyi yeniden seç.',
+  attendance_rule_required: 'Önce sertifika kuralını seç; kural "Yok" iken sertifika üretilmez.',
+  resend_scope_invalid: 'Kimlere yeniden gönderileceği seçilmedi; sayfayı yenileyip tekrar dene.',
+  certificate_mail_unavailable: 'Sertifika postası şu an gönderilemiyor; yöneticiye haber ver.',
+  certificate_queue_unavailable: 'Sertifika üretimi şu an kullanılamıyor; yöneticiye haber ver.',
+  certificate_templates_unavailable:
+    'Sertifika şablonları şu an kullanılamıyor; yöneticiye haber ver.',
+  certificate_fonts_unavailable:
+    'Sertifika yazı tipleri şu an kullanılamıyor; yöneticiye haber ver.',
+  // Choosing a certificate template for an Event, a team or the club
+  template_from_invalid: 'Başlangıç şablonu geçersiz; listeden yeniden seç.',
+  template_id_required: 'Şablon seç.',
+  template_binding_invalid: 'Bu şablon burada kullanılamaz; başka bir şablon seç.',
+  binding_scope_invalid: 'Şablon yalnız etkinliğe, ekibe ya da kulübe atanır.',
+  binding_scope_key_invalid: 'Şablonun atanacağı ekip ya da etkinlik geçersiz; yeniden seç.',
+  // Competitions and competitors (core docs/problem-codes.md); a board words its own refusals
+  competition_status: 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.',
+  competition_conflict: 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.',
+  score_changed: 'Bu arada başka biri puanı değiştirdi; sayfayı yenile.',
+  ticket_taken: 'Seçilenlerden biri zaten katılımcı; sayfayı yenileyip yeniden seç.',
+  own_entrant: 'Kendi puanını yazamazsın; başka bir yönetici yazar.',
+  own_competitor: 'Kendi puanını yazamazsın; başka bir yönetici yazar.',
+  reason_required: 'Neden gerekli.',
+  invalid_points: 'Puan en çok üç ondalıklı bir sayı olmalı.',
+  missing_field: 'Katılımcı ve puan gerekli.',
+  unknown_entrant: 'Bu kişi artık yarışmanın katılımcısı değil; sayfayı yenile.',
+  unknown_stage: 'Yarışmanın bu aşaması bulunamadı; sayfayı yenile.',
+  competitor_exists:
+    'Bu kişinin zaten yarışmacı kaydı var; "Eski yarışmacı kayıtları" listesinden aç. Listede yoksa silinmiştir; yöneticiye haber ver.',
   // Certificate templates: saving, preview, publish (core docs/certificate-template-errors.md)
   template_name_invalid: 'Şablon adı gerekli (en çok 160 karakter).',
   template_source_invalid: 'Kaynak bağlantısı geçerli bir http(s) adresi olmalı.',
@@ -386,19 +448,18 @@ export function groupDeleteProblemMessage(error: unknown): string {
 }
 
 /**
- * core's bare 409 on a competitor's create or save. It has no code and means
- * one of several things (the person already competes, their account is not
- * active, the event is archived), so the text names what to check.
+ * A bare 409 on a competitor's create or save, from a core (1.6 and before) that does not say
+ * which of several things it means (the person already competes, their account is not active,
+ * the event is archived), so the text names what to check.
  */
 export const COMPETITOR_CONFLICT = {
   409: 'Yarışmacı kaydedilemedi; kişiyi ve etkinliğin durumunu denetle.',
 };
 
-/** core's own English titles that carry meaning but no code. */
+/** The English titles a core 1.6 and before gives these refusals without a code. */
 const TITLE_MESSAGES: Record<string, string> = {
-  'Ambiguous Match': 'Bu adla birden fazla kayıt var; e-posta ile dene.',
-  'No mail recipients': 'E-posta gönderilecek alıcı yok.',
-  'SkyNotify is not configured': 'E-posta gönderimi şu an kullanılamıyor; yöneticiye haber ver.',
+  'No mail recipients': CODE_MESSAGES.no_mail_recipients,
+  'SkyNotify is not configured': CODE_MESSAGES.mail_unavailable,
 };
 
 const SERVER_FAILED = 'Sunucu isteği tamamlayamadı. Biraz sonra tekrar dene.';
@@ -420,6 +481,86 @@ function isNetworkFailure(error: unknown): boolean {
   return (
     error instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(error.message)
   );
+}
+
+/** What `invalid_id` and `invalid_query` name in `param`; any other name is not said. */
+const PARAM_NAMES: Record<string, string> = {
+  eventId: 'etkinlik',
+  sessionId: 'oturum',
+  ticketId: 'bilet',
+  userId: 'kişi',
+  seasonId: 'sezon',
+  raffleId: 'çekiliş',
+  template: 'şablon',
+  status: 'durum',
+};
+
+function paramName(value: unknown): string {
+  const name = PARAM_NAMES[text(value)];
+  return name ? ` (${name})` : '';
+}
+
+/** The Event fields `field_required` and `field_not_nullable` name, as the panel labels them. */
+const EVENT_FIELD_LABELS: Record<string, string> = {
+  name: 'Ad',
+  location: 'Konum',
+  ownerTeam: 'Sahip ekip',
+  ranked: 'Sıralamalı',
+  registrationClosed: 'Kayıtlar',
+  feedbackMode: 'Geri bildirim',
+  feedbackAutoSend: 'Etkinlik bitince gönder',
+  attendanceAutoFinalize: 'Sertifikaları otomatik gönder',
+  waitlistEnabled: 'Bekleme listesi',
+  attendanceWelcomeMail: 'Hoş geldin postası',
+  attendanceRecordedMail: 'Katılım postası',
+  notifyTicketHolders: 'Bilet sahiplerine bildir',
+  formResponsesAutoTicket: 'Otomatik bilet gönder',
+};
+
+const RELOAD_AND_SAVE = 'sayfayı yenileyip tekrar kaydet.';
+
+/** Why core refused an Event's certificate rule (certificate_rule_invalid: reason). */
+const CERTIFICATE_RULE_REASONS: Record<string, string> = {
+  unknown_rule: 'Sertifika kuralı geçersiz; listeden yeniden seç.',
+  min_count_too_low: 'Sertifika için en az 1 oturum istenmeli.',
+  ratio_read_only: 'Oran kuralı artık seçilemez; "Oturum sayısı" kuralını seç.',
+  ratio_out_of_range: "Katılım oranı 0'dan büyük, en çok 1 olmalı.",
+};
+
+/** Why core refused a Session's Sayılır and Zorunlu marks (certificate_flags_invalid: reason). */
+const CERTIFICATE_FLAGS_REASONS: Record<string, string> = {
+  missing_flag: `Bir oturumun Sayılır ya da Zorunlu işareti eksik; ${RELOAD_AND_SAVE}`,
+  required_not_counted: 'Zorunlu oturum sayılmalı.',
+};
+
+/** Why core refused the rule's Session list (session_list_invalid: reason). */
+const SESSION_LIST_REASONS: Record<string, string> = {
+  duplicate_id: `Bir oturum listede iki kez var; ${RELOAD_AND_SAVE}`,
+  invalid_session: `Listedeki bir oturum silinmiş ya da başka bir etkinliğe ait; ${RELOAD_AND_SAVE}`,
+};
+
+/** What the organizer corrects in a Competition (competition_invalid: reason). */
+const COMPETITION_REASONS: Record<string, string> = {
+  name_required: 'Ad gerekli.',
+  name_too_long: 'Ad en çok 200 karakter olabilir.',
+  description_too_long: 'Açıklama en çok 5000 karakter olabilir.',
+  reason_too_long: 'Neden en çok 1000 karakter olabilir.',
+  team_mode_unavailable: 'Takımlı yarışma henüz açılamıyor; bireysel yarışma oluştur.',
+  entrant_mode_invalid: 'Katılım biçimi geçersiz; sayfayı yenileyip tekrar dene.',
+  ticket_list_empty: 'Önce kişi seç.',
+  too_many_tickets: 'Tek seferde en çok 500 kişi eklenir; bölerek ekle.',
+  ticket_id_required: 'Seçim geçersiz; sayfayı yenileyip kişileri yeniden seç.',
+  duplicate_ticket: 'Aynı kişi iki kez seçilmiş; sayfayı yenileyip yeniden seç.',
+  ticket_invalid:
+    'Seçilenlerden birinin bu etkinlikte geçerli bileti yok; sayfayı yenileyip yeniden seç.',
+  stage_not_manual: 'Bu aşamaya elle puan yazılmaz.',
+  candidate_query_too_long: 'Arama en çok 100 karakter olabilir.',
+};
+
+/** `retryAfterSeconds` as when to try again. */
+function tryAgain(fields: Record<string, unknown>): string {
+  const seconds = Number(fields.retryAfterSeconds);
+  return seconds > 0 ? `${formatWait(seconds)} sonra dene.` : 'biraz sonra dene.';
 }
 
 /** Why core refused an Owner team (event_owner_team_invalid, owner_team_invalid: reason). */
@@ -517,6 +658,51 @@ export function coreProblemMessage(
       const name = formInUseOf(error)?.event?.name;
       return name ? `Bu form şu etkinlikte kullanılıyor: ${name}.` : CODE_MESSAGES.form_in_use;
     }
+    case 'invalid_id':
+      return `Bağlantı geçersiz${paramName(fields.param)}; listeden yeniden aç.`;
+    case 'invalid_query':
+      return `Seçim geçersiz${paramName(fields.param)}; sayfayı yenileyip tekrar dene.`;
+    case 'invalid_body':
+      return 'Gönderilen bilgiler okunamadı; alanları denetle, sürerse sayfayı yenile.';
+    case 'body_too_large': {
+      const max = Number(fields.max);
+      const limit = max > 0 ? ` (en çok ${formatBytes(max)})` : '';
+      return `Gönderilen bilgiler çok uzun${limit}; kısaltıp tekrar dene.`;
+    }
+    case 'cancel_reason_too_long':
+      return `İptal açıklaması en çok ${Number(fields.max) || 500} karakter olabilir.`;
+    case 'field_required': {
+      const label = EVENT_FIELD_LABELS[text(fields.field)];
+      return label ? `${label} gerekli.` : 'Zorunlu bir alan boş; alanları denetle.';
+    }
+    case 'field_not_nullable': {
+      const label = EVENT_FIELD_LABELS[text(fields.field)];
+      return `${label ? `"${label}" ayarı` : 'Bir ayar'} boş gönderildi; ${RELOAD_AND_SAVE}`;
+    }
+    case 'certificate_rule_invalid':
+      return (
+        CERTIFICATE_RULE_REASONS[text(fields.reason)] ??
+        'Sertifika kuralı geçersiz; kuralı denetle.'
+      );
+    case 'certificate_flags_invalid':
+      return (
+        CERTIFICATE_FLAGS_REASONS[text(fields.reason)] ??
+        'Oturumların Sayılır ve Zorunlu işaretlerini denetle.'
+      );
+    case 'session_list_invalid':
+      return (
+        SESSION_LIST_REASONS[text(fields.reason)] ?? `Oturum listesi geçersiz; ${RELOAD_AND_SAVE}`
+      );
+    case 'competition_invalid':
+      return (
+        COMPETITION_REASONS[text(fields.reason)] ??
+        'Yarışma bilgileri geçersiz; alanları denetleyip tekrar dene.'
+      );
+    case 'walk_in_rate_limited':
+    case 'guest_apply_rate_limited':
+      return `Çok fazla kayıt; ${tryAgain(fields)}`;
+    case 'skypass_wallet_rate_limited':
+      return `Bu SkyPass ile çok fazla yanlış kod okundu; ${tryAgain(fields)}`;
     case 'event_closed':
       return eventClosedMessage(error) ?? 'Etkinlik girişe kapalı.';
     case 'event_owner_team_invalid':

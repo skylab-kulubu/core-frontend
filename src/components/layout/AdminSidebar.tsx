@@ -9,6 +9,7 @@ import {
 } from '@skylab-kulubu/skylcn-ui';
 import { FlaskConical } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { ModuleMenus } from '@/components/modules/ModuleMenus';
 import type { ShellApp } from '@/lib/api/shell';
 import { isNavActive } from '@/lib/navigation/nav-active';
 import { CONSOLE_DESCRIPTION, consoleIcon, groupIcon, navIcon } from '@/lib/navigation/nav-icons';
@@ -110,6 +111,7 @@ export function AdminSidebar({
             </SidebarSection>
           ),
         )}
+        <ModuleMenus apps={apps} />
       </SidebarContent>
     </>
   );

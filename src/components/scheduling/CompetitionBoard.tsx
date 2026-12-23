@@ -51,7 +51,7 @@ import {
 import { coreProblemMessage } from '@/lib/core-problems';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
-import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 const STATUS_KIND: Record<
   CompetitionStatus,
@@ -88,7 +88,7 @@ function scoreProblem(err: unknown): string {
     if (err.code === 'own_entrant') return 'Kendi puanını yazamazsın; başka bir yönetici yazar.';
     if (err.code === 'invalid_points') return 'Puan en çok üç ondalıklı bir sayı olmalı.';
     if (err.code === 'competition_status') return 'Yarışmanın durumu buna izin vermiyor.';
-    if (err.code === 'score_changed')
+    if (err.code === 'score_changed' || err.code === 'competition_conflict')
       return 'Bu arada başka biri puanı değiştirdi; tablo yenilendi.';
   }
   return coreProblemMessage(err, 'Puan yazılamadı');
@@ -103,10 +103,19 @@ function revokeProblem(err: unknown): string {
   if (err instanceof ProblemError) {
     if (err.code === 'own_entrant') return 'Kendi puanını geri alamazsın; başka bir yönetici alır.';
     if (err.code === 'competition_status') return 'Yarışmanın durumu buna izin vermiyor.';
-    if (err.status === 409) return 'Bu puan zaten geri alınmış; tablo yenilendi.';
+    if (err.code === 'competition_conflict')
+      return 'Bu puan bu arada değişti ya da geri alındı; tablo yenilendi.';
+    // A core before that code answers a bare 409
+    if (err.status === 409 && !err.code) return 'Bu puan zaten geri alınmış; tablo yenilendi.';
   }
   return coreProblemMessage(err, 'Puan geri alınamadı');
 }
+
+/** A question asked without its reason says so; anything else is core's reason. */
+const askedProblem = (fallback: string) => (err: unknown) =>
+  err instanceof Error && err.message === REASON_REQUIRED
+    ? `${REASON_REQUIRED}.`
+    : coreProblemMessage(err, fallback);
 
 /** One row's score cell: typed in place; changing a written score asks why. */
 function ScoreCell({
@@ -190,22 +199,24 @@ function AddEntrants({
   const [onlyIn, setOnlyIn] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // The search whose answer the list shows; an older one that comes late is left out
+  const search = useRef(0);
 
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
+    const turn = ++search.current;
     const handle = window.setTimeout(() => {
       competitionsApi
         .candidates(competition.id, query)
         .then((found) => {
-          if (!cancelled) setRows(found);
+          if (turn === search.current) setRows(found);
         })
         .catch((err) => {
-          if (!cancelled) setError(coreProblemMessage(err, 'Kayıtlar yüklenemedi'));
+          if (turn === search.current) setError(coreProblemMessage(err, 'Kayıtlar yüklenemedi'));
         });
     }, 250);
     return () => {
-      cancelled = true;
+      search.current += 1;
       window.clearTimeout(handle);
     };
   }, [open, query, competition.id]);
@@ -221,6 +232,19 @@ function AddEntrants({
   const shown = rows.filter((row) => !row.entrant && (!onlyIn || row.checkedIn));
   const allIn = rows.filter((row) => !row.entrant && row.checkedIn).length;
 
+  /** Someone picked was added meanwhile: the list anew, nothing picked. */
+  async function pickAgain(): Promise<string> {
+    setPicked(new Set());
+    const turn = ++search.current;
+    try {
+      const found = await competitionsApi.candidates(competition.id, query);
+      if (turn === search.current) setRows(found);
+      return 'Seçilenlerden biri zaten katılımcı; liste yenilendi, yeniden seç.';
+    } catch {
+      return 'Seçilenlerden biri zaten katılımcı; liste yenilenemedi. Kapatıp yeniden aç.';
+    }
+  }
+
   async function add() {
     setSaving(true);
     setError(null);
@@ -231,7 +255,7 @@ function AddEntrants({
     } catch (err) {
       setError(
         err instanceof ProblemError && err.code === 'ticket_taken'
-          ? 'Seçilenlerden biri zaten katılımcı; liste yenilendi.'
+          ? await pickAgain()
           : coreProblemMessage(err, 'Katılımcılar eklenemedi'),
       );
     } finally {
@@ -417,6 +441,8 @@ export function CompetitionBoard({
   const [openId, setOpenId] = useState<string | null>(null);
   const [board, setBoard] = useState<Leaderboard | null>(null);
   const [entries, setEntries] = useState<CompetitionEntry[] | null>(null);
+  const [entriesError, setEntriesError] = useState<string | null>(null);
+  const [entriesTry, setEntriesTry] = useState(0);
   const [boardError, setBoardError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -487,11 +513,20 @@ export function CompetitionBoard({
 
   useEffect(() => {
     if (!history || !openId) return;
+    let cancelled = false;
+    setEntriesError(null);
     competitionsApi
       .entries(openId)
-      .then(setEntries)
-      .catch(() => setEntries([]));
-  }, [history, openId, board]);
+      .then((found) => {
+        if (!cancelled) setEntries(found);
+      })
+      .catch((err) => {
+        if (!cancelled) setEntriesError(coreProblemMessage(err, 'Puan geçmişi yüklenemedi'));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [history, openId, board, entriesTry]);
 
   const replaceCompetition = (next: Competition) =>
     setCompetitions((rows) => (rows ?? []).map((row) => (row.id === next.id ? next : row)));
@@ -547,9 +582,9 @@ export function CompetitionBoard({
       ),
       actionLabel: 'Puanı düzelt',
       destructive: false,
-      failure: 'Puan düzeltilemedi',
+      failure: askedProblem('Puan düzeltilemedi'),
       onConfirm: async () => {
-        if (!reason.current.trim()) throw new Error('Neden gerekli');
+        if (!reason.current.trim()) throw new Error(REASON_REQUIRED);
         await write(reason.current.trim());
         settle();
       },
@@ -589,9 +624,9 @@ export function CompetitionBoard({
         </label>
       ),
       actionLabel: 'Yarışmayı iptal et',
-      failure: 'Yarışma iptal edilemedi',
+      failure: askedProblem('Yarışma iptal edilemedi'),
       onConfirm: async () => {
-        if (!reason.current.trim()) throw new Error('Neden gerekli');
+        if (!reason.current.trim()) throw new Error(REASON_REQUIRED);
         replaceCompetition(await competitionsApi.cancel(current.id, reason.current.trim()));
       },
     });
@@ -878,7 +913,21 @@ export function CompetitionBoard({
 
           {history ? (
             <ObjectCard title="Puan geçmişi">
-              {entries === null ? (
+              {entriesError ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
+                    {entriesError}
+                  </p>
+                  <Button
+                    className={BUTTON_TEXT}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setEntriesTry((n) => n + 1)}
+                  >
+                    Tekrar dene
+                  </Button>
+                </div>
+              ) : entries === null ? (
                 <PageSkeleton variant="list" />
               ) : entries.length ? (
                 <ul className="divide-border-subtle divide-y">

@@ -567,7 +567,7 @@ describe('CertificateTemplateEditor', () => {
     render(<CertificateTemplateEditor templateId="tpl-pdf" />);
 
     await screen.findByDisplayValue('PDF şablon');
-    // A portrait PDF under a landscape page, no placement: pdfcpu's scale (fitHeight)
+    // A portrait PDF under a landscape page, no placement: core's legacy scale (fitHeight)
     await waitFor(() => expect(screen.getByLabelText('Yerleşim')).toHaveValue('fitHeight'));
     // 793.701×1122.52 px to 794 px high: 561.41 px wide, 280.79 px from the left
     const width = (793.701 * 794) / 1122.52;

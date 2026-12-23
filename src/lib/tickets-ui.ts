@@ -477,6 +477,9 @@ export function ticketCancelProblem(
     if (error.code === 'ticket_cancel_closed') return `Etkinlik başladı; bilet ${verb}.`;
     if (error.code === 'ticket_waitlisted') return `Bilet bekleme listesinde; ${verb}.`;
     if (error.code === 'ticket_cancelled') return `Bilet iptal edilmiş; ${verb}.`;
+    if (error.code === 'cancel_reason_too_long') {
+      return `Gerekçe en çok ${Number(error.fields.max) || 500} karakter olabilir.`;
+    }
     if (error.status === 403) {
       return {
         cancel: 'Bu bileti iptal etme yetkin yok.',

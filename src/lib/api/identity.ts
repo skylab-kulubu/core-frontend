@@ -136,7 +136,10 @@ export type TeamAuditRecord = {
   action: string;
   outcome: 'pending' | 'ok' | 'failed' | 'denied';
   errorCode?: string | null;
-  actor?: { id: string; displayName: string; basis: string } | null;
+  /** Who made it; `client` is what the change was made with (core's job, a Keycloak automation). */
+  actor?: { id: string; displayName: string; basis: string; client?: string } | null;
+  /** How it came when not directly from the panel: an Invitation, a review, Keycloak's console. */
+  via?: string | null;
   target?: { id: string; displayName: string } | null;
   successor?: { id: string; displayName: string } | null;
   group?: { id: string; path: string; currentPath: string | null } | null;
