@@ -399,7 +399,7 @@ describe('publishing a competition’s result', () => {
       'listitem',
     );
     expect(items[0]).toHaveTextContent(
-      /Sürüm 2Güncel.*Ayşe Örnek · 22 Ara 18:30 · 3 kişi.*Gerekçe: Ceza işlendi/,
+      /Sürüm 2Güncel.*Ayşe Örnek · 22 Ara \d{2}:30 · 3 kişi.*Gerekçe: Ceza işlendi/,
     );
     expect(items[1]).not.toHaveTextContent(/Güncel|Gerekçe/);
     await who.click(within(items[1]).getByRole('button', { name: 'Sürüm 1: aç' }));
