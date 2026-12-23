@@ -2,7 +2,11 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import React, { type ReactNode } from 'react';
 import { capabilitiesApi, type Capabilities } from '@/lib/api/capabilities';
 import { SESSION_RENEWED_EVENT } from '@/lib/auth/session-renewal';
-import { CapabilitiesProvider, useCapabilities } from '@/lib/capabilities-context';
+import {
+  CapabilitiesProvider,
+  useCapabilities,
+  useCorrectPendingAccessRequests,
+} from '@/lib/capabilities-context';
 import { OPEN_REFRESH_INTERVAL_MS } from '@/lib/use-refresh-on-return';
 
 jest.mock('@/lib/api/capabilities', () => ({
@@ -85,5 +89,43 @@ describe('CapabilitiesProvider', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  describe('the count of waiting access requests', () => {
+    const useBoth = () => ({
+      state: useCapabilities(),
+      correct: useCorrectPendingAccessRequests(),
+    });
+
+    it('follows the list without another read, until core answers again', async () => {
+      get
+        .mockResolvedValueOnce({ ...MEMBER, pendingAccessRequests: 3 })
+        .mockResolvedValueOnce({ ...MEMBER, pendingAccessRequests: 4 });
+      const { result } = renderHook(useBoth, { wrapper });
+      await waitFor(() => expect(result.current.state.status).toBe('ready'));
+
+      act(() => result.current.correct(2));
+      expect(result.current.state).toEqual({
+        status: 'ready',
+        data: { ...MEMBER, pendingAccessRequests: 2 },
+      });
+      expect(get).toHaveBeenCalledTimes(1);
+
+      renewToken();
+      await waitFor(() =>
+        expect(result.current.state).toEqual({
+          status: 'ready',
+          data: { ...MEMBER, pendingAccessRequests: 4 },
+        }),
+      );
+    });
+
+    it('stays absent while core leaves it out', async () => {
+      get.mockResolvedValue(MEMBER);
+      const { result } = renderHook(useBoth, { wrapper });
+      await waitFor(() => expect(result.current.state.status).toBe('ready'));
+      act(() => result.current.correct(2));
+      expect(result.current.state).toEqual({ status: 'ready', data: MEMBER });
+    });
   });
 });

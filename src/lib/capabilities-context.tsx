@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { capabilitiesApi, type Capabilities } from '@/lib/api/capabilities';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
 
@@ -11,6 +11,8 @@ export type CapabilitiesState =
   | { status: 'failed' };
 
 const CapabilitiesContext = createContext<CapabilitiesState | null>(null);
+
+const PendingCorrection = createContext<(count: number) => void>(() => {});
 
 /**
  * Reads GET /v1/users/me/capabilities once per person while `enabled`; with
@@ -23,7 +25,7 @@ function useCapabilitiesRead(
   enabled: boolean,
   userId: string | undefined,
   live = false,
-): CapabilitiesState {
+): [CapabilitiesState, (count: number) => void] {
   const [state, setState] = useState<CapabilitiesState>({ status: 'loading' });
   const [round, setRound] = useState(0);
 
@@ -66,7 +68,19 @@ function useCapabilitiesRead(
 
   useRefreshOnReturn(() => setRound((n) => n + 1), enabled && live);
 
-  return state;
+  const correctPending = useCallback(
+    (count: number) =>
+      setState((shown) =>
+        shown.status !== 'ready' ||
+        shown.data.pendingAccessRequests === undefined ||
+        shown.data.pendingAccessRequests === count
+          ? shown
+          : { status: 'ready', data: { ...shown.data, pendingAccessRequests: count } },
+      ),
+    [],
+  );
+
+  return [state, correctPending];
 }
 
 /**
@@ -80,13 +94,25 @@ export function CapabilitiesProvider({
   userId: string | undefined;
   children: ReactNode;
 }) {
-  const state = useCapabilitiesRead(true, userId, true);
-  return <CapabilitiesContext.Provider value={state}>{children}</CapabilitiesContext.Provider>;
+  const [state, correctPending] = useCapabilitiesRead(true, userId, true);
+  return (
+    <PendingCorrection.Provider value={correctPending}>
+      <CapabilitiesContext.Provider value={state}>{children}</CapabilitiesContext.Provider>
+    </PendingCorrection.Provider>
+  );
+}
+
+/**
+ * Puts the count the access request list shows in place of core's `pendingAccessRequests`, so the
+ * menu's badge follows a decision without another read. core's next answer replaces it.
+ */
+export function useCorrectPendingAccessRequests(): (count: number) => void {
+  return useContext(PendingCorrection);
 }
 
 /** The shared answer inside CapabilitiesProvider; outside one (a lone page) its own read. */
 export function useCapabilities(): CapabilitiesState {
   const shared = useContext(CapabilitiesContext);
-  const own = useCapabilitiesRead(shared === null, undefined);
+  const [own] = useCapabilitiesRead(shared === null, undefined);
   return shared ?? own;
 }

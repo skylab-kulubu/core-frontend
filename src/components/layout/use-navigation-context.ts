@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { ticketsApi } from '@/lib/api/tickets';
 import type { SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
+import { pendingRequestCount, showsAccessRequests } from '@/lib/access-requests';
 import { showsManagementTerms } from '@/lib/management-terms';
 import { newsCapabilities, showsHealth, showsNews, showsQueue } from '@/lib/news-ui';
 import { siteEditLinks } from '@/lib/site-edit-links';
@@ -40,6 +41,9 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   const newsHealthVisible = showsHealth(newsCapabilities(capabilities));
   // Dönem devri only once core says the person reads Groups or leads a Team
   const managementTermsVisible = showsManagementTerms(capabilities);
+  // Katılma talepleri only while core's access requests are on, for whoever may decide or read them
+  const accessRequestsVisible = showsAccessRequests(capabilities);
+  const accessRequestsWaiting = pendingRequestCount(capabilities);
   // Ekiplerim only once core names a Team the person leads (delegation on)
   const managedTeamsVisible =
     capabilities.status === 'ready' && (capabilities.data.managedTeams?.length ?? 0) > 0;
@@ -72,6 +76,8 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       appsVisible,
       managedTeamsVisible,
       workspaceVisible,
+      accessRequestsVisible,
+      accessRequestsWaiting,
       managementTermsVisible,
       subjectRequestsVisible,
       mapRegionsVisible,
@@ -87,6 +93,8 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       appsVisible,
       managedTeamsVisible,
       workspaceVisible,
+      accessRequestsVisible,
+      accessRequestsWaiting,
       managementTermsVisible,
       subjectRequestsVisible,
       mapRegionsVisible,
