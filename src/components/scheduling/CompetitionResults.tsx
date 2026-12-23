@@ -490,7 +490,7 @@ export function useHideName({
     confirm({
       title: `${who.displayName}: adı ilan edilen sonuçta gizlensin mi?`,
       description:
-        'Ad, ilan edilmiş ve edilecek bütün sonuçlardan kaldırılır; geri alınmaz. Sıralama tablosunda siz görmeye devam edersiniz.',
+        'Ad, ilan edilmiş ve edilecek bütün sonuçlardan kaldırılır; geri alınmaz. Sıralama tablosunda görünmeye devam eder.',
       content: (
         <div className="space-y-1">
           <label className="block space-y-1">

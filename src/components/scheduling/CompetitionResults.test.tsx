@@ -462,7 +462,7 @@ describe('publishing a competition’s result', () => {
       show();
       const dialog = await ask(who, 'Ada Lovelace');
       expect(dialog).toHaveTextContent(
-        'Ad, ilan edilmiş ve edilecek bütün sonuçlardan kaldırılır; geri alınmaz. Sıralama tablosunda siz görmeye devam edersiniz.',
+        'Ad, ilan edilmiş ve edilecek bütün sonuçlardan kaldırılır; geri alınmaz. Sıralama tablosunda görünmeye devam eder.',
       );
       expect(within(dialog).getByLabelText('Neden')).toHaveAccessibleDescription(
         'Kişi adı ya da sağlık bilgisi yazma. Neden geçmişte kalır, silinmez.',
