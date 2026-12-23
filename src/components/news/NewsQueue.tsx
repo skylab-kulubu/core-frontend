@@ -237,7 +237,7 @@ export function NewsQueue() {
   if (capabilities.status === 'ready' && !visible) return <Forbidden pageTitle={NEWS_AREA_TITLE} />;
 
   const ofOpened = opened !== null && flash?.id === requestId(opened);
-  const strayFlash = ofOpened ? null : flash?.text;
+  const strayFlash = ofOpened ? null : flash;
   /** Opens another request, or none: what was said of the one before goes with it. */
   const show = (panel: string | null | undefined) => {
     setFlash(null);
@@ -387,7 +387,7 @@ export function NewsQueue() {
                 <p className={TEXT_SECONDARY}>Kararları YK ve ekiplerin liderleri verir.</p>
               </Notice>
             ) : null}
-            {strayFlash ? <FlashNotice title={strayFlash} /> : null}
+            {strayFlash ? <FlashNotice flash={strayFlash} /> : null}
             {requestsFailed && !requestsMissing ? (
               <Notice
                 tone="danger"
@@ -461,7 +461,7 @@ export function NewsQueue() {
         <NewsSiteRequestPanel
           request={opened}
           people={people}
-          notice={ofOpened ? (flash?.text ?? null) : null}
+          notice={ofOpened ? flash : null}
           onClose={() => show(null)}
           onPrev={beside.prev ? () => show(beside.prev) : undefined}
           onNext={beside.next ? () => show(beside.next) : undefined}

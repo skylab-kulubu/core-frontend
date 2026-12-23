@@ -12,7 +12,7 @@ import { StateCard } from '@/components/chrome/StateCard';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { NoteField } from '@/components/news/NewsNoteField';
-import { FlashNotice } from '@/components/news/FlashNotice';
+import { FlashNotice, type Flash } from '@/components/news/FlashNotice';
 import { NewsTabs } from '@/components/news/NewsTabs';
 import { ProblemError } from '@/lib/api/core';
 import {
@@ -124,7 +124,7 @@ export function NewsSites() {
   const siteKey = visible ? site?.key : undefined;
   const [page, setPage] = useState<{ key: string; data: NewsSitePage } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
+  const [flash, setFlash] = useState<Flash | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const notify = useNotify();
   // A row taken off the site is gone with its menu: focus goes back to the list
@@ -137,6 +137,8 @@ export function NewsSites() {
     if (!siteKey) return;
     const turn = (reading.current += 1);
     setFailed(null);
+    setReads(false);
+    setMoreFailed(null);
     try {
       const data = await readSite(siteKey);
       if (turn === reading.current) setPage({ key: siteKey, data });
@@ -161,9 +163,10 @@ export function NewsSites() {
       const data = await readSite(from.key, from.data);
       if (turn === reading.current) setPage({ key: from.key, data });
     } catch (error) {
-      setMoreFailed(newsProblemMessage(error, 'Sitedeki haberler yüklenemedi'));
+      if (turn === reading.current)
+        setMoreFailed(newsProblemMessage(error, 'Sitedeki haberler yüklenemedi'));
     } finally {
-      setReads(false);
+      if (turn === reading.current) setReads(false);
     }
   }
 
@@ -205,7 +208,7 @@ export function NewsSites() {
       // Someone pinned meanwhile: the list behind the question shows which three
       if (err instanceof ProblemError && err.code === 'news_pin_limit') await load();
       if (!(err instanceof ProblemError) || err.status !== 404) throw err;
-      setFlash('Site bu arada değişti. Güncel hâli yüklendi.');
+      setFlash({ text: 'Site bu arada değişti. Güncel hâli yüklendi.' });
     }
     await load();
   }
@@ -369,7 +372,7 @@ export function NewsSites() {
       summary={
         flash || pins ? (
           <div className="flex flex-col gap-2">
-            {flash ? <FlashNotice title={flash} /> : null}
+            {flash ? <FlashNotice flash={flash} /> : null}
             {pins ? (
               <p
                 className={`text-secondary-foreground inline-flex items-center gap-1.5 ${TEXT_SECONDARY}`}

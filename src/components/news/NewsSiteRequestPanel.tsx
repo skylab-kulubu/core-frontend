@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { SidePanel } from '@/components/chrome/SidePanel';
 import { StatusChip } from '@/components/chrome/StatusChip';
+import type { Flash } from '@/components/news/FlashNotice';
 import { useMediaInfo } from '@/components/news/NewsMediaFields';
 import { NewsPreview } from '@/components/news/NewsPreview';
 import { siteAnswerLine } from '@/components/news/NewsSiteRequests';
@@ -92,7 +93,7 @@ export function NewsSiteRequestPanel({
   request: NewsSiteRequest | null;
   people: NewsPeople;
   /** What changed while the panel was open, such as a newer version. */
-  notice: string | null;
+  notice: Flash | null;
   onClose: () => void;
   onPrev?: () => void;
   onNext?: () => void;
@@ -154,7 +155,7 @@ export function NewsSiteRequestPanel({
           </div>
           {notice ? (
             <p ref={told} role="status" className={`text-warning scroll-my-4 ${TEXT_SECONDARY}`}>
-              {notice}
+              {notice.text}
             </p>
           ) : null}
           {request.canAnswer ? (

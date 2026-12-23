@@ -1002,6 +1002,44 @@ export function unaskedSites(version: NewsVersion | null | undefined): string[] 
     .map((row) => row.surface);
 }
 
+/**
+ * What the approval would do with the version's surfaces. core leaves its word out while it cannot
+ * read the Teams; a site that was asked and did not accept is left out all the same.
+ */
+export function saidOutcomes(
+  version: Pick<NewsVersion, 'surfaceOutcomes' | 'surfaceRequests'>,
+): NewsSurfaceOutcome[] {
+  return (
+    version.surfaceOutcomes ??
+    (version.surfaceRequests ?? [])
+      .filter((row) => row.state === 'waiting' || row.state === 'declined')
+      .map(({ surface, state }) => ({ surface, answer: state, drops: true, canAnswer: false }))
+  );
+}
+
+/** core's last word on the surfaces, with the answers given since; one that did not change stays. */
+function carriedOutcomes(
+  held: NewsSurfaceOutcome[] | undefined,
+  requests: readonly NewsSurfaceRequest[] | undefined,
+): NewsSurfaceOutcome[] | undefined {
+  return held?.map((row) => {
+    const state = requests?.find((request) => request.surface === row.surface)?.state;
+    return !state || state === row.answer
+      ? row
+      : { ...row, answer: state, drops: state !== 'accepted' };
+  });
+}
+
+/** A write's answer with what core said of the sites before, where it says nothing of them now. */
+export function keepOutcomes(next: NewsView, held: NewsView): NewsView {
+  if (!next.pending || next.pending.surfaceOutcomes || !sameWaiting(held, next)) return next;
+  const surfaceOutcomes = carriedOutcomes(
+    held.pending?.surfaceOutcomes,
+    next.pending.surfaceRequests,
+  );
+  return surfaceOutcomes ? { ...next, pending: { ...next.pending, surfaceOutcomes } } : next;
+}
+
 /** Whether the same version still waits for the same decision. */
 export function sameWaiting(
   held: Pick<NewsView, 'pending'>,
@@ -1018,7 +1056,9 @@ export function withSites(view: NewsView, read: NewsView, { moved = false } = {}
   const people = { ...view.people, ...read.people };
   if (moved) return { ...view, pending: read.pending, pendingState: read.pendingState, people };
   if (!view.pending || !read.pending || !sameWaiting(view, read)) return view;
-  const { surfaceRequests, surfaceOutcomes } = read.pending;
+  const { surfaceRequests } = read.pending;
+  const surfaceOutcomes =
+    read.pending.surfaceOutcomes ?? carriedOutcomes(view.pending.surfaceOutcomes, surfaceRequests);
   return {
     ...view,
     people,
@@ -1035,18 +1075,11 @@ export function withAnswer(view: NewsView, answer: NewsSiteRequest): NewsView {
   const { state, askedAt, decidedBy, decidedAt, note } = answer;
   const request: NewsSurfaceRequest = { surface, state, askedAt, decidedBy, decidedAt, note };
   const requests = pending.surfaceRequests ?? [];
-  return {
-    ...view,
-    pending: {
-      ...pending,
-      surfaceRequests: requests.some((row) => row.surface === surface)
-        ? requests.map((row) => (row.surface === surface ? { ...row, ...request } : row))
-        : [...requests, request],
-      surfaceOutcomes: pending.surfaceOutcomes?.map((row) =>
-        row.surface === surface ? { ...row, answer: state, drops: state !== 'accepted' } : row,
-      ),
-    },
-  };
+  const surfaceRequests = requests.some((row) => row.surface === surface)
+    ? requests.map((row) => (row.surface === surface ? { ...row, ...request } : row))
+    : [...requests, request];
+  const surfaceOutcomes = carriedOutcomes(pending.surfaceOutcomes, surfaceRequests);
+  return { ...view, pending: { ...pending, surfaceRequests, surfaceOutcomes } };
 }
 
 /** What core's `news_surfaces_dropped` says, with the sites' names where its detail has the keys. */

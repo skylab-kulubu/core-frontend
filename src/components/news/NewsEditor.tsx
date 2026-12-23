@@ -60,7 +60,7 @@ import { NewsLinksField } from '@/components/news/NewsLinksField';
 import { NoteField } from '@/components/news/NewsNoteField';
 import { NewsPreview, type NewsPreviewData } from '@/components/news/NewsPreview';
 import { NewsRemoveImageFields } from '@/components/news/NewsRemoveImageFields';
-import { FlashNotice } from '@/components/news/FlashNotice';
+import { FlashNotice, type Flash } from '@/components/news/FlashNotice';
 import { NewsSiteRequests } from '@/components/news/NewsSiteRequests';
 import { RichTextEditor } from '@/components/news/RichTextEditor';
 import { useNewsOptions } from '@/components/news/use-news-options';
@@ -127,6 +127,7 @@ import {
   outcomeText,
   personName,
   removableImages,
+  saidOutcomes,
   surfaceNamer,
   surfaceOptions,
   teamLabel,
@@ -197,6 +198,7 @@ const NOTE_MISSING = new Error('note');
 const SURFACE_MISSING = new Error('surface');
 /** An approval no site of which accepted: core would refuse it. */
 const NONE_ACCEPTED = new Error('none accepted');
+const VERSION_MOVED = 'Bekleyen sürüm değişti. Güncel hâli yüklendi.';
 /** An action held back: what was typed could not be saved first. */
 const UNSAVED = new Error('unsaved');
 /** A narrowing that changes nothing. */
@@ -235,16 +237,21 @@ export function submitted(answer: NewsView, before: NewsView | null): string {
 }
 
 /** What the approval would do with each site, as core said it last. */
-type SitesNow = { outcomes?: NewsSurfaceOutcome[]; requests: NewsSurfaceRequest[] };
+type SitesNow = { outcomes: NewsSurfaceOutcome[]; requests: NewsSurfaceRequest[] };
 type ApprovalSites = {
+  /** Whether core knows of the Teams' sites at all: an older one is not asked again. */
+  known: boolean;
   now: SitesNow;
-  /** Asks core again and shows it in the question; a failed read leaves what was there. */
-  read: () => Promise<void>;
+  /**
+   * Asks core again and shows it in the question; a failed read leaves what was there. Whether
+   * another version waits now, or none: the question is about the one before.
+   */
+  read: () => Promise<boolean>;
   shown: (now: SitesNow) => void;
 };
 
 function sitesOf(version: NewsVersion): SitesNow {
-  return { outcomes: version.surfaceOutcomes, requests: version.surfaceRequests ?? [] };
+  return { outcomes: saidOutcomes(version), requests: version.surfaceRequests ?? [] };
 }
 
 /**
@@ -273,14 +280,13 @@ function ApprovalFields({
   const [{ outcomes, requests }, setSites] = useState(sites.now);
   useEffect(() => {
     sites.shown = setSites;
-    // An older core, and a version that does not wait for YK, says nothing of the sites
-    if (sites.now.outcomes) void sites.read();
+    if (sites.known) void sites.read();
     return () => {
       sites.shown = () => undefined;
     };
   }, [sites]);
   const standings = new Map(
-    (outcomes ?? []).map((row) => [
+    outcomes.map((row) => [
       row.surface,
       {
         leaves: row.drops,
@@ -516,7 +522,7 @@ export function NewsEditor({
   news: NewsCapabilities;
   userId?: string;
   /** A line from the previous round, such as a decision that came too late. */
-  flash?: string | null;
+  flash?: Flash | null;
   onCreated: (view: NewsView) => void;
   onChanged: (view: NewsView) => void;
   /** Reads the record again and opens the editor anew, with a line to show. */
@@ -527,10 +533,12 @@ export function NewsEditor({
   onSiteAnswer: (answer: NewsSiteRequest) => void;
   /**
    * Reads what the sites answered, and nothing else: what is being typed stays. `moved`: another
-   * version waits, or none; `take` shows that one's sites as well.
+   * version waits, or none; `take` shows that one's sites as well, or opens the editor anew where
+   * `reopen` says the record just read holds all that is typed.
    */
   onRefreshSites: (options?: {
     take?: boolean;
+    reopen?: (read: NewsView) => boolean;
   }) => Promise<{ moved: boolean; pending: NewsVersion | null } | null>;
   onFlash: (flash: string | null) => void;
 }) {
@@ -748,9 +756,10 @@ export function NewsEditor({
   }, [payload, ownerTeamId, editable, stopped, acting, persist]);
 
   /** Whether all that is typed now is in core's draft, the e-mail request included. */
-  async function allSaved(): Promise<boolean> {
-    if (!(await persist())) return false;
+  function typedSaved(): boolean {
     const { email } = formRef.current;
+    const typed = payloadOf(formRef.current);
+    if (Object.keys(newsMergePatch(savedRef.current, typed)).length) return false;
     const held =
       mails &&
       !emailWritable(email, emailRole) &&
@@ -760,24 +769,28 @@ export function NewsEditor({
 
   /**
    * Shows what the sites say now. The editor opens anew only when another version waits, with what
-   * was typed saved first; what cannot be saved stays on the page, beside the new answers.
+   * was typed saved first; what cannot be saved, or was typed while the record was read, stays on
+   * the page, beside the new answers.
    */
   async function sitesChanged(message?: string) {
     onFlash(message ?? null);
+    let moved = false;
     try {
       const read = await onRefreshSites();
       if (!read?.moved) return;
-      if (editable && !(await allSaved())) {
-        await onRefreshSites({ take: true });
-        return;
-      }
+      moved = true;
+      const saved = !editable || (await persist());
+      await onRefreshSites({
+        take: true,
+        reopen: (now) =>
+          !editable || (saved && now.revision >= revisionRef.current && typedSaved()),
+      });
+      if (!message) onFlash(VERSION_MOVED);
     } catch {
       // An answer that went through is shown already; one that did not says the page is old
       if (message) onFlash('Yanıt kaydedilmedi, sitelerin güncel hâli de okunamadı.');
-      return;
+      else if (moved) onFlash('Bekleyen sürüm değişti, güncel hâli okunamadı.');
     }
-    leaving.allowLeave();
-    onReload(message ?? 'Bekleyen sürüm değişti. Güncel hâli yüklendi.');
   }
 
   function update(change: Partial<NewsForm>) {
@@ -909,14 +922,16 @@ export function NewsEditor({
     const email = mails ? versionEmail(pending) : null;
     const answer: { mail: boolean | null } = { mail: null };
     const sites: ApprovalSites = {
+      known: Boolean(news.sites || pending.surfaceOutcomes || pending.surfaceRequests?.length),
       now: sitesOf(pending),
       shown: () => undefined,
       read: async () => {
         const read = await onRefreshSites().catch(() => null);
-        // Another version waits now: core refuses the approval and the page opens anew
-        if (!read?.pending || read.moved || read.pending.id !== pending.id) return;
+        if (!read) return false;
+        if (read.moved || read.pending?.id !== pending.id) return true;
         sites.now = sitesOf(read.pending);
         sites.shown(sites.now);
+        return false;
       },
     };
     const passed: { email: ForwardEmail } = { email: { problem: FORWARD_COUNT_MISSING } };
@@ -1004,7 +1019,10 @@ export function NewsEditor({
         if (action === 'approve' && !terms.surfaces.length) throw SURFACE_MISSING;
         if (action === 'approve' && noneAccepted(terms.surfaces, sites.now.outcomes)) {
           // One may have accepted since: asked once more before it is refused here
-          await sites.read();
+          if (await sites.read()) {
+            onReload(VERSION_MOVED);
+            return;
+          }
           if (noneAccepted(terms.surfaces, sites.now.outcomes)) throw NONE_ACCEPTED;
         }
         if (action === 'approve' && email && answer.mail === null) throw EMAIL_UNDECIDED;
@@ -1052,8 +1070,14 @@ export function NewsEditor({
             onReload(newsProblemMessage(err, 'Karar kaydedilemedi'));
             return;
           }
-          if (err instanceof ProblemError && err.code === 'news_surface_not_accepted')
-            await sites.read();
+          if (
+            err instanceof ProblemError &&
+            err.code === 'news_surface_not_accepted' &&
+            (await sites.read())
+          ) {
+            onReload(VERSION_MOVED);
+            return;
+          }
           throw err;
         }
         leaving.allowLeave();
@@ -1403,7 +1427,7 @@ export function NewsEditor({
 
   const notices = (
     <>
-      {flash ? <FlashNotice title={flash} /> : null}
+      {flash ? <FlashNotice flash={flash} /> : null}
       {stopped ? (
         <Notice
           tone="danger"
@@ -1635,6 +1659,7 @@ export function NewsEditor({
         return sitesChanged();
       }}
       onStale={(message) => sitesChanged(message)}
+      onRefresh={() => sitesChanged()}
     />
   ) : null;
 

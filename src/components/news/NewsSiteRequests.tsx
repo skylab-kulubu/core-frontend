@@ -18,6 +18,7 @@ import {
   SITE_REQUEST_STATE,
   declinedBefore,
   leftSites,
+  outcomeText,
   personName,
   siteRequestReason,
   unaskedSites,
@@ -99,6 +100,7 @@ export function NewsSiteRequests({
   surfaceName,
   onAnswered,
   onStale,
+  onRefresh,
 }: {
   view: NewsView;
   news: NewsCapabilities;
@@ -106,6 +108,8 @@ export function NewsSiteRequests({
   /** Shows the answer and reads the sites again; what is being typed on the page stays. */
   onAnswered: (answer: NewsSiteRequest) => Promise<void>;
   onStale: (message: string) => Promise<void>;
+  /** Reads the sites again, and nothing else. */
+  onRefresh: () => Promise<void>;
 }) {
   const pending = view.pending;
   const requests = pending?.surfaceRequests ?? [];
@@ -114,7 +118,22 @@ export function NewsSiteRequests({
   const answer = useSiteAnswer({ onAnswered, onStale });
   const ids = useId();
   const unasked = unaskedSites(pending);
-  if (!requests.length && !unasked.length && !left.sites.length && !left.declined.length)
+  // core leaves its word out while it cannot read the Teams: nobody answers until then
+  const unread = Boolean(
+    news.sites?.length && pending?.state === 'in_review' && !pending.surfaceOutcomes,
+  );
+  const [reads, setReads] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  async function refresh() {
+    setReads(true);
+    await onRefresh();
+    setReads(false);
+    requestAnimationFrame(() => {
+      // The button went with its line
+      if (document.activeElement === document.body) card.current?.focus();
+    });
+  }
+  if (!requests.length && !unasked.length && !unread && !left.sites.length && !left.declined.length)
     return null;
 
   const showsLive = view.publication === 'live';
@@ -128,7 +147,16 @@ export function NewsSiteRequests({
     const state = request
       ? (SITE_REQUEST_STATE[request.state] ?? { chip: 'neutral' as const, label: request.state })
       : { chip: 'neutral' as const, label: 'Sorulmadı' };
-    const reason = request ? siteRequestReason(request) : null;
+    const outcome = open
+      ? pending?.surfaceOutcomes?.find((one) => one.surface === surface)
+      : undefined;
+    // Accepted, and left out all the same: the site's Team is gone
+    const reason =
+      request?.state === 'accepted' && outcome?.drops
+        ? outcomeText(outcome)
+        : request
+          ? siteRequestReason(request)
+          : null;
     const line = `${ids}-${surface}`;
     const ask: SiteAsk = {
       newsId: view.id,
@@ -141,9 +169,7 @@ export function NewsSiteRequests({
         Boolean((view.live?.approvedSurfaces ?? view.live?.surfaces)?.includes(surface)),
       focus: () => document.getElementById(line),
     };
-    const answers =
-      open &&
-      Boolean(pending?.surfaceOutcomes?.some((one) => one.surface === surface && one.canAnswer));
+    const answers = Boolean(outcome?.canAnswer);
     const error = answer.errorOf(ask);
     return (
       <li
@@ -204,7 +230,13 @@ export function NewsSiteRequests({
   };
 
   return (
-    <Card className="gap-2 p-3" role="region" aria-label="Site yanıtları">
+    <Card
+      ref={card}
+      tabIndex={-1}
+      className="focus-visible:ring-ring gap-2 p-3 outline-hidden focus-visible:ring-2"
+      role="region"
+      aria-label="Site yanıtları"
+    >
       {requests.length || unasked.length ? (
         <>
           <p className="text-foreground text-sm font-medium">Site yanıtları</p>
@@ -213,6 +245,23 @@ export function NewsSiteRequests({
             {unasked.map((surface) => row(surface, null, view.people, true))}
           </ul>
         </>
+      ) : null}
+      {unread ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
+            Site yanıtları şu an verilemiyor.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={BUTTON_TEXT}
+            pending={reads}
+            onClick={() => void refresh()}
+          >
+            Yenile
+          </Button>
+        </div>
       ) : null}
       {left.declined.length ? (
         <>

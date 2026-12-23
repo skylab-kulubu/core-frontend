@@ -409,18 +409,75 @@ describe('The sites’ answers on the News', () => {
     expect(within(dialog).queryByText(/sorulmadı|yayımlanmaz/)).not.toBeInTheDocument();
   });
 
-  it('draws the answers without buttons where core does not say what it would do', async () => {
-    capabilities = yk();
-    const older = waiting({}, decides);
-    delete older.pending!.surfaceOutcomes;
-    get.mockResolvedValue(older);
+  /** As core answers while it cannot read the Teams. */
+  const unread = (view: NewsView): NewsView => {
+    const { surfaceOutcomes: _, ...pending } = view.pending!;
+    return { ...view, pending };
+  };
+
+  it('says that nobody can answer now, and still warns of those who did not accept', async () => {
     const user = userEvent.setup();
+    capabilities = yk();
+    get.mockResolvedValue(unread(waiting({}, decides)));
     render(<NewsRecordPage />);
     const card = await screen.findByRole('region', { name: 'Site yanıtları' });
-    expect(within(card).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(card).getByText('Site yanıtları şu an verilemiyor.')).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: /kabul et/ })).not.toBeInTheDocument();
     const dialog = await openApproval(user);
-    expect(within(dialog).queryByText(/yayımlanmaz/)).not.toBeInTheDocument();
-    expect(get).toHaveBeenCalledTimes(1);
+    const about = (name: string) => within(dialog).getByRole('checkbox', { name });
+    expect(about('ARTLAB')).toHaveAccessibleDescription(/Siteden yanıt bekleniyor/);
+    expect(about('AR-GE')).toHaveAccessibleDescription(/Site geri çevirdi/);
+    // Nobody asked it: core alone knows
+    expect(about('SkyDays')).not.toHaveAccessibleDescription();
+    expect(get).toHaveBeenCalledTimes(2);
+    // Read again as the question opens: it says all once core does
+    await user.click(within(dialog).getByRole('button', { name: 'Vazgeç' }));
+    get.mockResolvedValue(waiting({}, decides));
+    const again = await openApproval(user);
+    await waitFor(() =>
+      expect(within(again).getByRole('checkbox', { name: 'SkyDays' })).toHaveAccessibleDescription(
+        /sorulmadı/,
+      ),
+    );
+  });
+
+  it('reads the sites again from the card', async () => {
+    const user = userEvent.setup();
+    capabilities = yk();
+    get.mockResolvedValue(unread(waiting({}, decides)));
+    render(<NewsRecordPage />);
+    const card = await screen.findByRole('region', { name: 'Site yanıtları' });
+    get.mockResolvedValue(waiting({}, decides));
+    await user.click(within(card).getByRole('button', { name: 'Yenile' }));
+    expect(
+      await within(card).findByRole('button', { name: 'SkyDays: kabul et' }),
+    ).toBeInTheDocument();
+    expect(within(card).queryByText('Site yanıtları şu an verilemiyor.')).not.toBeInTheDocument();
+    await waitFor(() => expect(card).toHaveFocus());
+  });
+
+  it('a later read without core’s word keeps the buttons and the warnings', async () => {
+    const user = userEvent.setup();
+    capabilities = yk();
+    get.mockResolvedValueOnce(waiting({}, decides));
+    get.mockResolvedValue(
+      unread(
+        waiting(
+          {
+            surfaceRequests: [asked('artlab', 'accepted'), asked('arge', 'declined', 'Konu dışı')],
+          },
+          decides,
+        ),
+      ),
+    );
+    render(<NewsRecordPage />);
+    const dialog = await openApproval(user);
+    const about = (name: string) => within(dialog).getByRole('checkbox', { name });
+    await waitFor(() => expect(about('ARTLAB')).toHaveAccessibleDescription('Site kabul etti.'));
+    expect(about('AR-GE')).toHaveAccessibleDescription(/Site geri çevirdi/);
+    expect(about('SkyDays')).toHaveAccessibleDescription(/sorulmadı/);
+    await user.click(within(dialog).getByRole('button', { name: 'Vazgeç' }));
+    expect(await screen.findByRole('button', { name: 'SkyDays: kabul et' })).toBeInTheDocument();
   });
 
   it('keeps the sites’ reasons beside the draft a version came back as', async () => {
@@ -481,6 +538,42 @@ describe('The sites’ answers on the News', () => {
       expect(field).toBeInTheDocument();
       expect(field).toHaveValue('Hackathon sonuçları ve ödüller');
       expect(field).toHaveFocus();
+    });
+
+    it('what is typed while the new version is read stays, though all before it was saved', async () => {
+      const user = userEvent.setup();
+      get.mockResolvedValue(beside());
+      (newsApi.patchDraft as jest.Mock).mockResolvedValue(beside());
+      (newsApi.acceptForSite as jest.Mock).mockRejectedValue(
+        new ProblemError(409, 'x', { code: 'news_version_changed' }),
+      );
+      render(<NewsRecordPage />);
+      const field = await title();
+      const next = beside({ surfaceRequests: [asked('artlab', 'waiting')] }, 'v3');
+      let read: (value: NewsView) => void = () => undefined;
+      get.mockResolvedValueOnce(next);
+      get.mockReturnValueOnce(new Promise((resolve) => (read = resolve)));
+      const before = get.mock.calls.length;
+      await user.click(screen.getByRole('button', { name: 'ARTLAB: kabul et' }));
+      await waitFor(() => expect(get).toHaveBeenCalledTimes(before + 2));
+      await user.type(field, ' ve ödüller');
+      await act(async () => read(next));
+      expect(field).toBeInTheDocument();
+      expect(field).toHaveValue('Hackathon sonuçları ve ödüller');
+    });
+
+    it('another version waiting opens the editor anew when nothing is left to save', async () => {
+      const user = userEvent.setup();
+      get.mockResolvedValue(beside());
+      (newsApi.acceptForSite as jest.Mock).mockRejectedValue(
+        new ProblemError(409, 'x', { code: 'news_version_changed' }),
+      );
+      render(<NewsRecordPage />);
+      const field = await title();
+      get.mockResolvedValue(beside({ surfaceRequests: [asked('artlab', 'waiting')] }, 'v3'));
+      await user.click(screen.getByRole('button', { name: 'ARTLAB: kabul et' }));
+      await waitFor(() => expect(field).not.toBeInTheDocument());
+      expect(screen.getByText(/Bekleyen sürüm değişti/)).toBeInTheDocument();
     });
 
     it('another version waiting opens the editor anew only once the typing is saved', async () => {
@@ -579,6 +672,37 @@ describe('YK’s approval', () => {
       'Bu site artık haber alamıyor, burada yayımlanmaz.',
     );
     expect(about('SkyDays')).not.toHaveAccessibleDescription();
+    expect(screen.getByRole('region', { name: 'Site yanıtları', hidden: true })).toHaveTextContent(
+      'Bu site artık haber alamıyor, burada yayımlanmaz.',
+    );
+  });
+
+  it('opens the version waiting now when the one asked about is gone', async () => {
+    const user = userEvent.setup();
+    capabilities = yk();
+    const only = (id: string) =>
+      waiting({ id, surfaces: ['artlab'], surfaceRequests: [asked('artlab', 'waiting')] }, decides);
+    get.mockResolvedValue(only('v1'));
+    render(<NewsRecordPage />);
+    const dialog = await openApproval(user);
+    get.mockResolvedValue(only('v2'));
+    await user.click(within(dialog).getByRole('button', { name: 'Onayla' }));
+    expect(
+      await screen.findByText('Bekleyen sürüm değişti. Güncel hâli yüklendi.'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(newsApi.approve).not.toHaveBeenCalled();
+    // The page decides the new one, once its site accepted
+    get.mockResolvedValue(
+      waiting(
+        { id: 'v2', surfaces: ['artlab'], surfaceRequests: [asked('artlab', 'accepted')] },
+        decides,
+      ),
+    );
+    (newsApi.approve as jest.Mock).mockResolvedValue(record());
+    const next = await openApproval(user);
+    await user.click(within(next).getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(newsApi.approve).toHaveBeenCalledWith(ID, { versionId: 'v2' }));
   });
 
   it('does not ask core for an approval no site is left for, unless one accepted since', async () => {

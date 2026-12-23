@@ -192,6 +192,17 @@ describe('Sitemiz', () => {
       );
     render(<NewsSitePage />);
     expect(await screen.findByText(/İlk 5 kayıt listelendi/)).toBeInTheDocument();
+    (newsApi.siteNews as jest.Mock).mockRejectedValueOnce(new ProblemError(503, 'x'));
+    await user.click(screen.getByRole('button', { name: 'Daha fazla' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    (newsApi.siteNews as jest.Mock).mockResolvedValueOnce(site([titled(1)], { nextCursor: 'c5' }));
+    (newsApi.siteNews as jest.Mock).mockResolvedValueOnce(site([], { nextCursor: 'c5' }));
+    (newsApi.siteNews as jest.Mock).mockResolvedValueOnce(site([], { nextCursor: 'c5' }));
+    (newsApi.siteNews as jest.Mock).mockResolvedValueOnce(site([], { nextCursor: 'c5' }));
+    (newsApi.siteNews as jest.Mock).mockResolvedValueOnce(site([], { nextCursor: 'c5' }));
+    await user.click(screen.getByRole('button', { name: 'Yenile' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(await screen.findByText(/İlk 1 kayıt listelendi/)).toBeInTheDocument();
     (newsApi.siteNews as jest.Mock).mockResolvedValueOnce(site([titled(6)]));
     await user.click(screen.getByRole('button', { name: 'Daha fazla' }));
     expect(await screen.findByText('Haber 6')).toBeInTheDocument();
