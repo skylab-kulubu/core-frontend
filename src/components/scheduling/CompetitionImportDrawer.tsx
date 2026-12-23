@@ -621,8 +621,8 @@ function Preview({
         </div>
       </div>
       {warnings.map((warning) => {
-        const text = warning === doubled ? null : warningText(warning);
-        if (!text) return null;
+        // Said beside the button
+        if (warning === doubled) return null;
         return (
           <div
             key={`${warning.code}-${warning.importId ?? ''}`}
@@ -634,7 +634,7 @@ function Preview({
                 : 'border-warning/30 bg-warning/5 text-warning',
             )}
           >
-            <p>{text}</p>
+            <p>{warningText(warning)}</p>
             {warning.code === 'external_rank_unused' ? (
               <Button
                 className={BUTTON_TEXT}

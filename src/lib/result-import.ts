@@ -120,13 +120,15 @@ const SKIPPED: Record<string, string> = {
 };
 export const skippedText = (code: string) => SKIPPED[code] ?? 'Atlandı';
 
-/** What the preview warns of; null for a code this panel does not know. */
-export function warningText({ code, count: many = 0 }: ImportWarning): string | null {
+/** What the preview warns of; a code this panel does not know is still said to be there. */
+export function warningText({ code, count: many = 0 }: ImportWarning): string {
   switch (code) {
     case 'file_imported':
       return 'Bu dosya daha önce aktarılmış.';
     case 'submissions_same_minute':
       return `${count(many)} gönderim, aynı dakikada daha önce aktarılmış bir gönderimin yanına yazılacak. Önceki aktarma başka biçimdeyse önce onu geri al, yoksa aynı gönderim iki kez sayılır.`;
+    case 'rejected_without_subtasks':
+      return `${count(many)} reddedilen gönderim 0 puan alacak: dosyada alt görev puanı yok. Puan alanları elle girin.`;
     case 'external_rank_unused':
       return `Kaynak, eşit puanlı ${count(many)} yarışmacıyı ayırmış; burada aynı dereceyi paylaşıyorlar.`;
     case 'external_rank_contradicts':
@@ -134,7 +136,7 @@ export function warningText({ code, count: many = 0 }: ImportWarning): string | 
     case 'entrants_missing':
       return `${count(many)} yarışmacının dosyada sonucu yok.`;
     default:
-      return null;
+      return 'Panelin tanımadığı bir uyarı daha var; aktarmadan önce dosyayı kontrol et.';
   }
 }
 

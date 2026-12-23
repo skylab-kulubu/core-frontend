@@ -4,6 +4,7 @@ import { Badge, Button, Radio, RadioGroup, cn } from '@skylab-kulubu/skylcn-ui';
 import { ArrowLeft, Download } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { TextArea } from '@/components/chrome/TextArea';
@@ -168,11 +169,7 @@ export function TeamImportDrawer({
       title="Listeden takım ekle"
       dirty={!pending && Boolean(text.trim())}
     >
-      {error ? (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      ) : null}
+      {error ? <DrawerProblem>{error}</DrawerProblem> : null}
       {found ? (
         <>
           <ImportPreview found={found} text={text} competition={competition} />

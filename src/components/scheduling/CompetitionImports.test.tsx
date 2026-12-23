@@ -583,6 +583,21 @@ describe('results from a file', () => {
     expect(within(drawer).queryByRole('button', { name: /aktar$/ })).not.toBeInTheDocument();
   });
 
+  it('says each warning before anything is written, one this panel does not know too', async () => {
+    answer(
+      'POST',
+      '/imports/preview',
+      ok({
+        ...PREVIEW,
+        warnings: [{ code: 'rejected_without_subtasks', count: 3 }, { code: 'a_new_code' }],
+      }),
+    );
+    const drawer = await previewed(await show());
+    expect(within(drawer).getByText(/^3 reddedilen gönderim 0 puan alacak/)).toBeVisible();
+    expect(within(drawer).getByText(/^Panelin tanımadığı bir uyarı/)).toBeVisible();
+    expect(within(drawer).getByRole('button', { name: '2 sonucu aktar' })).toBeEnabled();
+  });
+
   it('puts the warning of doubled submissions beside the button, which still works', async () => {
     answer(
       'POST',

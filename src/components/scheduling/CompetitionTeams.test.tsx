@@ -666,6 +666,10 @@ describe('teams of a list', () => {
     api.importTeams.mockRejectedValue(
       refused(400, 'competition_invalid', { reason: 'import_columns_missing' }),
     );
+    const seen = jest.fn();
+    Element.prototype.scrollIntoView = function (this: Element, how) {
+      seen(this.textContent, how);
+    };
     show();
     const { user, drawer } = await open();
     await user.click(within(drawer).getByRole('radio', { name: 'CSV dosyası' }));
@@ -682,6 +686,11 @@ describe('teams of a list', () => {
       'Listede takım ve e-posta sütunu bulunamadı. İlk satıra "Takım;E-posta" yaz.',
     );
     expect(api.importTeams).toHaveBeenCalledWith('c1', 'Takım;E-posta', { dryRun: true });
+    // The button is at the end of the drawer, the line at its top
+    expect(seen).toHaveBeenLastCalledWith(expect.stringMatching(/^Listede takım/), {
+      block: 'nearest',
+    });
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     expect(drawer).toHaveTextContent('takimlar.csv okundu.');
     // Corrected under its name it is picked again: a change only to an empty field
     const field = within(drawer).getByLabelText<HTMLInputElement>('CSV dosyası', {

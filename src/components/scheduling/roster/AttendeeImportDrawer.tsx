@@ -4,6 +4,7 @@ import { Badge, Button, Notice, Radio, RadioGroup } from '@skylab-kulubu/skylcn-
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { Switch } from '@/components/chrome/Switch';
@@ -132,11 +133,7 @@ export function AttendeeImportDrawer({
       dirty={step !== 'done' && Boolean(text.trim())}
     >
       <div className="space-y-5">
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
+        {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         {step === 'input' ? (
           <>
             <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
