@@ -55,6 +55,15 @@ export const when = (iso: string) =>
     minute: '2-digit',
   });
 
+/** Under a reason: it stays with the record, so it holds nothing about a person's health. */
+export function ReasonNote({ id }: { id: string }) {
+  return (
+    <p id={id} className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+      Sağlık bilgisi yazma. Neden geçmişte kalır, silinmez.
+    </p>
+  );
+}
+
 /** core's reason for a refused correction, with the codes the panel can say better. */
 function adjustmentProblem(err: unknown, fallback: string): string {
   if (err instanceof ProblemError) {
@@ -359,6 +368,7 @@ export function AdjustmentDrawer({
   // Each content's key while the drawer is open: a new opening shows what was written before
   const keys = useRef(new Map<string, string>());
   const outcomeId = useId();
+  const noteId = useId();
   useEffect(() => {
     keys.current.clear();
     return () => {
@@ -534,15 +544,19 @@ export function AdjustmentDrawer({
             </p>
           </>
         )}
-        <label className="block space-y-1">
-          <FieldLabel>Neden</FieldLabel>
-          <TextArea
-            rows={3}
-            maxLength={REASON_MAX}
-            value={reason}
-            onChange={(typed) => setReason(typed.target.value)}
-          />
-        </label>
+        <div className="space-y-1">
+          <label className="block space-y-1">
+            <FieldLabel>Neden</FieldLabel>
+            <TextArea
+              rows={3}
+              maxLength={REASON_MAX}
+              aria-describedby={noteId}
+              value={reason}
+              onChange={(typed) => setReason(typed.target.value)}
+            />
+          </label>
+          <ReasonNote id={noteId} />
+        </div>
         {error ? (
           <p role="alert" className="text-destructive text-sm">
             {error}

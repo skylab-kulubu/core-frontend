@@ -824,7 +824,11 @@ export function CompetitionBoard({
     competitionId: openId,
     confirm,
     onDone: () => Promise.all([loadBoard(), entrants.read()]),
-    place: () => entrants.place.current ?? boardFocus.place.current,
+    // Their row, in the ranking or among those out, else the list it would be in
+    place: (id) =>
+      boardFocus.place.current?.querySelector<HTMLElement>(`[data-entrant="${id}"]`) ??
+      entrants.place.current ??
+      boardFocus.place.current,
   });
   const leaders = scored
     .slice(0, 8)
@@ -882,32 +886,34 @@ export function CompetitionBoard({
             interactive: true,
             cell: (row: LeaderboardRow) =>
               row.entryId || adjustable ? (
-                <RowMenu rowName={row.displayName}>
-                  {adjustable ? (
-                    <MenuItem
-                      icon={Scale}
-                      onClick={() => setAdjusting({ of: 'points', entrantId: row.entrantId })}
-                    >
-                      Ceza ya da ek puan…
-                    </MenuItem>
-                  ) : null}
-                  {adjustable && tiedWith(rows, row).length ? (
-                    <MenuItem
-                      icon={ListOrdered}
-                      onClick={() => setAdjusting({ of: 'tie', entrantId: row.entrantId })}
-                    >
-                      Eşitlik kararı…
-                    </MenuItem>
-                  ) : null}
-                  {row.entryId ? (
-                    <MenuItem icon={Undo2} destructive onClick={() => askRevoke(row)}>
-                      Puanı geri al…
-                    </MenuItem>
-                  ) : null}
-                  {adjustable
-                    ? outItems({ id: row.entrantId, displayName: row.displayName }, askMove)
-                    : null}
-                </RowMenu>
+                <span data-entrant={row.entrantId}>
+                  <RowMenu rowName={row.displayName}>
+                    {adjustable ? (
+                      <MenuItem
+                        icon={Scale}
+                        onClick={() => setAdjusting({ of: 'points', entrantId: row.entrantId })}
+                      >
+                        Ceza ya da ek puan…
+                      </MenuItem>
+                    ) : null}
+                    {adjustable && tiedWith(rows, row).length ? (
+                      <MenuItem
+                        icon={ListOrdered}
+                        onClick={() => setAdjusting({ of: 'tie', entrantId: row.entrantId })}
+                      >
+                        Eşitlik kararı…
+                      </MenuItem>
+                    ) : null}
+                    {row.entryId ? (
+                      <MenuItem icon={Undo2} destructive onClick={() => askRevoke(row)}>
+                        Puanı geri al…
+                      </MenuItem>
+                    ) : null}
+                    {adjustable
+                      ? outItems({ id: row.entrantId, displayName: row.displayName }, askMove)
+                      : null}
+                  </RowMenu>
+                </span>
               ) : null,
           } satisfies DataListColumn<LeaderboardRow>,
         ]

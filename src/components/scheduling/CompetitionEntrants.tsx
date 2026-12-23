@@ -2,13 +2,18 @@
 
 import { MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
 import { Ban, LogOut, RotateCcw } from 'lucide-react';
-import { useCallback, useRef } from 'react';
+import { useCallback, useId, useRef } from 'react';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { RowMenu } from '@/components/chrome/ListPage';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { StatusChip } from '@/components/chrome/StatusChip';
-import { ReadFailure, useRead, when } from '@/components/scheduling/CompetitionAdjustments';
+import {
+  ReadFailure,
+  ReasonNote,
+  useRead,
+  when,
+} from '@/components/scheduling/CompetitionAdjustments';
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
@@ -92,11 +97,12 @@ export function useEntrantMove({
   confirm: (request: ConfirmRequest) => void;
   /** Reads the ranking and the entrants again. */
   onDone: () => Promise<unknown>;
-  /** The person's row goes away with their status: the keyboard goes on from here. */
-  place: () => HTMLElement | null;
+  /** The person's row goes away with their status: the keyboard goes on from where they are now. */
+  place: (entrantId: string) => HTMLElement | null;
 }) {
   const notify = useNotify();
   const reason = useRef('');
+  const noteId = useId();
   return (who: Who, move: EntrantMove) => {
     if (!competitionId) return;
     const text = MOVES[move];
@@ -105,21 +111,25 @@ export function useEntrantMove({
       title: `${who.displayName} ${text.ask}`,
       description: text.description,
       content: (
-        <label className="block space-y-1">
-          <FieldLabel>Neden</FieldLabel>
-          <Field
-            autoFocus
-            maxLength={1000}
-            onChange={(change) => {
-              reason.current = change.target.value;
-            }}
-          />
-        </label>
+        <div className="space-y-1">
+          <label className="block space-y-1">
+            <FieldLabel>Neden</FieldLabel>
+            <Field
+              autoFocus
+              maxLength={1000}
+              aria-describedby={noteId}
+              onChange={(change) => {
+                reason.current = change.target.value;
+              }}
+            />
+          </label>
+          <ReasonNote id={noteId} />
+        </div>
       ),
       actionLabel: text.action,
       destructive: move !== 'reinstate',
       failure: (err) => moveProblem(err, text.failure),
-      focusAfter: place,
+      focusAfter: () => place(who.id),
       onConfirm: async () => {
         const why = reason.current.trim();
         if (!why) throw new Error(REASON_REQUIRED);
@@ -165,7 +175,11 @@ export function EntrantsOut({
         {out.length ? (
           <ul aria-label="Yarışmadan çıkanlar" className="divide-border-subtle divide-y">
             {out.map((one) => (
-              <li key={one.id} className="flex items-center gap-3 py-2 text-sm">
+              <li
+                key={one.id}
+                data-entrant={one.id}
+                className="flex items-center gap-3 py-2 text-sm"
+              >
                 <div className="min-w-0 flex-1 break-words">
                   <p className="text-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
                     {one.displayName}

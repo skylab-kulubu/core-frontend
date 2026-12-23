@@ -59,7 +59,7 @@ const entrant = (id: string, displayName: string, more: Partial<Entrant> = {}): 
 const ACTIVE = [entrant('n1', 'Ada Lovelace'), entrant('n2', 'Linus Torvalds')];
 const DENNIS = entrant('n9', 'Dennis Ritchie', {
   status: 'withdrawn',
-  statusReason: 'Hastalandı',
+  statusReason: 'Programı değişti',
   statusChangedAt: '2026-12-22T10:00:00Z',
 });
 const KEN = entrant('n8', 'Ken Thompson', { status: 'disqualified', statusReason: 'Kopya' });
@@ -68,6 +68,10 @@ const user = () => userEvent.setup();
 const menu = async (who: ReturnType<typeof user>, name: string) => {
   await who.click(await screen.findByRole('button', { name: `${name}: eylemler` }));
   return (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+};
+const rowOut = (name: string) => {
+  const list = screen.getByRole('list', { name: 'Yarışmadan çıkanlar' });
+  return within(list).getByText(name).closest('li') as HTMLElement;
 };
 const outList = () => screen.findByRole('list', { name: 'Yarışmadan çıkanlar' });
 
@@ -86,7 +90,7 @@ describe('taking entrants out of a competition and back', () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('Dennis Ritchie');
     expect(items[0]).toHaveTextContent('Çekildi');
-    expect(items[0]).toHaveTextContent('Hastalandı · 22 Ara');
+    expect(items[0]).toHaveTextContent('Programı değişti · 22 Ara');
     expect(items[1]).toHaveTextContent('Diskalifiye');
     expect(items[1]).toHaveTextContent('Kopya');
     expect(screen.queryByLabelText('Dennis Ritchie: puan')).not.toBeInTheDocument();
@@ -111,7 +115,6 @@ describe('taking entrants out of a competition and back', () => {
   });
 
   it('takes a person out with a reason, and the keyboard goes where they are now', async () => {
-    api.entrants.mockResolvedValue(ACTIVE);
     const who = user();
     render(<CompetitionBoard eventId="e1" canManage />);
     await menu(who, 'Ada Lovelace');
@@ -119,11 +122,16 @@ describe('taking entrants out of a competition and back', () => {
     const dialog = await screen.findByRole('alertdialog', {
       name: 'Ada Lovelace yarışmadan çekilsin mi?',
     });
+    expect(within(dialog).getByLabelText('Neden')).toHaveAccessibleDescription(
+      'Sağlık bilgisi yazma. Neden geçmişte kalır, silinmez.',
+    );
     await who.click(within(dialog).getByRole('button', { name: 'Yarışmadan çek' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Neden gerekli.');
     expect(api.moveEntrant).not.toHaveBeenCalled();
     api.leaderboard.mockResolvedValue(boardOf(LINUS));
     api.entrants.mockResolvedValue([
+      DENNIS,
+      KEN,
       { ...ACTIVE[0], status: 'withdrawn', statusReason: 'İşi çıktı' },
       ACTIVE[1],
     ]);
@@ -131,14 +139,54 @@ describe('taking entrants out of a competition and back', () => {
     await who.click(within(dialog).getByRole('button', { name: 'Yarışmadan çek' }));
     expect(await screen.findByText('Ada Lovelace yarışmadan çekildi')).toBeInTheDocument();
     expect(api.moveEntrant).toHaveBeenCalledWith('c1', 'n1', 'withdraw', 'İşi çıktı');
-    expect(await outList()).toHaveTextContent('Ada Lovelace');
+    expect(within(await outList()).getAllByRole('listitem')).toHaveLength(3);
     expect(screen.queryByLabelText('Ada Lovelace: puan')).not.toBeInTheDocument();
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    // Where Ada is now, not at the first of those out
+    await waitFor(() => expect(within(rowOut('Ada Lovelace')).getByRole('button')).toHaveFocus());
+  });
+
+  it('takes a person back into the ranking, and the keyboard goes to their row there', async () => {
+    const who = user();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await outList();
+    await menu(who, 'Dennis Ritchie');
+    await who.click(screen.getByRole('menuitem', { name: 'Yeniden al…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await who.type(within(dialog).getByLabelText('Neden'), 'Yanlış kişi çekildi');
+    api.leaderboard.mockResolvedValue(boardOf(ADA, LINUS, row('n9', 'Dennis Ritchie', 3, 40)));
+    api.entrants.mockResolvedValue([...ACTIVE, { ...DENNIS, status: 'active' }, KEN]);
+    await who.click(within(dialog).getByRole('button', { name: 'Yeniden al' }));
+    expect(await screen.findByText('Dennis Ritchie yarışmaya yeniden alındı')).toBeInTheDocument();
+    expect(api.moveEntrant).toHaveBeenCalledWith('c1', 'n9', 'reinstate', 'Yanlış kişi çekildi');
+    expect(await screen.findByLabelText('Dennis Ritchie: puan')).toHaveValue('40');
+    expect(within(await outList()).getAllByRole('listitem')).toHaveLength(1);
     await waitFor(() =>
-      expect(screen.getByRole('list', { name: 'Yarışmadan çıkanlar' })).toContainElement(
-        document.activeElement as HTMLElement,
-      ),
+      expect(screen.getByRole('button', { name: 'Dennis Ritchie: eylemler' })).toHaveFocus(),
     );
+  });
+
+  it('disqualifies a person who had been withdrawn', async () => {
+    const who = user();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await outList();
+    await menu(who, 'Dennis Ritchie');
+    await who.click(screen.getByRole('menuitem', { name: 'Diskalifiye et…' }));
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Dennis Ritchie diskalifiye edilsin mi?',
+    });
+    await who.type(within(dialog).getByLabelText('Neden'), 'Kural ihlali');
+    api.entrants.mockResolvedValue([
+      KEN,
+      ...ACTIVE,
+      { ...DENNIS, status: 'disqualified', statusReason: 'Kural ihlali' },
+    ]);
+    await who.click(within(dialog).getByRole('button', { name: 'Diskalifiye et' }));
+    expect(await screen.findByText('Dennis Ritchie diskalifiye edildi')).toBeInTheDocument();
+    expect(api.moveEntrant).toHaveBeenCalledWith('c1', 'n9', 'disqualify', 'Kural ihlali');
+    await waitFor(() => expect(rowOut('Dennis Ritchie')).toHaveTextContent('Kural ihlali'));
+    expect(rowOut('Dennis Ritchie')).toHaveTextContent('Diskalifiye');
+    await waitFor(() => expect(within(rowOut('Dennis Ritchie')).getByRole('button')).toHaveFocus());
   });
 
   it('keeps the reason and reads the lists again when the status changed meanwhile', async () => {
@@ -153,13 +201,13 @@ describe('taking entrants out of a competition and back', () => {
     const dialog = await screen.findByRole('alertdialog', {
       name: 'Dennis Ritchie yarışmaya yeniden alınsın mı?',
     });
-    await who.type(within(dialog).getByLabelText('Neden'), 'İyileşti');
+    await who.type(within(dialog).getByLabelText('Neden'), 'Yanlış kişi çekildi');
     api.entrants.mockResolvedValue([...ACTIVE, { ...DENNIS, status: 'disqualified' }]);
     await who.click(within(dialog).getByRole('button', { name: 'Yeniden al' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'durumu bu arada değişmiş; liste yenilendi',
     );
-    expect(within(dialog).getByLabelText('Neden')).toHaveValue('İyileşti');
+    expect(within(dialog).getByLabelText('Neden')).toHaveValue('Yanlış kişi çekildi');
     expect(api.leaderboard).toHaveBeenCalledTimes(2);
     await who.click(within(dialog).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
