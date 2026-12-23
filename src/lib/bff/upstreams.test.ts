@@ -47,6 +47,19 @@ describe('upstreamFor: core', () => {
     });
   });
 
+  it.each([
+    ['GET', '/v1/workspaces/g1/minutes', '?q=%C3%A7%C3%B6z%C3%BCm&season=s1'],
+    ['GET', '/v1/workspaces/g1/meetings/m1/minutes', ''],
+    ['PUT', '/v1/workspaces/g1/meetings/m1/minutes', ''],
+    ['POST', '/v1/workspaces/g1/meetings/m1/minutes/publish', ''],
+    ['POST', '/v1/workspaces/g1/meetings/m1/minutes/action-items', ''],
+  ])('passes the minutes’ %s %s on', (method, path, search) => {
+    expect(upstreamFor(method, `/api/bff/core${path}`, search, CORE)).toEqual({
+      api: 'core',
+      url: `${CORE}${path}${search}`,
+    });
+  });
+
   it('builds on a base with a path of its own (local development through /sandbox-api)', () => {
     expect(
       upstreamFor('GET', '/api/bff/core/v1/events', '', 'http://localhost:3000/sandbox-api'),

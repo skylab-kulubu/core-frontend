@@ -2,8 +2,8 @@ import { coreFetch } from './core';
 
 /**
  * core's Team workspace (e-skylab ADR 0096; core docs/team-workspace.md): a top Team's meetings,
- * their series and attendance, its tasks with their submissions and reviews, "İşlerim". Every
- * type and route the panel uses is here, so a change in core's contract is made in one file.
+ * their series, attendance and minutes, its tasks with their submissions and reviews, "İşlerim".
+ * Every type and route the panel uses is here, so a change in core's contract is made in one file.
  */
 
 /** `TEAM_WORKSPACE`: off (every route 404), pilot (the Teams named), on. */
@@ -360,6 +360,8 @@ export type Task = {
   counts: TaskCounts;
   /** The caller's own assignment; null without one. */
   mine: Assignment | null;
+  /** The meeting whose minutes the task came from; left out by a core before minutes. */
+  sourceMeeting?: { id: string; title: string; startsAt: string } | null;
 };
 
 /** A task written: a draft changes every field; a published one title, description, due, close. */
@@ -446,6 +448,83 @@ export type MyWork = {
   tasks?: WorkTask[];
 };
 
+/**
+ * A person named in a record: `erased` once their account is, `removed` once the record is too
+ * old to name anyone. Either way the id and the names are gone.
+ */
+export type PersonName = {
+  userId: string | null;
+  firstName: string;
+  lastName: string;
+  erased: boolean;
+  removed: boolean;
+};
+
+export type MinutesState = 'none' | 'draft' | 'published';
+
+/** A task made from the minutes. */
+export type ActionItem = {
+  taskId: string;
+  title: string;
+  dueAt: string;
+  assignee: PersonName;
+  /** Archived after the minutes were published. */
+  archived: boolean;
+};
+
+/** GET …/meetings/{id}/minutes; 404 `minutes_not_published` for who may not read a draft. */
+export type Minutes = {
+  meetingId: string;
+  state: MinutesState;
+  /** What a write names as the version it read; 0 while there are none. */
+  version: number;
+  /** Markdown the panel draws as text (no HTML). */
+  notes: string;
+  decisions: string[];
+  createdAt: string | null;
+  updatedAt: string | null;
+  publishedAt: string | null;
+  /** The last change after the publication, and who made it. */
+  correctedAt: string | null;
+  correctedBy: PersonName | null;
+  author: PersonName | null;
+  chair: PersonName | null;
+  /** `people` (who came): the managers and Privileged readers only. */
+  participants: {
+    counts: AttendanceCounts;
+    people: Array<PersonName & { status: AttendanceStatus }> | null;
+  };
+  actionItems: ActionItem[];
+  can: { manage?: boolean };
+};
+
+/** The whole text again: a `chairId` left out names nobody. */
+export type MinutesInput = {
+  version: number;
+  notes: string;
+  decisions: string[];
+  chairId?: string;
+};
+
+export type ActionItemInput = {
+  title: string;
+  userId: string;
+  dueAt: string;
+  description?: string;
+};
+
+/** One of GET …/minutes?q=: `excerpt` is the first line that holds the text. */
+export type FoundMinutes = {
+  meetingId: string;
+  title: string;
+  startsAt: string;
+  seasonId: string | null;
+  scope: string[];
+  state: MinutesState;
+  publishedAt: string | null;
+  excerpt: string;
+};
+
 /** core's problem codes on these routes. */
 export const WORKSPACE_PROBLEMS = {
   codeInvalid: 'code_invalid',
@@ -478,6 +557,15 @@ export const WORKSPACE_PROBLEMS = {
   mediaScanning: 'media_scanning',
   mediaRejected: 'media_rejected',
   directoryUnavailable: 'directory_unavailable',
+  // A meeting's minutes
+  minutesNotPublished: 'minutes_not_published',
+  minutesPublished: 'minutes_published',
+  minutesEmpty: 'minutes_empty',
+  minutesChanged: 'minutes_changed',
+  meetingNotBegun: 'meeting_not_begun',
+  meetingCancelled: 'meeting_cancelled',
+  tooManyDecisions: 'too_many_decisions',
+  idempotencyConflict: 'idempotency_conflict',
 } as const;
 
 const ws = (groupId: string) => `/v1/workspaces/${encodeURIComponent(groupId)}`;
@@ -606,4 +694,24 @@ export const workspacesApi = {
       `${assignment(groupId, id, userId)}/files/${encodeURIComponent(mediaId)}/link`,
       json('POST'),
     ),
+  // A meeting's minutes: two people may write them, so every read is core's own
+  getMinutes: (groupId: string, id: string) =>
+    coreFetch<Minutes>(`${meeting(groupId, id)}/minutes`, live),
+  putMinutes: (groupId: string, id: string, body: MinutesInput) =>
+    coreFetch<Minutes>(`${meeting(groupId, id)}/minutes`, json('PUT', body)),
+  publishMinutes: (groupId: string, id: string, version: number) =>
+    coreFetch<Minutes>(`${meeting(groupId, id)}/minutes/publish`, json('POST', { version })),
+  /** One published task for one person; the same key and body never make a second. */
+  addActionItem: (groupId: string, id: string, body: ActionItemInput, idempotencyKey: string) =>
+    coreFetch<Task>(`${meeting(groupId, id)}/minutes/action-items`, {
+      ...json('POST', body),
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
+  findMinutes: (groupId: string, query: { q?: string; season?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (query.q) params.set('q', query.q);
+    if (query.season) params.set('season', query.season);
+    const text = params.toString();
+    return coreFetch<FoundMinutes[]>(`${ws(groupId)}/minutes${text ? `?${text}` : ''}`, live);
+  },
 };
