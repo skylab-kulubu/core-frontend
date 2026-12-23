@@ -109,9 +109,17 @@ it('shows the club’s figures, the charts and every Team with its status and al
     '3 ekip, ortalama 0.7',
   );
   expect(await screen.findByRole('figure', { name: 'Ekiplere göre teslim' })).toBeInTheDocument();
-  expect(screen.getByText('Riskli')).toBeInTheDocument();
+  expect(screen.getAllByText('Riskli')).toHaveLength(2);
   // Under the Team's name, and in their own column where there is room
-  expect(screen.getAllByText('Son 4 haftada devam %45 · Lider yok')).toHaveLength(2);
+  const alerts = screen.getAllByRole('list', { name: 'Uyarılar' });
+  expect(alerts).toHaveLength(2);
+  for (const list of alerts) {
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Son 4 haftada devam %45', 'Lider yok']);
+  }
   expect(screen.getAllByText(/son toplantı dün/)).toHaveLength(2);
   expect(screen.queryByRole('button', { name: 'Durumu güncelle' })).not.toBeInTheDocument();
 });

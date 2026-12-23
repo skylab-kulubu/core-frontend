@@ -148,6 +148,8 @@ export function TeamBoard({
         missing.current();
         return;
       }
+      // The status does not wait for the figures; a core without statuses answers its own 404
+      setAlerts((known) => known ?? []);
       setError(
         coreProblemMessage(cause, 'Ekip raporu yüklenemedi', {
           403: 'Bu raporu görmeye yetkin yok.',
@@ -356,7 +358,7 @@ function withAverage(hint: string | null, average: number | null | undefined) {
 /** The figures, each against what it is a part of or the weeks before. */
 function Figures({ report, teamId, past }: { report: TeamReport; teamId: string; past: boolean }) {
   const { members, attendance, tasks } = report;
-  const change = changeText(attendance.change);
+  const change = changeText(attendance);
   const trend = weekPoints(attendance.weeks).map((point) => point.rate);
   const average = report.clubAverage;
   const counted = tasks.onTime + tasks.late + tasks.missing;
