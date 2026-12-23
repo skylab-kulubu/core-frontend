@@ -531,7 +531,8 @@ export function AdjustmentDrawer({
                 { value: 'bonus', label: 'Ek puan' },
               ]}
             />
-            <label className="block space-y-1">
+            {/* The box is not full width: in a block it would stand beside its label */}
+            <label className="flex flex-col items-start gap-1">
               <FieldLabel>Puan</FieldLabel>
               <Field
                 inputMode="decimal"

@@ -891,7 +891,7 @@ export function CompetitionBoard({
   const columns: DataListColumn<LeaderboardRow>[] = [
     {
       id: 'rank',
-      width: '3rem',
+      width: { base: '1.75rem', sm: '3rem' },
       header: 'Sıra',
       cell: (row) => (
         <span
@@ -911,16 +911,21 @@ export function CompetitionBoard({
       cell: (row) => (
         <span className="text-foreground flex min-w-0 items-center gap-2 text-sm">
           <span className="min-w-0">
-            <span className="block truncate">{row.displayName}</span>
+            {/* Read whole on a phone, on as many lines as it takes */}
+            <span className="block max-sm:leading-[18px] max-sm:break-words sm:truncate">
+              {row.displayName}
+            </span>
             {nameHidden(row.entrantId) ? <HiddenNameNote /> : null}
           </span>
-          {row.rank === 1 ? <Trophy className="text-warning size-4 shrink-0" aria-hidden /> : null}
+          {row.rank === 1 ? (
+            <Trophy className="text-warning size-4 shrink-0 max-sm:hidden" aria-hidden />
+          ) : null}
         </span>
       ),
     },
     {
       id: 'score',
-      width: '7.5rem',
+      width: { base: '6rem', sm: '7.5rem' },
       align: 'end',
       header: 'Puan',
       interactive: editable,
@@ -930,7 +935,7 @@ export function CompetitionBoard({
       ? [
           {
             id: 'menu',
-            width: '2.5rem',
+            width: { base: '2.25rem', sm: '2.5rem' },
             interactive: true,
             cell: (row: LeaderboardRow) => {
               const who = { id: row.entrantId, displayName: row.displayName };
@@ -1133,6 +1138,8 @@ export function CompetitionBoard({
               <ObjectCard title="Sıralama">
                 {rows.length ? (
                   <DataList
+                    // The name takes the room on a phone
+                    className="max-sm:[&_[role=row]]:gap-2 max-sm:[&_[role=row]]:px-0"
                     columns={columns}
                     rows={rows}
                     getRowId={(row) => row.entrantId}
