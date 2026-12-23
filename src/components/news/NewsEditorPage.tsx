@@ -15,6 +15,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ProblemError } from '@/lib/api/core';
 import { newsApi, type NewsKind, type NewsView } from '@/lib/api/news';
 import { useCapabilities } from '@/lib/capabilities-context';
+import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
 import {
   KIND_NEW,
   KIND_UNTITLED,
@@ -27,6 +28,16 @@ import {
 } from '@/lib/news-ui';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The record with where its e-mails stand as `read` says it: the sends, their Teams, the way back. */
+function withSends(view: NewsView, read: NewsView): NewsView {
+  return {
+    ...view,
+    emailSends: read.emailSends,
+    emailTeams: { ...read.emailTeams, ...view.emailTeams },
+    can: { ...view.can, withdrawEmail: read.can?.withdrawEmail },
+  };
+}
 
 /**
  * A haber's or a duyuru's page: a new one (`id` left out) or core's record. An old address
@@ -101,6 +112,24 @@ export function NewsEditorPage({
     void load();
   }, [load]);
 
+  // core answers `emailSends` (and whether one may be taken back) to a read alone: a write's
+  // answer keeps those last read
+  const keepSends = useCallback(
+    (next: NewsView) =>
+      setView((held) => (next.emailSends || !held?.emailSends ? next : withSends(next, held))),
+    [],
+  );
+  const refreshSends = useCallback(async () => {
+    if (!recordId || !UUID.test(recordId)) return;
+    const read = await newsApi.get(recordId);
+    setView((held) => (held ? withSends(held, read) : held));
+  }, [recordId]);
+  // A failed read on return leaves the state last read
+  useRefreshOnReturn(
+    () => void refreshSends().catch(() => undefined),
+    Boolean(view?.emailSends?.length),
+  );
+
   const latest = view ? (view.draft ?? view.pending ?? view.live) : null;
   const title = view ? latest?.title || KIND_UNTITLED[kind] : KIND_NEW[kind];
   useChromeCrumbName(`${base}/${recordId ?? 'new'}`, view ? title : null);
@@ -166,7 +195,8 @@ export function NewsEditorPage({
           // The record exists now: its own address, without opening the page again
           window.history.replaceState(null, '', `${base}/${created.id}`);
         }}
-        onChanged={setView}
+        onChanged={keepSends}
+        onRefreshSends={refreshSends}
         onReload={(message) => {
           setFlash(message ?? null);
           if (!recordId && view) setRecordId(view.id);

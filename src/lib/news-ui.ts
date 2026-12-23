@@ -1,6 +1,7 @@
 import { ProblemError } from '@/lib/api/core';
 import type {
   NewsCapabilities,
+  NewsEmail,
   NewsKind,
   NewsListView,
   NewsPeople,
@@ -11,6 +12,7 @@ import type {
 } from '@/lib/api/news';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { FORMAT_LABEL } from '@/lib/news-email';
 import type { StatusChipKind } from '@/lib/status-chip';
 
 /**
@@ -257,6 +259,7 @@ const FIELD_NAMES: Record<string, string> = {
   credits: 'Künye',
   changeNote: 'Değişiklik notu',
   note: 'Not',
+  email: 'E-posta',
 };
 
 /** "links[2].url" → "Bağlantılar"; "cover.alt" → "Kapak". */
@@ -311,6 +314,18 @@ const CODE_MESSAGES: Record<string, string> = {
   news_note_required: 'Gerekçe yaz.',
   news_not_restrictive: 'Bu değişiklik onay gerektiriyor.',
   news_email_not_requested: 'Bu sürüm e-posta istemiyor.',
+  news_email_off: 'E-posta gönderimi kapalı.',
+  news_email_decision_required:
+    'Bu sürüm e-posta da istiyor ama kararın gönderilmedi. Sayfayı yenile, kitleye bakıp yeniden karar ver.',
+  news_email_audience_required: 'E-postanın kime gideceği seçilmemiş.',
+  news_email_audience_not_allowed:
+    'Bu kitleyi seçemezsin: liderler kendi ekiplerine, YK bütün üyelere gönderir.',
+  news_email_already_sent: 'E-posta bu kitleye gitmiş ya da gitmek üzere.',
+  news_email_sending:
+    "E-posta şu an SkyNotify'a veriliyor; geri çekilemez. Biraz sonra yeniden bak.",
+  news_email_test_limit: 'Dakikada en çok 3 deneme gönderilir. Biraz sonra tekrar dene.',
+  news_email_no_address: 'Hesabında e-posta alabilecek bir adres yok.',
+  news_email_unavailable: 'E-posta servisine ulaşılamadı. Biraz sonra tekrar dene.',
   directory_unavailable: 'Ekip bilgisi okunamadı. Biraz sonra tekrar dene.',
   news_not_manager: 'Tutarlılık denetimini YK çalıştırır.',
   news_publisher_off: 'Yayıncı kurulu değil; karşılaştırılacak bir şey yok.',
@@ -455,6 +470,10 @@ export const NEWS_EVENT_LABEL: Record<string, string> = {
   sync_missing: 'Sitelerde kaldırılacak kayıt bulunamadı',
   sync_stopped: 'Sitelere yazma durdu',
   reapplied: 'Yeniden yazılması istendi',
+  email_sent: "E-posta SkyNotify'a verildi",
+  email_failed: 'E-posta gönderilemedi',
+  email_cancelled: 'E-posta iptal edildi',
+  email_test: 'Deneme e-postası gönderildi',
 };
 
 /** The tone a row takes in the timeline. */
@@ -463,6 +482,7 @@ export function eventTone(kind: string): 'neutral' | 'brand' | 'success' | 'warn
     case 'approved':
     case 'published':
     case 'synced':
+    case 'email_sent':
       return 'success';
     case 'submitted':
     case 'forwarded':
@@ -471,6 +491,7 @@ export function eventTone(kind: string): 'neutral' | 'brand' | 'success' | 'warn
     case 'leader_rejected':
     case 'sync_stopped':
     case 'sync_missing':
+    case 'email_failed':
       return 'danger';
     case 'returned':
     case 'leader_returned':
@@ -480,6 +501,7 @@ export function eventTone(kind: string): 'neutral' | 'brand' | 'success' | 'warn
     case 'unpublished':
     case 'restricted':
     case 'media_removed':
+    case 'email_cancelled':
       return 'warning';
     default:
       return 'neutral';
@@ -520,7 +542,7 @@ export const REPORT_COUNT_LABEL: Record<string, string> = {
 
 /** A diff's field as the history names it (the editor's labels). */
 export function diffFieldName(field: string): string {
-  return newsFieldName(field) ?? (field === 'email' ? 'E-posta' : field);
+  return newsFieldName(field) ?? field;
 }
 
 /** Text of HTML for a diff line: tags out, white space folded. */
@@ -580,7 +602,15 @@ export function diffValueText(
     if (field === 'cta') return [v.label, v.href].filter(Boolean).join(' · ') || '—';
     if (field === 'seo')
       return [v.metaTitle, v.metaDescription].filter(Boolean).map(String).join(' · ') || '—';
-    if (field === 'email') return v.requested ? 'E-posta istendi' : 'E-posta yok';
+    if (field === 'email') {
+      if (!v.requested) return 'E-posta yok';
+      const email = value as NewsEmail;
+      const teams = email.audience?.teamIds?.length ?? 0;
+      const to = email.audience?.all ? 'Bütün üyeler' : teams ? `${teams} ekip` : '';
+      return ['E-posta istendi', to, email.format ? FORMAT_LABEL[email.format] : '']
+        .filter(Boolean)
+        .join(' · ');
+    }
   }
   return String(value);
 }

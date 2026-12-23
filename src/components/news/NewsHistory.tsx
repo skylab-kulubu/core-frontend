@@ -9,6 +9,8 @@ import {
   CornerUpLeft,
   FilePlus2,
   GitCompare,
+  Mail,
+  MailX,
   RotateCcw,
   Send,
   X,
@@ -69,6 +71,10 @@ const EVENT_ICON: Record<string, TimelineItem['icon']> = {
   unarchived: ArchiveRestore,
   version_restored: RotateCcw,
   created: FilePlus2,
+  email_sent: Mail,
+  email_test: Mail,
+  email_failed: MailX,
+  email_cancelled: MailX,
 };
 
 /** "Ad Soyad (lider)": who did it and on what ground; the system's rows say "Sistem". */
@@ -94,7 +100,9 @@ export function eventItem(
   if (event.selfApproved) parts.push('kendi onayı');
   if (event.source === 'skyapp') parts.push("SkyApp'ten");
   if (event.surfaces?.length) parts.push(event.surfaces.map(surfaceName).join(', '));
+  if (event.emailDecision === 'approved') parts.push('e-postayla');
   if (event.emailDecision === 'removed') parts.push('e-posta çıkarıldı');
+  if (event.sync?.maybeSent === true) parts.push('gitmiş olabilir');
   return {
     id: event.id,
     title: NEWS_EVENT_LABEL[event.kind] ?? event.kind,

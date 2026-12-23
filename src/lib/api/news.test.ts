@@ -21,6 +21,32 @@ function answering(body: unknown, sent: Sent[]) {
 describe('newsApi', () => {
   const view = { id: 'n1', revision: 5 };
 
+  it('asks who an e-mail reaches and sends the decisions about it', async () => {
+    const sent: Sent[] = [];
+    answering(view, sent);
+    await newsApi.emailCount('n1', 'pending');
+    await newsApi.emailCount('n1', 'latest', { all: true });
+    await newsApi.emailCount('n1', 'latest', { teamIds: ['a', 'b'] });
+    await newsApi.emailTest('n1', 'pending');
+    await newsApi.forward('n1', 'v1', undefined, { teamIds: ['a'] });
+    await newsApi.forward('n1', 'v1');
+    await newsApi.approve('n1', { versionId: 'v1', email: { approved: false } });
+    expect(sent.map((s) => `${s.method} ${s.url.replace('https://core.test', '')}`)).toEqual([
+      'GET /v1/news/n1/email/count?version=pending',
+      'GET /v1/news/n1/email/count?version=latest&all=true',
+      'GET /v1/news/n1/email/count?version=latest&teams=a,b',
+      'POST /v1/news/n1/email/test?version=pending',
+      'POST /v1/news/n1/review/forward',
+      'POST /v1/news/n1/review/forward',
+      'POST /v1/news/n1/approve',
+    ]);
+    expect(sent.slice(4).map((s) => JSON.parse(s.body))).toEqual([
+      { versionId: 'v1', email: { audience: { teamIds: ['a'] } } },
+      { versionId: 'v1' },
+      { versionId: 'v1', email: { approved: false } },
+    ]);
+  });
+
   it('names the revision it read as core’s strong entity tag', async () => {
     const sent: Sent[] = [];
     answering(view, sent);
