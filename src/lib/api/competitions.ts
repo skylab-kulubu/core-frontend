@@ -1,5 +1,6 @@
 import type { StatusChipKind } from '@/lib/status-chip';
 import { ProblemError, coreFetch } from './core';
+import { dropCoreReads } from './core-read-cache';
 
 /** core-backend docs/competitions.md (ADR-0068): a Competition of one Event, scored from a ledger. */
 export type CompetitionStatus = 'draft' | 'open' | 'running' | 'closed' | 'cancelled';
@@ -306,6 +307,9 @@ export type TeamImportError = { line: number; code: string };
 export type EntrantSettings = { entrantMode?: string; teamMin?: number; teamMax?: number };
 
 const competition = (id: string) => `/v1/competitions/${encodeURIComponent(id)}`;
+
+/** The next reads of the competition (its ranking, entrants, scores, history) ask core again. */
+export const forgetReads = (id: string) => dropCoreReads(competition(id));
 
 export type CompetitionMove = 'open' | 'start' | 'close' | 'reopen';
 

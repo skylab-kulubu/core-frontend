@@ -51,6 +51,7 @@ import {
   competitionMoves,
   competitionsApi,
   entrantWords,
+  forgetReads,
   formatPoints,
   isTeam,
   keepsResults,
@@ -582,8 +583,8 @@ export function CompetitionBoard({
   const [importing, setImporting] = useState(false);
   const [form, setForm] = useState<'new' | 'edit' | null>(null);
   const [history, setHistory] = useState(false);
-  // How many "Yenile" are running
-  const [refreshing, setRefreshing] = useState(0);
+  // The competition a "Yenile" is running for
+  const [refreshing, setRefreshing] = useState<string | null>(null);
   // The archived competitions, for who may restore them
   const [archived, setArchived] = useState<Competition[]>([]);
   const [archivedOpen, setArchivedOpen] = useState(false);
@@ -807,15 +808,21 @@ export function CompetitionBoard({
     knowsQuestions(methods) &&
     Boolean(questions.found?.some((one) => !one.archivedAt));
 
-  /** "Yenile": what is on the page read again, shown on the closed menu while it runs. */
+  const busy = refreshing !== null && refreshing === openId;
+  /**
+   * "Yenile": what is on the page read again from core, shown on the closed menu while it runs;
+   * pressed again meanwhile, it asks for nothing more.
+   */
   async function readAgain() {
-    setRefreshing((running) => running + 1);
+    if (!openId || busy) return;
+    setRefreshing(openId);
+    forgetReads(openId);
     await Promise.all([
       refresh(),
       stage ? strategies.read() : null,
       byQuestions ? questions.read() : null,
     ]);
-    setRefreshing((running) => running - 1);
+    setRefreshing((running) => (running === openId ? null : running));
   }
 
   async function save(row: LeaderboardRow, points: number, revert: () => void) {
@@ -1298,7 +1305,7 @@ export function CompetitionBoard({
                   ))
                 : null}
               <CommandMenu
-                busy={refreshing > 0 ? 'Yenileniyor…' : undefined}
+                busy={busy ? 'Yenileniyor…' : undefined}
                 items={[
                   ...(manages && takesEntrants(current.status) && takesTeams
                     ? [
@@ -1373,7 +1380,7 @@ export function CompetitionBoard({
               />
             </CommandBar>
             <p role="status" className="sr-only">
-              {refreshing > 0 ? 'Yenileniyor…' : ''}
+              {busy ? 'Yenileniyor…' : ''}
             </p>
           </div>
 
