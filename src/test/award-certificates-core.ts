@@ -271,7 +271,7 @@ export function awardCertificatesCore({
     if (!one) return problem(404);
     if (verb === 'revoke') {
       if (!reader.revoke) return problem(403);
-      if (one.revokedAt) return problem(409);
+      if (one.revokedAt) return { status: 204 };
       Object.assign(one, { revokedAt: now(), status: 'revoked' });
       for (const job of waitingFor(one)) job.status = 'cancelled';
       if (one.mail?.status === 'queued')
