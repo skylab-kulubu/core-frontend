@@ -14,6 +14,7 @@ import {
 } from '@/lib/api/competitions';
 import { saveBlob } from '@/lib/api/exports';
 import type { SeriesEvent } from '@/components/scheduling/CompetitionSeries';
+import { pickCommand } from '@/test/competition-menu';
 
 jest.mock('@/lib/api/capabilities', () => ({
   capabilitiesApi: { get: () => Promise.resolve({}) },
@@ -808,7 +809,7 @@ describe('teams in the published result', () => {
     show();
     const user = userEvent.setup();
     await screen.findByText('Ada Lovelace, Grace Hopper');
-    await user.click(screen.getByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(user, 'Geçmiş');
     for (const text of [
       'Kediler: Grace Hopper takıma girdi',
       'Kediler: Dennis Ritchie takımdan çıktı',

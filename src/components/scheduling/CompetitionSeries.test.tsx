@@ -9,6 +9,7 @@ import { competitionsApi, type Competition } from '@/lib/api/competitions';
 import { seriesApi } from '@/lib/api/series';
 import { teamsApi } from '@/lib/api/teams';
 import { seriesFixture } from '@/test/series';
+import { pickCommand } from '@/test/competition-menu';
 
 jest.mock('@/lib/api/competition-awards', () => ({
   ...jest.requireActual('@/lib/api/competition-awards'),
@@ -268,7 +269,9 @@ describe('A Competition and its Series', () => {
     series.list.mockResolvedValue([seriesFixture({ can: { manage: false, attach: false } })]);
     board({ canManage: false });
     expect(await screen.findByRole('link', { name: 'AGC' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Diğer eylemler' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
+    const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+    expect(items).toEqual(['Yenile', 'Geçmiş']);
   });
 
   it('changes nothing of a cancelled Competition', async () => {
@@ -330,7 +333,7 @@ describe('A Competition and its Series', () => {
     ]);
     const user = userEvent.setup();
     board();
-    await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(user, 'Geçmiş');
     expect(await screen.findByText('"AGC" serisine bağlandı')).toBeInTheDocument();
     expect(screen.getByText('Seriden ayrıldı')).toBeInTheDocument();
   });

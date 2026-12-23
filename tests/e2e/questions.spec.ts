@@ -5,6 +5,7 @@ import {
   APP_ALL,
   brokenWords,
   close,
+  commandsFit,
   listen,
   prefer,
   settle,
@@ -305,6 +306,67 @@ test.describe('Soru bazlı yarışma', () => {
       expect(Date.parse(String(sent[0].body.occurredAt))).not.toBeNaN();
     });
   }
+
+  test('1280: komutlar bir satıra sığar, geçmiş ve yenileme menüden', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // The most commands at once: people and teams, submissions, the end and another publishing
+    const widest = {
+      ...COMPETITION,
+      status: 'running',
+      entrantMode: 'both',
+      teamMin: 2,
+      teamMax: 3,
+      latestResult: { version: 1, publishedAt: '2026-10-02T19:00:00Z' },
+    };
+    await start(page, baseURL!, 'light', {
+      '/v1/events/e1/competitions': (query: URLSearchParams) =>
+        query.get('lifecycle') ? [] : [widest],
+      '/v1/competitions/c1': widest,
+    });
+    await page.goto('/events/e1/competition');
+    const bar = page.getByRole('group', { name: 'Yarışma komutları' });
+    for (const name of ['Gönderim yaz', 'Katılımcı ekle', 'Takım ekle', 'Yeniden ilan et…'])
+      await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
+    await commandsFit(page);
+
+    const more = bar.getByRole('button', { name: 'Diğer eylemler' });
+    const pick = async (name: string) => {
+      await more.focus();
+      await page.keyboard.press('Enter');
+      const item = page.getByRole('menuitem', { name, exact: true });
+      await expect(async () => {
+        await page.keyboard.press('ArrowDown');
+        await expect(item).toBeFocused({ timeout: 100 });
+      }).toPass();
+      await page.keyboard.press('Enter');
+      await expect(more).toBeFocused();
+    };
+    await pick('Geçmiş');
+    await expect(page.getByRole('heading', { name: 'Puan geçmişi' })).toBeVisible();
+    await pick('Geçmişi gizle');
+    await expect(page.getByRole('heading', { name: 'Puan geçmişi' })).toBeHidden();
+
+    // The closed menu says that the page is read again
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(
+      (url) => url.pathname.endsWith('/v1/competitions/c1'),
+      async (route) => {
+        await held;
+        await route.fallback();
+      },
+    );
+    await pick('Yenile');
+    await expect(more).toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByText('Yenileniyor…')).toBeAttached();
+    await commandsFit(page);
+    await sound(page);
+    answer();
+    await expect(more).not.toHaveAttribute('aria-busy');
+    await expect(page.getByText('Yenileniyor…')).toHaveCount(0);
+  });
 
   for (const width of [375, 1280]) {
     test(`${width}: soruların yanında adın kelimeleri bölünmez`, async ({ page, baseURL }) => {

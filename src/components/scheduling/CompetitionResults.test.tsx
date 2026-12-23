@@ -11,6 +11,7 @@ import {
   type ResultRow,
   type ResultVersion,
 } from '@/lib/api/competitions';
+import { pickCommand } from '@/test/competition-menu';
 
 jest.mock('@/lib/api/competition-awards', () => ({
   ...jest.requireActual('@/lib/api/competition-awards'),
@@ -561,7 +562,7 @@ describe('publishing a competition’s result', () => {
     ]);
     const who = user();
     show();
-    await who.click(await screen.findByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(who, 'Geçmiş');
     expect(await screen.findByText('Sonuç ilan edildi (sürüm 2)')).toBeInTheDocument();
     expect(screen.getByText('Ada Lovelace: adı ilan edilen sonuçta gizlendi')).toBeInTheDocument();
   });
@@ -576,7 +577,7 @@ describe('publishing a competition’s result', () => {
     api.results.mockRejectedValue(refused(404));
     const who = user();
     show();
-    await who.click(await screen.findByRole('button', { name: 'Yenile' }));
+    await pickCommand(who, 'Yenile');
     await waitFor(() => expect(api.leaderboard).toHaveBeenCalledTimes(2));
     await who.click(screen.getByRole('button', { name: 'Ada Lovelace: eylemler' }));
     await screen.findAllByRole('menuitem');

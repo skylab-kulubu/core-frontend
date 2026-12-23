@@ -21,6 +21,7 @@ import {
   type ResultRow,
 } from '@/lib/api/competitions';
 import { saveBlob } from '@/lib/api/exports';
+import { pickCommand } from '@/test/competition-menu';
 
 jest.mock('@/lib/api/capabilities', () => ({
   capabilitiesApi: { get: () => Promise.resolve({}) },
@@ -590,7 +591,7 @@ describe('awards in the published result', () => {
       event('5', 'award_taken', { entrantId: 'n1' }),
     ]);
     const { user } = show();
-    await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(user, 'Geçmiş');
     for (const line of [
       'Ödül eklendi: Birincilik',
       'Ödül düzenlendi: Birincilik (ad, son derece)',
@@ -667,7 +668,7 @@ describe('the certificates of the awards', () => {
     api.certificates.mockResolvedValue(state());
     const { user } = show();
     await card();
-    await user.click(screen.getByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(user, 'Geçmiş');
     await screen.findByText('Puan geçmişi');
     const titles = ['Ödüller', 'Derece sertifikaları', 'Görevliler', 'Puan geçmişi'];
     const headings = screen.getAllByRole('heading').map((one) => one.textContent ?? '');

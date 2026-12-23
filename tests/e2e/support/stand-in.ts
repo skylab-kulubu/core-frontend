@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import http from 'node:http';
 
 /**
@@ -196,3 +196,12 @@ export const brokenWords = (name: Locator) =>
       })
       .map((word) => word[0]);
   });
+
+/** A competition's commands stand on one line, none of them past the edge. */
+export async function commandsFit(page: Page) {
+  await settle(page);
+  const { needs, has } = await page
+    .getByRole('group', { name: 'Yarışma komutları' })
+    .evaluate((bar) => ({ needs: bar.scrollWidth, has: bar.clientWidth }));
+  expect(needs, `${needs} px, yer ${has} px`).toBeLessThanOrEqual(has);
+}

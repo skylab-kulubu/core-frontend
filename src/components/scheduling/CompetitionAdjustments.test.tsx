@@ -4,6 +4,7 @@ import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
 import { ProblemError } from '@/lib/api/core';
 import { competitionsApi, type Adjustment, type Entrant } from '@/lib/api/competitions';
+import { pickCommand } from '@/test/competition-menu';
 
 jest.mock('@/lib/api/competition-awards', () => ({
   ...jest.requireActual('@/lib/api/competition-awards'),
@@ -483,7 +484,7 @@ describe('corrections of a competition', () => {
       api.revokeAdjustment.mockResolvedValue({ ...late, revokedAt: '2026-12-23T10:00:00Z' });
       const user = userEvent.setup();
       render(<CompetitionBoard eventId="e1" canManage />);
-      await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
+      await pickCommand(user, 'Geçmiş');
       await user.click(
         await screen.findByRole('button', { name: 'Ada Lovelace: Ceza −10, geri al' }),
       );
@@ -532,7 +533,7 @@ describe('corrections of a competition', () => {
       ]);
       const user = userEvent.setup();
       render(<CompetitionBoard eventId="e1" canManage />);
-      await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
+      await pickCommand(user, 'Geçmiş');
       expect(await screen.findByText('Dennis Ritchie: 70')).toBeInTheDocument();
       expect(await screen.findByText('Dennis Ritchie: yarışmadan çekildi')).toBeInTheDocument();
       expect(screen.getByText('Neden: Programı değişti')).toBeInTheDocument();
@@ -550,7 +551,7 @@ describe('corrections of a competition', () => {
     const user = userEvent.setup();
     render(<CompetitionBoard eventId="e1" canManage />);
     await screen.findByText('Henüz katılımcı yok');
-    await user.click(screen.getByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(user, 'Geçmiş');
     expect(await screen.findByText('Dennis Ritchie: Ceza −10')).toBeInTheDocument();
   });
 
@@ -560,7 +561,7 @@ describe('corrections of a competition', () => {
     const user = userEvent.setup();
     render(<CompetitionBoard eventId="e1" canManage />);
     await screen.findByText('Henüz katılımcı yok');
-    await user.click(screen.getByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(user, 'Geçmiş');
     await waitFor(() => expect(api.adjustments).toHaveBeenCalled());
     expect(await screen.findByText('Puan yazılmadı')).toBeInTheDocument();
     expect(screen.queryByText('Ceza, ek puan ve eşitlik kararları')).not.toBeInTheDocument();
@@ -571,8 +572,8 @@ describe('corrections of a competition', () => {
     const user = userEvent.setup();
     render(<CompetitionBoard eventId="e1" canManage={false} />);
     expect(await screen.findByText(/^ham 60/)).toHaveTextContent('ham 60 · düzeltme −10');
-    expect(screen.queryByRole('button', { name: /eylemler$/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Geçmiş' }));
+    expect(screen.queryByRole('button', { name: /: eylemler$/ })).not.toBeInTheDocument();
+    await pickCommand(user, 'Geçmiş');
     expect(await screen.findByText('Ada Lovelace: Ceza −10')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /geri al$/ })).not.toBeInTheDocument();
   });
@@ -604,7 +605,7 @@ describe('corrections of a competition', () => {
     expect(await screen.findByRole('menuitem', { name: 'Puanı geri al…' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Ceza ya da ek puan…' })).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(user, 'Geçmiş');
     expect(await screen.findByText('Puan yazılmadı')).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole('heading', { name: 'Yarışma geçmişi' })).not.toBeInTheDocument(),

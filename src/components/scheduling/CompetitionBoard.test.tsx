@@ -6,6 +6,7 @@ import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { eventsApi } from '@/lib/api/events';
 import { competitionsApi } from '@/lib/api/competitions';
+import { pickCommand } from '@/test/competition-menu';
 
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', groups: [] } }) }));
@@ -96,6 +97,28 @@ describe('CompetitionBoard', () => {
     render(<CompetitionBoard eventId="e1" canManage />);
     expect(await screen.findByText('Henüz yarışma yok')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Yarışma ekle' })).toBeInTheDocument();
+  });
+
+  it('shows and hides the history, and reads again, from the menu', async () => {
+    const user = userEvent.setup();
+    api.entries.mockResolvedValue([]);
+    render(<CompetitionBoard eventId="e1" canManage={false} />);
+    await screen.findByText('Grace Hopper');
+    const more = screen.getByRole('button', { name: 'Diğer eylemler' });
+    await pickCommand(user, 'Geçmiş');
+    expect(await screen.findByText('Puan geçmişi')).toBeInTheDocument();
+    await waitFor(() => expect(more).toHaveFocus());
+    await pickCommand(user, 'Geçmişi gizle');
+    await waitFor(() => expect(screen.queryByText('Puan geçmişi')).not.toBeInTheDocument());
+
+    let answer: (found: typeof board) => void = () => undefined;
+    api.leaderboard.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await pickCommand(user, 'Yenile');
+    expect(more).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText('Yenileniyor…')).toBeInTheDocument();
+    await act(async () => answer(board));
+    expect(more).not.toHaveAttribute('aria-busy');
+    expect(screen.queryByText('Yenileniyor…')).not.toBeInTheDocument();
   });
 
   it('offers a copy where core copies competitions, beside adding one and in the menu', async () => {
@@ -582,7 +605,7 @@ describe('CompetitionBoard', () => {
       .mockResolvedValue([{ id: 'x1', entrantId: 'n1', points: 50, recordedAt: '2026-12-05' }]);
     const user = userEvent.setup();
     render(<CompetitionBoard eventId="e1" canManage />);
-    await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(user, 'Geçmiş');
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByText('Puan yazılmadı')).not.toBeInTheDocument();
     // Failed again: the keyboard is still on the button
@@ -771,7 +794,7 @@ describe('CompetitionBoard', () => {
     expect(await screen.findByLabelText('Grace Hopper: puan')).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
     const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
-    expect(items).toEqual(['Düzenle', 'İptal et…']);
+    expect(items).toEqual(['Yenile', 'Geçmiş', 'Düzenle', 'İptal et…']);
   });
 
   it('shows the staff only over a core that has them, and names them in the history', async () => {
@@ -795,7 +818,7 @@ describe('CompetitionBoard', () => {
     ]);
     const user = userEvent.setup();
     const { unmount } = render(<CompetitionBoard eventId="e1" canManage />);
-    await user.click(await screen.findByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(user, 'Geçmiş');
     expect(await screen.findByText('Ada Görevli görevli oldu')).toBeInTheDocument();
     expect(screen.getByText('Ada Görevli görevden alındı')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Görevliler' })).not.toBeInTheDocument();

@@ -10,6 +10,7 @@ import {
   type Leaderboard,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
+import { pickCommand } from '@/test/competition-menu';
 import { ALL_RULES, MANUAL, PROBLEMS } from '@/test/competition-strategies';
 
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: async () => ({}) } }));
@@ -956,7 +957,7 @@ describe('a competition scored by its questions', () => {
       },
     ]);
     const user = await show();
-    await user.click(screen.getByRole('button', { name: 'Geçmiş' }));
+    await pickCommand(user, 'Geçmiş');
     expect(await screen.findByText('A sorusu: puan 100 → 1.000')).toBeInTheDocument();
     expect(screen.getByText('Neden: Yanlış yazıldı')).toBeInTheDocument();
     expect(

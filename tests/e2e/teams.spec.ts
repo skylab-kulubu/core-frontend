@@ -4,6 +4,7 @@ import type http from 'node:http';
 import {
   APP_ALL,
   close,
+  commandsFit,
   listen,
   prefer,
   settle,
@@ -241,16 +242,7 @@ test.describe('Takımlar', () => {
       await page.setViewportSize({ width: 1280, height: 820 });
       const latestResult = { version: 1, publishedAt: '2026-10-02T19:00:00Z' };
       await open(page, baseURL!, { of: competition({ latestResult, ...values }) });
-      const bar = page.getByRole('group', { name: 'Yarışma komutları' });
-      // The longer of its two names
-      await bar.getByRole('button', { name: 'Geçmiş' }).click();
-      await expect(bar.getByRole('button', { name: 'Geçmişi gizle' })).toBeVisible();
-      await settle(page);
-      const { needs, has } = await bar.evaluate((box) => ({
-        needs: box.scrollWidth,
-        has: box.clientWidth,
-      }));
-      expect(needs, `${needs} px, yer ${has} px`).toBeLessThanOrEqual(has);
+      await commandsFit(page);
     });
   }
 
