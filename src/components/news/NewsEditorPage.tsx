@@ -15,6 +15,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ProblemError } from '@/lib/api/core';
 import { newsApi, type NewsKind, type NewsView } from '@/lib/api/news';
 import { useCapabilities } from '@/lib/capabilities-context';
+import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
 import {
   KIND_NEW,
   KIND_UNTITLED,
@@ -101,6 +102,25 @@ export function NewsEditorPage({
     void load();
   }, [load]);
 
+  // core answers `emailSends` to a read alone: a write's answer keeps those last read
+  const keepSends = useCallback(
+    (next: NewsView) =>
+      setView((held) =>
+        next.emailSends || !held?.emailSends ? next : { ...next, emailSends: held.emailSends },
+      ),
+    [],
+  );
+  const refreshSends = useCallback(async () => {
+    if (!recordId || !UUID.test(recordId)) return;
+    const { emailSends } = await newsApi.get(recordId);
+    setView((held) => (held ? { ...held, emailSends } : held));
+  }, [recordId]);
+  // A failed read on return leaves the state last read
+  useRefreshOnReturn(
+    () => void refreshSends().catch(() => undefined),
+    Boolean(view?.emailSends?.length),
+  );
+
   const latest = view ? (view.draft ?? view.pending ?? view.live) : null;
   const title = view ? latest?.title || KIND_UNTITLED[kind] : KIND_NEW[kind];
   useChromeCrumbName(`${base}/${recordId ?? 'new'}`, view ? title : null);
@@ -166,7 +186,8 @@ export function NewsEditorPage({
           // The record exists now: its own address, without opening the page again
           window.history.replaceState(null, '', `${base}/${created.id}`);
         }}
-        onChanged={setView}
+        onChanged={keepSends}
+        onRefreshSends={refreshSends}
         onReload={(message) => {
           setFlash(message ?? null);
           if (!recordId && view) setRecordId(view.id);

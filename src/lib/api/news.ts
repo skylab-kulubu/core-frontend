@@ -48,6 +48,25 @@ export type NewsLink = { url: string; label: string };
 export type NewsCta = { href: string; label: string };
 export type NewsSeo = { metaTitle?: string; metaDescription?: string; ogImageMediaId?: string };
 
+/** Who a News's e-mail goes to: every member, or the Teams named with those below them. */
+export type NewsEmailAudience = { all?: boolean; teamIds?: string[] | null };
+
+/** The whole text in the mail, or its summary with a link to the site. */
+export type NewsEmailFormat = 'full' | 'summary';
+
+/** A version's request to be e-mailed as it is published (core docs/news-workflow.md "E-mail"). */
+export type NewsEmail = {
+  requested: boolean;
+  /** Empty in a member's request: the Leader chooses as they pass it on. */
+  audience?: NewsEmailAudience | null;
+  format?: NewsEmailFormat;
+  /** Left out: the News's own title and summary. */
+  subject?: string;
+  preheader?: string;
+  /** The writer's statement that the mail promotes nothing; core takes no submission without it. */
+  commercialContentAbsent?: boolean;
+};
+
 /** What a version says: every field a person writes (core `news.Content`). */
 export type NewsContent = {
   title: string;
@@ -72,6 +91,8 @@ export type NewsContent = {
   seo: NewsSeo | null;
   credits: string;
   changeNote: string;
+  /** An older core leaves it out. */
+  email?: NewsEmail | null;
 };
 
 export type NewsVersion = NewsContent & {
@@ -96,6 +117,10 @@ export type NewsVersion = NewsContent & {
   approvedSurfaces?: string[];
   approvedPublishAt?: string;
   approvedFeaturedUntil?: string;
+  /** A member's request as the Leader passed it on, with the audience they chose. */
+  leaderEmail?: NewsEmail | null;
+  /** The e-mail as YK approved it; none when taken off. */
+  approvedEmail?: NewsEmail | null;
   publishedAt?: string;
   /** The scheduler ended its featuring. */
   featuredEndedAt?: string;
@@ -125,6 +150,59 @@ export type NewsCan = Partial<
 
 /** Something a write took out of what was sent (core `news.Warning`). */
 export type NewsWarning = { code: string; field?: string; count?: number; detail?: string };
+
+/**
+ * One e-mail of a News. `waiting` without `createdAt`: approved for later, it goes with its
+ * version; with it: published, the sites do not have it yet. `pending`: being handed to SkyNotify.
+ */
+export type NewsEmailSend = {
+  versionNumber: number;
+  state: 'waiting' | 'pending' | 'sent' | 'failed' | 'cancelled';
+  audience: NewsEmailAudience;
+  subject?: string;
+  format: NewsEmailFormat;
+  sentFormat?: NewsEmailFormat;
+  /** The send in SkyNotify. */
+  taskId?: string;
+  code?: string;
+  /** Cancelled or failed, though a try got no answer: it may have gone. */
+  maybeSent?: boolean;
+  counts?: {
+    members: number;
+    followers: number;
+    total: number;
+    alreadyReceived: number;
+    queued: number;
+    failed: number;
+  };
+  /** How the sending went since, as core last read it from SkyNotify. */
+  delivery?: {
+    status: string;
+    waiting: number;
+    sent: number;
+    failed: number;
+    undelivered: number | null;
+    checkedAt: string;
+  };
+  createdAt?: string;
+  doneAt?: string;
+};
+
+/** GET /v1/news/{id}/email/count: who the mail would reach now. */
+export type NewsEmailCount = {
+  audience: NewsEmailAudience;
+  counts: { members: number; followers: number; total: number };
+  /** Those left out, each under one reason. */
+  skipped?: Partial<Record<string, number>>;
+  format: NewsEmailFormat;
+  /** What goes: a summary goes as the whole text while the sites have no page to read on. */
+  sentFormat: NewsEmailFormat;
+  /** The News went, or is about to go, to this audience. */
+  alreadySent: boolean;
+};
+
+/** POST /v1/news/{id}/email/test. */
+export type NewsEmailTest = { sentTo: string; sentFormat: NewsEmailFormat };
 
 /** GET /v1/news/{id} and every write's answer. */
 export type NewsView = {
@@ -160,6 +238,8 @@ export type NewsView = {
    * `attachment`): only for who may remove one (`can.removeMedia`).
    */
   media?: Array<{ mediaId: string; roles: string[] }>;
+  /** The News's e-mails, the latest first: in the GET alone, no write answers them. */
+  emailSends?: NewsEmailSend[];
 };
 
 /** A News in a list (core `news.Summary`). */
@@ -281,6 +361,11 @@ export type NewsCapabilities = {
   canManage: boolean;
   canReadAll: boolean;
   surfaces: NewsSurface[];
+  /**
+   * News e-mails (NEWS_MAIL); an older core leaves it out. `summary` false: a summary goes as
+   * the whole text.
+   */
+  email?: { enabled: boolean; summary: boolean };
 };
 
 /** The fields a draft write takes: a JSON merge patch over them (RFC 7396). */
@@ -298,6 +383,8 @@ export type NewsApproveBody = {
   surfaces?: string[];
   publishAt?: string | null;
   featuredUntil?: string | null;
+  /** The answer to the version's e-mail request: core refuses an approval without one. */
+  email?: { approved: boolean };
   note?: string;
 };
 
@@ -386,6 +473,13 @@ export type NewsConsistencyReport = {
   error?: string;
 };
 
+/** The audience as the count's query names it. */
+function audienceQuery(audience: NewsEmailAudience): string {
+  return audience.all
+    ? '&all=true'
+    : `&teams=${(audience.teamIds ?? []).map(encodeURIComponent).join(',')}`;
+}
+
 const base = (id: string) => `/v1/news/${encodeURIComponent(id)}`;
 /** The revision a write names: core's strong entity tag. */
 const ifMatch = (revision: number) => ({ 'If-Match': `"${revision}"` });
@@ -427,8 +521,13 @@ export const newsApi = {
     post<NewsView>(`${base(id)}/submit`, note ? { note } : {}, revision),
   withdraw: (id: string, note?: string) =>
     post<NewsView>(`${base(id)}/withdraw`, note ? { note } : {}),
-  forward: (id: string, versionId: string, note?: string) =>
-    post<NewsView>(`${base(id)}/review/forward`, { versionId, ...(note ? { note } : {}) }),
+  /** `audience`: who a member's e-mail request goes to, the Leader's choice. */
+  forward: (id: string, versionId: string, note?: string, audience?: NewsEmailAudience) =>
+    post<NewsView>(`${base(id)}/review/forward`, {
+      versionId,
+      ...(note ? { note } : {}),
+      ...(audience ? { email: { audience } } : {}),
+    }),
   leaderReturn: (id: string, versionId: string, note: string) =>
     post<NewsView>(`${base(id)}/review/return`, { versionId, note }),
   leaderReject: (id: string, versionId: string, note: string) =>
@@ -447,6 +546,15 @@ export const newsApi = {
     post<NewsView>(`${base(id)}/archive`, note ? { note } : {}),
   unarchive: (id: string, note?: string) =>
     post<NewsView>(`${base(id)}/unarchive`, note ? { note } : {}),
+  /** Who the version's e-mail would reach, or an e-mail to `audience`. */
+  emailCount: (id: string, version: 'latest' | 'pending', audience?: NewsEmailAudience) =>
+    coreFetch<NewsEmailCount>(
+      `${base(id)}/email/count?version=${version}${audience ? audienceQuery(audience) : ''}`,
+      { cache: 'no-store' },
+    ),
+  /** Mails the version to the person's own Primary address; three a minute. */
+  emailTest: (id: string, version: 'latest' | 'pending') =>
+    post<NewsEmailTest>(`${base(id)}/email/test?version=${version}`, undefined),
   versions: (id: string) =>
     coreFetch<NewsVersionList>(`${base(id)}/versions`, { cache: 'no-store' }),
   diff: (id: string, from: number, to: number) =>
