@@ -391,6 +391,20 @@ describe('one certificate', () => {
     expect(core.mailed.filter((one) => one === 't-linus')).toHaveLength(2);
   });
 
+  it('is not said to be given anew when the new one was revoked since', async () => {
+    const { user } = showIssued();
+    await rowsOf(user);
+    core.write('S3', 'reissue');
+    core.work();
+    core.write('S4', 'revoke');
+    await rowMenu(user, 'Linus Torvalds, İkincilik', 'Yeniden ver…');
+    await agree(user, 'Yeniden ver');
+    expect(await within(await question()).findByRole('alert')).toHaveTextContent(
+      'bu arada iptal edilmiş',
+    );
+    expect(posts('/reissue')).toEqual([]);
+  });
+
   it('is given anew once when somebody else asked just before', async () => {
     const { user } = showIssued();
     await rowMenu(user, 'Linus Torvalds, İkincilik', 'Yeniden ver…');
@@ -405,7 +419,7 @@ describe('one certificate', () => {
     };
     await agree(user, 'Yeniden ver');
     expect(
-      await screen.findByText('Linus Torvalds: yeni sertifikası zaten verildi'),
+      await screen.findByText('Linus Torvalds: daha yeni bir sertifikası var, listeye bak'),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     core.work();

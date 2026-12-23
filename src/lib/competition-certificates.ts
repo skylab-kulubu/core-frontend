@@ -177,14 +177,17 @@ export function issueLines(issue: AwardIssue): string[] {
 const sameHolder = (one: AwardCertificate, other: AwardCertificate) =>
   one.ticketId === other.ticketId && one.award.awardId === other.award.awardId;
 
-/** A later certificate of the same Award for the same person: `one` was given anew. */
+/** The last later certificate of the same Award for the same person: `one` was given anew. */
 export const replacementOf = (one: AwardCertificate, all: readonly AwardCertificate[]) =>
-  all.find(
-    (other) =>
-      other.serial !== one.serial &&
-      sameHolder(one, other) &&
-      Date.parse(other.issuedAt) > Date.parse(one.issuedAt),
-  );
+  all
+    .filter(
+      (other) =>
+        other.serial !== one.serial &&
+        sameHolder(one, other) &&
+        Date.parse(other.issuedAt) > Date.parse(one.issuedAt),
+    )
+    .sort((a, b) => Date.parse(a.issuedAt) - Date.parse(b.issuedAt))
+    .at(-1);
 
 /** A certificate that could not be made and still is missing. */
 export type AwardFailure = {

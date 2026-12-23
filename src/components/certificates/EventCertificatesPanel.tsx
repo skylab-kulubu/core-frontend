@@ -75,7 +75,7 @@ import {
   viewAttendance,
   type AttendanceView,
 } from '@/lib/certificate-attendance';
-import { GIVEN_ALREADY, giveAnew } from '@/lib/certificate-reissue';
+import { GIVEN_ALREADY, giveAnew, lastOfTickets } from '@/lib/certificate-reissue';
 import { ruleSummaryParts } from '@/lib/certificate-rule';
 import type { Ticket } from '@/lib/api/tickets';
 import { listStatus } from '@/lib/list-status';
@@ -131,14 +131,15 @@ const batchReasonLabel: Record<CertificateBatch['reason'], string> = {
  * certificate was issued or revoked meanwhile, or whose new one waits; with none left it answers
  * 409, which is no failure to the reader: there is nothing to make.
  */
-async function retryFailed({ id, failedCount }: CertificateBatch): Promise<string> {
+async function retryFailed(batch: CertificateBatch): Promise<string> {
   try {
-    const { queuedCount } = await certificatesApi.retryBatch(id);
+    const { queuedCount } = await certificatesApi.retryBatch(batch.id);
+    // The answer counts those that waited in the batch before too
     const left =
-      queuedCount < failedCount
+      queuedCount - batch.queuedCount < batch.failedCount
         ? ' Ötekilerin sertifikası bu arada verilmiş, iptal edilmiş ya da hazırlanıyor.'
         : '';
-    return `${queuedCount} sertifika yeniden kuyrukta.${left}`;
+    return `Partide ${queuedCount} sertifika kuyrukta.${left}`;
   } catch (cause) {
     if (cause instanceof ProblemError && cause.status === 409 && !cause.code)
       return 'Yeniden üretilecek sertifika kalmadı: bu arada verilmiş, iptal edilmiş ya da hazırlanıyor.';
@@ -491,6 +492,8 @@ export function EventCertificatesPanel({
   const validRows = searched.filter((row) => !row.revokedAt);
   const revokedRows = searched.filter((row) => row.revokedAt);
   const shown = view === 'valid' ? validRows : view === 'revoked' ? revokedRows : searched;
+  // Of every certificate read, not of those the search and the view leave
+  const lastIssued = lastOfTickets(issued);
   const issuedTickets = new Set(issued.filter((row) => !row.revokedAt).map((row) => row.ticketId));
   const pickable = tickets
     .filter((ticket) => !issuedTickets.has(ticket.id))
@@ -592,7 +595,7 @@ export function EventCertificatesPanel({
               İptal et
             </MenuItem>
           ) : null}
-          {canIssue && row.revokedAt ? (
+          {canIssue && row.revokedAt && lastIssued.has(row.serial) ? (
             <MenuItem icon={RefreshCw} disabled={busy} onClick={() => void reissue(row)}>
               Yeniden ver
             </MenuItem>

@@ -22,8 +22,23 @@ export async function giveAnew(serial: string): Promise<ReissueOutcome> {
   }
 }
 
-/** What to say after the name when nothing was asked for. */
+/**
+ * What to say after the name when nothing was asked for. core does not say whether the later one
+ * still stands: it may be revoked by now.
+ */
 export const GIVEN_ALREADY: Record<Exclude<ReissueOutcome, 'queued'>, string> = {
   waiting: 'yeni sertifikası zaten hazırlanıyor',
-  issued: 'yeni sertifikası zaten verildi',
+  issued: 'daha yeni bir sertifikası var, listeye bak',
 };
+
+/** The serials of each Ticket's last certificate: the only one core gives anew. */
+export function lastOfTickets(
+  all: readonly { serial: string; ticketId: string; issuedAt: string }[],
+): Set<string> {
+  const last = new Map<string, number>();
+  for (const { ticketId, issuedAt } of all)
+    last.set(ticketId, Math.max(last.get(ticketId) ?? -Infinity, Date.parse(issuedAt)));
+  return new Set(
+    all.filter((one) => Date.parse(one.issuedAt) === last.get(one.ticketId)).map((o) => o.serial),
+  );
+}

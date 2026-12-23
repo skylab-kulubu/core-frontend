@@ -338,7 +338,9 @@ export function CompetitionAwardCertificates({
       onConfirm: () =>
         writeOne(one, {
           isDone: (now, all) => {
-            if (replacementOf(one, all)) return true;
+            const later = replacementOf(one, all);
+            if (later?.revokedAt) throw new CertificateChanged();
+            if (later) return true;
             if (now?.revokedAt && !one.revokedAt) throw new CertificateChanged();
             return false;
           },
@@ -348,7 +350,7 @@ export function CompetitionAwardCertificates({
               ? `${one.recipientName}: sertifika yeniden sıraya alındı`
               : `${one.recipientName}: ${GIVEN_ALREADY[outcome]}`;
           },
-          done: `${one.recipientName}: ${GIVEN_ALREADY.issued}`,
+          done: `${one.recipientName}: yeni sertifikası zaten verildi`,
         }),
     });
   }
@@ -395,8 +397,7 @@ export function CompetitionAwardCertificates({
       actionLabel: 'Sertifikayı iptal et',
       // Its menu goes away when nothing is left to do with it
       focusAfter: canIssue ? undefined : () => place.current,
-      failure: (err) =>
-        rowProblem(err, 'Sertifika iptal edilemedi', 'Sertifika bu arada iptal edilmiş.'),
+      failure: (err) => rowProblem(err, 'Sertifika iptal edilemedi'),
       onConfirm: () =>
         writeOne(one, {
           isDone: (now) => Boolean(now?.revokedAt),

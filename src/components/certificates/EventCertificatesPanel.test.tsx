@@ -184,7 +184,7 @@ describe('EventCertificatesPanel failed batches', () => {
     expect(retry).toBeDisabled();
 
     finish({ ...batch('b-failed', 0, '2026-10-01T10:00:00Z'), queuedCount: 2 });
-    expect(await screen.findByRole('status')).toHaveTextContent(/^2 sertifika yeniden kuyrukta\.$/);
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Partide 2 sertifika kuyrukta\.$/);
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument(),
     );
@@ -193,10 +193,13 @@ describe('EventCertificatesPanel failed batches', () => {
   it('says how many core took when some have nothing left to make', async () => {
     const user = userEvent.setup();
     api.summary.mockResolvedValueOnce(summary(3)).mockResolvedValue(summary(0));
-    api.listBatches.mockResolvedValue([batch('b1', 3, '2026-10-01T10:00:00Z')]);
+    // Two waited before: of the three failed core took one
+    api.listBatches.mockResolvedValue([
+      { ...batch('b1', 3, '2026-10-01T10:00:00Z'), queuedCount: 2 },
+    ]);
     api.retryBatch.mockResolvedValue({
       ...batch('b1', 0, '2026-10-01T10:00:00Z'),
-      queuedCount: 1,
+      queuedCount: 3,
     });
     renderPanel();
     await user.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
@@ -204,7 +207,7 @@ describe('EventCertificatesPanel failed batches', () => {
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yeniden dene' }),
     );
     expect(await screen.findByRole('status')).toHaveTextContent(
-      '1 sertifika yeniden kuyrukta. Ötekilerin sertifikası bu arada verilmiş, iptal edilmiş ya da hazırlanıyor.',
+      'Partide 3 sertifika kuyrukta. Ötekilerin sertifikası bu arada verilmiş, iptal edilmiş ya da hazırlanıyor.',
     );
   });
 
@@ -405,7 +408,7 @@ describe('EventCertificatesPanel issued certificates', () => {
 
   it.each([
     [undefined, 'Ada Lovelace: yeni sertifikası zaten hazırlanıyor'],
-    ['certificate_replaced', 'Ada Lovelace: yeni sertifikası zaten verildi'],
+    ['certificate_replaced', 'Ada Lovelace: daha yeni bir sertifikası var, listeye bak'],
   ])('takes a reissue already asked for as done (409 %s)', async (code, said) => {
     const user = userEvent.setup();
     api.listIssued.mockResolvedValue([{ ...issued, revokedAt: '2026-10-11T10:00:00Z' }]);
@@ -416,6 +419,47 @@ describe('EventCertificatesPanel issued certificates', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     // The list as it is now
     await waitFor(() => expect(api.listIssued).toHaveBeenCalledTimes(2));
+  });
+
+  describe('with two revoked certificates of one person', () => {
+    const older = { ...issued, revokedAt: '2026-10-11T10:00:00Z' };
+    const newer = {
+      ...older,
+      id: 'c2',
+      serial: 'SKY-0002',
+      issuedAt: '2026-10-11T10:00:00Z',
+      revokedAt: '2026-10-12T10:00:00Z',
+    };
+    const menuOf = async (user: ReturnType<typeof userEvent.setup>, serial: string) => {
+      const cell = await screen.findByText(serial);
+      const line = cell.closest<HTMLElement>('tr, li, [role="row"]')!;
+      await user.click(within(line).getByRole('button', { name: 'Ada Lovelace: eylemler' }));
+      await screen.findByRole('menuitem', { name: 'Doğrulama sayfası' });
+    };
+
+    it('gives only the last anew, whichever the list shows first', async () => {
+      const user = userEvent.setup();
+      api.listIssued.mockResolvedValue([older, newer]);
+      api.reissue.mockResolvedValue(undefined);
+      renderIssued();
+      await menuOf(user, 'SKY-0001');
+      expect(screen.queryByRole('menuitem', { name: 'Yeniden ver' })).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await menuOf(user, 'SKY-0002');
+      await user.click(screen.getByRole('menuitem', { name: 'Yeniden ver' }));
+      await waitFor(() => expect(api.reissue).toHaveBeenCalledWith('SKY-0002'));
+    });
+
+    it('does not take the older for the last while a search hides the newer', async () => {
+      const user = userEvent.setup();
+      api.listIssued.mockResolvedValue([newer, older]);
+      renderIssued();
+      await screen.findByText('SKY-0002');
+      await user.type(screen.getByRole('searchbox'), 'SKY-0001');
+      await waitFor(() => expect(screen.queryByText('SKY-0002')).not.toBeInTheDocument());
+      await menuOf(user, 'SKY-0001');
+      expect(screen.queryByRole('menuitem', { name: 'Yeniden ver' })).not.toBeInTheDocument();
+    });
   });
 
   it('finds a certificate by name or code and narrows to the revoked', async () => {
