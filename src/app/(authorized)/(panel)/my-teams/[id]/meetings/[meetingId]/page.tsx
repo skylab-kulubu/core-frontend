@@ -402,38 +402,41 @@ export default function MeetingPage() {
         </p>
       ) : null}
 
-      <div
-        className={cn(
-          'grid min-w-0 gap-4',
-          open && manages ? 'lg:grid-cols-[minmax(0,1fr)_22rem]' : undefined,
-        )}
-      >
-        <ObjectCard title={`${meeting.title} · ${dateLabel(meeting.startsAt)}`}>
-          <div className="flex flex-col gap-1">
-            <p className="text-foreground-strong font-medium">{where}</p>
-            {meeting.onlineUrl ? (
-              <a
-                href={meeting.onlineUrl}
-                target="_blank"
-                rel="noreferrer"
-                className={cn('text-skylab-300 truncate hover:underline', TEXT_SECONDARY)}
-              >
-                {meeting.onlineUrl}
-              </a>
-            ) : null}
-            {meeting.agenda ? (
-              <p className={cn('text-muted-foreground whitespace-pre-line', TEXT_SECONDARY)}>
-                Gündem: {meeting.agenda}
-              </p>
-            ) : null}
-            <p className={cn(state.tone, TEXT_SECONDARY)}>{state.text}</p>
-          </div>
-        </ObjectCard>
-        {open && manages ? (
-          <ObjectCard title="Yoklama kodu">
-            <CodeBlock state={code} />
+      {/* Beside each other by the room the page has: the menus beside it take theirs from the window */}
+      <div className="@container min-w-0">
+        <div
+          className={cn(
+            'grid min-w-0 gap-4',
+            open && manages ? '@2xl:grid-cols-[minmax(0,1fr)_22rem]' : undefined,
+          )}
+        >
+          <ObjectCard title={`${meeting.title} · ${dateLabel(meeting.startsAt)}`}>
+            <div className="flex flex-col gap-1">
+              <p className="text-foreground-strong font-medium">{where}</p>
+              {meeting.onlineUrl ? (
+                <a
+                  href={meeting.onlineUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={cn('text-skylab-300 truncate hover:underline', TEXT_SECONDARY)}
+                >
+                  {meeting.onlineUrl}
+                </a>
+              ) : null}
+              {meeting.agenda ? (
+                <p className={cn('text-muted-foreground whitespace-pre-line', TEXT_SECONDARY)}>
+                  Gündem: {meeting.agenda}
+                </p>
+              ) : null}
+              <p className={cn(state.tone, TEXT_SECONDARY)}>{state.text}</p>
+            </div>
           </ObjectCard>
-        ) : null}
+          {open && manages ? (
+            <ObjectCard title="Yoklama kodu">
+              <CodeBlock state={code} />
+            </ObjectCard>
+          ) : null}
+        </div>
       </div>
 
       {own ? (

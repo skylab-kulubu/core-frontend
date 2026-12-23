@@ -201,4 +201,39 @@ test.describe('Listeler tablet genişliğinde', () => {
     await page.mouse.click(box!.x + 20, box!.y + box!.height / 2);
     await expect(page).toHaveURL(/[?&]panel=/);
   });
+
+  // Not a list: the code beside the meeting left its card a few letters wide
+  test('/my-teams/…/meetings/… bilgi kartı', async ({ page, baseURL }) => {
+    await prefer(page, 'dark');
+    await signIn(page, baseURL!, ADMIN);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto(`${team}/meetings/${MEETING}`);
+    const code = page.getByRole('heading', { name: 'Yoklama kodu' });
+    await expect(code).toBeVisible({ timeout: 15_000 });
+    const card = page.getByRole('heading', { name: /^Haftalık değerlendirme toplantısı ·/ });
+    for (const menu of ['acik', 'kapali']) {
+      if (menu === 'kapali')
+        await page.getByRole('button', { name: 'Kenar çubuğunu daralt' }).click();
+      for (const width of [768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const measured = async () => {
+          const [info, beside] = [await card.boundingBox(), await code.boundingBox()];
+          const apart = info!.x + info!.width <= beside!.x || info!.y + info!.height <= beside!.y;
+          return { info: Math.round(info!.width), apart };
+        };
+        if (process.env.LIST_SHOTS) {
+          await page.waitForTimeout(400);
+          await page.screenshot({
+            path: `${process.env.LIST_SHOTS}/toplanti-kaydi-${menu}-${width}.png`,
+          });
+          console.log(width, menu, JSON.stringify(await measured()));
+          continue;
+        }
+        await expect
+          .poll(async () => (await measured()).info, { message: `${menu}, ${width}px` })
+          .toBeGreaterThan(220);
+        expect((await measured()).apart, `${menu}, ${width}px`).toBe(true);
+      }
+    }
+  });
 });

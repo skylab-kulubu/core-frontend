@@ -723,8 +723,10 @@ export const READS: Record<string, unknown> = {
   },
   [`/v1/workspaces/${TEAM}/meetings/${MEETING}/code`]: {
     code: '482913',
-    expiresAt: at(1),
-    refreshAfterSeconds: 3600,
+    meetingId: MEETING,
+    slotSeconds: 3600,
+    validUntil: at(1),
+    secondsLeft: 3600,
   },
   [`/v1/workspaces/${TEAM}/minutes`]: meetings.map((m) => ({
     meetingId: m.id,
