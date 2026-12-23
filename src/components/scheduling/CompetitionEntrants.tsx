@@ -171,7 +171,7 @@ export function EntrantsOut({
   editable: boolean;
   onMove: (who: Who, move: EntrantMove) => void;
   /** Said under a person whose name the published results do not show. */
-  hiddenNote: ReactNode;
+  hiddenNote: (one: Entrant) => ReactNode;
   /** The menu's way to edit a team, which it may be while it is out; null for a person. */
   teamItem?: (one: Entrant) => ReactNode;
   /** The menu's way to hide a name; null for who may not, or a name already hidden. */
@@ -211,7 +211,7 @@ export function EntrantsOut({
                       .join(' · ')}
                   </p>
                   {isTeam(one) ? <MemberNames members={one.members} /> : null}
-                  {one.nameHidden ? hiddenNote : null}
+                  {hiddenNote(one)}
                 </div>
                 {editable || hideItem(one) ? (
                   <RowMenu rowName={one.displayName}>

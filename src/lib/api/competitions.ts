@@ -60,6 +60,8 @@ export type Entrant = {
   statusChangedAt?: string;
   /** The published results do not show the name, for good. */
   nameHidden?: boolean;
+  /** The Series it is in shows the name in none of its public results, until it is shown again. */
+  nameHiddenInSeries?: boolean;
 };
 
 /** Out of the ranking (`withdrawn`, `disqualified`) and back into it. */
@@ -160,6 +162,8 @@ export type ResultRow = {
   displayName: string;
   /** `shown`, `erased` (the account is deleted) or `hidden` (`hideName`). */
   nameState: string;
+  /** As the Entrant's: the public reads "Gizli yarışmacı" where the organizers read the name. */
+  nameHiddenInSeries?: boolean;
   /** A team's; absent for a person. */
   members?: ResultMember[];
   score: number;

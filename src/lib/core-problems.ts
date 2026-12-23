@@ -670,6 +670,8 @@ const COMPETITION_REASONS: Record<string, string> = {
   period_overlap: 'Günleri başka bir dönemle çakışıyor.',
   period_slug_taken: 'Bu ad başka bir dönemin adıyla aynı adresi verir; adı değiştir.',
   slug_invalid: 'Bu addan adres üretilemiyor; adı değiştir.',
+  entrant_person_unknown:
+    'Bu katılımcı serinin öteki yarışmalarındaki kayıtlarla eşlenemiyor; adını yarışmanın kendi sayfasından gizle.',
 };
 
 /** `retryAfterSeconds` as when to try again. */

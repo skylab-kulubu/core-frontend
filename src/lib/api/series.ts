@@ -28,8 +28,11 @@ export type Series = {
   public: boolean;
   /** The earliest first. */
   periods: SeriesPeriod[];
-  /** `manage`: settings, periods, archive. `attach`: putting Competitions in and taking them out. */
-  can: { manage: boolean; attach: boolean };
+  /**
+   * `manage`: settings, periods, archive. `attach`: putting Competitions in and taking them out.
+   * `hideNames`: hiding a person's name in it and showing it again; absent from an older core.
+   */
+  can: { manage: boolean; attach: boolean; hideNames?: boolean };
   archivedAt?: string;
   createdAt: string;
   /** Kept as core wrote it: `setPeriods` sends it back to the microsecond, which a Date drops. */
@@ -41,12 +44,19 @@ export type SeriesSettings = Pick<
   'name' | 'aggregation' | 'rankPoints' | 'tieRule' | 'scorePresets' | 'public'
 > & { bestN: number };
 
-/** A person's total. Someone whose name is hidden or gone has a row for each Competition. */
+/**
+ * A person's total. Someone whose name is gone, or hidden in one result alone, has a row for each
+ * Competition.
+ */
 export type SeriesRow = {
   rank: number;
+  /** The person's latest Entrant, which `hideName` takes; absent from an older core. */
+  entrantId?: string;
   displayName: string;
   /** `shown`, `erased` or `hidden`, as in a published result. */
   nameState: string;
+  /** Hidden from the public in the whole Series (`hideName`); the organizers read it on. */
+  nameHiddenInSeries?: boolean;
   total: number;
   /** How many of the Competitions they were in. */
   rounds: number;
@@ -117,6 +127,18 @@ export const seriesApi = {
       cache: 'no-store',
     });
   },
+  /**
+   * Hides the Entrant's person in every public result of the Series and in its public table, those
+   * to come too (204); `showName` takes it back.
+   */
+  hideName: (id: string, entrantId: string) =>
+    coreFetch<void>(`${series(id)}/names/${encodeURIComponent(entrantId)}/hide`, {
+      method: 'POST',
+    }),
+  showName: (id: string, entrantId: string) =>
+    coreFetch<void>(`${series(id)}/names/${encodeURIComponent(entrantId)}/show`, {
+      method: 'POST',
+    }),
   /** A new draft Competition of the Event, in the Series. */
   openCompetition: (id: string, body: { eventId: string; name: string }) =>
     coreFetch<Competition>(`${series(id)}/competitions`, {

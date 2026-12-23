@@ -666,6 +666,12 @@ describe('coreProblemMessage with what core says to fix', () => {
       'Listedeki bir oturum silinmiş ya da başka bir etkinliğe ait; sayfayı yenileyip tekrar kaydet.',
     ],
     ['competition_invalid', 400, { reason: 'name_required' }, 'Ad gerekli.'],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'entrant_person_unknown' },
+      'Bu katılımcı serinin öteki yarışmalarındaki kayıtlarla eşlenemiyor; adını yarışmanın kendi sayfasından gizle.',
+    ],
     ['competition_invalid', 400, { reason: 'name_too_long' }, 'Ad en çok 200 karakter olabilir.'],
     [
       'competition_invalid',

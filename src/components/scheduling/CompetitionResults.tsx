@@ -95,6 +95,7 @@ const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
           {row.displayName}
         </span>
         <MemberNames members={row.members} />
+        {row.nameHiddenInSeries ? <HiddenNameNote inSeries /> : null}
       </span>
     ),
   },
@@ -683,9 +684,11 @@ export function hideItem(who: Who, onHide: (who: Who) => void) {
   );
 }
 
-/** Beside a person whose name the published results do not show. */
-export function HiddenNameNote() {
+/** Beside a person whose name the published results do not show; `inSeries`: those of its Series. */
+export function HiddenNameNote({ inSeries = false }: { inSeries?: boolean }) {
   return (
-    <span className="text-subtle-foreground block text-xs/4">İlan edilen sonuçta adı gizli</span>
+    <span className="text-subtle-foreground block text-xs/4">
+      {inSeries ? 'Seride adı gizli' : 'İlan edilen sonuçta adı gizli'}
+    </span>
   );
 }

@@ -489,6 +489,18 @@ describe('publishing a competition’s result', () => {
       expect(screen.queryByRole('menuitem', { name: 'Adını gizle…' })).not.toBeInTheDocument();
     });
 
+    it('marks a name hidden in the whole Series, which its own result still may hide', async () => {
+      api.entrants.mockResolvedValue([
+        { ...ENTRANTS[0], nameHiddenInSeries: true },
+        ...ENTRANTS.slice(1),
+      ]);
+      const who = user();
+      show();
+      expect(await screen.findByText('Seride adı gizli')).toBeInTheDocument();
+      expect(screen.queryByText('İlan edilen sonuçta adı gizli')).not.toBeInTheDocument();
+      await ask(who, 'Ada Lovelace');
+    });
+
     it('hides the name of a person who is out, and of one in a cancelled competition', async () => {
       shown({ ...published, status: 'cancelled' });
       api.hideName.mockRejectedValue(refused(504));
