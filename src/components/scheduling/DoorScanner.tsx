@@ -86,16 +86,23 @@ const RELOAD_HELD = {
 
 /**
  * The reader's file went with a release after this page was opened. The door never reloads by
- * itself: the desk keeps the chosen session, what is typed and an entry being written only in the
- * page (nothing is stored to go on from), so the person picks the moment.
+ * itself: what is typed and an entry being written live only in the page (the chosen session is in
+ * the address), so the person picks the moment. Closing the reader meanwhile calls it off.
  */
 function ReloadDoor() {
   const [busy, setBusy] = useState(false);
   const [held, setHeld] = useState<string | null>(null);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   async function reload() {
     setBusy(true);
     setHeld(null);
-    const why = await reloadSafely(reloadPage);
+    const why = await reloadSafely(reloadPage, () => here.current);
     if (why) setHeld(RELOAD_HELD[why]);
     setBusy(false);
   }

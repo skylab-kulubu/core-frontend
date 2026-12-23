@@ -167,4 +167,30 @@ describe('DoorScanner', () => {
     await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
     globalThis.fetch = realFetch;
   });
+
+  it('does not reload when the reader is closed while the server is asked', async () => {
+    fakeCamera();
+    mockQrScanner.createQrEngine.mockRejectedValue(
+      Object.assign(new Error('Failed to load chunk'), { name: 'ChunkLoadError' }),
+    );
+    const realFetch = globalThis.fetch;
+    let answer: (res: { ok: boolean }) => void = () => undefined;
+    const health = jest.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    globalThis.fetch = health as unknown as typeof fetch;
+    const before = (reloadPage as jest.Mock).mock.calls.length;
+    const user = userEvent.setup();
+    const { unmount } = render(<DoorScanner onScan={jest.fn()} onClose={() => undefined} />);
+    await user.click(await screen.findByRole('button', { name: 'Sayfayı yenile' }));
+    expect(health).toHaveBeenCalledTimes(1);
+    unmount();
+    answer({ ok: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reloadPage).toHaveBeenCalledTimes(before);
+    globalThis.fetch = realFetch;
+  });
 });
