@@ -579,6 +579,39 @@ describe('awards in the published result', () => {
     );
   });
 
+  it.each([
+    [
+      'their mails go',
+      () => Promise.resolve(state({ issuedVersion: 1 })),
+      /^Verilmiş.*iptal edilir\.$/,
+    ],
+    [
+      'their mails wait',
+      () => Promise.resolve(state({ issuedVersion: 1, mailOn: false })),
+      /^Verilmiş.*Posta kapalı/,
+    ],
+    [
+      'the reader may not see them',
+      () => Promise.reject(refused(403)),
+      /^Derece sertifikası veril/,
+    ],
+    ['none was given', () => Promise.resolve(state()), null],
+    ['core has none', () => Promise.reject(refused(404)), null],
+  ])('says what a further version does to the certificates: %s', async (_, answer, line) => {
+    shown(competition({ latestResult: { version: 1, publishedAt: '' }, unpublishedChanges: true }));
+    competitions.previewResult.mockResolvedValue({ ...preview, version: 2 });
+    api.certificates.mockImplementation(answer);
+    const { user } = show();
+    await user.click(await screen.findByRole('button', { name: 'Yeniden ilan et…' }));
+    const notes = await screen.findByRole('list', { name: 'İlandan önce' });
+    const said = () => within(notes).queryByText(/kendiliğinden bu sürüme geçer/)?.textContent;
+    if (line) await waitFor(() => expect(said()).toMatch(line));
+    else {
+      await waitFor(() => expect(api.certificates).toHaveBeenCalledTimes(2));
+      expect(said()).toBeUndefined();
+    }
+  });
+
   it('shows a published version with the awards it gave', async () => {
     const version: Result = {
       competitionId: 'c1',

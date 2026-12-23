@@ -363,6 +363,8 @@ export function CompetitionAwardCertificates({
       description:
         'Doğrulama sayfası "iptal edildi" gösterir, bekleyen e-postası gitmez. Kendiliğinden yeniden verilmez; gerekirse satırından Yeniden ver.',
       actionLabel: 'Sertifikayı iptal et',
+      // Its menu goes away when nothing is left to do with it
+      focusAfter: canIssue ? undefined : () => place.current,
       failure: (err) =>
         rowProblem(err, 'Sertifika iptal edilemedi', 'Sertifika bu arada iptal edilmiş.'),
       onConfirm: () =>

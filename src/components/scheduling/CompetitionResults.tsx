@@ -22,7 +22,7 @@ import {
   useRead,
 } from '@/components/scheduling/CompetitionAdjustments';
 import { PenaltyTime, QuestionChips } from '@/components/scheduling/CompetitionQuestions';
-import { awardsApi, type Award } from '@/lib/api/competition-awards';
+import { awardsApi, type Award, type AwardCertificates } from '@/lib/api/competition-awards';
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
@@ -231,6 +231,24 @@ function previewNotes(
   ].filter(Boolean);
 }
 
+/**
+ * What a further version does by itself to certificates that were given: mails go out with it.
+ * Who may not read them (403) is told what it does if there are any.
+ */
+function certificatesNote({ found, error }: { found: AwardCertificates | null; error: unknown }) {
+  const refused = error instanceof ProblemError && error.status === 403;
+  if (!refused && found?.issuedVersion === undefined) return '';
+  return [
+    refused
+      ? 'Derece sertifikası verildiyse kendiliğinden bu sürüme geçer:'
+      : 'Verilmiş derece sertifikaları kendiliğinden bu sürüme geçer:',
+    'yeni ödül alana ve bilgisi değişene sertifikası e-postayla gider, ödülü kalmayanınki iptal edilir.',
+    found && !found.mailOn ? 'Posta kapalı: e-postalar posta açılınca gider.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** The Awards nobody in the result gets; core names them by id. */
 const unwonAwards = (preview: ResultPreview) =>
   preview.warnings.find((warning) => warning.code === 'awards_without_entrant')?.awardIds ?? [];
@@ -285,6 +303,13 @@ export function PublishDrawer({
   const unwon = preview !== null && unwonAwards(preview).length > 0;
   const awards = useRead<Award[]>(loadAwards, open && unwon, preview);
 
+  const loadCertificates = useCallback(() => awardsApi.certificates(id), [id]);
+  const certificates = useRead<AwardCertificates>(
+    loadCertificates,
+    open && Boolean(competition.latestResult),
+    open,
+  );
+
   async function send() {
     if (sending.current || !ready || !preview) return;
     const why = again ? reason.trim() : '';
@@ -327,7 +352,12 @@ export function PublishDrawer({
     }
   }
 
-  const notes = preview ? previewNotes(preview, competition, nameOf, awards.found ?? []) : [];
+  const notes = preview
+    ? [
+        ...previewNotes(preview, competition, nameOf, awards.found ?? []),
+        ready && again ? certificatesNote(certificates) : '',
+      ].filter(Boolean)
+    : [];
   const words = entrantWords(competition.entrantMode);
   return (
     <Drawer
