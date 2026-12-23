@@ -108,7 +108,7 @@ export function CompetitionAwards({
   const all = awards.found ?? [];
   const live = all.filter((one) => !one.archivedAt);
   const archived = all.filter((one) => one.archivedAt);
-  if (missing || (!editable && !live.length && !awards.error)) return null;
+  if (missing) return null;
 
   const words = entrantWords(competition.entrantMode);
   const changed = () => Promise.all([awards.read(), onChanged()]);
@@ -183,178 +183,182 @@ export function CompetitionAwards({
 
   return (
     <>
-      <div ref={awards.place} tabIndex={-1} className="outline-hidden">
-        <ObjectCard
-          title="Ödüller"
-          action={
-            editable && awards.found ? (
-              <Button
-                className={BUTTON_TEXT}
-                size="sm"
-                variant="outline"
-                onClick={() => setForm({ award: null })}
-              >
-                <Plus aria-hidden />
-                Ödül ekle
-              </Button>
-            ) : undefined
-          }
-        >
-          {awards.error ? (
-            <ReadFailure
-              message={coreProblemMessage(awards.error, 'Ödüller yüklenemedi')}
-              onRetry={awards.retry}
-            />
-          ) : null}
-          {error ? (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          ) : null}
-          {live.length && competition.latestResult ? (
-            <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-              İlan edilen sürümdeki ödüller değişmez; değişiklik yeni sürüm ilan edilince görünür.
-            </p>
-          ) : null}
-          {awards.found === null ? (
-            awards.error ? null : (
-              <PageSkeleton variant="list" />
-            )
-          ) : live.length ? (
-            <ul aria-label="Ödüller" className="divide-border-subtle divide-y">
-              {live.map((award, index) => (
-                <li key={award.id} className="flex items-start gap-3 py-2 text-sm">
-                  <div className="min-w-0 flex-1 space-y-1 break-words">
-                    <p className="text-foreground flex items-start gap-1.5 font-medium">
-                      <AwardIcon className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-                      <span className="min-w-0">{award.title}</span>
-                    </p>
-                    <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-                      {award.kind === 'manual'
-                        ? 'Elle verilir'
-                        : rankWords(award.rankFrom, award.rankTo)}
-                    </p>
-                    {award.kind === 'manual' ? (
-                      <Recipients
-                        award={award}
-                        board={board}
-                        nameOf={nameOf}
-                        onTake={
-                          editable
-                            ? (entrantId) =>
-                                void run(
-                                  () => awardsApi.take(id, award.id, entrantId),
-                                  'Ödül geri alınamadı',
-                                  `${nameOf(entrantId)}: "${award.title}" geri alındı`,
-                                )
-                            : undefined
-                        }
-                      />
-                    ) : (
-                      <HoldersNow award={award} rows={board?.rows ?? []} words={words} />
-                    )}
-                  </div>
-                  {editable ? (
-                    <div className="flex shrink-0 items-center gap-1">
+      {editable || live.length || awards.error ? (
+        <div ref={awards.place} tabIndex={-1} className="outline-hidden">
+          <ObjectCard
+            title="Ödüller"
+            action={
+              editable && awards.found ? (
+                <Button
+                  className={BUTTON_TEXT}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setForm({ award: null })}
+                >
+                  <Plus aria-hidden />
+                  Ödül ekle
+                </Button>
+              ) : undefined
+            }
+          >
+            {awards.error ? (
+              <ReadFailure
+                message={coreProblemMessage(awards.error, 'Ödüller yüklenemedi')}
+                onRetry={awards.retry}
+              />
+            ) : null}
+            {error ? (
+              <p role="alert" className="text-destructive text-sm">
+                {error}
+              </p>
+            ) : null}
+            {live.length && competition.latestResult ? (
+              <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                İlan edilen sürümdeki ödüller değişmez; değişiklik yeni sürüm ilan edilince görünür.
+              </p>
+            ) : null}
+            {awards.found === null ? (
+              awards.error ? null : (
+                <PageSkeleton variant="list" />
+              )
+            ) : live.length ? (
+              <ul aria-label="Ödüller" className="divide-border-subtle divide-y">
+                {live.map((award, index) => (
+                  <li key={award.id} className="flex items-start gap-3 py-2 text-sm">
+                    <div className="min-w-0 flex-1 space-y-1 break-words">
+                      <p className="text-foreground flex items-start gap-1.5 font-medium">
+                        <AwardIcon className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+                        <span className="min-w-0">{award.title}</span>
+                      </p>
+                      <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+                        {award.kind === 'manual'
+                          ? 'Elle verilir'
+                          : rankWords(award.rankFrom, award.rankTo)}
+                      </p>
                       {award.kind === 'manual' ? (
+                        <Recipients
+                          award={award}
+                          board={board}
+                          nameOf={nameOf}
+                          onTake={
+                            editable
+                              ? (entrantId) =>
+                                  void run(
+                                    () => awardsApi.take(id, award.id, entrantId),
+                                    'Ödül geri alınamadı',
+                                    `${nameOf(entrantId)}: "${award.title}" geri alındı`,
+                                  )
+                              : undefined
+                          }
+                        />
+                      ) : (
+                        <HoldersNow award={award} rows={board?.rows ?? []} words={words} />
+                      )}
+                    </div>
+                    {editable ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        {award.kind === 'manual' ? (
+                          <Button
+                            className={BUTTON_TEXT}
+                            size="sm"
+                            variant="outline"
+                            aria-label={`${award.title}: ver`}
+                            onClick={() => setGiving(award.id)}
+                          >
+                            Ver…
+                          </Button>
+                        ) : null}
+                        <RowMenu rowName={award.title}>
+                          <MenuItem icon={Pencil} onClick={() => setForm({ award })}>
+                            Düzenle…
+                          </MenuItem>
+                          {index > 0 ? (
+                            <MenuItem
+                              icon={ArrowUp}
+                              onClick={() => void move(award, live[index - 1])}
+                            >
+                              Yukarı taşı
+                            </MenuItem>
+                          ) : null}
+                          {index < live.length - 1 ? (
+                            <MenuItem
+                              icon={ArrowDown}
+                              onClick={() => void move(award, live[index + 1])}
+                            >
+                              Aşağı taşı
+                            </MenuItem>
+                          ) : null}
+                          {award.published ? (
+                            <MenuItem icon={Archive} onClick={() => askArchive(award)}>
+                              Arşivle…
+                            </MenuItem>
+                          ) : (
+                            <MenuItem icon={Trash2} destructive onClick={() => askRemove(award)}>
+                              Sil…
+                            </MenuItem>
+                          )}
+                        </RowMenu>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Ödül yok</p>
+            )}
+            {editable && archived.length ? (
+              <section aria-label="Arşivdeki ödüller" className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-foreground text-sm font-semibold">
+                    Arşivdeki ödüller
+                    <span className="text-subtle-foreground ml-1 font-normal tabular-nums">
+                      {archived.length}
+                    </span>
+                  </h3>
+                  <button
+                    type="button"
+                    className="text-skylab-300 text-[13px]/5 hover:underline"
+                    aria-expanded={archivedOpen}
+                    onClick={() => setArchivedOpen((open) => !open)}
+                  >
+                    {archivedOpen ? 'Gizle' : 'Göster'}
+                  </button>
+                </div>
+                {archivedOpen ? (
+                  <ul className="divide-border-subtle divide-y">
+                    {archived.map((award) => (
+                      <li key={award.id} className="flex min-h-11 items-center gap-3 py-1 text-sm">
+                        <span className="text-foreground min-w-0 flex-1 break-words">
+                          {award.title}
+                        </span>
                         <Button
-                          className={BUTTON_TEXT}
+                          className={cn('shrink-0', BUTTON_TEXT)}
                           size="sm"
                           variant="outline"
-                          aria-label={`${award.title}: ver`}
-                          onClick={() => setGiving(award.id)}
+                          aria-label={`${award.title}: geri al`}
+                          onClick={() =>
+                            void run(
+                              () => awardsApi.restore(id, award.id),
+                              'Ödül geri alınamadı',
+                              `"${award.title}" geri alındı`,
+                            )
+                          }
                         >
-                          Ver…
+                          <ArchiveRestore aria-hidden />
+                          Geri al
                         </Button>
-                      ) : null}
-                      <RowMenu rowName={award.title}>
-                        <MenuItem icon={Pencil} onClick={() => setForm({ award })}>
-                          Düzenle…
-                        </MenuItem>
-                        {index > 0 ? (
-                          <MenuItem
-                            icon={ArrowUp}
-                            onClick={() => void move(award, live[index - 1])}
-                          >
-                            Yukarı taşı
-                          </MenuItem>
-                        ) : null}
-                        {index < live.length - 1 ? (
-                          <MenuItem
-                            icon={ArrowDown}
-                            onClick={() => void move(award, live[index + 1])}
-                          >
-                            Aşağı taşı
-                          </MenuItem>
-                        ) : null}
-                        {award.published ? (
-                          <MenuItem icon={Archive} onClick={() => askArchive(award)}>
-                            Arşivle…
-                          </MenuItem>
-                        ) : (
-                          <MenuItem icon={Trash2} destructive onClick={() => askRemove(award)}>
-                            Sil…
-                          </MenuItem>
-                        )}
-                      </RowMenu>
-                    </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Ödül yok</p>
-          )}
-          {editable && archived.length ? (
-            <section aria-label="Arşivdeki ödüller" className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-foreground text-sm font-semibold">
-                  Arşivdeki ödüller
-                  <span className="text-subtle-foreground ml-1 font-normal tabular-nums">
-                    {archived.length}
-                  </span>
-                </h3>
-                <button
-                  type="button"
-                  className="text-skylab-300 text-[13px]/5 hover:underline"
-                  aria-expanded={archivedOpen}
-                  onClick={() => setArchivedOpen((open) => !open)}
-                >
-                  {archivedOpen ? 'Gizle' : 'Göster'}
-                </button>
-              </div>
-              {archivedOpen ? (
-                <ul className="divide-border-subtle divide-y">
-                  {archived.map((award) => (
-                    <li key={award.id} className="flex min-h-11 items-center gap-3 py-1 text-sm">
-                      <span className="text-foreground min-w-0 flex-1 break-words">
-                        {award.title}
-                      </span>
-                      <Button
-                        className={cn('shrink-0', BUTTON_TEXT)}
-                        size="sm"
-                        variant="outline"
-                        aria-label={`${award.title}: geri al`}
-                        onClick={() =>
-                          void run(
-                            () => awardsApi.restore(id, award.id),
-                            'Ödül geri alınamadı',
-                            `"${award.title}" geri alındı`,
-                          )
-                        }
-                      >
-                        <ArchiveRestore aria-hidden />
-                        Geri al
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </section>
-          ) : null}
-        </ObjectCard>
-      </div>
-      <CompetitionAwardCertificates competition={competition} onStale={onChanged} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            ) : null}
+          </ObjectCard>
+        </div>
+      ) : null}
+      {all.length ? (
+        <CompetitionAwardCertificates competition={competition} onStale={onChanged} />
+      ) : null}
       {editable ? (
         <>
           <AwardDrawer

@@ -288,7 +288,7 @@ describe('the awards of a competition', () => {
   });
 
   it('reads the list again after a failure', async () => {
-    api.list.mockRejectedValueOnce(refused(500));
+    api.list.mockRejectedValueOnce(new Error('lost'));
     const { user } = show();
     expect(await screen.findByText(/^Ödüller yüklenemedi/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tekrar dene' }));
@@ -618,6 +618,22 @@ describe('the certificates of the awards', () => {
     await list();
     await waitFor(() => expect(api.certificates).toHaveBeenCalled());
     expect(screen.queryByText('Derece sertifikaları')).not.toBeInTheDocument();
+  });
+
+  it('keeps them for a reader when every award is archived, and asks nothing without one', async () => {
+    shown(PUBLISHED, [OLD]);
+    api.certificates.mockResolvedValue(
+      state({ canIssue: false, issuedVersion: 2, awards: [], certificates: [certificate('S1')] }),
+    );
+    const { unmount } = show({ canManage: false });
+    expect(await card()).toHaveTextContent('1 geçerli');
+    expect(screen.queryByText('Ödüller')).not.toBeInTheDocument();
+    unmount();
+    api.certificates.mockClear();
+    shown(PUBLISHED, []);
+    show();
+    await screen.findByText('Ödül yok');
+    expect(api.certificates).not.toHaveBeenCalled();
   });
 
   it('waits for a published result, and for who may issue', async () => {

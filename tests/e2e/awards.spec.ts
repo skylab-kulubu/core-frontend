@@ -215,13 +215,15 @@ test.describe('Ödüller', () => {
           { code: 'recipients_not_in_result', entrantIds: ['n4'] },
         ],
       },
-      ...(known
-        ? {
-            '/v1/competitions/c1/awards': () => awards,
-            '/v1/competitions/c1/certificates': () => issued,
-          }
-        : {}),
+      '/v1/competitions/c1/awards': () => awards,
+      '/v1/competitions/c1/certificates': () => issued,
     });
+    if (!known) {
+      await page.route(
+        (url) => /\/v1\/competitions\/c1\/(awards|certificates)$/.test(url.pathname),
+        refuse(404, {}),
+      );
+    }
     await listen(core, PORT);
     await prefer(page, theme);
     await signIn(page, baseURL, YK);
