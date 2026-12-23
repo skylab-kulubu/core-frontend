@@ -34,10 +34,12 @@ const DAY = new Intl.DateTimeFormat('tr-TR', {
   timeZone: 'Europe/Istanbul',
 });
 
+// The figures as wide as what they say: beside the Competitions the list is a phone's width on a
+// laptop too, and the rest is the name's
 const COLUMNS: DataListColumn<SeriesRow>[] = [
   {
     id: 'rank',
-    width: { base: '2rem', sm: '3rem' },
+    width: '2rem',
     header: 'Sıra',
     cell: (row) => (
       <span
@@ -67,7 +69,7 @@ const COLUMNS: DataListColumn<SeriesRow>[] = [
   },
   {
     id: 'rounds',
-    width: { base: '4rem', sm: '5rem' },
+    width: '3rem',
     align: 'end',
     header: 'Yarışma',
     cell: (row) => (
@@ -76,7 +78,7 @@ const COLUMNS: DataListColumn<SeriesRow>[] = [
   },
   {
     id: 'total',
-    width: { base: '4.5rem', sm: '6rem' },
+    width: '4.5rem',
     align: 'end',
     header: 'Toplam',
     cell: (row) => (

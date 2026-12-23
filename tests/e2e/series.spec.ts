@@ -426,6 +426,80 @@ test.describe('Seriler', () => {
     );
   });
 
+  test('1280: adın kelimeleri bölünmez, sayılar içeriği kadar', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    const names = ['Abdurrahman Karaoğlu', 'Bora Örnek', 'Ceyda Uzunsoyadlı Örnekoğlu'];
+    await open(page, baseURL!, '/series/s1', {
+      reads: {
+        '/v1/series/s1/leaderboard': {
+          ...TABLE,
+          rows: names.map((displayName, i) => ({
+            rank: i + 1,
+            displayName,
+            nameState: 'shown',
+            total: 1290.5 - i * 40,
+            rounds: 12 - i,
+          })),
+        },
+      },
+    });
+    const table = page.getByRole('table', { name: 'Sıralama' });
+    await expect(table.getByText('1.290,5')).toBeVisible();
+    await settle(page);
+    for (const name of names) {
+      // The words that take more than one line
+      const broken = await table.getByText(name, { exact: true }).evaluate((box) => {
+        const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode()!;
+        return [...text.textContent!.matchAll(/\S+/g)]
+          .filter((word) => {
+            const range = document.createRange();
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            return new Set([...range.getClientRects()].map((rect) => rect.top)).size > 1;
+          })
+          .map((word) => word[0]);
+      });
+      expect(broken).toEqual([]);
+    }
+    // No figure or header is wider than its column
+    const cut = await table.locator('[role="cell"], [role="columnheader"]').evaluateAll((cells) =>
+      cells
+        .filter((cell) => {
+          // A figure set at the end runs out over the start, which scrollWidth does not count
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return range.getBoundingClientRect().width > cell.getBoundingClientRect().width + 1;
+        })
+        .map((cell) => cell.textContent),
+    );
+    expect(cut).toEqual([]);
+    await fits(page);
+  });
+
+  test('özet satırı kırılınca "·" satır başında görünmez', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 320, height: 820 });
+    await open(page, baseURL!, '/series/s1');
+    const strip = page.getByRole('group', { name: 'Özet' });
+    await expect(strip).toContainText('Yarışma');
+    await settle(page);
+    const lines = await strip.evaluate((box) => {
+      const left = box.getBoundingClientRect().left;
+      const seen = new Map<number, boolean>();
+      for (const item of box.children) {
+        const top = Math.round(item.getBoundingClientRect().top);
+        // Of the first figure of each line: whether its dot is inside the strip
+        if (seen.has(top)) continue;
+        const dot = item.querySelector('[aria-hidden]');
+        seen.set(top, Boolean(dot && dot.getBoundingClientRect().right > left));
+      }
+      return [...seen.values()];
+    });
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines).not.toContain(true);
+    expect(await strip.evaluate((box) => getComputedStyle(box).overflowX)).toBe('clip');
+    await fits(page);
+  });
+
   test('serisi olmayan core: menüde, sayfada ve yarışmada iz yok', async ({ page, baseURL }) => {
     const { 'series.manage': _none, ...before } = TEAM_ALL;
     const calls: string[] = [];
