@@ -112,7 +112,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(button).toBeEnabled();
     expect(asked).toBe(2);
 
-    await page.getByRole('textbox', { name: 'Vurgu rengi' }).fill('#112233');
+    await page.getByRole('textbox', { name: 'Vurgu rengi', exact: true }).fill('#112233');
     await expect(button).toBeDisabled();
     await expect(page.getByText('Önce kaydet: örnek, kayıtlı hâliyle çizilir.')).toBeVisible();
     await check();
