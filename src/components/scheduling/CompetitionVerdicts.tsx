@@ -128,7 +128,7 @@ export function VerdictDrawer({
   /** Null: closed. */
   target: VerdictTarget | null;
   onClose: () => void;
-  /** Reads the ranking and the competition again. */
+  /** Reads the ranking and the competition again, and with them the ledger. */
   onChanged: () => Promise<unknown>;
 }) {
   const notify = useNotify();
@@ -170,7 +170,6 @@ export function VerdictDrawer({
     const row = rows.find((one) => one.entrantId === entrantId);
     return row !== undefined && isTeam(row);
   };
-  const changed = () => Promise.all([ledger.read(), onChanged()]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -211,7 +210,7 @@ export function VerdictDrawer({
           if (err instanceof ProblemError && err.status < 500) requests.current.delete(content);
           throw err;
         } finally {
-          await changed();
+          await onChanged();
         }
         notify.success(`${who}: ${key}, ${VERDICT_LABELS[verdict].toLocaleLowerCase('tr-TR')}`);
       },
@@ -266,7 +265,7 @@ export function VerdictDrawer({
           if (revoked) await questionsApi.restoreVerdict(competition.id, entry.id, why);
           else await competitionsApi.revoke(competition.id, entry.id, why);
         } finally {
-          await changed();
+          await onChanged();
         }
         notify.success(revoked ? 'Gönderim geri getirildi' : 'Gönderim geri alındı');
       },

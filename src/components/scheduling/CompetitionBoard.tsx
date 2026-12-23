@@ -1275,7 +1275,15 @@ export function CompetitionBoard({
                     />
                   ))
                 : null}
-              <Command icon={RefreshCw} label="Yenile" onClick={() => void refresh()} />
+              <Command
+                icon={RefreshCw}
+                label="Yenile"
+                onClick={() => {
+                  void refresh();
+                  if (stage) void strategies.read();
+                  if (byQuestions) void questions.read();
+                }}
+              />
               <Command
                 icon={History}
                 label={history ? 'Geçmişi gizle' : 'Geçmiş'}
@@ -1381,7 +1389,7 @@ export function CompetitionBoard({
               questions={questions}
               ledger={ledger.found}
               editable={editable}
-              onScoring={() => setScoring(true)}
+              onScoring={knowsQuestions(methods) ? () => setScoring(true) : undefined}
               onChanged={refresh}
             />
           ) : null}
@@ -1424,7 +1432,9 @@ export function CompetitionBoard({
                     />
                   ) : (
                     <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                      Puan yazılınca burada görünür
+                      {byQuestions
+                        ? 'Gönderim yazılınca burada görünür'
+                        : 'Puan yazılınca burada görünür'}
                     </p>
                   )}
                 </ObjectCard>

@@ -1,0 +1,183 @@
+import {
+  choicesOf,
+  knowsQuestions,
+  methodOf,
+  methodsOf,
+  questionPenalty,
+  restorable,
+  settingsOf,
+  type Question,
+  type Strategy,
+} from '@/lib/api/competition-questions';
+import { MANUAL, PROBLEMS } from '@/test/competition-strategies';
+import { penaltyMinutesOf, scoringLines } from '@/lib/competition-scoring';
+
+const D: Question = { id: 'q4', position: 4, key: 'D', name: 'Köprüler', config: { points: 1000 } };
+const words = { strategies: [MANUAL, PROBLEMS], questions: [D] };
+const FIXED = { preset: 'fixed' };
+const ICPC = { preset: 'icpc' };
+
+describe('the methods core offers', () => {
+  it('are its strategies by their presets, and none it does not send', () => {
+    expect(methodsOf([MANUAL, PROBLEMS]).map((one) => one.title)).toEqual([
+      'Elle puan',
+      'Sorular: Sabit puan',
+      'Sorular: ICPC',
+    ]);
+    const later: Strategy = {
+      ...PROBLEMS,
+      presets: [...PROBLEMS.presets, { key: 'yeni', title: 'Yeni', config: { preset: 'yeni' } }],
+    };
+    expect(methodsOf([later]).at(-1)?.title).toBe('Sorular: Yeni');
+    // One this panel has no table for
+    expect(methodsOf([{ ...MANUAL, key: 'ctf', title: 'CTF' }])).toEqual([]);
+    expect(knowsQuestions([MANUAL])).toBe(false);
+  });
+
+  it('are found again by a stage’s setting', () => {
+    const stage = { id: 's', position: 1, strategy: 'problems', config: ICPC };
+    expect(methodOf(methodsOf([MANUAL, PROBLEMS]), stage)?.title).toBe('Sorular: ICPC');
+  });
+
+  it('take the settings their preset has in the schema', () => {
+    const fixed = settingsOf(PROBLEMS.configSchema, FIXED);
+    expect(Object.keys(fixed)).toEqual(['preset', 'tieChain']);
+    expect(choicesOf(fixed.tieChain).map((one) => one.const)).toEqual(['last_accepted', 'shared']);
+    const icpc = settingsOf(PROBLEMS.configSchema, ICPC);
+    expect(Object.keys(icpc)).toContain('penaltyMinutes');
+    expect(choicesOf(icpc.tieChain)).toHaveLength(3);
+  });
+
+  it('read rules said once per preset too', () => {
+    const schema = {
+      properties: { preset: {}, penaltyMinutes: { type: 'integer' }, attemptPenalty: {} },
+      allOf: [
+        {
+          if: { properties: { preset: { const: 'icpc' } } },
+          then: { properties: { penaltyMinutes: { default: 20 }, attemptPenalty: false } },
+        },
+        {
+          if: { properties: { preset: { const: 'fixed' } } },
+          then: { properties: { penaltyMinutes: false } },
+        },
+      ],
+    };
+    expect(settingsOf(schema, ICPC)).toEqual({
+      preset: {},
+      penaltyMinutes: { type: 'integer', default: 20 },
+    });
+  });
+});
+
+describe('what a question cost', () => {
+  const solved = { itemId: 'q', key: 'A', solved: true, attempts: 3, points: 1, minute: 47 };
+  it('is its minute and its rejected submissions, by the stage’s own setting', () => {
+    const stage = { id: 's', position: 1, strategy: 'problems', config: ICPC };
+    expect(penaltyMinutesOf(stage, [PROBLEMS])).toBe(20);
+    expect(penaltyMinutesOf({ ...stage, config: { ...ICPC, penaltyMinutes: 5 } }, [])).toBe(5);
+    expect(penaltyMinutesOf({ ...stage, config: FIXED }, [PROBLEMS])).toBeNull();
+    expect(questionPenalty(solved, 20)).toBe(87);
+    expect(questionPenalty({ ...solved, solved: false }, 20)).toBeNull();
+  });
+});
+
+describe('the verdicts that may come back', () => {
+  const row = (id: string, values = {}) => ({
+    id,
+    entrantId: 'n1',
+    points: null,
+    itemId: 'q1',
+    verdict: 'accepted',
+    occurredAt: '2026-12-23T11:00:00Z',
+    recordedAt: '2026-12-23T11:00:00Z',
+    ...values,
+  });
+  const revokedAt = '2026-12-23T12:00:00Z';
+  it('are the revoked ones that are not back, each submission once', () => {
+    expect([...restorable([row('a', { revokedAt }), row('b')])]).toEqual(['a']);
+    expect([...restorable([row('a', { revokedAt }), row('c', { restoresId: 'a' })])]).toEqual([]);
+    expect([
+      ...restorable([row('a', { revokedAt }), row('c', { restoresId: 'a', revokedAt })]),
+    ]).toEqual(['c']);
+    // A score is another matter
+    expect([
+      ...restorable([row('p', { points: 5, itemId: undefined, verdict: undefined, revokedAt })]),
+    ]).toEqual([]);
+  });
+});
+
+describe('a change of the scoring in the history', () => {
+  const lines = (fields: string[], changes: unknown[] = [], itemId?: string) =>
+    scoringLines({ fields, changes, itemId }, words);
+
+  it('says a question’s points before and after, one without its own being 1', () => {
+    const change = (from: object, to: object) => [{ field: 'items.config', from, to }];
+    expect(lines(['items.config'], change({ points: 100 }, { points: 1000 }), 'q4')).toEqual([
+      'D sorusu: puan 100 → 1.000',
+    ]);
+    expect(lines(['items.config'], change({}, { points: 2.5 }), 'q4')).toEqual([
+      'D sorusu: puan 1 → 2,5',
+    ]);
+  });
+
+  it('says what became of a question, one it cannot name too', () => {
+    const archived = (to: boolean) => [{ field: 'items.archived', from: !to, to }];
+    expect(lines(['items'], [], 'q4')).toEqual(['D sorusu eklendi']);
+    expect(lines(['items'], [], 'q9')).toEqual(['Bir soru eklendi']);
+    expect(lines(['items.archived'], archived(true), 'q4')).toEqual(['D sorusu kaldırıldı']);
+    expect(lines(['items.archived'], archived(false), 'q4')).toEqual(['D sorusu geri getirildi']);
+    expect(lines(['items.key', 'items.position'], [], 'q4')).toEqual([
+      'D sorusu: kodu değişti',
+      'D sorusu: sırası değişti',
+    ]);
+  });
+
+  it('says the method, once with the settings that came with it', () => {
+    expect(
+      lines(
+        ['strategy', 'config'],
+        [
+          { field: 'strategy', from: 'manual', to: 'problems' },
+          { field: 'config', from: {}, to: ICPC },
+        ],
+      ),
+    ).toEqual(['Puanlama yöntemi: Elle puan → Sorular: ICPC']);
+  });
+
+  it('says each setting in core’s own titles', () => {
+    const config = (from: object, to: object) => lines(['config'], [{ field: 'config', from, to }]);
+    expect(config(FIXED, { ...ICPC, penaltyMinutes: 10 })).toEqual([
+      'Puanlama kuralı: Sabit puan → ICPC',
+    ]);
+    expect(
+      config(ICPC, {
+        ...ICPC,
+        penaltyMinutes: 10,
+        compileErrorPenalty: true,
+        tieChain: ['last_accepted'],
+      }),
+    ).toEqual([
+      'Reddedilen deneme başına ceza (dakika): 20 → 10',
+      'Derleme hatası ret sayılsın: hayır → evet',
+      'Eşitlik: Ceza süresi daha az olan önde, sonra Son kabulü daha erken olan önde → Son kabulü daha erken olan önde',
+    ]);
+    expect(
+      scoringLines(
+        { fields: ['config'], changes: [{ field: 'config', from: FIXED, to: ICPC }] },
+        { strategies: [], questions: [] },
+      ),
+    ).toEqual(['Puanlama ayarları değişti']);
+  });
+
+  it('says the contest’s time, one taken off too', () => {
+    expect(
+      lines(
+        ['startsAt', 'endsAt'],
+        [
+          { field: 'startsAt', from: null, to: '2026-12-23T14:00:00' },
+          { field: 'endsAt', from: '2026-12-23T17:00:00', to: null },
+        ],
+      ),
+    ).toEqual(['Başlangıç: yok → 23 Ara 14:00', 'Bitiş: 23 Ara 17:00 → yok']);
+  });
+});

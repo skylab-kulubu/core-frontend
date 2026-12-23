@@ -364,8 +364,8 @@ export function CompetitionQuestions({
   /** What is written to the competition; null while it is not read. */
   ledger: CompetitionEntry[] | null;
   editable: boolean;
-  /** Opens the settings of the scoring. */
-  onScoring: () => void;
+  /** Opens the settings of the scoring; absent while core's methods are not read. */
+  onScoring?: () => void;
   /** Reads the ranking and the competition again. */
   onChanged: () => Promise<unknown>;
 }) {
@@ -440,13 +440,15 @@ export function CompetitionQuestions({
         action={
           editable ? (
             <span className="flex gap-2">
-              <ActionButton
-                icon={SlidersHorizontal}
-                label="Puanlama"
-                showLabel
-                iconOnlyOnPhone
-                onClick={onScoring}
-              />
+              {onScoring ? (
+                <ActionButton
+                  icon={SlidersHorizontal}
+                  label="Puanlama"
+                  showLabel
+                  iconOnlyOnPhone
+                  onClick={onScoring}
+                />
+              ) : null}
               {questions.found ? (
                 <ActionButton
                   icon={Plus}
