@@ -382,3 +382,32 @@ describe('Haberler ve duyurular', () => {
     ]);
   });
 });
+
+describe('Katılma talepleri', () => {
+  const waits = (user: UserDto, context: SidebarNavigationContext) =>
+    buildSidebarNavigation(user, context)[0]?.links.find(
+      (link) => link.href === '/my-teams/requests',
+    );
+
+  it('shows only while core’s access requests are on, with how many wait', () => {
+    const yk = person(['/UYELER/YK']);
+    expect(waits(yk, CORE_PRIVILEGED)).toBeUndefined();
+    expect(waits(yk, { accessRequestsVisible: true, accessRequestsWaiting: 3 })).toEqual({
+      href: '/my-teams/requests',
+      label: 'Katılma talepleri',
+      waiting: 3,
+    });
+    expect(waits(yk, { accessRequestsVisible: true, accessRequestsWaiting: 0 })).toEqual({
+      href: '/my-teams/requests',
+      label: 'Katılma talepleri',
+    });
+  });
+
+  it('comes right after Ekibim for a Leader, and Ctrl+K finds it', () => {
+    const leader = person(['/UYELER/ARGE/WEBLAB/LIDERLER']);
+    const context = { managedTeamsVisible: true, accessRequestsVisible: true };
+    const labels = filterSidebarNavForUser(leader, context).map((link) => link.label);
+    expect(labels.indexOf('Katılma talepleri')).toBe(labels.indexOf('Ekibim') + 1);
+    expect(searchPages(leader, context).map((page) => page.href)).toContain('/my-teams/requests');
+  });
+});

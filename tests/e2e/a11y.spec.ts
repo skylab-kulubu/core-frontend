@@ -293,3 +293,100 @@ test('üyeler: 375 genişlikte klavyeyle toplu çıkarma; kalanlar nedeniyle se�
     await close(core);
   }
 });
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`katılma talepleri: 375 genişlikte klavyeyle toplu onay (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
+    page,
+    baseURL,
+  }) => {
+    const waiting = (id: string, name: string, more: object = {}) => ({
+      id,
+      groupId: 'g1',
+      teamName: 'WEBLAB · Web Geliştirme',
+      requester: { name, email: 'a***@std.yildiz.edu.tr', ytuLinked: true },
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 12 * 24 * 60 * 60 * 1000).toISOString(),
+      canDecide: true,
+      ...more,
+    });
+    const core = sharedStandIn({
+      '/v1/users/me': {},
+      '/v1/users/me/shell': { products: [] },
+      '/v1/users/me/capabilities': {
+        can: APP_ALL,
+        otherTeams: { can: TEAM_ALL },
+        noOwnerTeam: { can: TEAM_ALL },
+        managedTeams: [],
+        pendingAccessRequests: 1,
+      },
+      '/v1/access-requests': [
+        waiting('r1', 'Abdurrahman Karahasanoğlu', {
+          requester: {
+            name: 'Abdurrahman Karahasanoğlu',
+            email: 'a***@example.com',
+            ytuLinked: false,
+          },
+          justification: `Arayüz yazmayı öğrenmek istiyorum. ${'uzunkelime'.repeat(12)}`,
+        }),
+        waiting('r2', 'Beyza Karahasanoğlu', { canDecide: false }),
+      ],
+    });
+    await listen(core, PORT);
+    try {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await prefer(page, theme);
+      await signIn(page, baseURL!, {
+        id: 'aaaaaaaa-0000-4000-8000-000000000001',
+        first: 'Deneme',
+        last: 'Yönetici',
+        groups: ['/ADMIN'],
+      });
+      // Refused, and still waiting: the chosen one stays with its reason
+      await page.route('**/v1/access-requests/r1/approve', (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 409, title: 'Conflict', code: 'group_limit' }),
+        }),
+      );
+      await page.goto('/my-teams/requests');
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Katılma talepleri' }),
+      ).toBeVisible();
+      await expect(page.getByText('Kendi talebin')).toBeVisible();
+      const box = page.getByRole('checkbox', { name: /^Abdurrahman Karahasanoğlu, WEBLAB/ });
+      await box.focus();
+      await page.keyboard.press('Space');
+      const approve = page.getByRole('toolbar').getByRole('button', { name: 'Onayla' });
+      await approve.focus();
+      await page.keyboard.press('Enter');
+      const ask = page.getByRole('alertdialog');
+      await expect(ask.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      await expect(ask.getByRole('alert')).toContainText('Abdurrahman Karahasanoğlu:');
+      await page.keyboard.press('Escape');
+      await expect(ask).toHaveCount(0);
+      await expect(approve).toBeFocused();
+      await expect(box).toBeChecked();
+      await settle(page);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(0);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(WCAG_22_AA)
+        .include('main')
+        .analyze();
+      // The label around a box ticks it too, which axe does not measure
+      const found = violations.flatMap((v) =>
+        v.nodes
+          .filter((node) => v.id !== 'target-size' || !node.html.includes('type="checkbox"'))
+          .map((node) => `${v.id}: ${node.html.slice(0, 200)}`),
+      );
+      expect(found).toEqual([]);
+    } finally {
+      await close(core);
+    }
+  });
+}
