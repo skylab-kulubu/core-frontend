@@ -14,6 +14,7 @@ import { ResourceTitle } from '@/components/workspace/ResourceTitle';
 import { TaskText } from '@/components/workspace/TaskText';
 import { LeaveForTeamPage, useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
 import { useCourseChoices } from '@/components/workspace/use-learning';
+import { useScanPoll } from '@/components/workspace/use-resources';
 import { useAuth } from '@/context/AuthContext';
 import { learningApi, type Resource } from '@/lib/api/workspace-learning';
 import {
@@ -53,6 +54,7 @@ export default function ResourcePage() {
     void load();
   }, [load]);
   useRefreshOnReturn(() => void load());
+  useScanPoll(resource && [resource], load);
   useChromeCrumbName(resourceHref(teamId, resourceId), resource?.title);
 
   if (!workspace) return <LeaveForTeamPage />;

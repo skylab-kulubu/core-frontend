@@ -6,8 +6,23 @@ import { learningIsOff } from '@/lib/team-learning';
 import { anyScanning, resourceProblemMessage } from '@/lib/team-resources';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
 
-/** While a file is being scanned, the list is read again this often. */
+/** While a file is being scanned, it is read again this often. */
 export const SCAN_POLL_MS = 10_000;
+
+/** Reads again until no file among `rows` is being scanned; `load` is the same between renders. */
+export function useScanPoll(
+  rows: readonly Pick<Resource, 'file'>[] | null,
+  load: () => Promise<void>,
+) {
+  const scanning = anyScanning(rows);
+  useEffect(() => {
+    if (!scanning) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, SCAN_POLL_MS);
+    return () => clearInterval(timer);
+  }, [scanning, load]);
+}
 
 /** The Team's resources that match `query`, the archived ones the reader may see with them. */
 export function useResources(teamId: string, query: string) {
@@ -38,14 +53,7 @@ export function useResources(teamId: string, query: string) {
   }, [load]);
   useRefreshOnReturn(() => void load());
 
-  const scanning = anyScanning(rows);
-  useEffect(() => {
-    if (!scanning) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void load();
-    }, SCAN_POLL_MS);
-    return () => clearInterval(timer);
-  }, [scanning, load]);
+  useScanPoll(rows, load);
 
   return { rows, off, error, load };
 }

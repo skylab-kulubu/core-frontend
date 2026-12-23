@@ -81,7 +81,7 @@ export function FormDrawer<T>({
   /** Sends it, told what the form opened with; a text it answers is what to correct first. */
   onSend: (form: T, start: T) => Promise<string | void>;
   /** core refused it, or its answer was lost: what is on the page may be old. */
-  onFailed: () => void;
+  onFailed: (cause: unknown) => void;
   children: (form: T, setForm: (form: T) => void) => ReactNode;
 }) {
   const [form, setForm] = useState<T>(initial);
@@ -111,7 +111,7 @@ export function FormDrawer<T>({
       if (correct) setError(correct);
     } catch (cause) {
       setError(problem(cause, failure));
-      onFailed();
+      onFailed(cause);
     } finally {
       setSaving(false);
     }

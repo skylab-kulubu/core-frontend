@@ -3,10 +3,18 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import CoursePage from '@/app/(authorized)/(panel)/my-teams/[id]/learning/[courseId]/page';
 import { useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
+import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { learningApi, type Course } from '@/lib/api/workspace-learning';
 import { workspacesApi, type WorkspaceRole } from '@/lib/api/workspaces';
-import { course, courseModule, noteResource, progress, resource } from '@/test/team-learning';
+import {
+  course,
+  courseModule,
+  fileResource,
+  noteResource,
+  progress,
+  resource,
+} from '@/test/team-learning';
 import { assignment, summaryFor, task, TEAM } from '@/test/team-tasks';
 
 jest.mock('next/navigation', () => ({
@@ -18,6 +26,7 @@ jest.mock('@/components/workspace/TeamWorkspace', () => ({
   ...jest.requireActual('@/components/workspace/TeamWorkspace'),
   useTeamWorkspace: jest.fn(),
 }));
+jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/workspaces', () => ({
   ...jest.requireActual('@/lib/api/workspaces'),
   workspacesApi: { listTasks: jest.fn() },
@@ -57,6 +66,7 @@ beforeAll(() => {
 afterAll(() => jest.useRealTimers());
 beforeEach(() => {
   jest.clearAllMocks();
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({});
   tasks.mockResolvedValue([]);
   api.resources.mockResolvedValue([]);
   api.progress.mockResolvedValue(progress());
@@ -149,6 +159,34 @@ describe('a member', () => {
       'href',
       '/my-teams/airlab/resources/r3',
     );
+  });
+
+  it('is told a file is being scanned, and gets it once it is clean', async () => {
+    const file = fileResource().file!;
+    api.resources.mockResolvedValue([
+      fileResource({ moduleId: 'm2', file: { ...file, scan: 'pending' } }),
+    ]);
+    render(<CoursePage />);
+    expect(await screen.findByText('taranıyor')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /CNN sunumu/ })).not.toBeInTheDocument();
+    api.resources.mockResolvedValue([fileResource({ moduleId: 'm2' })]);
+    await act(() => jest.advanceTimersByTimeAsync(10_000));
+    expect(await screen.findByRole('button', { name: /CNN sunumu/ })).toBeInTheDocument();
+    expect(screen.queryByText('taranıyor')).not.toBeInTheDocument();
+    const reads = api.resources.mock.calls.length;
+    await act(() => jest.advanceTimersByTimeAsync(30_000));
+    expect(api.resources).toHaveBeenCalledTimes(reads);
+  });
+
+  it('sees the matrix where they read the whole club too', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      workspace: { mode: 'on', teams: [], clubOverview: true },
+      features: { clubOverview: true },
+    });
+    render(<CoursePage />);
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(api.progress).toHaveBeenCalledWith('airlab', 'c1', undefined);
+    expect(screen.queryByRole('button', { name: 'Modül ekle' })).not.toBeInTheDocument();
   });
 
   it('keeps the course when the linked work cannot be read', async () => {

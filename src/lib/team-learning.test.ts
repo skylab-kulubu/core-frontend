@@ -90,22 +90,43 @@ describe('whose rows of the matrix one reads', () => {
   });
   it('is the course’s scope for its managers and the Privileged readers', () => {
     const managed = course({ can: { manage: true } });
-    expect(ids(matrixScopes(managed, summaryFor('leader')))).toEqual({
+    expect(ids(matrixScopes(managed, summaryFor('leader'), false))).toEqual({
       whole: true,
       subs: ['cv', 'rl'],
     });
-    expect(ids(matrixScopes(course({ scope: ['cv'] }), summaryFor('reader')))).toEqual({
+    expect(ids(matrixScopes(course({ scope: ['cv'] }), summaryFor('reader'), false))).toEqual({
       whole: true,
       subs: ['cv'],
     });
   });
   it('is their own Sub-team, where the course reaches it, for its Leader', () => {
     const summary = summaryFor('subteam_leader');
-    expect(ids(matrixScopes(course(), summary))).toEqual({ whole: false, subs: ['cv'] });
-    expect(ids(matrixScopes(course({ scope: ['rl'] }), summary)).subs).toEqual([]);
+    expect(ids(matrixScopes(course(), summary, false))).toEqual({ whole: false, subs: ['cv'] });
+    expect(ids(matrixScopes(course({ scope: ['rl'] }), summary, false)).subs).toEqual([]);
+  });
+  it('reaches the Groups under a Sub-team the course is for, and the one over it', () => {
+    const summary = summaryFor('leader');
+    const [cv, rl] = summary.subTeams;
+    const under = { ...cv, id: 'cv-3d', path: `${cv.path}/3D` };
+    // Alike by name only
+    const beside = { ...cv, id: 'cv2', path: `${cv.path}2` };
+    const deep = { ...summary, subTeams: [cv, under, beside, rl] };
+    const subs = (scope: string[]) => ids(matrixScopes(course({ scope }), deep, false)).subs;
+    expect(subs(['cv'])).toEqual(['cv', 'cv-3d']);
+    expect(subs(['cv-3d'])).toEqual(['cv', 'cv-3d']);
+    expect(subs(['silinmis'])).toEqual([]);
+  });
+  it('is the whole for a member who reads the whole club', () => {
+    expect(ids(matrixScopes(course(), summaryFor('member'), true))).toEqual({
+      whole: true,
+      subs: ['cv', 'rl'],
+    });
   });
   it('is nobody’s for a member', () => {
-    expect(ids(matrixScopes(course(), summaryFor('member')))).toEqual({ whole: false, subs: [] });
+    expect(ids(matrixScopes(course(), summaryFor('member'), false))).toEqual({
+      whole: false,
+      subs: [],
+    });
   });
 });
 

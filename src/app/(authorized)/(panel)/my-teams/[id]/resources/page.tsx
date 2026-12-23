@@ -27,6 +27,7 @@ import {
   resourceLine,
   resourceProblemMessage,
   resourceScopes,
+  resourcesAreClosed,
   sameTag,
   tagsOf,
 } from '@/lib/team-resources';
@@ -314,7 +315,11 @@ export default function ResourcesPage() {
             setForm((last) => ({ ...last, open: false }));
             void load();
           }}
-          onFailed={() => void load()}
+          onFailed={(cause) => {
+            void load();
+            // The button to add goes with it
+            if (resourcesAreClosed(cause)) workspace.reload();
+          }}
         />
       ) : null}
       {summary?.can.manage ? (

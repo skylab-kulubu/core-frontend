@@ -20,13 +20,14 @@ import {
 } from '@/components/workspace/TeamWorkspace';
 import { useCourse, useModuleLinks } from '@/components/workspace/use-learning';
 import { learningApi, type CourseModule } from '@/lib/api/workspace-learning';
+import { useCapabilities } from '@/lib/capabilities-context';
 import {
   activeModules,
   courseHref,
   learningProblemMessage,
   matrixScopes,
 } from '@/lib/team-learning';
-import { scopeLabel } from '@/lib/team-workspace';
+import { readsClubOverview, scopeLabel } from '@/lib/team-workspace';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
@@ -40,6 +41,7 @@ export default function CoursePage() {
   const params = useParams<{ courseId: string }>();
   const courseId = decodeURIComponent(params.courseId);
   const workspace = useTeamWorkspace();
+  const capabilities = useCapabilities();
   const teamId = workspace?.teamId ?? '';
   const summary = workspace?.summary ?? null;
   const notify = useNotify();
@@ -80,7 +82,9 @@ export default function CoursePage() {
   const writes = manages && !archived;
   const modules = activeModules(course);
   const stored = course.modules.filter((row) => row.archivedAt);
-  const scopes = summary ? matrixScopes(course, summary) : { whole: false, subs: [] };
+  const scopes = summary
+    ? matrixScopes(course, summary, readsClubOverview(capabilities))
+    : { whole: false, subs: [] };
 
   /** A refused command, or one whose answer was lost, may mean another course: it is read again. */
   async function tried<T>(command: Promise<T>): Promise<T> {

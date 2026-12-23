@@ -5,9 +5,10 @@ import { ExternalLink, File, Link2, StickyNote } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { learningApi, type Resource, type ResourceKind } from '@/lib/api/workspace-learning';
-import { resourceHref, resourceProblemMessage } from '@/lib/team-resources';
+import { fileState, resourceHref, resourceProblemMessage } from '@/lib/team-resources';
 import { validLink } from '@/lib/team-tasks';
 import { openReadLink } from '@/lib/ui/open-read-link';
+import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 const ICONS: Record<ResourceKind, typeof File> = { link: Link2, file: File, note: StickyNote };
 // relative: the hidden words after a cut title stay inside it, not past the screen
@@ -16,7 +17,8 @@ const OPENS = 'relative min-w-0 truncate text-left hover:underline';
 /**
  * A resource by its title, which opens it: a link's address in a new tab, a clean file through
  * core's five-minute link (every open is in the access log), a note on its page. An address that
- * is not http(s) and a file still being scanned are only read.
+ * is not http(s) and a file that does not open (being scanned, refused,
+ * removed) are only read.
  */
 export function ResourceTitle({
   teamId,
@@ -45,6 +47,7 @@ export function ResourceTitle({
     }
   }
 
+  const state = resource.kind === 'file' ? fileState(resource) : null;
   let title = <span className="min-w-0 truncate">{resource.title}</span>;
   if (resource.kind === 'note') {
     title = (
@@ -60,7 +63,7 @@ export function ResourceTitle({
         <ExternalLink aria-hidden className="text-subtle-foreground ml-1 inline size-3" />
       </a>
     );
-  } else if (resource.kind === 'file' && resource.file?.scan === 'clean') {
+  } else if (resource.kind === 'file' && !state) {
     title = (
       <button type="button" onClick={() => void openFile()} aria-busy={busy} className={OPENS}>
         {resource.title}
@@ -72,6 +75,11 @@ export function ResourceTitle({
     <span className={cn('flex min-w-0 items-center gap-2', className)}>
       <Icon aria-hidden className="text-muted-foreground size-4 shrink-0" />
       {title}
+      {state ? (
+        <span className={cn('text-muted-foreground shrink-0 font-normal', TEXT_SECONDARY)}>
+          {state}
+        </span>
+      ) : null}
     </span>
   );
 }

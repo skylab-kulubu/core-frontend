@@ -59,7 +59,14 @@ export function parseTags(text: string): string[] {
   return once(typed.filter(Boolean));
 }
 
-/** What a resource says under its title: its address, its file with the scan, or its beginning. */
+/** Why a file does not open; null when it does. */
+export function fileState(row: Pick<Resource, 'file' | 'fileRemoved'>): string | null {
+  if (row.fileRemoved) return 'silindi';
+  if (!row.file) return 'dosya yok';
+  return row.file.scan === 'clean' ? null : (FILE_SCAN_LABELS[row.file.scan] ?? row.file.scan);
+}
+
+/** What a resource says under its title: its address, its file, or its beginning. */
 export function resourceLine(
   row: Pick<Resource, 'kind' | 'url' | 'file' | 'fileRemoved' | 'excerpt'>,
 ) {
@@ -67,14 +74,8 @@ export function resourceLine(
     case 'link':
       return row.url.replace(/^https?:\/\//i, '');
     case 'file':
-      if (row.fileRemoved) return 'Dosya saklama süresi dolunca silindi';
-      return row.file
-        ? `${row.file.name} · ${formatBytes(row.file.size)}${
-            row.file.scan === 'clean'
-              ? ''
-              : ` · ${FILE_SCAN_LABELS[row.file.scan] ?? row.file.scan}`
-          }`
-        : 'Dosya yok';
+      if (row.fileRemoved) return 'Saklama süresi doldu';
+      return row.file ? `${row.file.name} · ${formatBytes(row.file.size)}` : '';
     default:
       // Its Markdown marks aside
       return row.excerpt
@@ -224,6 +225,11 @@ export function resourceFileRefusal(file: Pick<File, 'name' | 'size'>): string |
   return null;
 }
 
+/** The Team keeps its library to its managers. */
+export function resourcesAreClosed(error: unknown): boolean {
+  return error instanceof ProblemError && error.code === P.resourcesClosed;
+}
+
 /** Why core refused an upload. */
 export function resourceUploadFailure(error: unknown): string {
   if (error instanceof ProblemError) {
@@ -235,7 +241,7 @@ export function resourceUploadFailure(error: unknown): string {
     }
     if (error.code === 'purpose_forbidden') return 'Şu an dosya yüklenemiyor.';
   }
-  return coreProblemMessage(error, 'Yüklenemedi');
+  return resourceProblemMessage(error, 'Yüklenemedi');
 }
 
 /** What core refused, in Turkish. */

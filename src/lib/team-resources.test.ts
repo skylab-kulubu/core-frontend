@@ -5,6 +5,7 @@ import {
   resourceChanges,
   resourceFileRefusal,
   resourceForm,
+  fileState,
   resourceLine,
   resourceProblemMessage,
   resourceScopes,
@@ -39,10 +40,14 @@ describe('what a resource says under its title', () => {
     );
     expect(resourceLine(fileResource())).toMatch(/^cnn\.pptx · /);
     const file = { ...fileResource().file!, scan: 'pending' as const };
-    expect(resourceLine(fileResource({ file }))).toMatch(/taranıyor$/);
-    expect(resourceLine(fileResource({ file: null, fileRemoved: true }))).toBe(
-      'Dosya saklama süresi dolunca silindi',
+    expect(fileState(fileResource())).toBeNull();
+    expect(fileState(fileResource({ file }))).toBe('taranıyor');
+    expect(fileState(fileResource({ file: { ...file, scan: 'rejected' } }))).toBe(
+      'taramada reddedildi',
     );
+    const removed = fileResource({ file: null, fileRemoved: true });
+    expect(resourceLine(removed)).toBe('Saklama süresi doldu');
+    expect(fileState(removed)).toBe('silindi');
   });
 });
 

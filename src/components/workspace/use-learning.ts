@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useScanPoll } from '@/components/workspace/use-resources';
 import { learningApi, type Course, type Resource } from '@/lib/api/workspace-learning';
 import { workspacesApi, type Task } from '@/lib/api/workspaces';
 import {
@@ -155,6 +156,7 @@ export function useModuleLinks(teamId: string) {
   useEffect(() => {
     void load();
   }, [load]);
+  useScanPoll(resources, load);
   return { tasks, resources, failed, load };
 }
 

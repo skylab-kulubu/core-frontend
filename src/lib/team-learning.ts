@@ -110,18 +110,33 @@ export function inOrder(course: Course, ids: readonly string[]): Course {
   return { ...course, modules: [...sorted, ...course.modules.filter((row) => row.archivedAt)] };
 }
 
+/** Whether one of two Groups is the other, or under it. */
+function related(a: string, b: string): boolean {
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
 /**
  * Whose rows of the matrix the reader may ask for: `whole` the course's own scope (its managers
- * and the Privileged readers), `subs` the Sub-teams it reaches (a Sub-team's Leader: theirs).
+ * and who reads the whole club, in the Team or not), `subs` the Sub-teams it reaches (a
+ * Sub-team's Leader: theirs). A course for a Sub-team reaches the ones under it and over it too.
  */
 export function matrixScopes(
   course: Pick<Course, 'scope' | 'can'>,
   summary: Pick<WorkspaceSummary, 'team' | 'subTeams' | 'role'>,
+  readsClub: boolean,
 ): { whole: boolean; subs: TeamRef[] } {
   const whole =
-    Boolean(course.can.manage) || summary.role === 'reader' || summary.role === 'privileged';
-  const named = course.scope.filter((id) => id !== summary.team.id);
-  const reached = summary.subTeams.filter((sub) => !named.length || named.includes(sub.id));
+    readsClub ||
+    Boolean(course.can.manage) ||
+    summary.role === 'reader' ||
+    summary.role === 'privileged';
+  // A Group that is gone is for no Sub-team
+  const named = [summary.team, ...summary.subTeams].filter((group) =>
+    course.scope.includes(group.id),
+  );
+  const reached = summary.subTeams.filter(
+    (sub) => !course.scope.length || named.some((group) => related(group.path, sub.path)),
+  );
   return { whole, subs: whole ? reached : reached.filter((sub) => sub.canManage) };
 }
 

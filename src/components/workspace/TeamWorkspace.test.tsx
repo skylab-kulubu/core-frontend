@@ -142,6 +142,31 @@ describe('read from above (ADMIN, YK, DK)', () => {
     expect(screen.queryByTestId('group-workspace')).not.toBeInTheDocument();
   });
 
+  it('has Öğrenme and Kaynaklar there too, with a core that has courses', async () => {
+    readsClub();
+    (learningApi.courses as jest.Mock).mockResolvedValue([]);
+    (workspacesApi.summary as jest.Mock).mockResolvedValue({
+      team: TEAM,
+      role: 'reader',
+      can: { read: true },
+      subTeams: [],
+      settings: { lateAfterMinutes: 10, absenceNoticeExcused: true },
+    });
+    render(
+      <TeamWorkspaceLayout>
+        <Probe />
+      </TeamWorkspaceLayout>,
+    );
+    expect((await screen.findAllByRole('link', { name: 'Öğrenme' }))[0]).toHaveAttribute(
+      'href',
+      '/my-teams/airlab/learning',
+    );
+    expect(screen.getAllByRole('link', { name: 'Kaynaklar' })[0]).toHaveAttribute(
+      'href',
+      '/my-teams/airlab/resources',
+    );
+  });
+
   it('is the Group’s pages for a Team without a workspace, and says when it could not ask', async () => {
     readsClub();
     (workspacesApi.summary as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));

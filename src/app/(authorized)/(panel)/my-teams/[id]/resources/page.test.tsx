@@ -7,7 +7,7 @@ import { identityApi } from '@/lib/api/identity';
 import { mediaApi } from '@/lib/api/media';
 import { ProblemError } from '@/lib/api/core';
 import { learningApi } from '@/lib/api/workspace-learning';
-import type { WorkspaceRole, WorkspaceSettings } from '@/lib/api/workspaces';
+import { workspacesApi, type WorkspaceRole, type WorkspaceSettings } from '@/lib/api/workspaces';
 import { course, fileResource, noteResource, resource } from '@/test/team-learning';
 import { summaryFor, TEAM } from '@/test/team-tasks';
 
@@ -23,6 +23,10 @@ jest.mock('@/components/workspace/TeamWorkspace', () => ({
 }));
 jest.mock('@/lib/api/media', () => ({ mediaApi: { upload: jest.fn() } }));
 jest.mock('@/lib/api/identity', () => ({ identityApi: { setTeamSettings: jest.fn() } }));
+jest.mock('@/lib/api/workspaces', () => ({
+  ...jest.requireActual('@/lib/api/workspaces'),
+  workspacesApi: { summary: jest.fn() },
+}));
 jest.mock('@/lib/api/workspace-learning', () => ({
   learningApi: {
     courses: jest.fn(),
@@ -37,6 +41,7 @@ jest.mock('@/lib/api/workspace-learning', () => ({
 const api = learningApi as jest.Mocked<typeof learningApi>;
 const upload = mediaApi.upload as jest.Mock;
 const reload = jest.fn();
+const summaryRead = workspacesApi.summary as jest.Mock;
 
 function workspace(role: WorkspaceRole, settings: Partial<WorkspaceSettings> = {}) {
   const summary = summaryFor(role);
@@ -52,6 +57,7 @@ function workspace(role: WorkspaceRole, settings: Partial<WorkspaceSettings> = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  summaryRead.mockResolvedValue(summaryFor('member'));
   api.courses.mockResolvedValue([course()]);
   api.resources.mockResolvedValue([
     resource({ moduleId: 'm2' }),
@@ -169,6 +175,32 @@ it('adds a file once it is uploaded, for this purpose', async () => {
       expect.objectContaining({ kind: 'file', title: 'cnn', mediaId: 'media-7' }),
     ),
   );
+});
+
+it('does not send a file where members add no longer, and reads the Team again', async () => {
+  workspace('member');
+  const now = summaryFor('member');
+  summaryRead.mockResolvedValue({ ...now, settings: { ...now.settings, memberResources: false } });
+  render(<ResourcesPage />);
+  const drawer = await openForm('file');
+  fireEvent.change(drawer.getByLabelText('Dosya yükle', { selector: 'input' }), {
+    target: { files: [new File(['x'], 'cnn.pdf')] },
+  });
+  expect(await drawer.findByText(/yalnız yönetenler ekler/)).toBeInTheDocument();
+  expect(upload).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalled();
+});
+
+it('reads the Team again when core refuses a member’s link', async () => {
+  workspace('member');
+  api.createResource.mockRejectedValue(new ProblemError(403, 'x', { code: 'resources_closed' }));
+  render(<ResourcesPage />);
+  const drawer = await openForm('link');
+  fireEvent.change(drawer.getByLabelText('Başlık'), { target: { value: 'CS231n' } });
+  fireEvent.change(drawer.getByLabelText('Bağlantı'), { target: { value: 'https://a.b' } });
+  await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
+  expect(await drawer.findByText(/yalnız yönetenler ekler/)).toBeInTheDocument();
+  expect(reload).toHaveBeenCalled();
 });
 
 it('says why a file was not uploaded, and adds nothing without one', async () => {

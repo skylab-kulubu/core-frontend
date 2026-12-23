@@ -9,6 +9,7 @@ import { FormDrawer, LongField, TextField, useSendOnce } from '@/components/work
 import { ScopePicker, initialScope } from '@/components/workspace/MeetingForms';
 import { ModuleSelect } from '@/components/workspace/ModuleSelect';
 import { identityApi } from '@/lib/api/identity';
+import { ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
 import {
   learningApi,
@@ -17,7 +18,7 @@ import {
   type ResourceInput,
   type ResourceKind,
 } from '@/lib/api/workspace-learning';
-import type { WorkspaceSummary } from '@/lib/api/workspaces';
+import { WORKSPACE_PROBLEMS, workspacesApi, type WorkspaceSummary } from '@/lib/api/workspaces';
 import {
   RESOURCE_ACCEPT,
   RESOURCE_FILE_RULES,
@@ -38,7 +39,7 @@ import { useNotify } from '@/lib/ui/use-notify';
 type Upload = FileUploadItem & { mediaId?: string; file?: File };
 
 /** One file sent to core as soon as it is picked; the resource takes it once it is up. */
-function useUpload() {
+function useUpload(teamId: string, onFailed: (cause: unknown) => void) {
   const [item, setItem] = useState<Upload | null>(null);
   const last = useRef(0);
 
@@ -55,10 +56,16 @@ function useUpload() {
     const change = (next: Partial<Upload>) =>
       setItem((shown) => (shown?.id === id ? { ...shown, ...next } : shown));
     try {
+      // Asked again first: a large file is not sent where members no longer add
+      const { can, settings } = await workspacesApi.summary(teamId);
+      if (settings.memberResources === false && !can.manageSome) {
+        throw new ProblemError(403, 'Forbidden', { code: WORKSPACE_PROBLEMS.resourcesClosed });
+      }
       const media = await mediaApi.upload(file, 'team_resource');
       change({ status: 'ready', mediaId: media.id });
     } catch (cause) {
       change({ status: 'error', error: resourceUploadFailure(cause) });
+      onFailed(cause);
     }
   }
 
@@ -89,12 +96,12 @@ export function ResourceDrawer({
   /** The resources already there, for a new one. */
   known?: readonly string[];
   onSaved: () => void;
-  onFailed: () => void;
+  onFailed: (cause: unknown) => void;
 }) {
   const notify = useNotify();
   const teamId = summary.team.id;
   const sendOnce = useSendOnce<ResourceInput, Resource>();
-  const { item, pick, clear } = useUpload();
+  const { item, pick, clear } = useUpload(teamId, onFailed);
 
   const [shownOpen, setShownOpen] = useState(open);
   if (open !== shownOpen) {
