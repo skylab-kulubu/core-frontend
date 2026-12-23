@@ -2,7 +2,6 @@ import { SESSION_EXPIRED_DETAIL, UNEXPECTED_DETAIL } from '@/lib/handoff/message
 import {
   parseHandoffTarget,
   parseHandoffTargets,
-  type HandoffTarget,
   type HandoffTargetInput,
 } from '@/lib/handoff/targets';
 

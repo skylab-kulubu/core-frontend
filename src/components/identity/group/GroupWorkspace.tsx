@@ -41,7 +41,6 @@ import {
   groupSectionHref,
   groupSectionOf,
   groupTitle,
-  type GroupSection,
   type WorkspacePage,
 } from '@/lib/group-page';
 import { findManagedGroup, useManagedGroups, type ManagedGroupsState } from '@/lib/managed-groups';
