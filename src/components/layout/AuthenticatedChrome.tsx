@@ -36,14 +36,22 @@ type AuthenticatedChromeProps = Readonly<{
 }>;
 
 /**
- * How a two-step trail gives way when the row is narrow: the section stays whole and the
- * record's name is cut ("Sezonlar > 2026-2027 …"). skylcn-ui keeps the last step whole and
- * cuts the ones before it, which left "S > 2026-2027 Güz-Bahar". In a longer trail every step
- * gives way alike, the last one too, so the step before it stays readable and none runs under
- * the search box.
+ * How the trail gives way when its cell is narrow. A two-step trail keeps the section whole and
+ * cuts the record's name ("Sezonlar > 2026-2027 …"); skylcn-ui keeps the last step whole and cuts
+ * the ones before it, which left "S > 2026-2027 Güz-Bahar". Longer trails keep skylcn-ui's rule
+ * down to a legible step: its steps shrink to nothing, and what no longer fitted was drawn under
+ * the record's name. Past that the name is cut, and a trail of four steps or more shows only the
+ * way back and the page, as on phones. The cell is the container (TopBar).
  */
-export const TRAIL_GIVES_WAY =
-  '[&_ol>li]:min-w-0 [&_ol>li]:shrink [&_ol>li:first-child:nth-last-child(2)]:shrink-0 [&_ol>li:last-child:nth-child(2)]:min-w-0 [&_ol>li:last-child:nth-child(2)]:shrink';
+export const TRAIL_GIVES_WAY = [
+  '[&_ol>li:first-child:nth-last-child(2)]:shrink-0',
+  '[&_ol>li:last-child:nth-child(2)]:min-w-0 [&_ol>li:last-child:nth-child(2)]:shrink',
+  '[&_ol>li:first-child:nth-last-child(n+3)]:min-w-7 [&_ol>li:first-child:nth-last-child(n+3)]:shrink-20',
+  '[&_ol>li:nth-child(n+2):not(:last-child)]:min-w-13 [&_ol>li:nth-child(n+2):not(:last-child)]:shrink-120',
+  '[&_ol>li:last-child:nth-child(n+3)]:min-w-0 [&_ol>li:last-child:nth-child(n+3)]:shrink',
+  '@max-sm:[&_ol:has(>li:nth-child(4))>li:nth-last-child(n+3)]:hidden',
+  '@max-sm:[&_ol:has(>li:nth-child(4))>li:nth-last-child(2)>svg]:hidden',
+].join(' ');
 
 /** A runtime module's trail: the product, then the page's name once the module has given it. */
 function useModuleCrumbs(pathname: string): ChromeCrumb[] | null {
@@ -61,15 +69,17 @@ function ChromeTrail({ pathname }: { pathname: string }) {
 
 /**
  * The top bar's row, as in the Azure portal and Entra: the trail on the left and, from md,
- * the search box: beside the trail, and in the middle once the row is wide enough for both. The account sits after it (AppShellActions). On phones the
- * row is the trail alone; the search is a magnifier beside the account.
+ * the search box: beside the trail, and in the middle once the row is wide enough for both; the
+ * trail keeps the width a long one needs there, so no step goes as the window grows. The account
+ * sits after it (AppShellActions). On phones the row is the trail alone; the search is a
+ * magnifier beside the account.
  *
  * skylcn-ui's AppShell header takes one node; a centred search slot belongs there.
  */
 function TopBar({ pathname }: { pathname: string }) {
   return (
-    <div className="grid min-w-0 items-center gap-3 md:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)] 2xl:grid-cols-[minmax(0,1fr)_minmax(14rem,26rem)_minmax(0,1fr)]">
-      <div className="min-w-0">
+    <div className="grid min-w-0 items-center gap-3 md:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)] 2xl:grid-cols-[minmax(24rem,1fr)_minmax(14rem,26rem)_minmax(0,1fr)]">
+      <div className="@container min-w-0">
         <ChromeTrail pathname={pathname} />
       </div>
       <div className="hidden md:block">
