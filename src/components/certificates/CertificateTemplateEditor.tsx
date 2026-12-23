@@ -1502,7 +1502,10 @@ export function CertificateTemplateEditor({
           ))}
           {awardLayersKnown || elements.some((element) => isAwardLayer(element.kind)) ? (
             <section aria-labelledby="award-layers" className="space-y-3">
-              <p id="award-layers" className="text-secondary-foreground text-[13px]/5 font-semibold">
+              <p
+                id="award-layers"
+                className="text-secondary-foreground text-[13px]/5 font-semibold"
+              >
                 Derece sertifikası
               </p>
               {AWARD_LAYERS.map((kind) => (

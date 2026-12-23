@@ -214,7 +214,14 @@ function TemplateDrawer({
     setSaving(false);
   }
   const load = useCallback(() => readTemplateChoices(eventId), [eventId]);
-  const { found, fresh, error: unread, read, retry, place } = useRead(load, target !== null, target);
+  const {
+    found,
+    fresh,
+    error: unread,
+    read,
+    retry,
+    place,
+  } = useRead(load, target !== null, target);
   // What was read for the target before may have changed since
   const known = fresh || saving ? found : null;
   const bound = known && shown ? boundTo(known.bindings, shown.scope, shown.key) : undefined;

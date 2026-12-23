@@ -31,7 +31,7 @@ import {
   issueQuestion,
   replacementOf,
   type AwardFailure,
-} from '@/lib/award-certificates';
+} from '@/lib/competition-certificates';
 import { MAIL_STATUS, mailReason } from '@/lib/certificate-attendance';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
@@ -179,7 +179,8 @@ export function CompetitionAwardCertificates({
   const failed = failedCount ? (failures.found ?? []) : [];
 
   const mailsGo =
-    found?.mailOn && found.certificates.some((one) => !one.revokedAt && one.mail?.status === 'queued');
+    found?.mailOn &&
+    found.certificates.some((one) => !one.revokedAt && one.mail?.status === 'queued');
   const unfinished = waiting > 0 || behind || Boolean(mailsGo);
   useEffect(() => {
     if (!unfinished) return;
@@ -267,8 +268,8 @@ export function CompetitionAwardCertificates({
           }
         },
       });
-    } catch (err) {
-      setAskError(coreProblemMessage(err, 'Kime gideceği okunamadı; hiçbir şey gönderilmedi'));
+    } catch {
+      setAskError('Kime gideceği okunamadı; hiçbir şey gönderilmedi. Yeniden dene.');
     } finally {
       reading.current = false;
       setAsking(false);
@@ -314,9 +315,7 @@ export function CompetitionAwardCertificates({
       description: [
         'Son ilan edilen sürümün bilgileri ve şimdiki şablonla, yeni kodla basılır.',
         one.revokedAt ? '' : 'Eskisi iptal edilir.',
-        mailOn
-          ? 'Kişiye yeniden e-posta gider.'
-          : 'Posta kapalı: e-postası posta açılınca gider.',
+        mailOn ? 'Kişiye yeniden e-posta gider.' : 'Posta kapalı: e-postası posta açılınca gider.',
       ]
         .filter(Boolean)
         .join(' '),
@@ -533,10 +532,7 @@ export function CompetitionAwardCertificates({
 
 /** The card of who may choose the templates but not read the certificates. */
 function TemplatesOnly({ competition, awards }: { competition: Competition; awards: Award[] }) {
-  const load = useCallback(
-    () => readTemplateChoices(competition.eventId),
-    [competition.eventId],
-  );
+  const load = useCallback(() => readTemplateChoices(competition.eventId), [competition.eventId]);
   const { found, error, read, retry, place } = useRead(load, true, competition);
   const line = (awardId: string) => {
     if (!found) return '';

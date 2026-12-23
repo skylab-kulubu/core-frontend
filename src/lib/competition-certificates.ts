@@ -128,7 +128,10 @@ export function issueLines(issue: AwardIssue): string[] {
     [issue.queued, 'sertifika sıraya alındı.'],
     [issue.pending, 'sertifika zaten hazırlanıyordu.'],
     [issue.unchanged, 'sertifika değişmedi; yeniden gönderilmedi.'],
-    [issue.withoutRecipient, 'sertifika verilemedi: sahibinin geçerli bileti, adı ya da adresi yok.'],
+    [
+      issue.withoutRecipient,
+      'sertifika verilemedi: sahibinin geçerli bileti, adı ya da adresi yok.',
+    ],
     [issue.revokedByHand, 'sertifika elle iptal edildiği için yeniden verilmedi.'],
     [issue.revoked, 'sertifika iptal edildi: ödülü ilan edilen son sürümde yok.'],
     [issue.mailsQueued, 'posta yeniden sıraya alındı.'],
