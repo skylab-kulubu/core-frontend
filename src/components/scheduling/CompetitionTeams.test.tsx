@@ -25,6 +25,13 @@ jest.mock('@/lib/attendee-import', () => ({
   ...jest.requireActual('@/lib/attendee-import'),
   decodeImportFile: () => 'Takım;E-posta',
 }));
+jest.mock('@/lib/api/competition-awards', () => ({
+  ...jest.requireActual('@/lib/api/competition-awards'),
+  awardsApi: {
+    list: () => Promise.resolve([]),
+    certificates: () => Promise.resolve({ awards: [], batches: [], certificates: [] }),
+  },
+}));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: {

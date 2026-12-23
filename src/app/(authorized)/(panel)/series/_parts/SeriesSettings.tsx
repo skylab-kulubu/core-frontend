@@ -164,14 +164,6 @@ export function SeriesSettings({
     }
   }
 
-  const aggregations: SeriesAggregation[] = [
-    'sum',
-    'best_n',
-    'rank_points',
-    // Nobody has an award yet, so the total is 0: offered only where it is already set
-    ...(series.aggregation === 'count_awards' ? (['count_awards'] as const) : []),
-  ];
-
   return (
     <SettingsPage
       dirty={dirty}
@@ -215,7 +207,7 @@ export function SeriesSettings({
             disabled={saving}
             onValueChange={(value: unknown) => set({ aggregation: value as SeriesAggregation })}
           >
-            {aggregations.map((value) => (
+            {(Object.keys(AGGREGATION_LABELS) as SeriesAggregation[]).map((value) => (
               <Radio key={value} value={value} label={AGGREGATION_LABELS[value]} />
             ))}
           </RadioGroup>

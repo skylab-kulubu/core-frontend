@@ -509,6 +509,17 @@ describe('Its settings', () => {
     expect(await screen.findAllByText('Seri kaydedildi')).not.toHaveLength(0);
   });
 
+  it('counts awards where that is asked for', async () => {
+    api.update.mockResolvedValue(seriesFixture({ aggregation: 'count_awards' }));
+    const user = userEvent.setup();
+    render(<SeriesPage />);
+    await user.click(await screen.findByRole('radio', { name: 'Ödül sayısı' }));
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(api.update).toHaveBeenCalledWith('s1', { aggregation: 'count_awards' }),
+    );
+  });
+
   it('reads the scores typed with blanks, and says how when it cannot', async () => {
     api.update.mockResolvedValue(seriesFixture({ scorePresets: [10, 12.5] }));
     const user = userEvent.setup();

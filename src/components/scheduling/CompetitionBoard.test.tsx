@@ -10,6 +10,13 @@ import { competitionsApi } from '@/lib/api/competitions';
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', groups: [] } }) }));
 jest.mock('@/lib/api/events', () => ({ eventsApi: { list: jest.fn() } }));
+jest.mock('@/lib/api/competition-awards', () => ({
+  ...jest.requireActual('@/lib/api/competition-awards'),
+  awardsApi: {
+    list: () => Promise.resolve([]),
+    certificates: () => Promise.resolve({ awards: [], batches: [], certificates: [] }),
+  },
+}));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: {

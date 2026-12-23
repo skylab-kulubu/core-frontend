@@ -649,6 +649,20 @@ const FIELD_LABELS: Record<string, string> = {
   teamMax: 'en çok üye',
 };
 
+const AWARD_FIELD_LABELS: Record<string, string> = {
+  title: 'ad',
+  rankFrom: 'ilk derece',
+  rankTo: 'son derece',
+  position: 'sıra',
+};
+const AWARD_CHANGE: Record<string, string> = {
+  award_created: 'Ödül eklendi',
+  award_updated: 'Ödül düzenlendi',
+  award_deleted: 'Ödül silindi',
+  award_archived: 'Ödül arşivlendi',
+  award_restored: 'Ödül arşivden geri alındı',
+};
+
 /** What a change of the competition was; a kind this panel does not know says no more than that. */
 function eventText(
   { kind, data, personName }: CompetitionEvent,
@@ -706,6 +720,19 @@ function eventText(
       return `${personName ?? 'Bir kişi'} görevli oldu`;
     case 'staff_revoked':
       return `${personName ?? 'Bir kişi'} görevden alındı`;
+    case 'award_created':
+    case 'award_updated':
+    case 'award_deleted':
+    case 'award_archived':
+    case 'award_restored': {
+      const fields = Array.isArray(data.fields)
+        ? data.fields.map((field) => AWARD_FIELD_LABELS[String(field)]).filter(Boolean)
+        : [];
+      return `${AWARD_CHANGE[kind]}: ${String(data.award)}${fields.length ? ` (${fields.join(', ')})` : ''}`;
+    }
+    case 'award_given':
+    case 'award_taken':
+      return `${nameOf(String(data.entrantId))}: "${String(data.award)}" ödülü ${kind === 'award_given' ? 'verildi' : 'geri alındı'}`;
     default:
       return 'Yarışmada değişiklik';
   }

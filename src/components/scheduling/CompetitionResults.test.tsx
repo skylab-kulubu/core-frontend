@@ -12,6 +12,13 @@ import {
   type ResultVersion,
 } from '@/lib/api/competitions';
 
+jest.mock('@/lib/api/competition-awards', () => ({
+  ...jest.requireActual('@/lib/api/competition-awards'),
+  awardsApi: {
+    list: () => Promise.resolve([]),
+    certificates: () => Promise.resolve({ awards: [], batches: [], certificates: [] }),
+  },
+}));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: {
@@ -208,7 +215,7 @@ describe('publishing a competition’s result', () => {
     const who = user();
     show();
     expect(await screen.findByText('İlan edilmemiş değişiklik')).toBeInTheDocument();
-    expect(screen.getByText('Sıra, puan ya da adlar değişti.')).toBeInTheDocument();
+    expect(screen.getByText('Sıra, puan, ödüller ya da adlar değişti.')).toBeInTheDocument();
     const drawer = await drawerOf(who, 'Yeniden ilan et…');
     const reason = await within(drawer).findByLabelText('Gerekçe');
     expect(reason).toHaveAccessibleDescription('Kişi adı yazma. Gerekçe sürümle kalır, değişmez.');
@@ -276,7 +283,11 @@ describe('publishing a competition’s result', () => {
   });
 
   it.each([
-    ['nothing changed', { ...second, nothingToPublish: true }, 'sıra, puan ve adlar değişmedi'],
+    [
+      'nothing changed',
+      { ...second, nothingToPublish: true },
+      'sıra, puan, ödüller ve adlar değişmedi',
+    ],
     [
       'nobody has a score',
       { ...preview, nothingToPublish: true, rows: [], warnings: [] },

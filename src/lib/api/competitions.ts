@@ -28,7 +28,7 @@ export type Competition = {
   publicResults?: boolean;
   /** The last published version; null before one. */
   latestResult?: { version: number; publishedAt: string } | null;
-  /** The places, scores or names are no longer the last published version's. */
+  /** The places, scores, awards or names are no longer the last published version's. */
   unpublishedChanges?: boolean;
   /**
    * What the reader may do, whatever the status is. `publish` is anyone's who manages it, its
@@ -200,6 +200,8 @@ export type ResultRow = {
   score: number;
   rawScore: number;
   adjustments?: number;
+  /** What it gets, with the titles of the publication; absent from a core without Awards. */
+  awards?: Array<{ id: string; title: string }>;
 };
 
 /** One publication of the result, without its rows. */
@@ -225,10 +227,12 @@ export type ResultPreview = {
   nothingToPublish: boolean;
   rows: ResultRow[];
   /**
-   * `unscored_entrants` (left out), `shared_ranks`, and the teams outside the limits
-   * (`team_too_small`, `team_too_large`); none stops a publication.
+   * `unscored_entrants` (left out), `shared_ranks`, the teams outside the limits
+   * (`team_too_small`, `team_too_large`), and of the Awards `ranks_without_award`,
+   * `awards_without_entrant` (its `awardIds`), `recipients_not_in_result` and
+   * `organizer_awards`; none stops a publication.
    */
-  warnings: Array<{ code: string; entrantIds: string[] }>;
+  warnings: Array<{ code: string; entrantIds: string[]; awardIds?: string[] }>;
 };
 
 export type EntrantCandidate = {
