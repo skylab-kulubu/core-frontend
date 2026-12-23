@@ -92,7 +92,10 @@ export const questionsApi = {
       if (err instanceof ProblemError && err.status === 404) return [];
       throw err;
     }),
-  /** `config` is the whole setting; a date of null is taken off. */
+  /**
+   * `config` is the whole setting; a date of null is taken off. 409 `stage_changed`: nothing is
+   * written, the Stage or a question changed after `configVersion`.
+   */
   updateStage: (
     id: string,
     stageId: string,
@@ -101,6 +104,8 @@ export const questionsApi = {
       config?: StageConfig;
       /** Takes the settings off every question in the same write; the archived ones keep theirs. */
       clearItemConfigs?: true;
+      /** The Stage's the change was made on; a core that does not know it checks nothing. */
+      configVersion?: number;
       startsAt?: string | null;
       endsAt?: string | null;
       reason?: string;

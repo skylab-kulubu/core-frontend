@@ -311,6 +311,8 @@ describe('a competition scored by its questions', () => {
         clearItemConfigs: true,
         reason: 'Kural yanlıştı',
       });
+      // A core that says no version is sent none
+      expect(questions.updateStage.mock.lastCall?.[2]).not.toHaveProperty('configVersion');
       expect(questions.update).not.toHaveBeenCalled();
       await user.click(within(drawer).getByRole('button', { name: 'Puanları sil ve kaydet' }));
       await waitFor(() =>
@@ -412,6 +414,89 @@ describe('a competition scored by its questions', () => {
         reason: 'Kural yanlıştı',
       });
     });
+  });
+
+  it('takes no points off a question added meanwhile: says so, and asks with what there is now', async () => {
+    const read = { status: 'open', latestResult: null, publicResults: true } as const;
+    const fixed = (configVersion: number) =>
+      competition(read, { config: { preset: 'fixed' }, configVersion });
+    const A = question('A', 1, { config: { points: 100 } });
+    questions.list.mockResolvedValue([A]);
+    api.get.mockResolvedValue(fixed(4));
+    questions.updateStage.mockRejectedValueOnce(
+      refused(400, 'competition_invalid', { reason: 'item_config_invalid' }),
+    );
+    const user = await show(fixed(4));
+    const drawer = await openScoring(user);
+    await user.selectOptions(within(drawer).getByLabelText('Yöntem'), 'Sorular: ICPC');
+    await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+    expect(await within(drawer).findByText(/şu puanlar silinir: A 100\./)).toBeInTheDocument();
+    // The settings go whole, so not over somebody else's either
+    expect(questions.updateStage.mock.lastCall![2]).toMatchObject({ configVersion: 4 });
+
+    questions.list.mockResolvedValue([A, question('D', 2, { config: { points: 5 } })]);
+    api.get.mockResolvedValue(fixed(5));
+    questions.updateStage.mockRejectedValueOnce(refused(409, 'stage_changed'));
+    const clear = within(drawer).getByRole('button', { name: 'Puanları sil ve kaydet' });
+    await user.click(clear);
+    expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+      'Puanlama ya da sorular bu arada değişti. Güncel hâline bakıp yeniden kaydet.',
+    );
+    expect(questions.updateStage.mock.lastCall![2]).toMatchObject({
+      clearItemConfigs: true,
+      configVersion: 4,
+    });
+    expect(within(drawer).getByLabelText('Yöntem')).toHaveDisplayValue('Sorular: ICPC');
+    expect(within(drawer).getByText(/şu puanlar silinir: A 100, D 5\./)).toBeInTheDocument();
+
+    questions.updateStage.mockResolvedValue(competition(read, { configVersion: 6 }));
+    await user.click(clear);
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Puanlama' })).not.toBeInTheDocument(),
+    );
+    expect(questions.updateStage.mock.lastCall![2]).toMatchObject({
+      config: { preset: 'icpc' },
+      clearItemConfigs: true,
+      configVersion: 5,
+    });
+  });
+
+  it('sends the version of the questions it lists, not of a newer scoring, and none with a date alone', async () => {
+    const read = { status: 'open', latestResult: null, publicResults: true } as const;
+    const fixed = (configVersion: number) =>
+      competition(read, { config: { preset: 'fixed' }, configVersion });
+    const A = question('A', 1, { config: { points: 100 } });
+    questions.list.mockResolvedValue([A]);
+    api.get.mockResolvedValue(fixed(4));
+    questions.updateStage.mockRejectedValue(
+      refused(400, 'competition_invalid', { reason: 'item_config_invalid' }),
+    );
+    const user = await show(fixed(4));
+    await screen.findByRole('list', { name: 'Sorular' });
+    // Changed by somebody else, and the questions cannot be read again
+    questions.list.mockRejectedValue(new TypeError('Failed to fetch'));
+    api.get.mockResolvedValue(fixed(5));
+    const drawer = await openScoring(user);
+    const end = within(drawer).getByLabelText('Bitiş');
+    await user.clear(end);
+    await user.type(end, '23.12.2026 18:00');
+    await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+    await within(drawer).findByRole('alert');
+    expect(questions.updateStage.mock.lastCall![2]).toEqual({
+      endsAt: new Date('2026-12-23T18:00:00').toISOString(),
+    });
+    await user.selectOptions(within(drawer).getByLabelText('Yöntem'), 'Sorular: ICPC');
+    await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(questions.updateStage.mock.lastCall![2]).toMatchObject({ configVersion: 5 }),
+    );
+    await user.click(await within(drawer).findByRole('button', { name: 'Puanları sil ve kaydet' }));
+    await waitFor(() =>
+      expect(questions.updateStage.mock.lastCall![2]).toMatchObject({
+        clearItemConfigs: true,
+        configVersion: 4,
+      }),
+    );
   });
 
   describe('its questions', () => {

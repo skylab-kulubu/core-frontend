@@ -61,6 +61,8 @@ export function scoringProblem(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message === REASON_REQUIRED) return REASON_REQUIRED;
   if (err instanceof ProblemError) {
     if (err.code === 'competition_status') return 'Yarışma iptal edilmiş; puanlaması değişmez.';
+    if (err.code === 'stage_changed')
+      return 'Puanlama ya da sorular bu arada değişti. Güncel hâline bakıp yeniden kaydet.';
     if (err.code === 'item_not_found') return 'Soru bu arada kaldırılmış; liste yenilendi.';
     if (err.code === 'stage_not_found') return 'Yarışma bu arada değişti; sayfayı yenile.';
   }
@@ -331,6 +333,7 @@ export function ScoringDrawer({
   stage,
   strategies,
   questions,
+  questionsVersion,
   ledger,
   open,
   onClose,
@@ -342,6 +345,8 @@ export function ScoringDrawer({
   strategies: Strategy[];
   /** The Stage's, the archived ones too; null while they are not read. */
   questions: Question[] | null;
+  /** The Stage's `configVersion` those are of, or an older one; none from a core without it. */
+  questionsVersion?: number;
   /** What is written to it so far; null while it is not read. */
   ledger: CompetitionEntry[] | null;
   open: boolean;
@@ -453,16 +458,23 @@ export function ScoringDrawer({
       return;
     }
     const date = (typed: string) => toRfc3339(typed) ?? null;
+    const configures = switched || !sameConfig(answer.config, saved.values);
+    // Both write over what is not shown here, had it changed since: core refuses that by the
+    // version. The points go by the questions listed as losing theirs.
+    const version = clear
+      ? (questionsVersion ?? stage.configVersion)
+      : configures
+        ? stage.configVersion
+        : undefined;
     const done = await save(
       async () => {
         try {
           onSaved(
             await questionsApi.updateStage(competition.id, stage.id, {
               ...(switched ? { strategy: method.strategy.key } : {}),
-              ...(switched || !sameConfig(answer.config, saved.values)
-                ? { config: answer.config }
-                : {}),
+              ...(configures ? { config: answer.config } : {}),
               ...(clear ? { clearItemConfigs: true } : {}),
+              ...(version === undefined ? {} : { configVersion: version }),
               ...(startsAt !== saved.startsAt ? { startsAt: date(startsAt) } : {}),
               ...(endsAt !== saved.endsAt ? { endsAt: date(endsAt) } : {}),
               ...(reason ? { reason } : {}),

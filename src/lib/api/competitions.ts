@@ -27,6 +27,8 @@ export type Competition = {
     strategy: string;
     /** The strategy's settings (`GET /v1/competition-strategies`). */
     config?: Record<string, unknown>;
+    /** Counts the changes of the settings and of the Stage's questions. */
+    configVersion?: number;
     startsAt?: string;
     endsAt?: string;
   }>;

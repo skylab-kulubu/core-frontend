@@ -775,17 +775,25 @@ export function CompetitionBoard({
   const methods = Array.isArray(strategies.found) ? strategies.found : [];
   const byQuestions = asksQuestions(stage);
   const stageId = stage?.id;
-  const loadQuestions = useCallback(
-    () => questionsApi.list(openId ?? '', stageId ?? ''),
-    [openId, stageId],
-  );
-  const questions = useReadOf<Question[]>(
+  // The questions, and the version of the scoring known when they were asked for: they are no older
+  const configVersion = stage?.configVersion;
+  const knownVersion = useRef(configVersion);
+  useEffect(() => {
+    knownVersion.current = configVersion;
+  }, [configVersion]);
+  const loadQuestions = useCallback(async () => {
+    const version = knownVersion.current;
+    return { version, list: await questionsApi.list(openId ?? '', stageId ?? '') };
+  }, [openId, stageId]);
+  const questionsRead = useReadOf<{ version?: number; list: Question[] }>(
     stageId,
     loadQuestions,
     // Scored by hand it may still have some from before: a rule may not take them as they are
     byQuestions || scoring,
-    stage?.strategy,
+    // Read again once the scoring or a question has changed
+    `${stage?.strategy} ${configVersion}`,
   );
+  const questions = { ...questionsRead, found: questionsRead.found?.list ?? null };
   const loadLedger = useCallback(() => questionsApi.entries(openId ?? ''), [openId]);
   const ledger = useReadOf<CompetitionEntry[]>(
     openId,
@@ -1590,6 +1598,7 @@ export function CompetitionBoard({
               stage={stage}
               strategies={methods}
               questions={questions.found}
+              questionsVersion={questionsRead.found?.version}
               ledger={ledger.found}
               open={scoring}
               onClose={() => setScoring(false)}
