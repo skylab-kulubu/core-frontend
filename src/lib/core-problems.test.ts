@@ -806,7 +806,7 @@ const DOCUMENTED: Record<number, string> = {
     ticket_id_required ticket_invalid attendance_rule_required resend_scope_invalid
     template_from_invalid template_id_required template_binding_invalid binding_scope_invalid
     binding_scope_key_invalid
-    competition_invalid team_import_refused reason_required invalid_points missing_field unknown_entrant unknown_stage
+    competition_invalid team_import_refused import_refused file_required file_unreadable reason_required invalid_points missing_field unknown_entrant unknown_stage
     guest_fields_required door_query_required door_target_invalid session_not_in_event
     request_key_too_long ticket_query_required user_id_invalid email_invalid phone_invalid
     grade_invalid university_too_long department_too_long
@@ -816,13 +816,14 @@ const DOCUMENTED: Record<number, string> = {
     competitor_exists account_not_active event_archived event_not_published event_cancelled
     competition_conflict competition_status ticket_taken score_changed
     entrant_mode entrants_exist team_name_taken
+    import_changed nothing_to_import import_reverted
     result_changed nothing_to_publish result_outdated award_published
     series_owner_mismatch series_changed
     already_checked_in ambiguous_match ticket_cancelled ticket_waitlisted event_full
     ticket_notification_off ticket_holder_erased ticket_checked_in ticket_in_competition
     event_ended registration_closed`,
-  404: 'series_not_found period_not_found award_not_found',
-  413: 'body_too_large import_too_large import_too_many_rows',
+  404: 'series_not_found period_not_found award_not_found import_not_found',
+  413: 'body_too_large import_too_large import_too_many_rows import_too_many_columns',
   422: 'no_mail_recipients',
   429: 'walk_in_rate_limited ticket_resend_rate_limited resend_too_soon',
   502: 'mail_upstream_refused',

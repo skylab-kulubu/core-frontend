@@ -47,6 +47,7 @@ import { ProblemError } from '@/lib/api/core';
 import { partsText, when } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toRfc3339 } from '@/lib/datetime-local';
+import { importedNote } from '@/lib/result-import';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -541,6 +542,11 @@ export function VerdictDrawer({
                     {entry.revokedAt ? (
                       <span className={cn('text-subtle-foreground block', TEXT_SECONDARY)}>
                         Geri alındı{entry.revokeReason ? `: ${entry.revokeReason}` : ''}
+                      </span>
+                    ) : null}
+                    {entry.importId ? (
+                      <span className={cn('text-subtle-foreground block', TEXT_SECONDARY)}>
+                        {importedNote(entry)}
                       </span>
                     ) : null}
                   </span>

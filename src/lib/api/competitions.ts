@@ -103,6 +103,9 @@ export type CompetitionEntry = {
   replacesId?: string;
   revokedAt?: string;
   revokeReason?: string;
+  /** The import of a file it came with, and its place there; absent on one typed in. */
+  importId?: string;
+  externalRank?: number;
 };
 
 export type LeaderboardRow = {

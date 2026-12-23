@@ -29,6 +29,9 @@ jest.mock('@/lib/api/capabilities', () => ({
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', groups: [] } }) }));
 jest.mock('@/lib/api/series', () => ({ seriesApi: { list: () => Promise.resolve([]) } }));
 jest.mock('@/lib/api/exports', () => ({ saveBlob: jest.fn() }));
+jest.mock('@/lib/api/competition-imports', () => ({
+  importsApi: { list: () => Promise.resolve(null) },
+}));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: {

@@ -251,6 +251,15 @@ const CODE_MESSAGES: Record<string, string> = {
   entrants_exist: 'Yarışmaya katılımcı eklenmiş; katılım biçimi artık değişmez.',
   team_name_taken: 'Bu yarışmada aynı adda bir takım var; başka bir ad yaz.',
   team_import_refused: 'Listede hatalı satırlar var; hiçbir takım eklenmedi.',
+  // An import of external results; what it words otherwise is in result-import.ts
+  file_required: 'Önce dosyayı seçin.',
+  file_unreadable: 'Dosya okunamadı. CSV dosyasını UTF-8 olarak kaydedip yeniden yükleyin.',
+  import_refused: 'Yarışma bu arada değişti; hiçbir sonuç yazılmadı. Yeni önizlemeye bakın.',
+  import_changed: 'Yarışma bu arada değişti; hiçbir sonuç yazılmadı. Yeni önizlemeye bakın.',
+  nothing_to_import: 'Yazılacak yeni sonuç yok.',
+  import_not_found: 'Bu aktarma bulunamadı; sayfayı yenileyin.',
+  import_reverted: 'Bu aktarma zaten geri alınmış; liste yenilendi.',
+  import_too_many_columns: 'Dosyada çok fazla sütun var (en çok 100). Gerekmeyenleri silin.',
   staff_assigned: 'Bu kişi zaten görevli; sayfayı yenile.',
   staff_expired: 'Etkinlik biteli 30 günü geçti; artık görevli eklenemez.',
   staff_not_found: 'Bu kişi artık görevli değil; sayfayı yenile.',
@@ -657,6 +666,14 @@ const COMPETITION_REASONS: Record<string, string> = {
   ticket_not_member: 'Çıkarılacak kişi artık bu takımda değil; sayfayı yenile.',
   import_columns_missing:
     'Listede takım ve e-posta sütunu bulunamadı. İlk satıra "Takım;E-posta" yaz.',
+  import_format_unknown: 'Dosya biçimi geçersiz; listeden yeniden seçin.',
+  import_format_stage: 'Bu biçim aşamanın puanlama yöntemine uymuyor.',
+  import_result_columns_missing: 'Dosyada gereken sütunlar yok. İlk satıra sütun adlarını yazın.',
+  import_columns_ambiguous:
+    'Aynı bilgi için birden çok sütun var (ör. "puan" ve "toplam"). Birini silin.',
+  import_mapping_required: 'Codeforces için eşleme listesi gerekir.',
+  import_mapping_invalid:
+    'Eşleme listesi okunamadı. Her satırda bir hesap ve bir yarışmacı olmalı; aynı hesap iki kez geçmemeli.',
   ticket_list_empty: 'Önce kişi seç.',
   too_many_tickets: 'Tek seferde en çok 500 kişi eklenir; bölerek ekle.',
   ticket_id_required: 'Seçim geçersiz; sayfayı yenileyip kişileri yeniden seç.',

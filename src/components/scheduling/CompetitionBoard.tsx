@@ -124,6 +124,8 @@ import {
   type VerdictTarget,
 } from '@/components/scheduling/CompetitionVerdicts';
 import { useCompetitionSeries, type SeriesEvent } from '@/components/scheduling/CompetitionSeries';
+import { MoreRows } from '@/components/scheduling/CompetitionImportDrawer';
+import { useCompetitionImports } from '@/components/scheduling/CompetitionImports';
 import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
 import { TeamImportDrawer } from '@/components/scheduling/CompetitionTeamImport';
 import {
@@ -135,9 +137,13 @@ import {
   teamMenuItem,
   type TeamTarget,
 } from '@/components/scheduling/CompetitionTeams';
+import { importedNote } from '@/lib/result-import';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+
+/** How many rows of the score history are drawn at first, and with each "Daha fazla". */
+const HISTORY_ROWS = 100;
 
 /** The address keeps the competition open: a link or a reload returns to it. */
 const PARAM = 'yarisma';
@@ -542,6 +548,7 @@ export function CompetitionBoard({
   eventId = '',
   canManage = false,
   canArchive = false,
+  canReadTickets = false,
   seriesEvent = null,
   eventDated,
   only = null,
@@ -555,6 +562,8 @@ export function CompetitionBoard({
    * competition.archive (not the members' team setting).
    */
   canArchive?: boolean;
+  /** Reads the Event's tickets, so may download the ranking with the e-mails. */
+  canReadTickets?: boolean;
   /** The Event as its Series see it; null over a core without Series. */
   seriesEvent?: SeriesEvent | null;
   /** Whether the Event has a date, for when its staff's right ends; left out with `only`. */
@@ -583,6 +592,7 @@ export function CompetitionBoard({
   const [importing, setImporting] = useState(false);
   const [form, setForm] = useState<'new' | 'edit' | null>(null);
   const [history, setHistory] = useState(false);
+  const [historyRows, setHistoryRows] = useState(HISTORY_ROWS);
   // The competition a "Yenile" is running for
   const [refreshing, setRefreshing] = useState<string | null>(null);
   // The archived competitions, for who may restore them
@@ -672,6 +682,7 @@ export function CompetitionBoard({
     setEntries(null);
     setEntriesError(null);
     setHistory(false);
+    setHistoryRows(HISTORY_ROWS);
     setAdjusting(null);
     setPublishing(false);
     setScoring(false);
@@ -769,6 +780,16 @@ export function CompetitionBoard({
   const manages = canManage || current?.can?.publish === true;
   const archives = !onlyId && (current?.can?.archive ?? canArchive);
   const editable = manages && current !== null && current.status !== 'cancelled';
+  const imports = useCompetitionImports({
+    competition: current,
+    turn: board,
+    editable,
+    canReadTickets,
+    confirm,
+    onStage: replaceCompetition,
+    onChanged: refresh,
+    onFailure: (of, message) => setWriteError({ of, message }),
+  });
   // Nothing else to do here: a menu would hide the two commands there are
   const readsOnly = !manages && !archives && !series.items.length;
   const historyLabel = history ? 'Geçmişi gizle' : 'Geçmiş';
@@ -988,6 +1009,8 @@ export function CompetitionBoard({
     });
   }
 
+  // Newest first; an import writes thousands at once
+  const newestEntries = (entries ?? []).slice(-historyRows).reverse();
   const rows = board?.rows ?? [];
   const scored = rows.filter((row) => row.score !== null);
   // Penalties are written only over a core that tells the raw score: over an older one the cell
@@ -1317,6 +1340,7 @@ export function CompetitionBoard({
                     onClick={() => void readAgain()}
                   />
                   <Command icon={History} label={historyLabel} onClick={toggleHistory} />
+                  {imports.commands}
                 </>
               ) : (
                 <CommandMenu
@@ -1329,6 +1353,7 @@ export function CompetitionBoard({
                           </MenuItem>,
                         ]
                       : []),
+                    ...imports.items,
                     <MenuItem key="refresh" icon={RefreshCw} onClick={() => void readAgain()}>
                       Yenile
                     </MenuItem>,
@@ -1505,6 +1530,7 @@ export function CompetitionBoard({
               hideItem={hideItemOf}
             />
           ) : null}
+          {imports.card}
           {withResults ? (
             <CompetitionResults
               key={`sonuc-${current.id}`}
@@ -1546,9 +1572,10 @@ export function CompetitionBoard({
                   <PageSkeleton variant="list" />
                 ) : entries.length ? (
                   <ul className="divide-border-subtle divide-y">
-                    {[...entries].reverse().map((entry) => {
+                    {newestEntries.map((entry) => {
                       const who = nameOf(entry.entrantId);
                       const verdict = isVerdict(entry);
+                      const imported = importedNote(entry);
                       return (
                         <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
                           <span
@@ -1562,6 +1589,17 @@ export function CompetitionBoard({
                             {verdict
                               ? verdictText(entry, questions.found ?? [], countsSeconds(stage))
                               : formatPoints(entry.points)}
+                            {imported ? (
+                              // On its own line, not struck through with the score
+                              <span
+                                className={cn(
+                                  'text-subtle-foreground inline-block w-full whitespace-normal',
+                                  TEXT_SECONDARY,
+                                )}
+                              >
+                                {imported}
+                              </span>
+                            ) : null}
                           </span>
                           <span className={cn('text-subtle-foreground shrink-0', TEXT_SECONDARY)}>
                             {entry.revokedAt
@@ -1580,6 +1618,11 @@ export function CompetitionBoard({
                 ) : (
                   <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Puan yazılmadı</p>
                 )}
+                <MoreRows
+                  left={(entries?.length ?? 0) - historyRows}
+                  name="Puan geçmişi"
+                  onMore={() => setHistoryRows((shown) => shown + HISTORY_ROWS)}
+                />
               </ObjectCard>
             </div>
           ) : null}
@@ -1803,6 +1846,7 @@ export function CompetitionBoard({
           ))}
         </datalist>
       ) : null}
+      {imports.drawer}
       {series.drawers}
       {confirmDialog}
     </div>
