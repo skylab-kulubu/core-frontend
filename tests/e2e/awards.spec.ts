@@ -3,6 +3,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import type http from 'node:http';
 import type { Award as CoreAward } from '../../src/lib/api/competition-awards';
 import type { Competition, Entrant, ResultRow } from '../../src/lib/api/competitions';
+import { AWARD_TEMPLATE_ID } from '../../src/lib/certificate-layout';
 import { awardCertificatesCore, type Reader } from '../../src/test/award-certificates-core';
 import {
   APP_ALL,
@@ -129,7 +130,7 @@ const ENTRANTS = PEOPLE.map(([id, displayName]) => ({
 const LONG_TEMPLATE = 'Yıldız Teknik Üniversitesi Uzun Adlı Altın Çerçeveli Derece Şablonu';
 const TEMPLATES = [
   {
-    id: 'kulup',
+    id: AWARD_TEMPLATE_ID,
     name: 'SKY LAB Varsayılan Derece Sertifikası',
     ownerTeam: '',
     system: true,
@@ -519,6 +520,7 @@ test.describe('Ödüller', () => {
 
         await press(page, `${LONG_AWARD}: şablon seç`);
         const drawer = page.getByRole('dialog', { name: `${LONG_AWARD}: sertifika şablonu` });
+        await expect(drawer.getByRole('radio', { name: /Varsayılan Derece/ })).toBeEnabled();
         await expect(drawer.getByRole('radio', { name: /Katılım/ })).toBeDisabled();
         await sound(page);
         await drawer.getByRole('radio', { name: new RegExp(LONG_TEMPLATE) }).check();

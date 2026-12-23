@@ -1,3 +1,4 @@
+import { AWARD_TEMPLATE_ID } from '@/lib/certificate-layout';
 import type { Award, AwardCertificates, AwardIssue } from '@/lib/api/competition-awards';
 import type {
   CertificateBatch,
@@ -27,7 +28,7 @@ type Template = { id: string; name: string; ownerTeam: string; system: boolean; 
 export type Reader = { read?: boolean; issue?: boolean; revoke?: boolean; edit?: boolean };
 
 const CLUB: Template = {
-  id: 'kulup',
+  id: AWARD_TEMPLATE_ID,
   name: 'SKY LAB Varsayılan Derece Sertifikası',
   ownerTeam: '',
   system: true,
@@ -51,7 +52,7 @@ const copy = <T>(value: T): T => (value === undefined ? value : JSON.parse(JSON.
 export function awardCertificatesCore({
   competition: start,
   awards: defined,
-  entrants,
+  entrants: entered,
   rows,
   templates = [CLUB],
   reader = { read: true, issue: true, revoke: true, edit: true },
@@ -68,6 +69,7 @@ export function awardCertificatesCore({
 }) {
   let competition = copy(start);
   let awards = copy(defined);
+  const entrants = copy(entered);
   const versions: Result[] = [];
   let standsOn: number | undefined;
   let certificates: Certificate[] = [];
@@ -124,6 +126,16 @@ export function awardCertificatesCore({
       if (template) return { template, source: scope as string };
     }
     return { template: CLUB, source: 'clubDefault' };
+  };
+
+  /** What a certificate of the Event itself takes: with or without the layer of Awards. */
+  const eventResolution = () => {
+    const id = bindings.find((one) => one.scope === 'event')?.templateId;
+    const template = templates.find((one) => one.id === id);
+    if (!template) return null;
+    const { kinds, ...rest } = template;
+    const layout = { elements: kinds.map((kind) => ({ kind })) };
+    return { template: rest, version: { version: 1, layout }, source: 'event' };
   };
 
   const addBatch = (reason: Batch['reason'], awardId: string, tickets: string[]) => {
@@ -331,9 +343,12 @@ export function awardCertificatesCore({
       return certificateWrite(found[1], found[2]);
     if (route === `GET /v1/events/${competition.eventId}/certificate-template`)
       return ok({
-        resolution: null,
+        resolution: eventResolution(),
         eventTemplate: null,
-        choices: templates.map(({ kinds: _, ...one }) => ({ ...one, version: 1 })),
+        // Not the club's for Awards: an Event may not be bound to it
+        choices: templates
+          .filter((one) => one.id !== AWARD_TEMPLATE_ID)
+          .map(({ kinds: _, ...one }) => ({ ...one, version: 1 })),
       });
     if (route === 'GET /v1/certificate-templates')
       return ok(
@@ -450,6 +465,11 @@ export function awardCertificatesCore({
     /** This Ticket has no address. */
     hideAddress: (ticketId: string) => {
       unreachable.add(ticketId);
+    },
+    /** The person has another name now, as their account says. */
+    rename: (ticketId: string, displayName: string) => {
+      for (const { members } of entrants)
+        for (const one of members) if (one.ticketId === ticketId) one.displayName = displayName;
     },
     /** Somebody else's write: the page is not told. */
     write: (serial: string, verb: 'revoke' | 'reissue' | 'mail/resend') =>

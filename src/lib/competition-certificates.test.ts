@@ -54,10 +54,10 @@ const batch = (values = {}) => ({
 
 describe('what asking would do', () => {
   it('leaves one that stands as the version has it', () => {
-    const plan = issuePlan(state(), result(), ENTRANTS);
+    const plan = issuePlan(state(), result(), ENTRANTS, []);
     expect(plan).toMatchObject({ certificates: 0, people: 0, revoked: 0 });
     expect(issueQuestion(plan, { mailOn: true, again: true })).toBe(
-      'Eksik sertifika ya da gidemeyen posta görünmüyor. Adını değiştirmiş kişilerin sertifikası yenilenir.',
+      'Eksik sertifika ya da gidemeyen posta görünmüyor. Adını değiştirenlerin sertifikası da yenilenir ve e-postayla gider.',
     );
   });
 
@@ -65,28 +65,67 @@ describe('what asking would do', () => {
     ['place', result(2)],
     ['title', result(1, 'Büyük ödül')],
   ])('makes one of another %s anew', (_, version) => {
-    expect(issuePlan(state(), version, ENTRANTS)).toMatchObject({ certificates: 1, people: 1 });
+    expect(issuePlan(state(), version, ENTRANTS, [])).toMatchObject({ certificates: 1, people: 1 });
   });
 
   it('revokes one the version does not give', () => {
     const none = { ...result(), rows: [] };
-    const plan = issuePlan(state(), none, ENTRANTS);
+    const plan = issuePlan(state(), none, ENTRANTS, []);
     expect(plan).toMatchObject({ certificates: 0, revoked: 1 });
     expect(issueQuestion(plan, { mailOn: true, again: false })).toBe(
       'Ödülü son sürümde olmayan 1 sertifika iptal edilir.',
     );
   });
 
-  it('counts one being made once, but no reissue as a missing one', () => {
-    const making = state({ certificates: [], batches: [batch()] });
-    expect(issuePlan(making, result(), ENTRANTS)).toMatchObject({ certificates: 0, waiting: 1 });
-    const reissued = state({ certificates: [], batches: [batch({ reason: 'reissue' })] });
-    expect(issuePlan(reissued, result(), ENTRANTS)).toMatchObject({ certificates: 1, waiting: 0 });
+  it('makes one of another name anew, but not of a deleted account', () => {
+    const named = (displayName: string) =>
+      ENTRANTS.map((one) => ({ ...one, members: [{ ...one.members[0], displayName }] }));
+    expect(issuePlan(state(), result(), named('Ada King'), [])).toMatchObject({
+      certificates: 1,
+      people: 1,
+    });
+    expect(issuePlan(state(), result(), named('Silinmiş kullanıcı'), [])).toMatchObject({
+      certificates: 0,
+    });
+  });
+
+  const making = (ticketId: string, status: 'queued' | 'running' | 'issued' = 'queued') => [
+    { awardId: 'a1', jobs: [{ id: 'j1', ticketId, status, attemptCount: 0 }] },
+  ];
+  const none = (values = {}) => state({ certificates: [], ...values });
+
+  it('takes off whose certificate is being made, and nobody else', () => {
+    for (const status of ['queued', 'running'] as const)
+      expect(issuePlan(none(), result(), ENTRANTS, making('t1', status))).toMatchObject({
+        certificates: 0,
+        waiting: 1,
+      });
+    expect(issuePlan(none(), result(), ENTRANTS, making('t2'))).toMatchObject({
+      certificates: 1,
+      waiting: 0,
+    });
+    expect(issuePlan(none(), result(), ENTRANTS, making('t1', 'issued'))).toMatchObject({
+      certificates: 1,
+    });
   });
 
   it('counts the jobs of an earlier version anew', () => {
-    const earlier = state({ issuedVersion: 1, certificates: [], batches: [batch()] });
-    expect(issuePlan(earlier, result(), ENTRANTS)).toMatchObject({ certificates: 1, waiting: 0 });
+    const earlier = none({ issuedVersion: 1 });
+    expect(issuePlan(earlier, result(), ENTRANTS, making('t1'))).toMatchObject({
+      certificates: 1,
+      waiting: 0,
+    });
+  });
+
+  it('says that one revoked by hand is not given', () => {
+    const revoked = state({
+      certificates: [certificate({ status: 'revoked', revokedAt: '2026-12-24T11:00:00Z' })],
+    });
+    const plan = issuePlan(revoked, result(), ENTRANTS, []);
+    expect(plan).toMatchObject({ certificates: 1, revokedBefore: 1 });
+    expect(issueQuestion(plan, { mailOn: false, again: true })).toBe(
+      'En çok 1 kişiye 1 sertifika üretilir. Elle iptal edilenler verilmez. Posta kapalı: e-postalar sırada bekler, posta açılınca kendiliğinden gider. Adını değiştirenlerin sertifikası da yenilenir.',
+    );
   });
 });
 

@@ -17,6 +17,7 @@ import {
 import { awardsApi } from '@/lib/api/competition-awards';
 import type { Competition } from '@/lib/api/competitions';
 import { saveBlob } from '@/lib/api/exports';
+import { AWARD_TEMPLATE_ID } from '@/lib/certificate-layout';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -38,13 +39,43 @@ type Target = { scope: 'award' | 'competition'; key: string; title: string };
 
 /** What is chosen where, and what may be: for who may choose the Event's template too. */
 export async function readTemplateChoices(eventId: string) {
-  const [{ choices }, bindings, templates] = await Promise.all([
+  const [{ choices, resolution }, bindings, templates] = await Promise.all([
     certificatesApi.eventTemplate(eventId),
     certificatesApi.bindings(),
     // Only says which of them print an Award; core refuses the others anyway
     certificatesApi.templates().catch((): CertificateTemplate[] => []),
   ]);
-  return { choices, bindings, templates };
+  const club = templates.find((one) => one.id === AWARD_TEMPLATE_ID);
+  // core leaves it out of the choices, which are an Event's, but takes it for an Award
+  const clubAward = {
+    id: AWARD_TEMPLATE_ID,
+    name: club?.name ?? 'SKY LAB Varsayılan Derece Sertifikası',
+    ownerTeam: '',
+    system: true,
+    version: club?.publishedVersion?.version,
+  };
+  return { choices, clubAward, resolution, bindings, templates };
+}
+
+/**
+ * What an Award without a template of its own or of the Competition prints. core goes on to the
+ * next where the Event's or the team's has no Award layer, which is not always known here.
+ */
+export function inheritedLine({
+  resolution,
+  templates,
+}: Pick<Awaited<ReturnType<typeof readTemplateChoices>>, 'resolution' | 'templates'>) {
+  if (!resolution) return 'Varsayılan şablon';
+  const { template, version, source } = resolution;
+  // The layout is only told to who may read the template
+  const layout = (version as Partial<typeof version>).layout;
+  const prints =
+    layout?.elements.some((one) => one.kind === 'awardTitle') ??
+    (lacksAward(template.id, templates) ? false : undefined);
+  if (prints) return templateLine(template.name, source);
+  if (source === 'clubDefault' || (source === 'ownerTeam' && prints === false))
+    return 'Varsayılan şablon';
+  return 'Şablon seçilmedi';
 }
 
 export const boundTo = (
@@ -225,17 +256,22 @@ function TemplateDrawer({
   // What was read for the target before may have changed since
   const known = fresh || saving ? found : null;
   const bound = known && shown ? boundTo(known.bindings, shown.scope, shown.key) : undefined;
-  const rows = (known?.choices ?? []).map((choice) => {
+  const whole = shown?.scope === 'competition';
+  const choices = known ? [...(whole ? [] : [known.clubAward]), ...known.choices] : [];
+  const rows = choices.map((choice) => {
     const lacks = lacksAward(choice.id, known?.templates ?? []);
     return {
       id: choice.id,
       name: choice.name,
-      line: lacks ? '"Ödül adı" katmanı yok' : `${templateKind(choice)} · v${choice.version}`,
+      line: lacks
+        ? '"Ödül adı" katmanı yok'
+        : [templateKind(choice), choice.version ? `v${choice.version}` : '']
+            .filter(Boolean)
+            .join(' · '),
       disabled: lacks,
     };
   });
   const value = picked ?? bound ?? '';
-  const whole = shown?.scope === 'competition';
 
   async function save(write: () => Promise<unknown>, done: string) {
     if (sending.current || !shown) return;

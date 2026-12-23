@@ -5,6 +5,7 @@ import { CompetitionAwards } from '@/components/scheduling/CompetitionAwards';
 import type { Award } from '@/lib/api/competition-awards';
 import { competitionsApi, type Competition, type ResultRow } from '@/lib/api/competitions';
 import { clearCoreReads } from '@/lib/api/core-read-cache';
+import { AWARD_TEMPLATE_ID } from '@/lib/certificate-layout';
 import { awardCertificatesCore } from '@/test/award-certificates-core';
 
 /**
@@ -76,6 +77,28 @@ const row = (entrantId: string, rank: number, awards: Award[]): ResultRow => ({
   awards: awards.map(({ id, title }) => ({ id, title })),
 });
 const RESULT = [row('n1', 1, [FIRST]), row('n2', 2, [SECOND])];
+
+const CLUB_AWARD = {
+  id: AWARD_TEMPLATE_ID,
+  name: 'SKY LAB Varsayılan Derece Sertifikası',
+  ownerTeam: '',
+  system: true,
+  kinds: ['recipientName', 'awardTitle'],
+};
+const GOLD_ONE = {
+  id: 'altin',
+  name: 'Altın çerçeve',
+  ownerTeam: 'GECEKODU',
+  system: false,
+  kinds: ['recipientName', 'awardTitle', 'rank'],
+};
+const PLAIN_ONE = {
+  id: 'katilim',
+  name: 'Katılım',
+  ownerTeam: 'GECEKODU',
+  system: false,
+  kinds: ['recipientName'],
+};
 
 type Core = ReturnType<typeof awardCertificatesCore>;
 type CoreOptions = Partial<Parameters<typeof awardCertificatesCore>[0]>;
@@ -266,6 +289,34 @@ describe('asking for the certificates', () => {
     expect(await card()).toHaveTextContent('3 geçerli');
   });
 
+  it('counts who has another name now, whose certificate core makes anew', async () => {
+    const { user } = showIssued();
+    await screen.findByRole('button', { name: 'Eksikleri gönder…' });
+    core.rename('t-ada', 'Ada King');
+    await press(user, 'Eksikleri gönder…');
+    expect(await question()).toHaveTextContent(
+      'En çok 1 kişiye 1 sertifika üretilir ve e-postayla gönderilir.',
+    );
+    await agree(user, 'Üret ve gönder');
+    expect(await screen.findByRole('list', { name: 'Gönderimin sonucu' })).toHaveTextContent(
+      '1 sertifika sıraya alındı.',
+    );
+  });
+
+  it('counts the missing one while that of somebody renamed is being made', async () => {
+    const { user } = show({}, undefined, () => {
+      core.hideAddress('t-linus');
+      core.issue();
+      core.work();
+      core.post();
+      core.rename('t-ada', 'Ada King');
+      core.issue();
+    });
+    await press(user, 'Eksikleri gönder…');
+    expect(await question()).toHaveTextContent('En çok 1 kişiye 1 sertifika üretilir');
+    expect(await question()).toHaveTextContent('Hazırlanmakta olan 1 sertifika ikinci kez');
+  });
+
   it('asks again for the missing ones and the failed mails alone', async () => {
     const { user } = show({}, undefined, () => {
       core.hideAddress('t-grace');
@@ -372,10 +423,15 @@ describe('one certificate', () => {
   it('is revoked, stays so, and comes back when given anew', async () => {
     const { user } = showIssued();
     await rowMenu(user, 'Linus Torvalds, İkincilik', 'İptal et…');
+    expect(await question()).toHaveTextContent(
+      'Kişiye iptal bildirimi gidebilir; 10 dakika içinde yeniden verirsen gitmez.',
+    );
+    expect(await question()).toHaveTextContent('gerekirse satırından Yeniden ver.');
     await agree(user, 'Sertifikayı iptal et');
     await waitFor(() => expect(core.certificates()[2].status).toBe('revoked'));
     expect(await card()).toHaveTextContent('2 geçerli · 1 iptal');
     await press(user, 'Eksikleri gönder…');
+    expect(await question()).toHaveTextContent('Elle iptal edilenler verilmez.');
     await agree(user, 'Üret ve gönder');
     expect(await screen.findByRole('list', { name: 'Gönderimin sonucu' })).toHaveTextContent(
       '1 sertifika elle iptal edildiği için yeniden verilmedi.',
@@ -386,6 +442,24 @@ describe('one certificate', () => {
     await waitFor(() => expect(posts('/reissue')).toHaveLength(1));
     // What the earlier request did says nothing of this one
     expect(screen.queryByRole('list', { name: 'Gönderimin sonucu' })).not.toBeInTheDocument();
+  });
+
+  it('is told to come back when revoked with its reissue waiting', async () => {
+    const { user } = showIssued();
+    core.write('S3', 'reissue');
+    await rowMenu(user, 'Linus Torvalds, İkincilik', 'İptal et…');
+    expect(await question()).toHaveTextContent('yenisi yine verilir; onu ayrıca iptal et.');
+    expect(await question()).not.toHaveTextContent('Kendiliğinden yeniden verilmez');
+  });
+
+  it('is revoked without a word of a reissue by who may not issue', async () => {
+    const { user } = showIssued(
+      { reader: { read: true, revoke: true } },
+      { bindTemplate: false, revoke: true },
+    );
+    await rowMenu(user, 'Linus Torvalds, İkincilik', 'İptal et…');
+    expect(await question()).toHaveTextContent('Kişiye iptal bildirimi gidebilir.');
+    expect(await question()).not.toHaveTextContent(/yeniden verirsen|satırından/);
   });
 
   it('is mailed again once, though the answer was lost', async () => {
@@ -442,28 +516,7 @@ describe('a later version', () => {
 });
 
 describe('the template of an award', () => {
-  const CLUB = {
-    id: 'kulup',
-    name: 'SKY LAB Varsayılan Derece Sertifikası',
-    ownerTeam: '',
-    system: true,
-    kinds: ['recipientName', 'awardTitle'],
-  };
-  const GOLD = {
-    id: 'altin',
-    name: 'Altın çerçeve',
-    ownerTeam: 'GECEKODU',
-    system: false,
-    kinds: ['recipientName', 'awardTitle', 'rank'],
-  };
-  const PLAIN = {
-    id: 'katilim',
-    name: 'Katılım',
-    ownerTeam: 'GECEKODU',
-    system: false,
-    kinds: ['recipientName'],
-  };
-  const TEMPLATES = { templates: [CLUB, GOLD, PLAIN] };
+  const TEMPLATES = { templates: [CLUB_AWARD, GOLD_ONE, PLAIN_ONE] };
 
   it('is chosen for one award, for all, and given back', async () => {
     const { user } = show(TEMPLATES);
@@ -471,6 +524,8 @@ describe('the template of an award', () => {
     let drawer = await screen.findByRole('dialog', { name: 'Bütün ödüller: sertifika şablonu' });
     expect(await within(drawer).findByRole('radio', { name: /Katılım/ })).toBeDisabled();
     expect(drawer).toHaveTextContent('"Ödül adı" katmanı yok');
+    // core leaves the club's out of what an Event may take; one Award may be given it back
+    expect(within(drawer).queryByRole('radio', { name: /SKY LAB/ })).not.toBeInTheDocument();
     await user.click(within(drawer).getByRole('radio', { name: /Altın/ }));
     await user.click(within(drawer).getByRole('button', { name: 'Uygula' }));
     await waitFor(async () =>
@@ -553,6 +608,24 @@ describe('who sees what', () => {
     await user.click(await within(drawer).findByRole('radio', { name: /SKY LAB/ }));
     await user.click(within(drawer).getByRole('button', { name: 'Uygula' }));
     await waitFor(async () => expect(await templates()).toHaveTextContent('ödülün şablonu'));
+  });
+
+  it.each([
+    ['may not print an Award', () => PLAIN_ONE, 'Şablon seçilmedi'],
+    ['prints an Award', () => GOLD_ONE, 'Altın çerçeve · etkinliğin şablonu'],
+  ])('says what the Awards take where the Event’s own template %s', async (_, own, line) => {
+    show(
+      { reader: { edit: true }, templates: [CLUB_AWARD, own()] },
+      { bindTemplate: true, revoke: false },
+      () =>
+        core.answer('PUT', '/v1/certificate-template-bindings', {
+          scope: 'event',
+          scopeKey: 'e1',
+          templateId: own().id,
+        }),
+    );
+    await waitFor(async () => expect(await templates()).toHaveTextContent(line));
+    expect(await templates()).not.toHaveTextContent('Varsayılan şablon');
   });
 
   it('shows the staff nothing of them, and asks nothing about templates', async () => {

@@ -20,6 +20,7 @@ import {
   ReasonNote,
   ScoreAdjustment,
   useRead,
+  type Read,
 } from '@/components/scheduling/CompetitionAdjustments';
 import { PenaltyTime, QuestionChips } from '@/components/scheduling/CompetitionQuestions';
 import { awardsApi, type Award, type AwardCertificates } from '@/lib/api/competition-awards';
@@ -233,17 +234,23 @@ function previewNotes(
 
 /**
  * What a further version does by itself to certificates that were given: mails go out with it.
- * Who may not read them (403) is told what it does if there are any.
+ * Where that is not known (not read yet, not told, failed) it says what happens if there are any.
  */
-function certificatesNote({ found, error }: { found: AwardCertificates | null; error: unknown }) {
-  const refused = error instanceof ProblemError && error.status === 403;
-  if (!refused && found?.issuedVersion === undefined) return '';
+function certificatesNote({
+  found,
+  error,
+  fresh,
+}: Pick<Read<AwardCertificates>, 'found' | 'error' | 'fresh'>) {
+  // An older core has none
+  if (error instanceof ProblemError && error.status === 404) return '';
+  const given = found?.issuedVersion !== undefined;
+  if (fresh && !given) return '';
   return [
-    refused
+    !given
       ? 'Derece sertifikası verildiyse kendiliğinden bu sürüme geçer:'
       : 'Verilmiş derece sertifikaları kendiliğinden bu sürüme geçer:',
     'yeni ödül alana ve bilgisi değişene sertifikası e-postayla gider, ödülü kalmayanınki iptal edilir.',
-    found && !found.mailOn ? 'Posta kapalı: e-postalar posta açılınca gider.' : '',
+    given && !found.mailOn ? 'Posta kapalı: e-postalar posta açılınca gider.' : '',
   ]
     .filter(Boolean)
     .join(' ');

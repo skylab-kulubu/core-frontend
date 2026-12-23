@@ -16,6 +16,14 @@ import type { Entrant, Result } from '@/lib/api/competitions';
 /** One Award for one person of the published result. */
 type Grant = { awardId: string; title: string; rank: number; teamName?: string; ticketId: string };
 
+/** The people's names now, by their Tickets. */
+const namesOf = (entrants: readonly Entrant[]) =>
+  new Map(
+    entrants.flatMap((one) =>
+      one.members.map((member) => [member.ticketId, member.displayName] as const),
+    ),
+  );
+
 /** Who the version gives what: a team's as published, a person's own Ticket. */
 function grantsOf(result: Result, entrants: readonly Entrant[]): Grant[] {
   return result.rows.flatMap((row) => {
@@ -41,7 +49,7 @@ function grantsOf(result: Result, entrants: readonly Entrant[]): Grant[] {
 
 /** What core would do now, at most: who has no address or was revoked by hand is not known here. */
 export type IssuePlan = {
-  /** Certificates to make, each with its e-mail. */
+  /** Certificates to make, each with its e-mail: missing ones and those that changed. */
   certificates: number;
   people: number;
   /** Being made already. */
@@ -50,55 +58,78 @@ export type IssuePlan = {
   failedMails: number;
   /** Standing ones whose Award the version does not give. */
   revoked: number;
+  /** Revoked before and none since: by hand (core leaves it so), or by a version (it gives one). */
+  revokedBefore: number;
 };
 
+/** The name core gives an account that is being deleted, or an erased guest. */
+const DELETED = 'Silinmiş kullanıcı';
+
+const holderKey = (awardId: string, ticketId: string) => `${awardId} ${ticketId}`;
+
+/** `batches`: those of the state with certificates waiting, read with their jobs. */
 export function issuePlan(
   state: AwardCertificates,
   result: Result,
   entrants: readonly Entrant[],
+  batches: ReadonlyArray<Pick<AwardBatch, 'awardId'> & Pick<CertificateBatch, 'jobs'>>,
 ): IssuePlan {
   const standing = state.certificates.filter((one) => !one.revokedAt);
   const grants = grantsOf(result, entrants);
-  const missing = grants.filter(
-    (grant) =>
-      !standing.some(
-        ({ ticketId, award }) =>
-          ticketId === grant.ticketId &&
-          award.awardId === grant.awardId &&
-          award.title === grant.title &&
-          (award.rank ?? grant.rank) === grant.rank &&
-          (grant.teamName === undefined || (award.teamName ?? '') === grant.teamName),
-      ),
-  );
-  // Those of an earlier version are cancelled and asked for anew; a reissue's certificate may stand
-  const waiting =
+  const names = namesOf(entrants);
+  // Those of an earlier version are cancelled and asked for anew
+  const pending = new Set(
     state.issuedVersion === state.latestVersion
-      ? state.batches
-          .filter((batch) => batch.reason === 'award')
-          .reduce((total, batch) => total + batch.queuedCount, 0)
-      : 0;
-  const certificates = Math.max(0, missing.length - waiting);
+      ? batches.flatMap((batch) =>
+          (batch.jobs ?? [])
+            .filter((job) => job.status === 'queued' || job.status === 'running')
+            .map((job) => holderKey(batch.awardId, job.ticketId)),
+        )
+      : [],
+  );
+  const waiting = grants.filter((one) => pending.has(holderKey(one.awardId, one.ticketId)));
+  const toMake = grants.filter((grant) => {
+    if (pending.has(holderKey(grant.awardId, grant.ticketId))) return false;
+    // core compares the same: the title, the place, the team's name and the person's
+    const name = names.get(grant.ticketId);
+    return !standing.some(
+      ({ ticketId, award, recipientName }) =>
+        ticketId === grant.ticketId &&
+        award.awardId === grant.awardId &&
+        award.title === grant.title &&
+        (award.rank ?? grant.rank) === grant.rank &&
+        (grant.teamName === undefined || (award.teamName ?? '') === grant.teamName) &&
+        (name === undefined || name === DELETED || name === recipientName),
+    );
+  });
   return {
-    certificates,
-    people: Math.min(certificates, new Set(missing.map((one) => one.ticketId)).size),
-    waiting,
+    certificates: toMake.length,
+    people: new Set(toMake.map((one) => one.ticketId)).size,
+    waiting: waiting.length,
     failedMails: standing.filter((one) => one.mail?.status === 'failed').length,
     revoked: standing.filter(
       ({ ticketId, award }) =>
         !grants.some((one) => one.ticketId === ticketId && one.awardId === award.awardId),
     ).length,
+    revokedBefore: toMake.filter((grant) => {
+      const theirs = state.certificates.filter(
+        (one) => one.ticketId === grant.ticketId && one.award.awardId === grant.awardId,
+      );
+      return theirs.length > 0 && theirs.every((one) => one.revokedAt);
+    }).length,
   };
 }
 
 /**
  * The question before asking: how many people get an e-mail, or why they do not yet. `again`: not
- * the first time; core then replaces those of who was renamed too, which is not seen here.
+ * the first time; core then replaces those of who was renamed too, and who left a team since is
+ * not among the names read here.
  */
 export function issueQuestion(
   plan: IssuePlan,
   { mailOn, again }: { mailOn: boolean; again: boolean },
 ): string {
-  const { certificates, people, waiting, failedMails, revoked } = plan;
+  const { certificates, people, waiting, failedMails, revoked, revokedBefore } = plan;
   return [
     certificates || failedMails || revoked
       ? ''
@@ -108,6 +139,7 @@ export function issueQuestion(
     certificates
       ? `En çok ${people} kişiye ${certificates} sertifika üretilir${mailOn ? ' ve e-postayla gönderilir' : ''}.`
       : '',
+    revokedBefore ? 'Elle iptal edilenler verilmez.' : '',
     failedMails
       ? `Gidemeyen ${failedMails} posta ${mailOn ? 'yeniden gönderilir' : 'yeniden sıraya alınır'}.`
       : '',
@@ -116,7 +148,9 @@ export function issueQuestion(
       : 'Posta kapalı: e-postalar sırada bekler, posta açılınca kendiliğinden gider.',
     waiting ? `Hazırlanmakta olan ${waiting} sertifika ikinci kez üretilmez.` : '',
     revoked ? `Ödülü son sürümde olmayan ${revoked} sertifika iptal edilir.` : '',
-    again ? 'Adını değiştirmiş kişilerin sertifikası yenilenir.' : '',
+    again
+      ? `Adını değiştirenlerin sertifikası da yenilenir${mailOn ? ' ve e-postayla gider' : ''}.`
+      : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -185,9 +219,7 @@ export function awardFailures(
   certificates: readonly AwardCertificate[],
   entrants: readonly Entrant[],
 ): AwardFailure[] {
-  const people = new Map(
-    entrants.flatMap((one) => one.members.map((member) => [member.ticketId, member.displayName])),
-  );
+  const people = namesOf(entrants);
   return batches.flatMap((batch) =>
     (batch.jobs ?? [])
       .filter((job) => job.status === 'failed')

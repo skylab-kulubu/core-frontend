@@ -41,6 +41,7 @@ jest.mock('@/lib/api/competitions', () => ({
     get: jest.fn(),
     entries: jest.fn(),
     entrants: jest.fn(),
+    entrantsNow: jest.fn(),
     candidates: jest.fn(),
     adjustments: jest.fn(),
     history: jest.fn(),
@@ -240,6 +241,7 @@ beforeEach(() => {
   competitions.history.mockResolvedValue([]);
   competitions.results.mockResolvedValue([]);
   competitions.candidates.mockResolvedValue([]);
+  competitions.entrantsNow.mockImplementation((id) => competitions.entrants(id));
   competitions.entrants.mockResolvedValue([
     entrant('n1'),
     entrant('n2'),
@@ -595,6 +597,9 @@ describe('awards in the published result', () => {
       () => Promise.reject(refused(403)),
       /^Derece sertifikası veril/,
     ],
+    ['core failed', () => Promise.reject(refused(500)), /^Derece sertifikası veril/],
+    ['nothing was answered', () => Promise.reject(new TypeError('x')), /^Derece sertifikası veril/],
+    ['they are still being read', () => new Promise<never>(() => {}), /^Derece sertifikası veril/],
     ['none was given', () => Promise.resolve(state()), null],
     ['core has none', () => Promise.reject(refused(404)), null],
   ])('says what a further version does to the certificates: %s', async (_, answer, line) => {
@@ -798,7 +803,7 @@ describe('the certificates of the awards', () => {
       name: 'Sürüm 2 için derece sertifikaları üretilip gönderilsin mi?',
     });
     expect(question).toHaveTextContent(
-      'Sonraki sürümlerde yeniden sorulmaz: yeni ödül alanın sertifikası ve e-postası kendiliğinden gider',
+      'Sonraki sürümlerde yeniden sorulmaz: yeni ödül alanın sertifikası kendiliğinden e-postayla gider, değişen yenilenir ve postayla gider, ödülü kalmayanınki iptal edilir.',
     );
     await user.click(within(question).getByRole('button', { name: 'Üret ve gönder' }));
     await waitFor(() => expect(api.issueCertificates).toHaveBeenCalledWith('c1', 2));

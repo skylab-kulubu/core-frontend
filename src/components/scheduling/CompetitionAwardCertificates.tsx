@@ -11,6 +11,7 @@ import { ReadFailure, useRead } from '@/components/scheduling/CompetitionAdjustm
 import {
   AwardTemplateList,
   boundTo,
+  inheritedLine,
   readTemplateChoices,
   templateLine,
 } from '@/components/scheduling/CompetitionAwardTemplates';
@@ -231,12 +232,21 @@ export function CompetitionAwardCertificates({
         await Promise.all([read(), onStale()]);
         return;
       }
-      const [published, entrants] = await Promise.all([
+      const [published, entrants, making] = await Promise.all([
         competitionsApi.result(id, asked),
-        competitionsApi.entrants(id),
+        competitionsApi.entrantsNow(id),
+        // Whose certificate is being made already
+        Promise.all(
+          now.batches
+            .filter((batch) => batch.queuedCount > 0)
+            .map(async ({ id: batchId, awardId }) => ({
+              awardId,
+              jobs: (await certificatesApi.batch(batchId)).jobs,
+            })),
+        ),
       ]);
       const first = now.issuedVersion === undefined;
-      const plan = issuePlan(now, published, entrants);
+      const plan = issuePlan(now, published, entrants, making);
       if (asked !== latest) void Promise.all([read(), onStale()]);
       confirm({
         title: first
@@ -245,7 +255,7 @@ export function CompetitionAwardCertificates({
         description: [
           issueQuestion(plan, { mailOn: now.mailOn, again: !first }),
           first
-            ? 'Sonraki sürümlerde yeniden sorulmaz: yeni ödül alanın sertifikası ve e-postası kendiliğinden gider, ödülü kalmayanınki iptal edilir, değişen yenilenir.'
+            ? 'Sonraki sürümlerde yeniden sorulmaz: yeni ödül alanın sertifikası kendiliğinden e-postayla gider, değişen yenilenir ve postayla gider, ödülü kalmayanınki iptal edilir.'
             : '',
           competition.unpublishedChanges ? 'İlan edilmemiş değişiklikler sertifikaya girmez.' : '',
         ]
@@ -358,10 +368,20 @@ export function CompetitionAwardCertificates({
   }
 
   function askRevoke(one: AwardCertificate) {
+    // Whose it is, is not in the list: a reissue waiting is made whatever is revoked meanwhile
+    const reissuing = found?.batches.some(
+      (batch) =>
+        batch.reason === 'reissue' && batch.awardId === one.award.awardId && batch.queuedCount > 0,
+    );
     confirm({
       title: `${one.recipientName}: "${one.award.title}" sertifikası iptal edilsin mi?`,
-      description:
-        'Doğrulama sayfası "iptal edildi" gösterir, bekleyen e-postası gitmez. Kendiliğinden yeniden verilmez; gerekirse satırından Yeniden ver.',
+      description: [
+        'Doğrulama sayfası "iptal edildi" gösterir, bekleyen e-postası gitmez.',
+        `Kişiye iptal bildirimi gidebilir${canIssue ? '; 10 dakika içinde yeniden verirsen gitmez' : ''}.`,
+        reissuing
+          ? 'Yeniden verilmesi sıradaysa yenisi yine verilir; onu ayrıca iptal et.'
+          : `Kendiliğinden yeniden verilmez${canIssue ? '; gerekirse satırından Yeniden ver' : ''}.`,
+      ].join(' '),
       actionLabel: 'Sertifikayı iptal et',
       // Its menu goes away when nothing is left to do with it
       focusAfter: canIssue ? undefined : () => place.current,
@@ -424,8 +444,8 @@ export function CompetitionAwardCertificates({
           </p>
           {behind && running ? (
             <p>
-              Birazdan kendiliğinden yeni sürüme geçer: yeni ödül alana verilir, değişen yenilenir,
-              ödülü kalmayanınki iptal edilir.
+              Birazdan kendiliğinden yeni sürüme geçer: yeni ödül alanınki ve değişen e-postayla
+              gider, ödülü kalmayanınki iptal edilir.
             </p>
           ) : null}
           {gives === false ? (
@@ -540,8 +560,8 @@ function TemplatesOnly({ competition, awards }: { competition: Competition; awar
     if (!found) return '';
     const own = boundTo(found.bindings, 'award', awardId);
     const id = own ?? boundTo(found.bindings, 'competition', competition.id);
-    if (!id) return 'Varsayılan şablon';
-    const name = found.choices.find((one) => one.id === id)?.name;
+    if (!id) return inheritedLine(found);
+    const name = [...found.choices, found.clubAward].find((one) => one.id === id)?.name;
     return templateLine(name, own ? 'award' : 'competition');
   };
   return (
