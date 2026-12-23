@@ -215,6 +215,24 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+describe('Instagram için hazırla', () => {
+  const name = 'Instagram için hazırla';
+  it('is there for a live record alone', async () => {
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({ live: version({ state: 'live' }), draft: null, publication: 'live' }),
+    );
+    const { unmount } = render(<NewsRecordPage />);
+    expect(await screen.findByRole('button', { name })).toBeInTheDocument();
+    unmount();
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({ live: version({ state: 'live' }), draft: null, publication: 'expired' }),
+    );
+    render(<NewsRecordPage />);
+    await screen.findByRole('button', { name: 'Çöpe at' });
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  });
+});
+
 describe('A new haber', () => {
   it('a member: the first save creates the draft for their Team, then it goes to the Leaders', async () => {
     const user = typist();
