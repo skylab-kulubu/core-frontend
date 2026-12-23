@@ -102,7 +102,7 @@ describe('Örnek bileti gör', () => {
     });
     await appearance();
     await userEvent.setup().click(await button());
-    await waitFor(() => expect(names).toEqual(['ornek-bilet.pdf']));
+    await waitFor(() => expect(names).toEqual(['ornek-bilet-gecekodu.pdf']));
     click.mockRestore();
   });
 

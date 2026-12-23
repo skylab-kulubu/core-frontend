@@ -16,6 +16,7 @@ import {
 import { ProblemError } from '@/lib/api/core';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { eventCertificateTemplateHref } from '@/lib/event-workspace';
+import { openPdf, samplePdfName } from '@/lib/open-pdf';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useNotify } from '@/lib/ui/use-notify';
 
@@ -121,12 +122,14 @@ export function draftLine(view: EventTemplateView): string | null {
     : 'Taslak · yayınlanmadı';
 }
 
-async function openEventPreview(eventId: string, onError: (message: string) => void) {
+async function openEventPreview(
+  eventId: string,
+  eventName: string,
+  onError: (message: string) => void,
+) {
   try {
     const blob = await certificatesApi.previewEvent(eventId);
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank', 'noopener,noreferrer');
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    openPdf(blob, samplePdfName('sertifika', eventName));
   } catch (cause) {
     onError(coreProblemMessage(cause, 'Önizleme üretilemedi'));
   }
@@ -158,6 +161,7 @@ export async function createEventTemplate(
  */
 export function EventTemplateRow({
   eventId,
+  eventName,
   view,
   canEdit,
   canPick,
@@ -166,6 +170,8 @@ export function EventTemplateRow({
   onPick,
 }: {
   eventId: string;
+  /** Names the sample's file. */
+  eventName: string;
   view: EventTemplateView;
   /** Who may create and edit the Event's own template: who edits the Event, or the template rule. */
   canEdit: boolean;
@@ -234,7 +240,7 @@ export function EventTemplateRow({
         <Command
           icon={Eye}
           label="Örnek PDF"
-          onClick={() => void openEventPreview(eventId, setError)}
+          onClick={() => void openEventPreview(eventId, eventName, setError)}
         />
       </CommandBar>
     </div>

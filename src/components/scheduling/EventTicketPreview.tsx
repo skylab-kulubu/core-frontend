@@ -8,6 +8,7 @@ import { ProblemError } from '@/lib/api/core';
 import { ticketPreviewApi } from '@/lib/api/ticket-preview';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { EVENT_CARDS } from '@/lib/event-workspace';
+import { openPdf, samplePdfName } from '@/lib/open-pdf';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /** The cards whose fields the ticket prints: the sample shows them only once saved. */
@@ -21,23 +22,6 @@ function refusal(cause: unknown): string | null {
   return cause.status === 403 || cause.status === 404
     ? coreProblemMessage(cause, 'Örnek bilet açılamıyor.')
     : null;
-}
-
-/** Opens the PDF in a new tab, or downloads it where the browser takes the tab for a pop-up. */
-function show(pdf: Blob) {
-  const url = URL.createObjectURL(pdf);
-  const tab = window.open(url, '_blank');
-  if (tab) {
-    tab.opener = null;
-  } else {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'ornek-bilet.pdf';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  }
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /**
@@ -61,7 +45,7 @@ export function EventTicketPreview() {
     setError('');
     try {
       const pdf = await ticketPreviewApi.draw(event.id, call.signal);
-      if (!call.signal.aborted) show(pdf);
+      if (!call.signal.aborted) openPdf(pdf, samplePdfName('bilet', event.name));
     } catch (cause) {
       if (call.signal.aborted) return;
       const final = refusal(cause);

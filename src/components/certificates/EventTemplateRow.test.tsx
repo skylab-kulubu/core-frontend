@@ -10,9 +10,15 @@ import {
 } from '@/components/certificates/EventTemplateRow';
 import { certificatesApi } from '@/lib/api/certificates';
 import { ProblemError } from '@/lib/api/core';
+import { openPdf } from '@/lib/open-pdf';
 
 const mockPush = jest.fn();
 const mockSuccess = jest.fn();
+
+jest.mock('@/lib/open-pdf', () => ({
+  ...jest.requireActual('@/lib/open-pdf'),
+  openPdf: jest.fn(),
+}));
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -71,6 +77,7 @@ function Loaded({ canEdit = true }: { canEdit?: boolean }) {
   return (
     <EventTemplateRow
       eventId="e1"
+      eventName="GeceKodu"
       view={state.view}
       canEdit={canEdit}
       canPick={canEdit}
@@ -205,6 +212,15 @@ describe('EventTemplateRow', () => {
       screen.queryByRole('button', { name: 'Ekip şablonlarından seç' }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Örnek PDF' })).toBeInTheDocument();
+  });
+
+  it('opens the sample, named after the event', async () => {
+    const pdf = new Blob(['%PDF']);
+    api.eventTemplate.mockResolvedValue(view());
+    api.previewEvent.mockResolvedValue(pdf);
+    render(<Loaded />);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Örnek PDF' }));
+    await waitFor(() => expect(openPdf).toHaveBeenCalledWith(pdf, 'ornek-sertifika-gecekodu.pdf'));
   });
 
   it('shows who may not edit the template only the picture and the sample', async () => {
