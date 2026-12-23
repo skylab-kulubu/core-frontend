@@ -26,6 +26,11 @@ export type Series = {
   /** The scores its Competitions' score cells offer. */
   scorePresets: number[];
   public: boolean;
+  /**
+   * Whether the club's site shows it, and why not: `not_public`, `public_pages_off` (it is `public`,
+   * the site's competition pages are not open yet) or `archived`. Absent from an older core.
+   */
+  publicPage?: { audience: string; reason: string | null };
   /** The earliest first. */
   periods: SeriesPeriod[];
   /**

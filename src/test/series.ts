@@ -1,6 +1,21 @@
 import type { Capabilities } from '@/lib/api/capabilities';
 import type { Series, SeriesLeaderboard } from '@/lib/api/series';
 
+/** core's `publicPage` (series.go seriesPage): the first of the reasons there are. */
+export const seriesPage = (
+  { public: open, archivedAt }: { public?: boolean; archivedAt?: string },
+  pagesOn = true,
+): NonNullable<Series['publicPage']> => {
+  const reason = archivedAt
+    ? 'archived'
+    : !open
+      ? 'not_public'
+      : pagesOn
+        ? null
+        : 'public_pages_off';
+  return { audience: reason ? 'nobody' : 'everyone', reason };
+};
+
 /** What the Series tests share: a Series of AGC, its table, and core's answer to each role. */
 export const seriesFixture = (values: Partial<Series> = {}): Series => ({
   id: 's1',
@@ -13,6 +28,7 @@ export const seriesFixture = (values: Partial<Series> = {}): Series => ({
   tieRule: 'shared',
   scorePresets: [30, 50, 60],
   public: true,
+  publicPage: seriesPage({ public: true, ...values }),
   periods: [
     { slug: '2026-bahar', name: '2026 Bahar', startsOn: '2026-02-15', endsOn: '2026-06-30' },
     { slug: '2026-guz', name: '2026 Güz', startsOn: '2026-09-15', endsOn: '2027-01-31' },

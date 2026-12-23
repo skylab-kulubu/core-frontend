@@ -6,7 +6,7 @@ import { ProblemError } from '@/lib/api/core';
 import { seasonsApi } from '@/lib/api/seasons';
 import { seriesApi, type Series } from '@/lib/api/series';
 import { sceneTitle } from '@/test/error-scenes';
-import { seriesFixture, seriesTable } from '@/test/series';
+import { seriesFixture, seriesPage, seriesTable } from '@/test/series';
 
 let mockSearch = '';
 const mockPush = jest.fn();
@@ -112,8 +112,54 @@ describe('Its page on the site', () => {
     expect(within(site).queryByRole('button')).toBeNull();
   });
 
+  it.each([
+    ['public_pages_off', 'Sitede henüz görünmüyor: yarışma sayfaları kapalı.'],
+    ['archived', 'Sitede görünmüyor: seri arşivde.'],
+    // One that core says and this panel does not know yet
+    ['season_hidden', 'Sitede görünmüyor.'],
+    [null, 'Sitede görünmüyor.'],
+  ])('is not given for a public Series that core does not show: %s', async (reason, text) => {
+    api.get.mockResolvedValue(seriesFixture({ publicPage: { audience: 'nobody', reason } }));
+    render(<SeriesPage />);
+    const site = await page();
+    expect(site.textContent).toBe(text);
+    expect(within(site).queryByRole('link')).toBeNull();
+    expect(within(site).queryByRole('button')).toBeNull();
+  });
+
+  it('goes by `public` over a core that gives no publicPage', async () => {
+    api.get.mockResolvedValue(seriesFixture({ publicPage: undefined }));
+    const { unmount } = render(<SeriesPage />);
+    expect(within(await page()).getByText(HREF)).toBeInTheDocument();
+    unmount();
+    api.get.mockResolvedValue(seriesFixture({ public: false, publicPage: undefined }));
+    render(<SeriesPage />);
+    expect((await page()).textContent).toBe('Sitede görünmüyor: "Herkese açık" kapalı.');
+  });
+
+  it.each([
+    [true, HREF],
+    [false, 'Sitede henüz görünmüyor: yarışma sayfaları kapalı.'],
+  ])('is as the saved setting’s answer has it, the site’s pages on: %s', async (pagesOn, text) => {
+    api.get.mockResolvedValue(seriesFixture({ public: false }));
+    api.update.mockResolvedValue(
+      seriesFixture({ public: true, publicPage: seriesPage({ public: true }, pagesOn) }),
+    );
+    mockSearch = 'bolum=ayarlar';
+    const user = userEvent.setup();
+    const { rerender } = render(<SeriesPage />);
+    await user.click(await screen.findByRole('switch', { name: /^Herkese açık/ }));
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(api.update).toHaveBeenCalledWith('s1', { public: true }));
+    expect(await screen.findAllByText('Seri kaydedildi')).not.toHaveLength(0);
+    mockSearch = '';
+    rerender(<SeriesPage />);
+    expect(within(await page()).getByText(text)).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['slug', 'public'])('is not drawn over a core that gives no %s', async (field) => {
-    api.get.mockResolvedValue(seriesFixture({ [field]: undefined }));
+    api.get.mockResolvedValue(seriesFixture({ [field]: undefined, publicPage: undefined }));
     render(<SeriesPage />);
     expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Sitedeki sayfa' })).toBeNull();

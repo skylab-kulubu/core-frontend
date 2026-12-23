@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type http from 'node:http';
+import { seriesPage } from '../../src/test/series';
 import {
   APP_ALL,
   APP_KEYS,
@@ -47,7 +48,7 @@ const bahar = {
   endsOn: '2026-06-30',
 };
 const guz = { slug: '2026-guz', name: '2026 Güz', startsOn: '2026-09-15', endsOn: '2027-01-31' };
-const series = (values = {}) => ({
+const series = (values: { public?: boolean; [field: string]: unknown } = {}) => ({
   id: 's1',
   slug: 'algoritma-geceleri',
   name: 'Algoritma Geceleri Ligi',
@@ -58,6 +59,7 @@ const series = (values = {}) => ({
   tieRule: 'shared',
   scorePresets: [30, 50, 60],
   public: true,
+  publicPage: seriesPage({ public: true, ...values }),
   periods: [bahar, guz],
   can: { manage: true, attach: true },
   createdAt: '2026-09-01T09:00:00Z',
@@ -539,16 +541,24 @@ test.describe('Seriler', () => {
     });
   }
 
-  test('375: herkese kapalı seri sitede neden görünmediğini söyler', async ({ page, baseURL }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await open(page, baseURL!, '/series/s1', {
-      reads: { '/v1/series/s1': series({ public: false }) },
+  for (const [name, one, text] of [
+    ['herkese kapalı seri', { public: false }, 'Sitede görünmüyor: "Herkese açık" kapalı.'],
+    [
+      'yarışma sayfaları kapalıyken açık seri',
+      { publicPage: seriesPage({ public: true }, false) },
+      'Sitede henüz görünmüyor: yarışma sayfaları kapalı.',
+    ],
+  ] as const)
+    test(`375: ${name} sitede neden görünmediğini söyler`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await open(page, baseURL!, '/series/s1', { reads: { '/v1/series/s1': series(one) } });
+      const site = page.getByRole('region', { name: 'Sitedeki sayfa' });
+      await expect(site).toHaveText(text);
+      await expect(site.getByRole('link')).toHaveCount(0);
+      await expect(site.getByRole('button')).toHaveCount(0);
+      await fits(page);
+      expect(await problems(page)).toEqual([]);
     });
-    const site = page.getByRole('region', { name: 'Sitedeki sayfa' });
-    await expect(site).toHaveText('Sitede görünmüyor: "Herkese açık" kapalı.');
-    await fits(page);
-    expect(await problems(page)).toEqual([]);
-  });
 
   test('özet satırı kırılınca "·" satır başında görünmez', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 320, height: 820 });
