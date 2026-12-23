@@ -75,13 +75,13 @@ it('brings back who a narrower scope hid, also after another name was ticked', a
   expect(screen.getByLabelText('Ada Ateş')).not.toBeChecked();
 });
 
-it('shows who left the Team, to be taken out', async () => {
+it('shows who is named but not in the roster, to be taken out', async () => {
   members.mockImplementation(async (id: string) => (id === 'cv' ? [ADA, BERK] : [ADA]));
   open({ scope: [], people: ['u1', 'u9'] });
-  const gone = screen.getByLabelText('Ekipten ayrılmış kişi');
+  const gone = screen.getByLabelText('Üye listesinde olmayan kişi');
   expect(gone).toBeChecked();
   await userEvent.click(gone);
-  expect(screen.queryByLabelText('Ekipten ayrılmış kişi')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Üye listesinde olmayan kişi')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Taslak olarak kaydet' }));
   await waitFor(() => expect(update).toHaveBeenCalled());
   expect(sent()).toMatchObject({ scope: [], people: ['u1'] });

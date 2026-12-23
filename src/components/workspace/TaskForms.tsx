@@ -94,7 +94,7 @@ function taskForm(summary: WorkspaceSummary, task?: Task | null): TaskForm {
 
 /**
  * The people of the scope chosen, to name some of them (the task is then for them alone). Who is
- * named already shows also outside it or gone from the Team, so nobody is counted unseen.
+ * named already shows also outside it or missing from the roster, so nobody is counted unseen.
  */
 function PeoplePicker({
   roster,
@@ -116,7 +116,7 @@ function PeoplePicker({
   // core refuses the task while they are named
   for (const id of value) {
     if (!roster.some((p) => p.id === id)) {
-      listed.push({ id, name: 'Ekipten ayrılmış kişi', subTeams: [] });
+      listed.push({ id, name: 'Üye listesinde olmayan kişi', subTeams: [] });
     }
   }
   const q = query.trim().toLocaleLowerCase('tr-TR');
