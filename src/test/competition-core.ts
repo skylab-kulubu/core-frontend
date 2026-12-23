@@ -23,10 +23,14 @@ const FROM: Record<CompetitionMove, { from: string[]; to: Competition['status'] 
 };
 
 /**
- * A stand-in core of one Competition whose table others may see, for Jest and the browser specs:
- * its moves, "Herkese açık" and the changes of its Stage are refused as core refuses them
- * (service.go, stage.go), and the table outside is worked out from them at each read
- * (visibility.go `tableView`).
+ * A stand-in core of one Competition of one Stage, for Jest and the browser specs of who sees its
+ * table. As in core (service.go, stage.go, visibility.go): from which status it moves to which; the
+ * reason of a cancellation, and of another choice once it runs; the freeze within the contest's
+ * time; a Stage changed since it was read; and the table outside, worked out at each read.
+ *
+ * Not in it: who may do it, the lengths and forms of what is sent, publishing a result (it can only
+ * start with one), an archived Event, scores and rules: the rows stay as given, and other times ask
+ * for the reason of any running contest, where core asks by its scores.
  */
 export function competitionCore(
   start: Competition,
@@ -124,7 +128,10 @@ export function competitionCore(
       const showsAnother =
         stage.visibility !== old.visibility || at(old.freezeAt) !== at(stage.freezeAt);
       if (!showsAnother && !rescored) return copy(competition);
-      if ((competition.status === 'running' || competition.status === 'closed') && !body.reason)
+      if (
+        (competition.status === 'running' || competition.status === 'closed') &&
+        !body.reason?.trim()
+      )
         refuse(400, 'reason_required');
       changes += 1;
       // Microseconds, as core writes them: a Date in between would cut them

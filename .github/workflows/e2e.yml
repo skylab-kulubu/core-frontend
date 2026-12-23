@@ -11,10 +11,10 @@ name: E2E
 # certificate's PDF and the charts (csp.spec.ts), a tab older than the server
 # (version-skew.spec.ts), the Series pages, a Competition's teams, its staff, its awards and its
 # questions on a phone, by keyboard and with axe (series.spec.ts, teams.spec.ts, staff.spec.ts,
-# awards.spec.ts, questions.spec.ts), who sees a Competition's table (table-visibility.spec.ts), and
-# every list at tablet widths (list-widths.spec.ts). Chromium alone; a pull request runs it when the
-# BFF, auth, the API client, the editor, the shell, the pages these specs read, the role rules or
-# the dependencies change, main always. Apart from the Jest check, beside it.
+# awards.spec.ts, questions.spec.ts), and every list at tablet widths (list-widths.spec.ts). Chromium
+# alone; a pull request runs it when the BFF, auth, the API client, the editor, the shell, the pages
+# these specs read, the role rules or the dependencies change, main always. Apart from the Jest
+# check, beside it.
 on:
   pull_request:
     paths:
@@ -173,6 +173,7 @@ jobs:
       - name: Playwright, Örnek bilet
         run: pnpm exec playwright test tests/e2e/ticket-preview.spec.ts --project=chromium --workers=1
       - name: Playwright, Puan tablosunu kim görür
+        # On a phone and a desktop, in both themes, by keyboard and with axe
         run: pnpm exec playwright test tests/e2e/table-visibility.spec.ts --project=chromium --workers=1
       - name: Specs
         # A pull request that changes only the lists' own pages and parts needs their spec alone

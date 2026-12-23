@@ -658,21 +658,22 @@ export function CompetitionBoard({
   const boardRead = useRef(0);
   const boardOf = useRef<string | null>(null);
   const rule = useTableRule(current);
-  const { answered: ruleAnswered } = rule;
+  const { asked: ruleAsked, answered: ruleAnswered } = rule;
   const loadBoard = useCallback(async () => {
     if (!openId || boardOf.current !== openId) return;
     const turn = ++boardRead.current;
+    const by = ruleAsked();
     try {
       const found = await competitionsApi.leaderboard(openId);
       if (turn !== boardRead.current) return;
       setBoard(found);
       setBoardError(null);
-      ruleAnswered();
+      ruleAnswered(by);
     } catch (err) {
       if (turn !== boardRead.current) return;
       setBoardError(coreProblemMessage(err, 'Sıralama yüklenemedi'));
     }
-  }, [openId, ruleAnswered]);
+  }, [openId, ruleAsked, ruleAnswered]);
 
   useEffect(() => {
     setBoard(null);

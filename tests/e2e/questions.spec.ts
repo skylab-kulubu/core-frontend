@@ -415,6 +415,63 @@ test.describe('Soru bazlı yarışma', () => {
     await sound(page);
   });
 
+  test('375: yazılamayan gönderim, soru ve ceza ekranda söylenir', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await start(page, baseURL!, 'light', {
+      '/v1/competitions/c1/leaderboard': {
+        competitionId: 'c1',
+        stageId: 'st1',
+        strategy: 'problems',
+        rows: ROWS.map((one) => ({ ...one, adjustments: 0 })),
+      },
+      '/v1/competitions/c1/adjustments': [],
+    });
+    await page.route(
+      (url) => /\/v1\/competitions\/c1\//.test(url.pathname),
+      (route) =>
+        route.request().method() === 'GET'
+          ? route.fallback()
+          : route.fulfill({
+              status: 409,
+              contentType: 'application/problem+json',
+              json: { type: 'about:blank', title: 'Conflict', status: 409, code: 'stage_changed' },
+            }),
+    );
+    await page.goto('/events/e1/competition');
+    const refused = async (
+      name: string,
+      save: string,
+      fill: (drawer: Locator) => Promise<void>,
+    ) => {
+      const drawer = page.getByRole('dialog', { name });
+      await fill(drawer);
+      const keep = drawer.getByRole('button', { name: save, exact: true });
+      await keep.focus();
+      await page.keyboard.press('Enter');
+      await expect(drawer.getByRole('alert')).toBeInViewport({ ratio: 1 });
+      await expect(keep).toBeFocused();
+      await sound(page);
+      await page.goto('/events/e1/competition');
+    };
+    await page.getByRole('button', { name: 'Gönderim yaz', exact: true }).click();
+    await refused('Gönderimler', 'Gönderimi yaz', async (drawer) => {
+      await drawer.getByLabel('Katılımcı').selectOption('n2');
+      await drawer.getByRole('combobox', { name: 'Soru' }).selectOption('qD');
+      await drawer.getByRole('button', { name: 'Ret', exact: true }).click();
+      await drawer.getByLabel('Gönderim zamanı', { exact: true }).fill('02.10.2026 19:15');
+    });
+    await page.getByRole('button', { name: 'Soru ekle', exact: true }).click();
+    await refused('Soru ekle', 'Ekle', async (drawer) => {
+      await expect(drawer.getByLabel('Kod')).toHaveValue('M');
+    });
+    await page.getByRole('button', { name: 'Bora Örnek: eylemler' }).click();
+    await page.getByRole('menuitem', { name: 'Ceza ya da ek puan…' }).click();
+    await refused('Bora Örnek: ceza ya da ek puan', 'Cezayı yaz', async (drawer) => {
+      await drawer.getByLabel('Puan', { exact: true }).fill('5');
+      await drawer.getByLabel('Neden').fill('Kural ihlali');
+    });
+  });
+
   test('375: menüden yenilenir; açılan geçmiş ekrana gelir', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     let solved = 3;

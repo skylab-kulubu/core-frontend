@@ -4,12 +4,12 @@ import { Button, Notice, buttonVariants, cn } from '@skylab-kulubu/skylcn-ui';
 import { Copy, ExternalLink } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { DatePicker } from '@/components/forms/DatePicker';
 import {
   CHANGED_UNREAD,
-  DrawerProblem,
   REASON_REQUIRED,
   ReasonField,
   SavedNow,
@@ -374,12 +374,20 @@ export function useTableRule(competition: Competition | null) {
     // Its ranking is read as it opens
     if (another) setReadBy({ id, rule });
   }, [id, rule]);
-  const answered = useCallback(() => setReadBy(latest.current), []);
-  return { rule, stale: rule !== null && readBy.id === id && readBy.rule !== rule, answered };
+  /** The rule a ranking is asked for by: off and on again before it comes, it is of neither. */
+  const asked = useCallback(() => latest.current, []);
+  const answered = useCallback((by: typeof latest.current) => {
+    // One asked for before the competition came is of the first rule seen
+    setReadBy((before) => (before.id === by.id ? by : before));
+  }, []);
+  const stale = rule !== null && readBy.id === id && readBy.rule !== rule;
+  return { rule, stale, asked, answered };
 }
 
 /** core's clock and this one's may differ by a little. */
 const FREEZE_MARGIN_MS = 5_000;
+/** After the first read, for one that failed or was still told the table is live. */
+const FREEZE_RETRIES_MS = [15_000, 60_000];
 const LONGEST_TIMEOUT_MS = 2 ** 31 - 1;
 
 /** Reads the ranking again once the table outside is not what it says, and when that freezes. */
@@ -399,12 +407,22 @@ export function useTableRereads(
     if (!freezes || !id || !eventId) return;
     const wait = Math.max(Date.parse(freezes) - Date.now(), 0) + FREEZE_MARGIN_MS;
     if (wait > LONGEST_TIMEOUT_MS) return;
-    const timer = setTimeout(() => {
+    const look = () => {
       // An answer kept from just before would say it is still live
       forgetReads({ id, eventId });
       void read();
-    }, wait);
-    return () => clearTimeout(timer);
+    };
+    // Once it is told frozen the rest are dropped
+    const timers = [0, ...FREEZE_RETRIES_MS].map((later) => setTimeout(look, wait + later));
+    // A tab in the background or a sleeping computer may have missed them
+    const seen = () => {
+      if (!document.hidden && Date.now() >= Date.parse(freezes)) look();
+    };
+    document.addEventListener('visibilitychange', seen);
+    return () => {
+      timers.forEach(clearTimeout);
+      document.removeEventListener('visibilitychange', seen);
+    };
   }, [freezes, id, eventId, read]);
 }
 

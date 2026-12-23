@@ -3,6 +3,7 @@
 import { Button, cn, useToast } from '@skylab-kulubu/skylcn-ui';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
@@ -110,19 +111,6 @@ export function useDrawerSave(opening: unknown) {
     }
   }
   return { saving, error, setError, save };
-}
-
-/** Why a drawer was not saved, brought on screen: a phone's drawer is longer than the screen. */
-export function DrawerProblem({ children }: { children: string }) {
-  const line = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    line.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [children]);
-  return (
-    <p ref={line} role="alert" className="text-destructive scroll-my-4 text-sm">
-      {children}
-    </p>
-  );
 }
 
 /** Of a `stage_changed` after which the competition could not be read either. */

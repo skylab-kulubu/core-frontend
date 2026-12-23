@@ -486,6 +486,33 @@ describe('who sees the table', () => {
       expect(change()).not.toBeInTheDocument();
     });
 
+    it.each([
+      [
+        '"Herkese açık" off and on',
+        () => screen.getByRole('switch', { name: /Herkese açık/ }),
+        () => screen.getByRole('switch', { name: /Herkese açık/ }),
+      ],
+      [
+        'a close and a reopening',
+        () => screen.getByRole('button', { name: 'Kapat' }),
+        () => screen.findByRole('button', { name: 'Yeniden aç' }),
+      ],
+    ])('does not take the table between %s for the one now', async (_, off, on) => {
+      const user = await showCore({}, { visibility: 'live' });
+      let answer = () => {};
+      api.leaderboard.mockImplementationOnce(() => {
+        const between = core.leaderboard();
+        return new Promise((resolve) => (answer = () => resolve(between)));
+      });
+      await user.click(off());
+      await says('Dışarıdaki durum okunuyor…');
+      await user.click(await on());
+      await says('CanlıHerkes görüyor.');
+      await act(async () => answer());
+      await says('CanlıHerkes görüyor.');
+      expect(within(bar()).getByRole('link')).toHaveAttribute('href', HREF);
+    });
+
     it('says nothing of the old table until the new one is read, nor when it cannot be', async () => {
       const user = await showCore({ status: 'open' }, { visibility: 'live' });
       let fail = (_: Error) => {};
@@ -513,14 +540,51 @@ describe('who sees the table', () => {
       expect(() => core.updateStage({ freezeAt: '2026-12-23T18:00:00', reason: 'x' })).toThrow();
     });
 
-    it('is read again when it freezes on screen', async () => {
-      const timers = jest.spyOn(window, 'setTimeout');
-      await showCore({}, { ...FROZEN, freezeAt: '2026-12-23T16:45:00' });
-      expect(bar()).toHaveTextContent('CanlıHerkes görüyor. 23 Ara 16:45 anında donar.');
-      const [fire] = timers.mock.calls.find(([, wait]) => wait === 15 * 60_000 + 5_000)!;
-      jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-23T16:45:05'));
-      act(() => (fire as () => void)());
-      await says('DonmuşHerkes 23 Ara 16:45 anındaki hâlini görüyor.');
+    describe('that freezes on screen', () => {
+      const FROZE = 'DonmuşHerkes 23 Ara 16:45 anındaki hâlini görüyor.';
+      const after = (ms: number) => Date.parse('2026-12-23T16:45:00') + ms;
+      /** What is read again `ms` after it froze; jest's own clock would stop the menus. */
+      let read: (ms: number) => () => Promise<void>;
+      beforeEach(async () => {
+        const timers = jest.spyOn(window, 'setTimeout');
+        await showCore({}, { ...FROZEN, freezeAt: '2026-12-23T16:45:00' });
+        expect(bar()).toHaveTextContent('CanlıHerkes görüyor. 23 Ara 16:45 anında donar.');
+        read = (ms) => {
+          const [fire] = timers.mock.calls.find(([, wait]) => wait === 15 * 60_000 + ms)!;
+          return () => act(async () => (fire as () => void)());
+        };
+        api.leaderboard.mockClear();
+      });
+
+      it('is read again', async () => {
+        const first = read(5_000);
+        jest.spyOn(Date, 'now').mockReturnValue(after(5_000));
+        await first();
+        await says(FROZE);
+      });
+
+      it('is read twice more when that failed or it was still live', async () => {
+        const [first, second, third] = [5_000, 20_000, 65_000].map(read);
+        await first();
+        expect(bar()).toHaveTextContent('CanlıHerkes görüyor.');
+        api.leaderboard.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        await second();
+        jest.spyOn(Date, 'now').mockReturnValue(after(65_000));
+        await third();
+        await says(FROZE);
+        expect(api.leaderboard).toHaveBeenCalledTimes(3);
+      });
+
+      it('is read as the tab is seen again, once it is over', async () => {
+        const seen = () => act(async () => document.dispatchEvent(new Event('visibilitychange')));
+        await seen();
+        expect(api.leaderboard).not.toHaveBeenCalled();
+        jest.spyOn(Date, 'now').mockReturnValue(after(60_000));
+        await seen();
+        await says(FROZE);
+        await seen();
+        expect(api.leaderboard).toHaveBeenCalledTimes(1);
+      });
     });
   });
 
