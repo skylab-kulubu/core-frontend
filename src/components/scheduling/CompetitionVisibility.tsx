@@ -376,7 +376,7 @@ export function TableVisibilityBar({
     <section aria-label="Tablo dışarıda" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <StatusChip kind={standing.kind} label={standing.label} />
-        <p className={cn('text-secondary-foreground min-w-0 flex-1 basis-40', TEXT_SECONDARY)}>
+        <p className={cn('text-secondary-foreground min-w-0 flex-1 basis-36', TEXT_SECONDARY)}>
           {standing.text}
         </p>
         {chooses ? (
