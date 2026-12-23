@@ -259,7 +259,7 @@ const AUDIT_ACTIONS: Record<string, string> = {
 };
 
 export function auditActionLabel(action: string): string {
-  return AUDIT_ACTIONS[action] ?? `Başka bir değişiklik (${action})`;
+  return AUDIT_ACTIONS[action] ?? 'Başka bir değişiklik';
 }
 
 /** Who made a change when core knows no name for them, from what allowed it (the row's basis). */
@@ -307,7 +307,8 @@ export function auditByline(row: Pick<TeamAuditRecord, 'actor' | 'via'>): string
 
 const AUDIT_OUTCOMES: Record<TeamAuditRecord['outcome'], string> = {
   ok: 'Tamam',
-  pending: 'Sürüyor',
+  // core could not learn whether Keycloak made the change; it does not come back to the row
+  pending: 'Sonucu bilinmiyor',
   failed: 'Olmadı',
   denied: 'Reddedildi',
 };

@@ -46,6 +46,8 @@ const KNOWN: { page: string; rule: string; html: string; reason: string }[] = [
   },
 ];
 
+const PERSON = 'aaaaaaaa-0000-4000-8000-000000000002';
+
 /**
  * core's reads for an ADMIN whose club is empty: every decision yes (so the pages draw their
  * write buttons too), every list empty, every record a stub.
@@ -68,6 +70,26 @@ function standInCore() {
       },
     },
     '/v1/users/me': {},
+    [`/v1/users/${PERSON}`]: {
+      id: PERSON,
+      email: 'ada@example.com',
+      firstName: 'Ada',
+      lastName: 'Örnek',
+      groups: [],
+    },
+    '/v1/team-audit-records': {
+      items: [
+        {
+          id: 'r1',
+          occurredAt: '2026-12-20T09:00:00Z',
+          action: 'user.roles',
+          outcome: 'pending',
+          actor: { id: 'u2', displayName: 'Bora Örnek', basis: 'privileged' },
+          before: { roles: ['forms:skyforms:access'] },
+        },
+      ],
+      next: 'x',
+    },
     '/v1/users/me/shell': { products: [] },
     '/v1/dashboard/summary': {
       generatedAt: new Date().toISOString(),
@@ -96,6 +118,13 @@ const PAGES: { name: string; path: string; h1: string; signedIn: boolean; write?
     h1: 'Kullanıcılar',
     signedIn: true,
     write: 'Kullanıcı ekle',
+  },
+  {
+    name: 'kişi kartı, yetki geçmişi',
+    path: `/users/${PERSON}?tab=gruplar`,
+    h1: 'Ada Örnek',
+    signedIn: true,
+    write: 'Daha eski kayıtlar',
   },
   { name: 'gruplar', path: '/groups', h1: 'Gruplar', signedIn: true, write: 'Grup ekle' },
   { name: 'sezonlar', path: '/seasons', h1: 'Sezonlar', signedIn: true, write: 'Sezon ekle' },

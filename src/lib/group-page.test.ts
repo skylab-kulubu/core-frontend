@@ -147,7 +147,9 @@ describe('the audit record in words', () => {
 
   it('names every action, basis, source and outcome core can write', () => {
     const outcomes = values.outcomes as TeamAuditRecord['outcome'][];
-    expect(values.actions.filter((key) => auditActionLabel(key).includes(key))).toEqual([]);
+    expect(
+      values.actions.filter((key) => auditActionLabel(key) === 'Başka bir değişiklik'),
+    ).toEqual([]);
     expect(values.bases.filter((key) => auditActorLabel(actor(key)) === 'Bilinmeyen kişi')).toEqual(
       [],
     );
@@ -178,8 +180,8 @@ describe('the audit record in words', () => {
     expect(auditByline({ actor: actor('system') })).toBe('Sistem');
   });
 
-  it('keeps a value it does not know readable, its key beside the words', () => {
-    expect(auditActionLabel('team.freeze')).toBe('Başka bir değişiklik (team.freeze)');
+  it('keeps a value it does not know readable', () => {
+    expect(auditActionLabel('team.freeze')).toBe('Başka bir değişiklik');
     expect(auditViaLabel('import')).toBe('Başka yol (import)');
     expect(auditOutcomeLabel('late' as TeamAuditRecord['outcome'])).toBe('Bilinmiyor (late)');
     expect(auditActorLabel(actor('robot'))).toBe('Bilinmeyen kişi');

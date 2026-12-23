@@ -83,6 +83,7 @@ jest.mock('@/lib/api/identity', () => ({
     logoutUser: jest.fn(),
     removeExtraRole: jest.fn(),
     updateUser: jest.fn(),
+    personAudit: jest.fn(),
   },
 }));
 
@@ -669,5 +670,124 @@ describe('User detail tabs', () => {
     render(<UserDetailPage />);
     await user.click(await screen.findByRole('button', { name: 'Düzenle' }));
     expect(mockPush).toHaveBeenCalledWith('/users/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+  });
+});
+
+describe('Yetki geçmişi', () => {
+  const AUDIT_CAN = { ...ADMIN_CAN, 'audit.read': true };
+  const rows = [
+    {
+      id: 'r2',
+      occurredAt: '2026-12-20T09:00:00Z',
+      action: 'user.roles',
+      outcome: 'pending',
+      actor: { id: 'u2', displayName: 'Bora Örnek', basis: 'privileged' },
+      before: { roles: ['x:okur'] },
+    },
+    {
+      id: 'r1',
+      occurredAt: '2026-12-10T09:00:00Z',
+      action: 'person.freeze',
+      outcome: 'ok',
+      actor: { id: 'u3', displayName: 'Cem Örnek', basis: 'console' },
+      via: 'console',
+    },
+  ];
+  const audit = identityApi.personAudit as jest.Mock;
+
+  beforeEach(() => {
+    audit.mockReset();
+    audit.mockResolvedValue({ items: rows, next: null });
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: AUDIT_CAN });
+    (useAuth as jest.Mock).mockReturnValue({
+      user: {
+        id: 'yk',
+        username: 'yk',
+        email: 'yk@example.com',
+        roles: [],
+        groups: ['/UYELER/YK'],
+      },
+    });
+    (identityApi.getUser as jest.Mock).mockResolvedValue({
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      email: 'ada@example.com',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      extraRoles: [{ clientId: 'x', role: 'okur' }],
+    });
+    mockTab = 'gruplar';
+  });
+
+  it('says what changed, who did it and from where, an unknown outcome and action too', async () => {
+    render(<UserDetailPage />);
+    expect(await screen.findByRole('heading', { name: 'Yetki geçmişi' })).toBeInTheDocument();
+    expect(screen.getByText('Rol alındı: x: okur')).toBeInTheDocument();
+    expect(screen.getByText('Bora Örnek')).toBeInTheDocument();
+    expect(screen.getAllByText(/Sonucu bilinmiyor/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Başka bir değişiklik')).toBeInTheDocument();
+    expect(screen.queryByText(/person\.freeze/)).not.toBeInTheDocument();
+    expect(screen.getByText('Cem Örnek · Keycloak konsolu')).toBeInTheDocument();
+  });
+
+  it('is there only on core’s audit.read', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: ADMIN_CAN });
+    render(<UserDetailPage />);
+    expect(await screen.findByText('Gruptan gelen rol yok')).toBeInTheDocument();
+    expect(audit).not.toHaveBeenCalled();
+    expect(screen.queryByText('Yetki geçmişi')).not.toBeInTheDocument();
+  });
+
+  it.each([403, 404])('is not drawn when core answers %s', async (status) => {
+    audit.mockRejectedValue(new ProblemError(status, 'x'));
+    render(<UserDetailPage />);
+    await waitFor(() => expect(audit).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.getByText('Gruptan gelen rol yok')).toBeInTheDocument();
+    expect(screen.queryByText('Yetki geçmişi')).not.toBeInTheDocument();
+  });
+
+  it('reads older rows and narrows the time', async () => {
+    const user = userEvent.setup();
+    audit.mockResolvedValueOnce({ items: [rows[0]], next: 'c1' });
+    audit.mockRejectedValueOnce(new ProblemError(500, 'x'));
+    audit.mockResolvedValueOnce({ items: [rows[1]], next: null });
+    render(<UserDetailPage />);
+    await user.click(await screen.findByRole('button', { name: 'Daha eski kayıtlar' }));
+    // A page that could not be read keeps the rows and can be asked for again
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText('Rol alındı: x: okur')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Daha eski kayıtlar' }));
+    expect(await screen.findByText('Başka bir değişiklik')).toBeInTheDocument();
+    expect(audit).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({ cursor: 'c1', actions: expect.arrayContaining(['user.roles']) }),
+    );
+    expect(screen.queryByRole('button', { name: 'Daha eski kayıtlar' })).not.toBeInTheDocument();
+    audit.mockResolvedValue({ items: [], next: null });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Süre' }), 'Son 30 gün');
+    expect(await screen.findByText('Kayıt yok')).toBeInTheDocument();
+    expect(audit).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({ from: expect.stringMatching(/Z$/), cursor: undefined }),
+    );
+  });
+
+  it('is read again after a role is taken, and says a record that could not be opened', async () => {
+    const user = userEvent.setup();
+    (identityApi.removeExtraRole as jest.Mock)
+      .mockReset()
+      .mockRejectedValueOnce(new ProblemError(503, 'x', { code: 'audit_unavailable' }))
+      .mockResolvedValueOnce(undefined);
+    render(<UserDetailPage />);
+    await screen.findByRole('heading', { name: 'Yetki geçmişi' });
+    const before = audit.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Kaldır' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Rolü kaldır' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'İşlem kaydı açılamadı; değişiklik yapılmadı. Biraz sonra tekrar dene.',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Rolü kaldır' }));
+    await waitFor(() => expect(audit.mock.calls.length).toBeGreaterThan(before));
   });
 });
