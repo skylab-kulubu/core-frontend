@@ -35,6 +35,13 @@ async function renderEdit(eventId: string) {
   });
 }
 
+// jsdom has no PointerEvent; base-ui's Switch sends one to its hidden input on a click
+beforeAll(() => {
+  if (!('PointerEvent' in window)) {
+    Object.defineProperty(window, 'PointerEvent', { value: MouseEvent, configurable: true });
+  }
+});
+
 describe('Event Yarışma: edit competitor', () => {
   beforeEach(() => {
     jest.clearAllMocks();
