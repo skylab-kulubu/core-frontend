@@ -86,6 +86,8 @@ export type Capabilities = {
     competitionCopy?: boolean;
     /** Whether this core serves the club overview; `workspace.clubOverview` says who reads it. */
     clubOverview?: boolean;
+    /** Whether this core serves the Teams' notices (TEAM_NOTICES). */
+    teamNotices?: boolean;
   };
   /**
    * The Team workspace (TEAM_WORKSPACE): the switch, the workspaces the person is in or leads

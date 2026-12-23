@@ -12,6 +12,7 @@ import { StatusChip } from '@/components/chrome/StatusChip';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AbsenceNotice } from '@/components/workspace/AbsenceNotice';
 import { CheckInForm } from '@/components/workspace/CheckInForm';
+import { NoticeItem } from '@/components/workspace/NoticeItem';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { seasonsApi } from '@/lib/api/seasons';
@@ -32,12 +33,14 @@ import {
   ratePercent,
   rateFor,
   shortWhen,
+  teamHref,
   timeRange,
   workspaceTeams,
   type SeasonFacts,
   workspaceTeamName,
 } from '@/lib/team-workspace';
 import { pollHref, pollsHref, votedChip, workPollOrder } from '@/lib/team-polls';
+import { noticesShown } from '@/lib/team-notices';
 import { taskHref, taskStateChip, taskStateLabel, tasksHref } from '@/lib/team-tasks';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -182,7 +185,7 @@ function Rates({ work, seasons }: { work: MyWork; seasons: SeasonFacts[] }) {
  * İşlerim: where a Team workspace's member lands. The one "Yoklama kodu" field, their
  * meetings of today and the next 14 days (core's GET /v1/users/me/work) with their own status
  * or "Katılamayacağım", their attendance rate per Team, their open tasks by their own due, and
- * the open polls they may vote in.
+ * the open polls they may vote in, under their Teams' last notices.
  */
 export default function MyWorkPage() {
   const router = useRouter();
@@ -191,6 +194,7 @@ export default function MyWorkPage() {
   const menuNamesTeam = workspaceTeams(useCapabilities()).length > 0;
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [now, setNow] = useState<Date | null>(null);
+  const [allNotices, setAllNotices] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -296,6 +300,43 @@ export default function MyWorkPage() {
           <ObjectCard title="Devam oranım">
             <Rates work={work} seasons={state.kind === 'ready' ? state.seasons : []} />
           </ObjectCard>
+          {work.notices?.length ? (
+            <ObjectCard title="Notlar" className="lg:col-span-2">
+              <ul
+                aria-label="Notlar"
+                className="divide-border-subtle flex min-w-0 flex-col divide-y"
+              >
+                {(allNotices ? work.notices : noticesShown(work.notices)).map((notice) => (
+                  <NoticeItem
+                    key={notice.id}
+                    notice={notice}
+                    now={now}
+                    place={
+                      <Link
+                        href={teamHref(notice.team.id)}
+                        className="text-foreground-strong font-medium hover:underline"
+                      >
+                        {workspaceTeamName(notice.team)}
+                      </Link>
+                    }
+                  />
+                ))}
+              </ul>
+              {noticesShown(work.notices).length < work.notices.length ? (
+                <button
+                  type="button"
+                  aria-expanded={allNotices}
+                  onClick={() => setAllNotices((value) => !value)}
+                  className={cn(
+                    'text-skylab-300 hover:text-foreground focus-visible:ring-ring self-start rounded-sm outline-hidden focus-visible:ring-2',
+                    TEXT_SECONDARY,
+                  )}
+                >
+                  {allNotices ? 'Daha az göster' : `Hepsini göster (${work.notices.length})`}
+                </button>
+              ) : null}
+            </ObjectCard>
+          ) : null}
           {work.tasks ? (
             <ObjectCard
               title="Görevlerim"

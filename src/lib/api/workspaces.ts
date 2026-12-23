@@ -1,4 +1,5 @@
 import { coreFetch } from './core';
+import type { WorkNotice } from './workspace-notices';
 
 /**
  * core's Team workspace (e-skylab ADR 0096; core docs/team-workspace.md): a top Team's meetings,
@@ -457,6 +458,8 @@ export type MyWork = {
   tasks?: WorkTask[];
   /** Left out by a core before polls. */
   polls?: WorkPoll[];
+  /** The pinned and the last two weeks' notices; left out by a core before them, empty while off. */
+  notices?: WorkNotice[];
 };
 
 /**
@@ -600,6 +603,9 @@ export const WORKSPACE_PROBLEMS = {
   resourceArchived: 'resource_archived',
   tooManyResources: 'too_many_resources',
   tooManyOwnResources: 'too_many_own_resources',
+  // Notices
+  noticeArchived: 'notice_archived',
+  tooManyNotices: 'too_many_notices',
 } as const;
 
 const ws = (groupId: string) => `/v1/workspaces/${encodeURIComponent(groupId)}`;

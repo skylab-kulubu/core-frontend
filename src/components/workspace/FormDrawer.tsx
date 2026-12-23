@@ -1,12 +1,14 @@
 'use client';
 
-import { useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { cn } from '@skylab-kulubu/skylcn-ui';
+import { useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { TextArea } from '@/components/chrome/TextArea';
 import { answerLost } from '@/lib/team-polls';
+import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useDirtySince } from '@/lib/ui/use-unsaved-changes';
 
 export function TextField({
@@ -33,23 +35,50 @@ export function LongField({
   onChange,
   rows = 4,
   maxLength,
+  hint,
+  count,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   rows?: number;
   maxLength?: number;
+  hint?: string;
+  /** How much of its room is used: a longer text stays, and says so. */
+  count?: { used: number; max: number };
 }) {
+  const hintId = useId();
+  const over = count !== undefined && count.used > count.max;
   return (
-    <label className="block space-y-1">
-      <FieldLabel>{label}</FieldLabel>
-      <TextArea
-        rows={rows}
-        maxLength={maxLength}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
+    <div className="space-y-1">
+      <label className="block space-y-1">
+        <FieldLabel>{label}</FieldLabel>
+        <TextArea
+          rows={rows}
+          maxLength={maxLength}
+          aria-invalid={over || undefined}
+          aria-describedby={hint || count ? hintId : undefined}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </label>
+      {hint || count ? (
+        <p
+          id={hintId}
+          className={cn(
+            'text-subtle-foreground flex items-start justify-between gap-3',
+            TEXT_SECONDARY,
+          )}
+        >
+          <span>{hint}</span>
+          {count ? (
+            <span className={cn('tabular-nums', over && 'text-destructive')}>
+              {`${count.used}/${count.max}`}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -61,6 +90,7 @@ export function FormDrawer<T>({
   action,
   initial,
   unsaved = false,
+  blocked,
   failure,
   problem,
   onSend,
@@ -75,6 +105,8 @@ export function FormDrawer<T>({
   initial: () => T;
   /** What it starts from was typed elsewhere and is not saved: closing asks. */
   unsaved?: boolean;
+  /** What is typed cannot go as it is, and the form shows why. */
+  blocked?: (form: T) => boolean;
   failure: string;
   /** What a refusal says, `failure` where nothing better is known. */
   problem: (cause: unknown, failure: string) => string;
@@ -103,7 +135,7 @@ export function FormDrawer<T>({
   }
 
   async function send() {
-    if (saving) return;
+    if (saving || blocked?.(form)) return;
     setSaving(true);
     setError(null);
     try {
@@ -132,7 +164,9 @@ export function FormDrawer<T>({
             {error}
           </p>
         ) : null}
-        <SaveButton pending={saving}>{action}</SaveButton>
+        <SaveButton pending={saving} disabled={blocked?.(form)}>
+          {action}
+        </SaveButton>
       </form>
     </Drawer>
   );

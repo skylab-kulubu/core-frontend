@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { GroupOverview } from '@/components/identity/group/GroupOverview';
 import { MemberOverview } from '@/components/workspace/MemberOverview';
 import { TeamBoard } from '@/components/workspace/TeamBoard';
+import { TeamNotices } from '@/components/workspace/TeamNotices';
 import { WorkspaceSummaryNotice, useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
 import { readsWholeReport } from '@/lib/team-report';
 
@@ -12,7 +13,8 @@ import { readsWholeReport } from '@/lib/team-report';
  * facts for whom leads it. Anyone else in the workspace has their own summary first, with the
  * board under it for a Sub-team's Leader, Privileged and DK; who reads the Team from above has
  * the board alone. Without a workspace, or with a core
- * that has no report yet, the overviews as they were before the board.
+ * that has no report yet, the overviews as they were before the board. The Team's notices are
+ * over all of it: their notification opens this page.
  */
 export default function MyTeamPage() {
   const workspace = useTeamWorkspace();
@@ -27,6 +29,7 @@ export default function MyTeamPage() {
   return (
     <div className="flex min-w-0 flex-col gap-6">
       {board ? <WorkspaceSummaryNotice workspace={workspace} /> : null}
+      <TeamNotices key={`notices-${workspace.teamId}`} workspace={workspace} />
       {own ? <MemberOverview /> : null}
       {board ? (
         <TeamBoard
