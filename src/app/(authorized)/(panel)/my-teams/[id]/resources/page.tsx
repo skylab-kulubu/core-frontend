@@ -242,7 +242,7 @@ export default function ResourcesPage() {
         {tags.length || tag ? (
           <Select
             aria-label="Etiket"
-            className="w-36"
+            className="w-40"
             value={tag}
             onChange={(event) => setTag(event.target.value)}
           >

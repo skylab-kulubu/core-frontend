@@ -156,7 +156,7 @@ export function ModuleList({
                   <>
                     {' '}
                     Bağlı görev yok:{' '}
-                    <Link href={tasksHref(teamId)} className="text-skylab-300 hover:underline">
+                    <Link href={tasksHref(teamId)} className="text-skylab-300 underline">
                       Görevler
                     </Link>
                   </>

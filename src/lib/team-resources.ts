@@ -76,7 +76,11 @@ export function resourceLine(
           }`
         : 'Dosya yok';
     default:
-      return row.excerpt.replace(/\s+/g, ' ');
+      // Its Markdown marks aside
+      return row.excerpt
+        .replace(/\*\*|`|^#{1,6}\s+/gm, '')
+        .replace(/\s+/g, ' ')
+        .trim();
   }
 }
 

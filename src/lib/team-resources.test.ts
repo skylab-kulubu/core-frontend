@@ -34,6 +34,9 @@ describe('what a resource says under its title', () => {
   it('is its address, its file with the scan, or its beginning', () => {
     expect(resourceLine(resource())).toBe('cs231n.github.io/');
     expect(resourceLine(noteResource({ excerpt: 'Bir\n\niki' }))).toBe('Bir iki');
+    expect(resourceLine(noteResource({ excerpt: '# Kurulum\n\n**venv** aç, `C#` değil' }))).toBe(
+      'Kurulum venv aç, C# değil',
+    );
     expect(resourceLine(fileResource())).toMatch(/^cnn\.pptx · /);
     const file = { ...fileResource().file!, scan: 'pending' as const };
     expect(resourceLine(fileResource({ file }))).toMatch(/taranıyor$/);

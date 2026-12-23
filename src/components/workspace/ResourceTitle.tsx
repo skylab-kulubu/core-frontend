@@ -10,7 +10,8 @@ import { validLink } from '@/lib/team-tasks';
 import { openReadLink } from '@/lib/ui/open-read-link';
 
 const ICONS: Record<ResourceKind, typeof File> = { link: Link2, file: File, note: StickyNote };
-const OPENS = 'min-w-0 truncate text-left hover:underline';
+// relative: the hidden words after a cut title stay inside it, not past the screen
+const OPENS = 'relative min-w-0 truncate text-left hover:underline';
 
 /**
  * A resource by its title, which opens it: a link's address in a new tab, a clean file through

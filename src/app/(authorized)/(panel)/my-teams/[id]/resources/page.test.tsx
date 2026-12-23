@@ -202,7 +202,9 @@ it('changes one’s own note, read whole first, and archives it', async () => {
   await waitFor(() =>
     expect(api.updateResource).toHaveBeenCalledWith('airlab', 'r3', { note: 'Yeni' }),
   );
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'Kaynağı düzenle' })).not.toBeInTheDocument(),
+  );
 
   await userEvent.click(screen.getByRole('button', { name: 'Kurulum notu: eylemler' }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Arşivle' }));
@@ -237,6 +239,10 @@ it('is only read where the Team keeps its library to its managers', async () => 
 });
 
 it('lets the Team’s manager close it to members', async () => {
+  // jsdom has no PointerEvent; base-ui's switch sends one to its hidden input on a click
+  if (!('PointerEvent' in window)) {
+    Object.defineProperty(window, 'PointerEvent', { value: MouseEvent, configurable: true });
+  }
   workspace('leader');
   (identityApi.setTeamSettings as jest.Mock).mockResolvedValue({});
   render(<ResourcesPage />);

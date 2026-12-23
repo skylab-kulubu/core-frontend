@@ -64,12 +64,12 @@ const NOTE = [
   '# Kurulum',
   'Önce **venv** aç, sonra `pip install torch`.',
   '- bir\n- iki',
-  '<img src="x" onerror="window.__calisti = 1"><script>window.__calisti = 1</script>',
-  '[tıkla](javascript:window.__calisti=1) ama [belge](https://ornek.test/a) olur',
+  '<img src="x" onerror="window.calisti = 1"><script>window.calisti = 1</script>',
+  '[tıkla](javascript:window.calisti=1) ama [belge](https://ornek.test/a) olur',
 ].join('\n\n');
 const RESOURCES = [
   resource({ moduleId: 'm2', can: { edit: true } }),
-  resource({ id: 'kotu', title: 'Adresi bozuk', url: 'javascript:window.__calisti=1', tags: [] }),
+  resource({ id: 'kotu', title: 'Adresi bozuk', url: 'javascript:window.calisti=1', tags: [] }),
   fileResource({ title: LONG, moduleId: 'm2' }),
   noteResource({ tags: ['python', 'kurulum'] }),
 ];
@@ -251,7 +251,7 @@ test.describe('Öğrenme ve Kaynaklar', () => {
     await prefer(page, 'dark');
     await page.goto(`${BASE}/resources/r3`);
     const main = page.locator('main');
-    await expect(main.getByText('onerror="window.__calisti = 1"')).toBeVisible();
+    await expect(main.getByText('onerror="window.calisti = 1"')).toBeVisible();
     await expect(main.getByRole('link', { name: 'belge' })).toHaveAttribute(
       'href',
       'https://ornek.test/a',
@@ -260,6 +260,6 @@ test.describe('Öğrenme ve Kaynaklar', () => {
     await page.goto(`${BASE}/resources`);
     await expect(main.getByText('Adresi bozuk')).toBeVisible();
     await expect(main.locator('a[href^="javascript:"]')).toHaveCount(0);
-    expect(await page.evaluate(() => '__calisti' in window)).toBe(false);
+    expect(await page.evaluate(() => 'calisti' in window)).toBe(false);
   });
 });
