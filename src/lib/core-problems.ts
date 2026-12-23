@@ -150,7 +150,7 @@ const CODE_MESSAGES: Record<string, string> = {
   session_not_in_event: 'Bu bilet oturumun etkinliğine ait değil.',
   skypass_qr_expired: 'SkyPass kodunun süresi dolmuş; karttaki yeni kodu okut.',
   skypass_wallet_code_used: 'Bu SkyPass kodu kullanılmış; bir dakika içinde çıkan yeni kodu okut.',
-  audit_unavailable: 'İşlem kaydı açılamadı; hiçbir şey gönderilmedi. Biraz sonra tekrar dene.',
+  audit_unavailable: 'İşlem kaydı açılamadı; değişiklik yapılmadı. Biraz sonra tekrar dene.',
   // Kapıda kayıt (the door's walk-in): the three fields, a full event, too many at once
   guest_fields_required: 'Ad, soyad ve e-posta gerekli.',
   event_full: 'Kontenjan dolu.',

@@ -310,6 +310,22 @@ export const identityApi = {
     if (cursor) query.set('cursor', cursor);
     return coreFetch<TeamAuditPage>(`/v1/team-audit-records?${query.toString()}`);
   },
+  /** The audit rows about a person, newest first; `from` (RFC 3339) leaves out the older ones. */
+  personAudit: (
+    userId: string,
+    {
+      actions,
+      limit = 50,
+      from,
+      cursor,
+    }: { actions?: string[]; limit?: number; from?: string; cursor?: string } = {},
+  ) => {
+    const query = new URLSearchParams({ userId, limit: String(limit) });
+    if (actions?.length) query.set('action', actions.join(','));
+    if (from) query.set('from', from);
+    if (cursor) query.set('cursor', cursor);
+    return coreFetch<TeamAuditPage>(`/v1/team-audit-records?${query.toString()}`);
+  },
   /**
    * The people, a page at a time, newest first (core's own rows): a search and a
    * filter on top. An older core has no such route (404); the page then falls back
