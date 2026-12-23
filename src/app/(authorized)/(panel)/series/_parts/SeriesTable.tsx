@@ -96,10 +96,12 @@ const COLUMNS: DataListColumn<SeriesRow>[] = [
 
 /**
  * Whether the row's name can be hidden, or shown again: a name core has taken off is neither, and
- * one gone with its account does not come back even where the Series hid it.
+ * one gone with its account does not come back even where the Series hid it. A team is nobody core
+ * could find in the other rounds: its name is hidden in its own result.
  */
 const nameable = (row: SeriesRow) =>
   Boolean(row.entrantId) &&
+  row.kind !== 'team' &&
   row.nameState !== 'erased' &&
   (row.nameHiddenInSeries || row.nameState === 'shown');
 

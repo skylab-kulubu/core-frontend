@@ -52,6 +52,8 @@ export type SeriesRow = {
   rank: number;
   /** The person's latest Entrant, which `hideName` takes; absent from an older core. */
   entrantId?: string;
+  /** `team`, or a person; absent from an older core. */
+  kind?: string;
   displayName: string;
   /** `shown`, `erased` or `hidden`, as in a published result. */
   nameState: string;

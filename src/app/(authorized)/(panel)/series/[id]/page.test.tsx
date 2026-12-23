@@ -166,6 +166,30 @@ describe('Its table', () => {
       expect(screen.queryByRole('button', { name: 'Adı gizli yarışmacı: eylemler' })).toBeNull();
     });
 
+    it('is not offered for a team; a row without its kind is a person', async () => {
+      api.get.mockResolvedValue(seriesFixture({ can: HIDER }));
+      const row = (entrantId: string, displayName: string, kind?: string) => ({
+        ...ada,
+        entrantId,
+        displayName,
+        kind,
+      });
+      api.leaderboard.mockResolvedValue(
+        seriesTable({
+          rows: [
+            row('n1', 'Ada Lovelace'),
+            row('n2', 'Grace Hopper', 'individual'),
+            row('n3', 'Kediler', 'team'),
+          ],
+        }),
+      );
+      render(<SeriesPage />);
+      await menuOf('Ada Lovelace');
+      await menuOf('Grace Hopper');
+      expect(screen.getByText('Kediler')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Kediler: eylemler' })).toBeNull();
+    });
+
     it('is not shown again for a deleted account', async () => {
       api.get.mockResolvedValue(seriesFixture({ can: HIDER }));
       const [first] = table(false).rows;
