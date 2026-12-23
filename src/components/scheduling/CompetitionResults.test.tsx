@@ -442,7 +442,7 @@ describe('publishing a competition’s result', () => {
   });
 
   it.each([
-    ['who may only read', published, false],
+    ['who may only read', { ...published, can: { publish: false } }, false],
     ['a cancelled competition', { ...published, status: 'cancelled' as const }, true],
   ])('only says whether it is public: %s', async (_, one, canManage) => {
     shown(one);
