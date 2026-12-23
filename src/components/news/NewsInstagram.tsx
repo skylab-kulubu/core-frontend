@@ -417,9 +417,8 @@ function InstagramLink({ target, slug }: { target: string; slug: string }) {
       </label>
       <AliasHint id={hintId} hint={hint} />
       {hint?.blocks && alias.trim() === aliasOfSlug(slug) ? (
-        <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
-          Bu kaydın linkini başka biri açmış olabilir: {publicShortUrl(alias.trim())}
-        </p>
+        // Never the address itself: core counts a deleted link's name and an old one as taken too
+        <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>Başka bir ad yaz.</p>
       ) : null}
       <SaveButton pending={creating} disabled={!alias.trim() || hint?.blocks}>
         <Link2 aria-hidden />

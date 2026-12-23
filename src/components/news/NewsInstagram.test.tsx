@@ -136,16 +136,19 @@ describe('the Short link', () => {
     expect(urls.create).toHaveBeenCalledTimes(1);
   });
 
-  it('takes another name when the slug is in use', async () => {
+  // The name may be a deleted link's or another page's: its address is not this News's to share
+  it('takes another name when the slug is in use, and never shows that address', async () => {
     urls.availability.mockImplementation((alias) =>
       Promise.resolve({ alias, available: alias !== 'bahar', reason: 'taken' }),
     );
     const user = open();
-    expect(
-      await screen.findByText(
-        'Bu kaydın linkini başka biri açmış olabilir: https://skyl.app/bahar',
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/^Bu ad kullanılıyor/)).toBeInTheDocument();
+    expect(screen.getByText('Başka bir ad yaz.')).toBeInTheDocument();
+    const drawer = screen.getByRole('dialog', { name: 'Instagram için hazırla' });
+    expect(drawer).not.toHaveTextContent('skyl.app');
+    for (const field of within(drawer).getAllByRole<HTMLInputElement>('textbox')) {
+      expect(field.value).not.toContain('skyl.app');
+    }
     expect(await make()).toBeDisabled();
     await user.type(screen.getByLabelText('Kısa ad'), '-ig');
     await waitFor(async () => expect(await make()).toBeEnabled());
