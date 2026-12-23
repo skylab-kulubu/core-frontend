@@ -128,9 +128,10 @@ export type CompetitionMove = 'open' | 'start' | 'close' | 'reopen';
 
 export const competitionsApi = {
   /** `inactive`: the archived ones alone (who may archive restores them from there). */
-  listByEvent: (eventId: string, lifecycle?: 'inactive') =>
+  listByEvent: (eventId: string, lifecycle?: 'inactive', init?: RequestInit) =>
     coreFetch<Competition[]>(
       `/v1/events/${encodeURIComponent(eventId)}/competitions${lifecycle ? `?lifecycle=${lifecycle}` : ''}`,
+      init,
     ),
   /**
    * A draft in the Event from a Competition of any Event the caller manages, its stages with it.

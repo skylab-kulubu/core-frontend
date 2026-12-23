@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '@skylab-kulubu/skylcn-ui';
+import { Button, useToast } from '@skylab-kulubu/skylcn-ui';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
@@ -29,6 +29,8 @@ import { eventDecision } from '@/lib/use-app-can';
 /** Events looked into at a time: core lists the Competitions of one Event per request. */
 const PAGE = 24;
 const TOGETHER = 6;
+/** How long one Event may keep the others waiting, in milliseconds. */
+const PATIENCE = 8_000;
 
 const folded = (text: string) => text.trim().toLocaleLowerCase('tr-TR');
 
@@ -37,9 +39,13 @@ function copyProblem(err: unknown): string {
   if (err instanceof ProblemError && err.code === 'competition_conflict') {
     return 'Yarışma kopyalanamadı. Yeniden dene.';
   }
+  if (err instanceof ProblemError && err.code === 'event_cancelled') {
+    return 'Bu etkinlik iptal edilmiş; yarışma eklenemez.';
+  }
   return coreProblemMessage(err, 'Yarışma kopyalanamadı', {
     403: 'Bu yarışmayı kopyalama yetkin yok.',
-    404: 'Kaynak yarışma bulunamadı; arşivlenmiş olabilir.',
+    // core does not say which of the two
+    404: 'Etkinlik ya da kaynak yarışma bulunamadı; arşivlenmiş olabilir.',
   });
 }
 
@@ -92,12 +98,20 @@ function useSourceEvents(query: string) {
     next.forEach((event) => asked.current.add(event.id));
     void Promise.all(
       next.map(async ({ id }): Promise<[string, Competition[] | 'failed']> => {
+        // One that does not answer is left out like one that fails: the rest goes on
+        const patience = new AbortController();
+        const timer = window.setTimeout(() => patience.abort(), PATIENCE);
         try {
-          return [id, await competitionsApi.listByEvent(id)];
+          return [
+            id,
+            await competitionsApi.listByEvent(id, undefined, { signal: patience.signal }),
+          ];
         } catch (err) {
           // Not the reader's after all: nothing to copy there
           const none = err instanceof ProblemError && (err.status === 403 || err.status === 404);
           return [id, none ? [] : 'failed'];
+        } finally {
+          window.clearTimeout(timer);
         }
       }),
     ).then((answers) => {
@@ -130,6 +144,7 @@ function CompetitionCopyDrawer({
   onClose,
   idFor,
   onCopied,
+  onRefused,
 }: {
   eventId: string;
   open: boolean;
@@ -142,8 +157,12 @@ function CompetitionCopyDrawer({
     get: (sourceId: string, name: string) => string;
     drop: (sourceId: string, name: string) => void;
   };
-  onCopied: (copy: Competition) => void;
+  /** `here`: the drawer is still open, so the copy may be shown. */
+  onCopied: (copy: Competition, here: boolean) => void;
+  /** Reads the Event's Competitions again: the answer may have been lost after core copied. */
+  onRefused: () => Promise<unknown>;
 }) {
+  const { add } = useToast();
   const [query, setQuery] = useState('');
   const sources = useSourceEvents(query);
   const [from, setFrom] = useState<{ event: CoreEvent; competitions: Competition[] } | null>(null);
@@ -154,6 +173,14 @@ function CompetitionCopyDrawer({
   const [saving, setSaving] = useState(false);
   // A second click before the first answer is the same request
   const running = useRef(false);
+  // An answer that comes after the drawer was left is said in a toast
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = !open;
+    return () => {
+      left.current = true;
+    };
+  }, [open]);
   const step = useRef<HTMLDivElement>(null);
   const group = useId();
   const source = from?.competitions.find((row) => row.id === sourceId) ?? null;
@@ -192,14 +219,27 @@ function CompetitionCopyDrawer({
         ...(named === source.name ? {} : { name: named }),
       });
       idFor.drop(source.id, named);
-      onClose();
-      onCopied(copy);
+      const here = !left.current;
+      if (here) onClose();
+      onCopied(copy, here);
     } catch (err) {
       // That id is another Competition's: the next try takes a new one
       if (err instanceof ProblemError && err.code === 'competition_conflict') {
         idFor.drop(source.id, named);
       }
-      setError(copyProblem(err));
+      const why = copyProblem(err);
+      // The list first, then why
+      await onRefused();
+      if (left.current) {
+        add({
+          title: `"${named}" kopyalanamadı`,
+          description: why,
+          type: 'error',
+          priority: 'high',
+        });
+      } else {
+        setError(why);
+      }
     } finally {
       running.current = false;
       setSaving(false);
@@ -207,14 +247,7 @@ function CompetitionCopyDrawer({
   }
 
   return (
-    <Drawer
-      open={open}
-      onClose={() => {
-        if (!saving) onClose();
-      }}
-      title="Yarışma kopyala"
-      dirty={!saving && typed !== null}
-    >
+    <Drawer open={open} onClose={onClose} title="Yarışma kopyala" dirty={!saving && typed !== null}>
       <div ref={step}>
         {from ? (
           <form
@@ -325,7 +358,7 @@ function CompetitionCopyDrawer({
                 {sources.failed ? (
                   <div className="flex flex-wrap items-center gap-2">
                     <p role="alert" className="text-destructive text-sm">
-                      Bazı etkinlikler yüklenemedi.
+                      Bazı etkinliklere bakılamadı.
                     </p>
                     <Button
                       className={BUTTON_TEXT}
@@ -367,10 +400,12 @@ export function useCompetitionCopy({
   eventId,
   canManage,
   onCopied,
+  onRefused,
 }: {
   eventId: string;
   canManage: boolean;
-  onCopied: (copy: Competition) => void;
+  onCopied: (copy: Competition, here: boolean) => void;
+  onRefused: () => Promise<unknown>;
 }) {
   const notify = useNotify();
   const capabilities = useCapabilities();
@@ -407,9 +442,10 @@ export function useCompetitionCopy({
         open={open}
         onClose={() => setOpen(false)}
         idFor={idFor}
-        onCopied={(copy) => {
+        onRefused={onRefused}
+        onCopied={(copy, here) => {
           notify.success(`"${copy.name}" taslak olarak eklendi`);
-          onCopied(copy);
+          onCopied(copy, here);
         }}
       />
     ) : null,

@@ -4,14 +4,18 @@ import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
+import { eventsApi } from '@/lib/api/events';
 import { competitionsApi } from '@/lib/api/competitions';
 
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
+jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', groups: [] } }) }));
+jest.mock('@/lib/api/events', () => ({ eventsApi: { list: jest.fn() } }));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: {
     listByEvent: jest.fn(),
     create: jest.fn(),
+    copy: jest.fn(),
     update: jest.fn(),
     move: jest.fn(),
     cancel: jest.fn(),
@@ -96,6 +100,43 @@ describe('CompetitionBoard', () => {
     render(<CompetitionBoard eventId="e1" canManage />);
     await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
     expect(await screen.findByRole('menuitem', { name: 'Yarışma kopyala…' })).toBeInTheDocument();
+  });
+
+  it('shows a copy whose answer was lost, once the list is read again', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      otherTeams: { can: { 'competition.manage': true } },
+      features: { competitionCopy: true },
+    });
+    (eventsApi.list as jest.Mock).mockResolvedValue([
+      { id: 'e0', name: 'Hafta 1', ownerTeam: 'GECEKODU' },
+    ]);
+    let copied = false;
+    api.listByEvent.mockImplementation((id) =>
+      Promise.resolve(
+        id === 'e0'
+          ? [{ ...competition, id: 'c0', eventId: 'e0' }]
+          : copied
+            ? [competition, { ...competition, id: 'c2', name: 'Kopya', status: 'draft' as const }]
+            : [competition],
+      ),
+    );
+    api.copy.mockImplementation(() => {
+      copied = true;
+      return Promise.reject(new TypeError('Failed to fetch'));
+    });
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Yarışma kopyala…' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Yarışma kopyala' });
+    await user.click(await within(drawer).findByRole('button', { name: /Hafta 1/ }));
+    await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
+    expect(await within(drawer).findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText('Kopya')).toBeInTheDocument();
+    // The one on screen stays there
+    expect(
+      screen.getByRole('heading', { name: 'Kod yarışı', level: 2, hidden: true }),
+    ).toBeInTheDocument();
   });
 
   it('creates a competition from its name', async () => {

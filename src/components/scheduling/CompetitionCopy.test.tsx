@@ -19,6 +19,7 @@ jest.mock('@/lib/api/competitions', () => ({
 const api = competitionsApi as jest.Mocked<typeof competitionsApi>;
 const listEvents = eventsApi.list as jest.Mock;
 const onCopied = jest.fn();
+const onRefused = jest.fn();
 
 const event = (id: string, name: string, month: number, ownerTeam = 'WEBLAB') => ({
   id,
@@ -35,7 +36,7 @@ const lists: Record<string, unknown> = {
 };
 
 function Harness({ canManage = true }: { canManage?: boolean }) {
-  const copying = useCompetitionCopy({ eventId: 'e1', canManage, onCopied });
+  const copying = useCompetitionCopy({ eventId: 'e1', canManage, onCopied, onRefused });
   return (
     <>
       {copying.offered ? (
@@ -97,7 +98,7 @@ it('lists the Events the reader manages that have a competition, newest first, a
   expect(within(drawer).getByText(/2026 · 1 yarışma$/)).toBeInTheDocument();
   expect(within(drawer).queryByText('Söyleşi')).not.toBeInTheDocument();
   // Another team's: neither shown nor asked for
-  expect(api.listByEvent).not.toHaveBeenCalledWith('baska');
+  expect(api.listByEvent.mock.calls.map(([id]) => id)).not.toContain('baska');
   expect(listEvents).toHaveBeenCalledWith(undefined, undefined, { drafts: true });
 
   await user.type(within(drawer).getByRole('searchbox', { name: 'Etkinlik ara' }), 'IŞIK');
@@ -133,7 +134,7 @@ it('copies the chosen competition under a new name, all with the keyboard', asyn
     }),
   );
   await waitFor(() =>
-    expect(onCopied).toHaveBeenCalledWith(expect.objectContaining({ id: 'yeni' })),
+    expect(onCopied).toHaveBeenCalledWith(expect.objectContaining({ id: 'yeni' }), true),
   );
   await waitFor(() =>
     expect(screen.queryByRole('dialog', { name: 'Yarışma kopyala' })).not.toBeInTheDocument(),
@@ -186,9 +187,12 @@ it('sends the same id again when the answer was lost, also after closing', async
 });
 
 it.each([
-  [new ProblemError(404, 'x'), 'Kaynak yarışma bulunamadı; arşivlenmiş olabilir.'],
+  [new ProblemError(404, 'x'), 'Etkinlik ya da kaynak yarışma bulunamadı; arşivlenmiş olabilir.'],
   [new ProblemError(403, 'x'), 'Bu yarışmayı kopyalama yetkin yok.'],
-  [new ProblemError(409, 'x', { code: 'event_cancelled' }), 'Etkinlik iptal edilmiş.'],
+  [
+    new ProblemError(409, 'x', { code: 'event_cancelled' }),
+    'Bu etkinlik iptal edilmiş; yarışma eklenemez.',
+  ],
 ])('says why core refused (%#)', async (problem, text) => {
   const user = userEvent.setup();
   api.copy.mockRejectedValue(problem);
@@ -198,6 +202,8 @@ it.each([
   await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
   expect(await within(drawer).findByRole('alert')).toHaveTextContent(text);
   expect(onCopied).not.toHaveBeenCalled();
+  // The answer may be about a copy core made: the Event's list is read again
+  expect(onRefused).toHaveBeenCalledTimes(1);
 });
 
 it('makes a new id once the name or the source is another after a lost answer', async () => {
@@ -249,10 +255,10 @@ it('says the Events it could not look into and reads them again', async () => {
   api.listByEvent.mockRejectedValueOnce(new ProblemError(500, 'x'));
   render(<Harness />);
   const drawer = await openDrawer(user);
-  expect(await within(drawer).findByText('Bazı etkinlikler yüklenemedi.')).toBeInTheDocument();
+  expect(await within(drawer).findByText('Bazı etkinliklere bakılamadı.')).toBeInTheDocument();
   await user.click(within(drawer).getByRole('button', { name: 'Tekrar dene' }));
   await waitFor(() =>
-    expect(within(drawer).queryByText('Bazı etkinlikler yüklenemedi.')).not.toBeInTheDocument(),
+    expect(within(drawer).queryByText('Bazı etkinliklere bakılamadı.')).not.toBeInTheDocument(),
   );
   expect(within(drawer).getByText('Hafta 2')).toBeInTheDocument();
 });
@@ -272,4 +278,66 @@ it('looks into older Events only when asked', async () => {
   await user.click(within(drawer).getByRole('button', { name: 'Daha eski etkinlikler' }));
   expect(await within(drawer).findByText('Etkinlik 29')).toBeInTheDocument();
   expect(api.listByEvent).toHaveBeenCalledTimes(30);
+});
+
+it('goes on past an Event that does not answer', async () => {
+  const real = window.setTimeout;
+  const wait = jest
+    .spyOn(window, 'setTimeout')
+    .mockImplementation(((run: () => void, ms?: number) =>
+      real(run, ms === 8_000 ? 0 : ms)) as typeof window.setTimeout);
+  api.listByEvent.mockImplementation((id, _lifecycle, init) =>
+    id === 'hafta2'
+      ? new Promise((_answer, refuse) => {
+          init?.signal?.addEventListener('abort', () => refuse(new Error('aborted')));
+        })
+      : Promise.resolve(lists[id] as never),
+  );
+  try {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const drawer = await openDrawer(user);
+    expect(await within(drawer).findByText('Işık Kupası 1')).toBeInTheDocument();
+    expect(within(drawer).getByText('Bazı etkinliklere bakılamadı.')).toBeInTheDocument();
+    expect(within(drawer).queryByText('Hafta 2')).not.toBeInTheDocument();
+  } finally {
+    wait.mockRestore();
+  }
+});
+
+describe('left while it is copied', () => {
+  async function sendAndLeave() {
+    let settle: { resolve: (copy: never) => void; reject: (why: Error) => void };
+    api.copy.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        settle = { resolve, reject };
+      }),
+    );
+    const user = userEvent.setup();
+    render(<Harness />);
+    const drawer = await openDrawer(user);
+    await user.click(await within(drawer).findByRole('button', { name: /Işık Kupası 1/ }));
+    await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
+    expect(within(drawer).getByRole('button', { name: 'Kopyalanıyor…' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Yarışma kopyala' })).not.toBeInTheDocument(),
+    );
+    return settle!;
+  }
+
+  it('says the copy in a toast and does not open it', async () => {
+    const { resolve } = await sendAndLeave();
+    await act(async () => resolve(row('yeni', 'Algoritma yarışı', 'draft') as never));
+    expect(await screen.findByText('"Algoritma yarışı" taslak olarak eklendi')).toBeInTheDocument();
+    expect(onCopied).toHaveBeenCalledWith(expect.objectContaining({ id: 'yeni' }), false);
+  });
+
+  it('says why it failed in a toast', async () => {
+    const { reject } = await sendAndLeave();
+    await act(async () => reject(new ProblemError(403, 'x')));
+    expect(await screen.findByText('"Algoritma yarışı" kopyalanamadı')).toBeInTheDocument();
+    expect(screen.getByText('Bu yarışmayı kopyalama yetkin yok.')).toBeInTheDocument();
+    expect(onRefused).toHaveBeenCalledTimes(1);
+  });
 });

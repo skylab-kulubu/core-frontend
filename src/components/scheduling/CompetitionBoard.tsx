@@ -562,24 +562,27 @@ export function CompetitionBoard({
     void loadArchived();
   }, [loadArchived]);
 
+  const readList = useCallback(async () => {
+    const rows = await competitionsApi.listByEvent(eventId);
+    setCompetitions(rows);
+    setFailed(null);
+    const wanted = readOpen();
+    setOpenId((current) => {
+      const keep = current ?? wanted;
+      if (rows.some((row) => row.id === keep)) return keep;
+      // The one being played first, then one taking entrants, then the oldest
+      const by = (status: Competition['status']) => rows.find((row) => row.status === status);
+      return (by('running') ?? by('open') ?? rows[0])?.id ?? null;
+    });
+  }, [eventId]);
   const load = useCallback(async () => {
     try {
-      const rows = await competitionsApi.listByEvent(eventId);
-      setCompetitions(rows);
-      setFailed(null);
-      const wanted = readOpen();
-      setOpenId((current) => {
-        const keep = current ?? wanted;
-        if (rows.some((row) => row.id === keep)) return keep;
-        // The one being played first, then one taking entrants, then the oldest
-        const by = (status: Competition['status']) => rows.find((row) => row.status === status);
-        return (by('running') ?? by('open') ?? rows[0])?.id ?? null;
-      });
+      await readList();
     } catch (err) {
       setFailed(coreProblemMessage(err, 'Yarışmalar yüklenemedi'));
       setCompetitions([]);
     }
-  }, [eventId]);
+  }, [readList]);
 
   useEffect(() => {
     void load();
@@ -657,10 +660,14 @@ export function CompetitionBoard({
   const copying = useCompetitionCopy({
     eventId,
     canManage,
-    onCopied: (copy) => {
+    onCopied: (copy, here) => {
       setCompetitions((rows) => [...(rows ?? []).filter((row) => row.id !== copy.id), copy]);
-      pick(copy.id);
+      // Left meanwhile: what the reader went on with stays on screen
+      if (here) pick(copy.id);
+      else setOpenId((shown) => shown ?? copy.id);
     },
+    // What was read before stays when the list cannot be read either
+    onRefused: () => readList().catch(() => undefined),
   });
 
   const editable = canManage && current !== null && current.status !== 'cancelled';
