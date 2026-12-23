@@ -532,7 +532,7 @@ export function NewsEditor({
   onRefreshSites: (options?: {
     take?: boolean;
   }) => Promise<{ moved: boolean; pending: NewsVersion | null } | null>;
-  onFlash: (flash: string) => void;
+  onFlash: (flash: string | null) => void;
 }) {
   const notify = useNotify();
   const ids = useId();
@@ -763,7 +763,7 @@ export function NewsEditor({
    * was typed saved first; what cannot be saved stays on the page, beside the new answers.
    */
   async function sitesChanged(message?: string) {
-    if (message) onFlash(message);
+    onFlash(message ?? null);
     try {
       const read = await onRefreshSites();
       if (!read?.moved) return;
@@ -772,7 +772,8 @@ export function NewsEditor({
         return;
       }
     } catch {
-      // The answer itself went through: the sites are read again with the next one
+      // An answer that went through is shown already; one that did not says the page is old
+      if (message) onFlash('Yanıt kaydedilmedi, sitelerin güncel hâli de okunamadı.');
       return;
     }
     leaving.allowLeave();

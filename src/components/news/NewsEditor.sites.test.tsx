@@ -162,7 +162,7 @@ function outcomes(
   pending: NewsVersion,
   { answers, own = [], closed = [] }: { answers: string[]; own?: string[]; closed?: string[] },
 ): NewsSurfaceOutcome[] {
-  return pending.surfaces.map((surface) => {
+  return (pending.surfaces ?? []).map((surface) => {
     const canAnswer = answers.includes(surface);
     const request = pending.surfaceRequests?.find((row) => row.surface === surface);
     if (request) {
@@ -357,6 +357,17 @@ describe('The sites’ answers on the News', () => {
     await user.click(await screen.findByRole('button', { name: 'ARTLAB: kabul et' }));
     expect(await screen.findByText('Kabul etti')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // Refused as old, and not read either: the page does not claim to be up to date
+    (newsApi.declineForSite as jest.Mock).mockRejectedValue(
+      new ProblemError(409, 'x', { code: 'news_version_changed' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'ARTLAB: geri çevir' }));
+    const question = await screen.findByRole('alertdialog');
+    await user.type(within(question).getByLabelText('Gerekçe'), 'Konu dışı');
+    await user.click(within(question).getByRole('button', { name: 'Geri çevir' }));
+    expect(
+      await screen.findByText('Yanıt kaydedilmedi, sitelerin güncel hâli de okunamadı.'),
+    ).toBeInTheDocument();
   });
 
   it('YK accepts for a site nobody asked, and it is no longer left out', async () => {
