@@ -8,7 +8,7 @@ import { showsEvents, type SidebarNavigationContext } from '@/lib/navigation/sid
 import { pendingRequestCount, showsAccessRequests } from '@/lib/access-requests';
 import { pendingReviewCount, showsAccessReviews } from '@/lib/access-reviews';
 import { showsManagementTerms } from '@/lib/management-terms';
-import { newsCapabilities, showsHealth, showsNews, showsQueue } from '@/lib/news-ui';
+import { newsCapabilities, showsHealth, showsNews, showsQueue, showsSites } from '@/lib/news-ui';
 import { knowsSeries, worksWithSeries } from '@/lib/series-view';
 import { siteEditLinks } from '@/lib/site-edit-links';
 import { readsClubOverview, workspaceTeams } from '@/lib/team-workspace';
@@ -45,8 +45,9 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   const seriesVisible = worksWithSeries(capabilities);
   // Haberler ve duyurular only once core says the switch is on and the person has News to do
   const newsVisible = showsNews(newsCapabilities(capabilities));
-  // Onay bekleyenler and Yayın durumu: who decides or reads them (Ctrl+K)
+  // Onay bekleyenler, Sitemiz and Yayın durumu: who decides or reads them (Ctrl+K)
   const newsQueueVisible = showsQueue(newsCapabilities(capabilities));
+  const newsSitesVisible = showsSites(newsCapabilities(capabilities));
   const newsHealthVisible = showsHealth(newsCapabilities(capabilities));
   // Dönem devri only once core says the person reads Groups or leads a Team
   const managementTermsVisible = showsManagementTerms(capabilities);
@@ -125,6 +126,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       seriesVisible,
       newsVisible,
       newsQueueVisible,
+      newsSitesVisible,
       newsHealthVisible,
       editSites,
       settled,
@@ -148,6 +150,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       seriesVisible,
       newsVisible,
       newsQueueVisible,
+      newsSitesVisible,
       newsHealthVisible,
       editSites,
       settled,

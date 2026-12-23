@@ -95,6 +95,20 @@ export type NewsContent = {
   email?: NewsEmail | null;
 };
 
+/** Where a site's answer to a version stands (core docs/news-workflow.md "Another Team's site"). */
+export type NewsSurfaceRequestState = 'waiting' | 'accepted' | 'declined' | 'dropped' | 'removed';
+
+/** Another Team's site a version asks for, and its Leaders' answer. */
+export type NewsSurfaceRequest = {
+  surface: string;
+  state: NewsSurfaceRequestState;
+  askedAt: string;
+  teamId?: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  note?: string;
+};
+
 export type NewsVersion = NewsContent & {
   id: string;
   newsId: string;
@@ -124,6 +138,8 @@ export type NewsVersion = NewsContent & {
   publishedAt?: string;
   /** The scheduler ended its featuring. */
   featuredEndedAt?: string;
+  /** The other Teams' sites it asks for: on the waiting version alone; newer core only. */
+  surfaceRequests?: NewsSurfaceRequest[];
 };
 
 /** What core's `can` says the caller may do with the News now: a hint for the buttons. */
@@ -361,15 +377,72 @@ export type NewsPreview = {
   credits: string;
 };
 
+/** A version another Team's site is asked to show, as that site's Leaders see it. */
+export type NewsSiteRequest = {
+  newsId: string;
+  versionId: string;
+  versionNumber: number;
+  kind: NewsKind;
+  title: string;
+  summary: string;
+  /** Null for the club's. */
+  ownerTeam: NewsTeamRef | null;
+  site: NewsSurface;
+  state: NewsSurfaceRequestState;
+  askedAt: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  note?: string;
+  /** The News is on the site now; this version would replace it. */
+  onSite: boolean;
+  /** The caller accepts and declines; DK only reads. */
+  canAnswer: boolean;
+};
+
+/** GET /v1/news/surface-requests: the longest waiting first, at most 200. */
+export type NewsSiteRequestList = { items: NewsSiteRequest[]; people?: NewsPeople };
+
+/** A News on a Team's site, or approved to be. */
+export type NewsSiteItem = {
+  newsId: string;
+  kind: NewsKind;
+  title: string;
+  slug?: string;
+  ownerTeam: NewsTeamRef | null;
+  live: boolean;
+  publishedAt?: string;
+  /** A version approved for later brings it there, or changes it there. */
+  scheduledAt?: string;
+  pinnedUntil?: string;
+};
+
+/** GET /v1/news/sites/{surface}. */
+export type NewsSitePage = {
+  site: NewsSurface;
+  items: NewsSiteItem[];
+  /** The site's pinned News, whatever page they are on. */
+  pinned: {
+    limit: number;
+    items: Array<{ id: string; kind: NewsKind; title: string; slug: string; pinnedUntil: string }>;
+  };
+  canManage: boolean;
+  nextCursor: string | null;
+};
+
 /** The capabilities' `news` field (core docs/news-workflow.md "Capabilities"). */
 export type NewsCapabilities = {
   mode: 'off' | 'on';
-  writableTeams: Array<NewsTeamRef & { basis: 'leader' | 'member' }>;
+  /** `surfaces`: the keys the Team's News targets without asking (newer core only). */
+  writableTeams: Array<NewsTeamRef & { basis: 'leader' | 'member'; surfaces?: string[] }>;
   reviewTeams: NewsTeamRef[];
   canApprove: boolean;
   canManage: boolean;
   canReadAll: boolean;
   surfaces: NewsSurface[];
+  /** The Teams' sites a News may ask for; an older core leaves it out. */
+  requestableSurfaces?: NewsSurface[];
+  /** The Teams' sites the person answers for: every one for YK, those they lead for a Leader. */
+  sites?: NewsSurface[];
   /**
    * News e-mails (NEWS_MAIL); an older core leaves it out. `summary` false: a summary goes as
    * the whole text.
@@ -490,6 +563,10 @@ function audienceQuery(audience: NewsEmailAudience): string {
 }
 
 const base = (id: string) => `/v1/news/${encodeURIComponent(id)}`;
+const requestOf = (id: string, surface: string) =>
+  `${base(id)}/surface-requests/${encodeURIComponent(surface)}`;
+const onSurface = (id: string, surface: string) =>
+  `${base(id)}/surfaces/${encodeURIComponent(surface)}`;
 /** The revision a write names: core's strong entity tag. */
 const ifMatch = (revision: number) => ({ 'If-Match': `"${revision}"` });
 
@@ -582,6 +659,35 @@ export const newsApi = {
   featured: () => coreFetch<NewsFeaturedList>('/v1/news/featured', { cache: 'no-store' }),
   /** Every surface by key and name, those the person may not target included. */
   surfaces: () => coreFetch<NewsSurfaceList>('/v1/news/surfaces'),
+  /** What the person's sites are asked while the versions wait for YK, answered ones too. */
+  siteRequests: () =>
+    coreFetch<NewsSiteRequestList>('/v1/news/surface-requests', { cache: 'no-store' }),
+  /** The version asked, for the site's Leaders: they may not read the News itself. */
+  siteRequestPreview: (id: string, surface: string) =>
+    coreFetch<NewsPreview>(`${requestOf(id, surface)}/preview`, { cache: 'no-store' }),
+  acceptForSite: (id: string, surface: string, versionId: string) =>
+    post<NewsSiteRequest>(`${requestOf(id, surface)}/accept`, { versionId }),
+  declineForSite: (id: string, surface: string, versionId: string, note: string) =>
+    post<NewsSiteRequest>(`${requestOf(id, surface)}/decline`, { versionId, note }),
+  /** The News on a Team's site and those approved to be, the latest change first. */
+  siteNews: (surface: string, cursor?: string) =>
+    coreFetch<NewsSitePage>(
+      `/v1/news/sites/${encodeURIComponent(surface)}?limit=100${
+        cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
+      }`,
+      { cache: 'no-store' },
+    ),
+  /** Off that one site at once, without approval; the News stays where else it is. */
+  removeFromSite: (id: string, surface: string, note?: string) =>
+    post<void>(`${onSurface(id, surface)}/remove`, note ? { note } : {}),
+  /** Keeps it at the top of the site until then, or moves the end. */
+  pinOnSite: (id: string, surface: string, until: string) =>
+    coreFetch<void>(`${onSurface(id, surface)}/pin`, {
+      method: 'PUT',
+      body: JSON.stringify({ until }),
+    }),
+  unpinOnSite: (id: string, surface: string) =>
+    coreFetch<void>(`${onSurface(id, surface)}/pin`, { method: 'DELETE' }),
   /** The latest consistency check's report (YK, DK). */
   consistencyReport: () =>
     coreFetch<NewsConsistencyReport>('/v1/news/consistency-check', { cache: 'no-store' }),

@@ -57,8 +57,10 @@ import {
 import { NewsFeaturedCount } from '@/components/news/NewsFeaturedCount';
 import { NewsInstagramDrawer } from '@/components/news/NewsInstagram';
 import { NewsLinksField } from '@/components/news/NewsLinksField';
+import { NoteField } from '@/components/news/NewsNoteField';
 import { NewsPreview, type NewsPreviewData } from '@/components/news/NewsPreview';
 import { NewsRemoveImageFields } from '@/components/news/NewsRemoveImageFields';
+import { NewsSiteRequests } from '@/components/news/NewsSiteRequests';
 import { RichTextEditor } from '@/components/news/RichTextEditor';
 import { useNewsOptions } from '@/components/news/use-news-options';
 import { useSurfaceRegister } from '@/components/news/use-surface-register';
@@ -66,6 +68,7 @@ import {
   newsApi,
   type NewsCapabilities,
   type NewsKind,
+  type NewsSurfaceRequest,
   type NewsVersion,
   type NewsView,
   type NewsWarning,
@@ -112,11 +115,17 @@ import {
 import {
   KIND_LABEL,
   NEWS_STATUS,
+  asksSite,
+  droppedSitesText,
   isStaleNews,
+  leavesAtApproval,
   newsProblemMessage,
   personName,
   removableImages,
+  siteRequestReason,
   surfaceNamer,
+  surfaceOptions,
+  surfaceStanding,
   teamLabel,
   viewStatuses,
 } from '@/lib/news-ui';
@@ -220,25 +229,77 @@ export function submitted(answer: NewsView, before: NewsView | null): string {
   return answer.pending?.state === 'leader_review' ? 'Lidere sunuldu' : 'Onaya sunuldu';
 }
 
+/** What the approval does with a Team's site, under its name in YK's question. */
+function siteStandingText(
+  key: string,
+  requests: readonly NewsSurfaceRequest[],
+  news: NewsCapabilities,
+  ownerTeamId: string | null,
+): { text: string; leaves: boolean } | null {
+  const standing = surfaceStanding(key, requests, news, ownerTeamId);
+  if (!standing) return null;
+  const request = requests.find((row) => row.surface === key);
+  const reason = request ? siteRequestReason(request) : null;
+  const text = {
+    accepted: 'Site kabul etti.',
+    waiting: 'Siteden yanıt bekleniyor. Şimdi onaylarsan burada yayımlanmaz.',
+    declined: `Site geri çevirdi${reason ? ` (${reason})` : ''}. Onaylarsan burada yayımlanmaz.`,
+    unasked: 'Bu siteye sorulmadı, karar senin.',
+  }[standing];
+  return { text, leaves: leavesAtApproval(standing) };
+}
+
 /**
  * YK's terms in the approval: the surfaces asked for (narrowed, never widened), the time and the
- * featuring; what changed goes with the approval, what did not stays as written.
+ * featuring; what changed goes with the approval, what did not stays as written. A Team's site
+ * says what it answered, read again as the question opens: core leaves out one that did not accept.
  */
 function ApprovalFields({
   asked,
+  requests: known,
+  versionId,
+  news,
+  ownerTeamId,
   surfaceName,
   featuring,
   newsId,
   onChange,
 }: {
   asked: ApprovalTerms;
+  /** The sites' answers as the page has them. */
+  requests: NewsSurfaceRequest[];
+  versionId: string;
+  news: NewsCapabilities;
+  ownerTeamId: string | null;
   surfaceName: (key: string) => string;
   featuring: boolean;
   /** The record decided: its own featuring is not counted against the limit. */
   newsId: string;
   onChange: (terms: ApprovalTerms) => void;
 }) {
+  const ids = useId();
   const [terms, setTerms] = useState<ApprovalTerms>(asked);
+  const [requests, setRequests] = useState(known);
+  const asks = known.length > 0;
+  useEffect(() => {
+    if (!asks) return undefined;
+    let cancelled = false;
+    newsApi.get(newsId).then(
+      ({ pending }) => {
+        // Another version waits now: core refuses the approval and the page opens anew
+        if (!cancelled && pending?.id === versionId) setRequests(pending.surfaceRequests ?? []);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [asks, newsId, versionId]);
+  const standings = new Map(
+    asked.surfaces.map((key) => [key, siteStandingText(key, requests, news, ownerTeamId)]),
+  );
+  const noneLeft =
+    terms.surfaces.length > 0 && terms.surfaces.every((key) => standings.get(key)?.leaves);
   const set = (change: Partial<ApprovalTerms>) => {
     const next = { ...terms, ...change };
     setTerms(next);
@@ -250,21 +311,40 @@ function ApprovalFields({
     <div className="space-y-3">
       <fieldset className="space-y-1.5">
         <legend className="text-muted-foreground mb-1 text-[13px]/5 font-medium">Yayın yeri</legend>
-        {asked.surfaces.map((key) => (
-          <label key={key} className="text-secondary-foreground flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={terms.surfaces.includes(key)}
-              onCheckedChange={(checked) =>
-                set({
-                  surfaces: checked
-                    ? asked.surfaces.filter((k) => k === key || terms.surfaces.includes(k))
-                    : terms.surfaces.filter((k) => k !== key),
-                })
-              }
-            />
-            {nameOf(key)}
-          </label>
-        ))}
+        {asked.surfaces.map((key) => {
+          const standing = standings.get(key);
+          return (
+            <div key={key}>
+              <label className="text-secondary-foreground flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={terms.surfaces.includes(key)}
+                  aria-describedby={standing ? `${ids}-${key}` : undefined}
+                  onCheckedChange={(checked) =>
+                    set({
+                      surfaces: checked
+                        ? asked.surfaces.filter((k) => k === key || terms.surfaces.includes(k))
+                        : terms.surfaces.filter((k) => k !== key),
+                    })
+                  }
+                />
+                {nameOf(key)}
+              </label>
+              {standing ? (
+                <p
+                  id={`${ids}-${key}`}
+                  className={`pl-6 break-words ${standing.leaves ? 'text-warning' : 'text-subtle-foreground'} ${TEXT_SECONDARY}`}
+                >
+                  {standing.text}
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
+        {noneLeft ? (
+          <p className={`text-warning ${TEXT_SECONDARY}`}>
+            Seçili sitelerin hiçbiri kabul etmedi; bu hâliyle onaylanamaz.
+          </p>
+        ) : null}
       </fieldset>
       <DatePicker
         label="Yayın zamanı"
@@ -290,30 +370,6 @@ function ApprovalFields({
         </>
       ) : null}
     </div>
-  );
-}
-
-/** A note the decision asks for, kept in a ref by the question that shows it. */
-function NoteField({
-  label,
-  onChange,
-  required,
-}: {
-  label: string;
-  onChange: (value: string) => void;
-  required?: boolean;
-}) {
-  const id = useId();
-  return (
-    <label htmlFor={id} className="block space-y-1">
-      <FieldLabel>{required ? label : `${label} (isteğe bağlı)`}</FieldLabel>
-      <TextArea
-        id={id}
-        rows={3}
-        maxLength={NEWS_LIMITS.changeNote}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
   );
 }
 
@@ -499,8 +555,8 @@ export function NewsEditor({
   const options = useNewsOptions(news);
   const register = useSurfaceRegister();
   const surfaceName = useMemo(
-    () => surfaceNamer(news.surfaces, register),
-    [news.surfaces, register],
+    () => surfaceNamer(news.surfaces, news.requestableSurfaces, news.sites, register),
+    [news.surfaces, news.requestableSurfaces, news.sites, register],
   );
   // "Görseli kaldır" (YK, ADMIN): every image the record's versions name
   const removable = useMemo(() => (view?.can?.removeMedia ? removableImages(view) : []), [view]);
@@ -685,6 +741,13 @@ export function NewsEditor({
     return () => window.clearTimeout(timer);
   }, [payload, ownerTeamId, editable, stopped, acting, persist]);
 
+  /** Opens the record anew after a change beside the draft, with what was typed saved first. */
+  async function reopen(message?: string) {
+    if (unsaved && !(await persist())) return;
+    leaving.allowLeave();
+    onReload(message);
+  }
+
   function update(change: Partial<NewsForm>) {
     setForm((current) => ({ ...current, ...change }));
     setActionError(null);
@@ -852,6 +915,10 @@ export function NewsEditor({
           {action === 'approve' ? (
             <ApprovalFields
               asked={asked}
+              requests={pending.surfaceRequests ?? []}
+              versionId={pending.id}
+              news={news}
+              ownerTeamId={view.ownerTeamId}
               surfaceName={surfaceName}
               featuring={news.canApprove}
               newsId={view.id}
@@ -899,6 +966,8 @@ export function NewsEditor({
         if (action === 'forward' && email && passed.email.problem)
           throw new EmailNotReady(passed.email.problem);
         let done = questions.done;
+        // Kept on the page: a toast is gone before the sites left out are read
+        let left: string | undefined;
         try {
           await quietly(async () => {
             if (action === 'approve') {
@@ -910,6 +979,10 @@ export function NewsEditor({
               });
               if (approved.warnings?.some((warning) => warning.code === 'news_email_off'))
                 done = 'Onaylandı; e-posta gönderimi kapalı olduğu için e-posta gitmeyecek';
+              const dropped = approved.warnings?.find(
+                (warning) => warning.code === 'news_surfaces_dropped',
+              );
+              if (dropped) left = droppedSitesText(dropped, terms.surfaces, surfaceName);
             } else if (action === 'forward') {
               const { audience } = passed.email;
               if (audience) {
@@ -938,7 +1011,7 @@ export function NewsEditor({
         }
         leaving.allowLeave();
         notify.success(done);
-        onReload();
+        onReload(left);
       },
       failure: (err) =>
         err === NOTE_MISSING
@@ -1240,11 +1313,12 @@ export function NewsEditor({
   const leaderDecision = Boolean(can.forward && pending?.state === 'leader_review');
   const missingAlt = galleryWithoutAlt(form);
   const selectedSurfaces = form.surfaces;
+  const listedSurfaces = surfaceOptions(news);
   const surfaceChoices = [
-    ...news.surfaces,
+    ...listedSurfaces,
     ...selectedSurfaces
-      .filter((key) => !news.surfaces.some((surface) => surface.key === key))
-      .map((key) => ({ key, name: key })),
+      .filter((key) => !listedSurfaces.some((surface) => surface.key === key))
+      .map((key) => ({ key, name: surfaceName(key) })),
   ];
   // The Teams a new record is written for: those the person writes for; YK and ADMIN
   // (news:manage) every Team besides (core's createAccess)
@@ -1502,6 +1576,15 @@ export function NewsEditor({
     />
   ) : null;
 
+  const siteRequests = view ? (
+    <NewsSiteRequests
+      view={view}
+      news={news}
+      surfaceName={surfaceName}
+      onReload={(message) => void reopen(message)}
+    />
+  ) : null;
+
   const previewPane = preview ? (
     preview.error ? (
       <p role="alert" className={`text-destructive ${TEXT_SECONDARY}`}>
@@ -1522,6 +1605,7 @@ export function NewsEditor({
         {statusRow}
         {notices}
         {decisionPanel ?? mailRequest}
+        {siteRequests}
         {sends}
         {previewPane ?? (
           <ReadOnlyPreview
@@ -1543,6 +1627,7 @@ export function NewsEditor({
       {statusRow}
       {notices}
       {view?.draft ? null : mailRequest}
+      {siteRequests}
       {sends}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-4">
@@ -1691,24 +1776,35 @@ export function NewsEditor({
               <legend className="text-muted-foreground mb-1 text-[13px]/5 font-medium">
                 Yayın yeri
               </legend>
-              {surfaceChoices.map((surface) => (
-                <label
-                  key={surface.key}
-                  className="text-secondary-foreground flex items-center gap-2 text-sm"
-                >
-                  <Checkbox
-                    checked={selectedSurfaces.includes(surface.key)}
-                    onCheckedChange={(checked) =>
-                      update({
-                        surfaces: checked
-                          ? [...selectedSurfaces, surface.key]
-                          : selectedSurfaces.filter((key) => key !== surface.key),
-                      })
-                    }
-                  />
-                  {surface.name}
-                </label>
-              ))}
+              {surfaceChoices.map((surface) => {
+                const asks = asksSite(surface.key, news, view ? view.ownerTeamId : ownerTeamId);
+                return (
+                  <div key={surface.key}>
+                    <label className="text-secondary-foreground flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={selectedSurfaces.includes(surface.key)}
+                        aria-describedby={asks ? `${ids}-asks-${surface.key}` : undefined}
+                        onCheckedChange={(checked) =>
+                          update({
+                            surfaces: checked
+                              ? [...selectedSurfaces, surface.key]
+                              : selectedSurfaces.filter((key) => key !== surface.key),
+                          })
+                        }
+                      />
+                      {surface.name}
+                    </label>
+                    {asks ? (
+                      <p
+                        id={`${ids}-asks-${surface.key}`}
+                        className={`text-subtle-foreground pl-6 ${TEXT_SECONDARY}`}
+                      >
+                        Ekibin Lideri kabul ederse yayımlanır.
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
               {!view && !selectedSurfaces.length ? (
                 <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
                   Seçmezsen ekibin siteleri, ana site ve SkyApp seçilir.

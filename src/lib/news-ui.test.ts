@@ -1,12 +1,25 @@
 import { ProblemError } from '@/lib/api/core';
-import type { NewsCapabilities, NewsSummary, NewsView } from '@/lib/api/news';
+import type {
+  NewsCapabilities,
+  NewsEvent,
+  NewsSiteRequest,
+  NewsSummary,
+  NewsSurfaceRequest,
+  NewsView,
+} from '@/lib/api/news';
 import {
+  NEWS_EVENT_LABEL,
+  asksSite,
+  asksSiteTodo,
   canCreateNews,
   diffValueText,
+  droppedSitesText,
   eventTone,
   featuredCountText,
   hasDraftOverLive,
   isOverdue,
+  leavesAtApproval,
+  leftSites,
   newsTabsFor,
   newsTodoRows,
   personName,
@@ -15,7 +28,13 @@ import {
   removableImages,
   showsHealth,
   showsQueue,
+  showsSiteRequests,
+  showsSites,
+  siteRequestReason,
+  siteTodoRow,
   surfaceNamer,
+  surfaceOptions,
+  surfaceStanding,
   todoViewsFor,
   waitedText,
   waitingSince,
@@ -384,5 +403,181 @@ describe('removable images', () => {
       { id: 'c', places: ['Kapak', 'Paylaşım görseli'] },
       { id: 'old', places: ['Galeri'] },
     ]);
+  });
+});
+
+describe('another Team’s site', () => {
+  const ARTLAB = { key: 'artlab', name: 'ARTLAB' };
+  const ARGE = { key: 'arge', name: 'AR-GE' };
+  const ANA = { key: 'ana-site', name: 'Ana site' };
+  const leads: NewsCapabilities = {
+    ...OFF,
+    writableTeams: [{ ...TEAM, basis: 'leader', surfaces: ['ana-site', 'artlab'] }],
+    reviewTeams: [TEAM],
+    surfaces: [ANA, ARTLAB],
+    requestableSurfaces: [ARTLAB, ARGE],
+    sites: [ARTLAB],
+  };
+  const yk: NewsCapabilities = {
+    ...OFF,
+    canApprove: true,
+    canManage: true,
+    canReadAll: true,
+    surfaces: [ANA, ARTLAB, ARGE],
+    requestableSurfaces: [],
+    sites: [ARTLAB, ARGE],
+  };
+  const labels = (news: NewsCapabilities) => newsTabsFor(news).map((tab) => tab.label);
+
+  it('opens the queue and the site to who answers for one; DK reads the requests; an older core has none', () => {
+    expect(labels(leads)).toEqual(['Haberler', 'Duyurular', 'Onay bekleyenler', 'Sitemiz']);
+    expect(labels(yk)).toContain('Ekip siteleri');
+    const onlySite = { ...OFF, sites: [ARTLAB] };
+    expect([showsNews(onlySite), showsQueue(onlySite), showsSites(onlySite)]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    const dk = { ...OFF, canReadAll: true, sites: [] };
+    expect([showsSiteRequests(dk), showsSites(dk)]).toEqual([true, false]);
+    const older = { ...leads, sites: undefined, requestableSurfaces: undefined };
+    expect([showsSiteRequests(older), showsSites(older)]).toEqual([false, false]);
+    expect(labels(older)).toEqual(['Haberler', 'Duyurular', 'Onay bekleyenler']);
+  });
+
+  it('offers the other Teams’ sites and says which the Team has to ask', () => {
+    expect(surfaceOptions(leads).map((row) => row.key)).toEqual(['ana-site', 'artlab', 'arge']);
+    expect(surfaceOptions({ surfaces: [ANA] })).toEqual([ANA]);
+    expect(asksSite('arge', leads, TEAM.id)).toBe(true);
+    expect(asksSite('artlab', leads, TEAM.id)).toBe(false);
+    expect(asksSite('ana-site', leads, TEAM.id)).toBe(false);
+    // news:manage asks nobody; an older core names no Team's own surfaces
+    expect(asksSite('arge', { ...leads, canManage: true }, TEAM.id)).toBe(false);
+    expect(
+      asksSite('arge', { ...leads, writableTeams: [{ ...TEAM, basis: 'leader' }] }, TEAM.id),
+    ).toBe(false);
+  });
+
+  it('tells how a site stands in the approval', () => {
+    const request = (state: NewsSurfaceRequest['state']): NewsSurfaceRequest => ({
+      surface: 'artlab',
+      state,
+      askedAt: '2026-12-20T09:00:00Z',
+    });
+    const at = (key: string, state?: NewsSurfaceRequest['state'], news = yk) =>
+      surfaceStanding(key, state ? [request(state)] : [], news, TEAM.id);
+    expect(at('artlab', 'waiting')).toBe('waiting');
+    expect(at('artlab', 'declined')).toBe('declined');
+    expect(at('artlab', 'accepted')).toBe('accepted');
+    expect(at('artlab')).toBe('unasked');
+    expect(at('ana-site')).toBeNull();
+    // The owner Team's own site, known where the person writes for that Team too
+    expect(at('artlab', undefined, { ...yk, writableTeams: leads.writableTeams })).toBeNull();
+    expect((['waiting', 'declined'] as const).every(leavesAtApproval)).toBe(true);
+    expect(leavesAtApproval('unasked') || leavesAtApproval('accepted')).toBe(false);
+  });
+
+  it('gives the reason, or says the News was taken off', () => {
+    expect(siteRequestReason({ state: 'declined', note: 'Konu dışı' })).toBe('Gerekçe: Konu dışı');
+    expect(siteRequestReason({ state: 'declined' })).toBe('Haber bu siteden kaldırıldı');
+    expect(siteRequestReason({ state: 'removed' })).toBe('Haber bu siteden kaldırıldı');
+    expect(siteRequestReason({ state: 'accepted' })).toBeNull();
+  });
+
+  it('names the sites the approval left out', () => {
+    const name = surfaceNamer([ARTLAB, ARGE]);
+    const detail = 'approved without the sites whose Leaders did not accept it: artlab, arge';
+    expect(droppedSitesText({ count: 2, detail }, ['ana-site', 'artlab', 'arge'], name)).toBe(
+      'Kabul edilmediği için şu sitelerde yayımlanmaz: ARTLAB, AR-GE',
+    );
+    expect(droppedSitesText({ count: 2 }, ['artlab'], name)).toBe('Kabul etmeyen 2 site çıkarıldı');
+  });
+
+  it('reads from the record which sites do not show the published version', () => {
+    let row = 0;
+    const event = (
+      kind: string,
+      versionNumber: number,
+      over: Partial<NewsEvent> = {},
+    ): NewsEvent => ({
+      id: `e${(row += 1)}`,
+      newsId: 'n1',
+      kind,
+      versionNumber,
+      occurredAt: `2026-12-20T09:00:0${row % 10}Z`,
+      source: 'panel',
+      selfApproved: false,
+      surfaces: ['artlab'],
+      ...over,
+    });
+    const live = (number: number, approvedSurfaces: string[]) =>
+      ({ publication: 'live', live: { number, approvedSurfaces } }) as unknown as NewsView;
+    const declined = [
+      event('surface_requested', 1),
+      event('surface_declined', 1, { note: 'Konu dışı' }),
+      event('surface_dropped', 1),
+      event('approved', 1, { surfaces: ['ana-site'] }),
+    ];
+    expect(leftSites(live(1, ['ana-site']), declined)).toMatchObject([
+      { surface: 'artlab', state: 'declined', note: 'Konu dışı' },
+    ]);
+    // Taken off later: the narrowing is a version of its own
+    const removed = [
+      event('surface_accepted', 1),
+      event('approved', 1, { surfaces: ['ana-site', 'artlab'] }),
+      event('surface_removed', 2),
+    ];
+    expect(leftSites(live(2, ['ana-site']), removed)).toMatchObject([
+      { surface: 'artlab', state: 'removed' },
+    ]);
+    // Back on the site with a later approval, or a version still waiting: nothing to say
+    const back = [...removed, event('surface_accepted', 3), event('approved', 3)];
+    expect(leftSites(live(3, ['ana-site', 'artlab']), back)).toEqual([]);
+    const waiting = [...back, event('surface_declined', 4)];
+    expect(leftSites(live(3, ['ana-site', 'artlab']), waiting)).toEqual([]);
+    expect(leftSites(live(1, ['ana-site']), [event('restricted', 1)])).toEqual([]);
+    // Its only site took it off before its time: it came back as a draft
+    const only = [event('approved', 1), event('surface_removed', 1), event('approval_dropped', 1)];
+    expect(leftSites({ live: null, publication: 'none' }, only)).toMatchObject([
+      { surface: 'artlab', state: 'removed' },
+    ]);
+  });
+
+  it('puts what waits for the person’s site on their home page, not on YK’s', () => {
+    const now = new Date('2026-12-23T12:00:00Z');
+    const item = (state: string, askedAt: string, canAnswer = true) =>
+      ({ state, askedAt, canAnswer }) as NewsSiteRequest;
+    expect(asksSiteTodo(leads)).toBe(true);
+    expect(asksSiteTodo(yk)).toBe(false);
+    expect(asksSiteTodo({ ...leads, sites: undefined })).toBe(false);
+    expect(siteTodoRow([item('accepted', '2026-12-23T09:00:00Z')], now)).toBeNull();
+    expect(
+      siteTodoRow(
+        [item('waiting', '2026-12-20T09:00:00Z'), item('waiting', '2026-12-23T09:00:00Z')],
+        now,
+      ),
+    ).toMatchObject({
+      title: '2 haber ve duyuru sitende yayımlanmak için yanıtını bekliyor',
+      detail: '1 tanesi 48 saati geçti',
+      href: '/news/queue?view=site',
+      tone: 'warning',
+    });
+  });
+
+  it('says core’s site refusals and audit rows in Turkish', () => {
+    for (const code of ['news_site_not_allowed', 'news_pin_limit', 'news_surface_not_accepted'])
+      expect(newsProblemMessage(new ProblemError(409, 'x', { code }), 'yedek')).not.toBe('yedek');
+    for (const kind of [
+      'surface_requested',
+      'surface_accepted',
+      'surface_declined',
+      'surface_dropped',
+      'surface_removed',
+      'surface_pinned',
+      'surface_unpinned',
+    ])
+      expect(NEWS_EVENT_LABEL[kind]).toBeTruthy();
+    expect(eventTone('surface_declined')).toBe('warning');
+    expect(eventTone('surface_accepted')).toBe('success');
   });
 });

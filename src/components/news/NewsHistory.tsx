@@ -11,6 +11,8 @@ import {
   GitCompare,
   Mail,
   MailX,
+  Pin,
+  PinOff,
   RotateCcw,
   Send,
   X,
@@ -75,6 +77,13 @@ const EVENT_ICON: Record<string, TimelineItem['icon']> = {
   email_test: Mail,
   email_failed: MailX,
   email_cancelled: MailX,
+  surface_requested: Send,
+  surface_accepted: Check,
+  surface_declined: X,
+  surface_dropped: X,
+  surface_removed: ArchiveX,
+  surface_pinned: Pin,
+  surface_unpinned: PinOff,
 };
 
 /** "Ad Soyad (lider)": who did it and on what ground; the system's rows say "Sistem". */
@@ -103,13 +112,20 @@ export function eventItem(
   if (event.emailDecision === 'approved') parts.push('e-postayla');
   if (event.emailDecision === 'removed') parts.push('e-posta çıkarıldı');
   if (event.sync?.maybeSent === true) parts.push('gitmiş olabilir');
+  // core writes the pin's end as the note: "until 2026-12-30T09:00:00Z"
+  const pinnedUntil =
+    event.kind === 'surface_pinned' ? when(event.note?.replace(/^until\s+/, '')) : '';
   return {
     id: event.id,
     title: NEWS_EVENT_LABEL[event.kind] ?? event.kind,
     description: (
       <>
         {parts.join(' · ')}
-        {event.note ? <span className="block">Not: {event.note}</span> : null}
+        {pinnedUntil ? (
+          <span className="block">Bitiş: {pinnedUntil}</span>
+        ) : event.note ? (
+          <span className="block">Not: {event.note}</span>
+        ) : null}
       </>
     ),
     time: when(event.occurredAt),
@@ -190,7 +206,12 @@ export function NewsHistory({
     void load();
   }, [load]);
 
-  const surfaceName = surfaceNamer(news?.surfaces, register);
+  const surfaceName = surfaceNamer(
+    news?.surfaces,
+    news?.requestableSurfaces,
+    news?.sites,
+    register,
+  );
   const restorable = view.can.write === true && !view.archivedAt && !view.trashedAt;
   const base = newsBase(kind);
 

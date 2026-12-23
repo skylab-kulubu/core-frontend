@@ -424,6 +424,15 @@ describe('Haberler ve duyurular', () => {
     );
   });
 
+  it('finds the Team’s own site only for who answers for one', () => {
+    const page = expect.objectContaining({
+      href: '/news/site',
+      label: 'Ekip sitesindeki haberler',
+    });
+    expect(searchPages(leader, { newsVisible: true, newsSitesVisible: true })).toContainEqual(page);
+    expect(searchPages(leader, { newsVisible: true })).not.toContainEqual(page);
+  });
+
   it('puts it with the events in the day’s work, not under Kulüp yönetimi', () => {
     expect(shape(person(['/UYELER/YK']), { ...CORE_PRIVILEGED })[0]).toEqual([
       null,

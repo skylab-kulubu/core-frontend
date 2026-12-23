@@ -70,6 +70,7 @@ on:
       - 'src/lib/series-view.ts'
       - 'src/app/(authorized)/(panel)/news/page.tsx'
       - 'src/app/(authorized)/(panel)/news/queue/page.tsx'
+      - 'src/app/(authorized)/(panel)/news/site/page.tsx'
       - 'src/app/(authorized)/(panel)/urls/page.tsx'
       # The lists' own pages and parts; when nothing else changed, list-widths.spec.ts runs alone
       - 'src/app/(authorized)/(panel)/my-teams/**'
@@ -171,6 +172,8 @@ jobs:
         run: pnpm exec playwright test tests/e2e/workspace-notices.spec.ts --project=chromium --workers=1
       - name: Playwright, Örnek bilet
         run: pnpm exec playwright test tests/e2e/ticket-preview.spec.ts --project=chromium --workers=1
+      - name: Playwright, Ekip sitesindeki haberler
+        run: pnpm exec playwright test tests/e2e/news-sites.spec.ts --project=chromium --workers=1
       - name: Specs
         # A pull request that changes only the lists' own pages and parts needs their spec alone
         id: specs

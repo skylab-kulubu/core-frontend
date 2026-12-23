@@ -51,6 +51,7 @@ const PAGES: { path: string; press?: string }[] = [
   { path: '/urls?view=all' },
   { path: '/news' },
   { path: '/news/queue' },
+  { path: '/news/site' },
   { path: '/apps' },
   { path: '/apps/skynotify?bolum=atamalar' },
   { path: '/apps/skynotify?bolum=denetim' },
