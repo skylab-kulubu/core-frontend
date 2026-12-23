@@ -179,6 +179,10 @@ export function AttendeeImportDrawer({
                   aria-label="CSV dosyası"
                   type="file"
                   accept=".csv,.tsv,.txt,text/csv,text/plain"
+                  // The same file, corrected under its name, is no change to a field that still has it
+                  onClick={({ currentTarget }) => {
+                    currentTarget.value = '';
+                  }}
                   onChange={(e) => void pick(e.target.files?.[0])}
                   className="file:bg-skylab-700 file:text-foreground block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-1.5 file:text-sm"
                 />

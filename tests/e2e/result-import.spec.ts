@@ -159,12 +159,20 @@ test.describe('Dış sonuç içe aktarma', () => {
     {
       reads = {},
       lose = 0,
+      refusals = [],
       who = YK,
-    }: { reads?: Parameters<typeof standInCore>[0]; lose?: number; who?: typeof YK } = {},
+    }: {
+      reads?: Parameters<typeof standInCore>[0];
+      lose?: number;
+      /** What the uploads are refused with, first come first served; null is answered. */
+      refusals?: Array<{ status: number; code: string; reason?: string } | null>;
+      who?: typeof YK;
+    } = {},
   ) {
     received = [];
     imports = [];
     let left = lose;
+    const refused = [...refusals];
     const rest = standInCore({
       '/v1/users/me/capabilities': {
         can: APP_ALL,
@@ -214,6 +222,11 @@ test.describe('Dış sonuç içe aktarma', () => {
           headers: { 'Content-Type': req.headers['content-type'] ?? '' },
         }).formData();
         received.push({ path, key: req.headers['idempotency-key'] as string | undefined, form });
+        const refusal = refused.shift();
+        if (refusal) {
+          res.writeHead(refusal.status, { 'Content-Type': 'application/problem+json' });
+          return res.end(JSON.stringify({ title: 'Core title', ...refusal }));
+        }
         if (path.endsWith('/preview')) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify(PREVIEW));
@@ -325,6 +338,39 @@ test.describe('Dış sonuç içe aktarma', () => {
       ]);
     });
   }
+
+  test('telefonda ret, altındaki düğmeyle birlikte görünür', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await start(page, baseURL!, 'dark', {
+      refusals: [
+        { status: 400, code: 'competition_invalid', reason: 'import_result_columns_missing' },
+        null,
+        { status: 409, code: 'import_changed' },
+        { status: 503, code: 'unavailable' },
+      ],
+    });
+    await page.goto('/events/e1/competition');
+    await expect(page.getByLabel('Bora Örnek: puan')).toBeVisible();
+    await pick(page, 'Dış sonuç içe aktar…');
+    const drawer = page.getByRole('dialog', { name: 'Dış sonuç içe aktar' });
+    await drawer
+      .getByLabel('Sonuç dosyası')
+      .setInputFiles({ name: 'sonuc.csv', mimeType: 'text/csv', buffer: Buffer.from('ad;puan') });
+    const again = drawer.getByRole('button', { name: 'Önizle' });
+    const why = drawer.getByRole('alert');
+    await again.click();
+    await expect(why).toContainText('gereken sütunlar yok');
+    await expect(why).toBeInViewport({ ratio: 1 });
+    await expect(again).toBeInViewport({ ratio: 1 });
+
+    await again.click();
+    await drawer.getByRole('button', { name: 'Kalan 2 sonucu aktar' }).click();
+    // Changed meanwhile, and the new preview does not come: back on the form, at its end
+    await expect(why).toContainText('Dosyayı yeniden önizle.');
+    await expect(again).toBeFocused();
+    await expect(why).toBeInViewport({ ratio: 1 });
+    await expect(again).toBeInViewport({ ratio: 1 });
+  });
 
   test('yalnız okuyan sıralamayı e-postasız indirir', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 1280, height: 900 });

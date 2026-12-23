@@ -258,6 +258,10 @@ export function TeamImportDrawer({
                   type="file"
                   accept=".csv,.tsv,.txt,text/csv,text/plain"
                   aria-describedby={hintId}
+                  // The same file, corrected under its name, is no change to a field that still has it
+                  onClick={({ currentTarget }) => {
+                    currentTarget.value = '';
+                  }}
                   onChange={(change) => void pick(change.target.files?.[0])}
                   className="file:bg-skylab-700 file:text-foreground block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-1.5 file:text-sm"
                 />

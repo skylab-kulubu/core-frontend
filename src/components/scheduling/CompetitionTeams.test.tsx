@@ -683,6 +683,15 @@ describe('teams of a list', () => {
     );
     expect(api.importTeams).toHaveBeenCalledWith('c1', 'Takım;E-posta', { dryRun: true });
     expect(drawer).toHaveTextContent('takimlar.csv okundu.');
+    // Corrected under its name it is picked again: a change only to an empty field
+    const field = within(drawer).getByLabelText<HTMLInputElement>('CSV dosyası', {
+      selector: 'input[type=file]',
+    });
+    await user.upload(field, file);
+    await waitFor(() => expect(within(drawer).queryByRole('alert')).not.toBeInTheDocument());
+    await user.click(field);
+    expect(field.files).toHaveLength(0);
+    expect(drawer).toHaveTextContent('takimlar.csv okundu.');
   });
 });
 

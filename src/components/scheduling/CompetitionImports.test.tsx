@@ -277,6 +277,21 @@ describe('results from a file', () => {
     expect(calls('GET', '/leaderboard.csv?withEmail=true')).toHaveLength(1);
   });
 
+  it('reads the history again after the download with the e-mails, which is a line of it', async () => {
+    const user = await show({ canReadTickets: true });
+    await pickCommand(user, 'Geçmiş');
+    await waitFor(() => expect(calls('GET', '/history')).toHaveLength(1));
+    answer(
+      'GET',
+      '/history',
+      ok([{ id: 'h1', kind: 'emails_exported', at: '2026-12-01T09:00:00Z', data: { rows: 40 } }]),
+    );
+    await pickCommand(user, 'E-postalarla indir');
+    expect(
+      await screen.findByText('Sıralama e-postalarla indirildi (40 adres)'),
+    ).toBeInTheDocument();
+  });
+
   it('offers the formats of a competition scored by hand, each with a short example', async () => {
     const drawer = await openDrawer(await show());
     const radios = within(drawer).getAllByRole('radio');
@@ -402,6 +417,28 @@ describe('results from a file', () => {
     expect(writes.map((one) => one.form!.get('basedOn'))).toEqual(['d1', 'd1', 'd1', 'd2']);
   });
 
+  it.each([
+    [403, 'forbidden'],
+    [429, 'rate_limited'],
+  ])(
+    'does not say again that nothing is written when the next try gets %i',
+    async (status, code) => {
+      answer('POST', '/imports/preview', ok(PREVIEW));
+      answer('POST', '/imports', 'lost', refuse(status, code));
+      const user = await show();
+      const drawer = await previewed(user);
+      const press = () =>
+        user.click(within(drawer).getByRole('button', { name: '2 sonucu aktar' }));
+      await press();
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent('Yanıt gelmedi');
+      await press();
+      await waitFor(() =>
+        expect(within(drawer).getByRole('alert')).not.toHaveTextContent('Yanıt gelmedi'),
+      );
+      expect(within(drawer).queryByText(/Henüz hiçbiri yazılmadı/)).not.toBeInTheDocument();
+    },
+  );
+
   it('says that the import whose answer was lost was taken back since, and tries the file again', async () => {
     answer('POST', '/imports/preview', ok(PREVIEW), ok({ ...PREVIEW, basedOn: 'd2' }));
     answer(
@@ -452,6 +489,53 @@ describe('results from a file', () => {
     expect(calls('POST', '/imports/preview')[0].form!.has('mapping')).toBe(false);
   });
 
+  it('takes the same file again once it is corrected under its name', async () => {
+    answer(
+      'POST',
+      '/imports/preview',
+      refuse(400, 'competition_invalid', { reason: 'import_result_columns_missing' }),
+      ok(PREVIEW),
+    );
+    const user = await show();
+    const drawer = await openDrawer(user);
+    const field = within(drawer).getByLabelText<HTMLInputElement>('Sonuç dosyası');
+    await user.upload(field, FILE);
+    await user.click(await within(drawer).findByRole('button', { name: 'Önizle' }));
+    await within(drawer).findByRole('alert');
+    // The browser calls it a change only when the field is empty; the one held stays until then
+    await user.click(field);
+    expect(field.files).toHaveLength(0);
+    expect(within(drawer).getByText('Seçilen: sonuc.csv')).toBeInTheDocument();
+    await user.upload(field, FILE);
+    await waitFor(() => expect(within(drawer).queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it('brings why on screen: of the file, and of its preview', async () => {
+    const seen = jest.fn();
+    Element.prototype.scrollIntoView = function (this: Element, how) {
+      if (this.getAttribute('role') === 'alert') seen(this.textContent, how);
+    };
+    try {
+      answer('POST', '/imports/preview', refuse(403, 'forbidden'));
+      const user = await show();
+      const drawer = await openDrawer(user);
+      const field = within(drawer).getByLabelText('Sonuç dosyası');
+      await user.upload(field, new File(['x'], 'bozuk.csv'));
+      await within(drawer).findByRole('alert');
+      expect(seen).toHaveBeenLastCalledWith(expect.stringMatching(/^Dosya okunamadı/), {
+        block: 'nearest',
+      });
+      await user.upload(field, FILE);
+      await within(drawer).findByText('Seçilen: sonuc.csv');
+      await user.click(within(drawer).getByRole('button', { name: 'Önizle' }));
+      const said = await within(drawer).findByRole('alert');
+      expect(seen).toHaveBeenCalledTimes(2);
+      expect(seen).toHaveBeenLastCalledWith(said.textContent, { block: 'nearest' });
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
   it('goes back to the file when what changed cannot be shown', async () => {
     answer('POST', '/imports/preview', ok(PREVIEW), 'lost');
     answer('POST', '/imports', refuse(409, 'import_changed'));
@@ -461,6 +545,8 @@ describe('results from a file', () => {
     expect(await within(drawer).findByRole('button', { name: 'Önizle' })).toBeEnabled();
     expect(within(drawer).getByRole('alert')).toHaveTextContent('Dosyayı yeniden önizle.');
     expect(within(drawer).getByText('Seçilen: sonuc.csv')).toBeInTheDocument();
+    // Under why, so both are in sight
+    expect(within(drawer).getByRole('button', { name: 'Önizle' })).toHaveFocus();
   });
 
   it('writes once when the button is pressed twice', async () => {
@@ -643,6 +729,123 @@ describe('results from a file', () => {
     await user.click(await within(drawer).findByRole('button', { name: 'Dosyaya dön' }));
     expect(within(drawer).getByText('Seçilen: sonuc.csv')).toBeInTheDocument();
     expect(within(drawer).getByLabelText('Sonuç dosyası')).toHaveFocus();
+  });
+
+  describe('what of the table is seen outside', () => {
+    const at = '2026-12-01T09:30:00Z';
+    const rows = [
+      {
+        rank: null,
+        entrantId: 'n1',
+        displayName: 'Ada Lovelace',
+        score: null,
+        rawScore: null,
+        entryId: null,
+      },
+    ];
+    /** The ranking as core tells it: what others see of it, and whether this one says more. */
+    const outside = (state: string, aheadOfPublic: boolean) =>
+      answer(
+        'GET',
+        '/leaderboard',
+        ok({
+          competitionId: 'c1',
+          stageId: 'st1',
+          strategy: 'manual',
+          rows,
+          public: { state, audience: 'everyone', asOf: state === 'live' ? null : at },
+          aheadOfPublic,
+        }),
+      );
+    const stage = (more = {}) => ({
+      id: 'st1',
+      position: 1,
+      strategy: 'manual',
+      config: { tieChain: ['shared'] },
+      configVersion: 4,
+      visibility: 'live',
+      updatedAt: '2026-12-01T09:00:00.000001Z',
+      ...more,
+    });
+    const bar = () => screen.getByRole('region', { name: 'Tablo dışarıda' });
+    const AHEAD = 'Bu tabloyu başkalarına gösterme';
+
+    beforeEach(() => {
+      Object.assign(competition, { publicResults: true, latestResult: null, stages: [stage()] });
+      outside('live', false);
+      answer('GET', '', ok(competition));
+      answer('POST', '/imports/preview', ok(PREVIEW));
+    });
+    /** Somebody closed it meanwhile: the competition and its ranking both say another thing. */
+    const closed = () => {
+      answer('GET', '', ok({ ...competition, status: 'closed' }));
+      outside('ended', true);
+    };
+
+    it('is read again after an import', async () => {
+      answer('POST', '/imports', ok(IMPORT, 201));
+      const user = await show();
+      expect(bar()).toHaveTextContent('CanlıHerkes görüyor.');
+      expect(screen.queryByText(AHEAD)).not.toBeInTheDocument();
+      const drawer = await previewed(user);
+      closed();
+      await user.click(within(drawer).getByRole('button', { name: '2 sonucu aktar' }));
+      await waitFor(() => expect(drawer).not.toBeInTheDocument());
+      await waitFor(() => expect(bar()).toHaveTextContent('Kapandı'));
+      expect(screen.getByText(AHEAD)).toBeInTheDocument();
+    });
+
+    it('is read again after an import is taken back', async () => {
+      answer('GET', '/imports', ok([IMPORT]));
+      answer('POST', '/imports/i1/revert', ok({ ...IMPORT, live: 0 }));
+      const user = await show();
+      await user.click(await screen.findByRole('button', { name: /^CTFd, .*geri al$/ }));
+      const question = await screen.findByRole('alertdialog');
+      await user.type(within(question).getByLabelText('Neden'), 'Yanlış dosya');
+      closed();
+      await user.click(within(question).getByRole('button', { name: 'Aktarmayı geri al' }));
+      await waitFor(() => expect(question).not.toBeInTheDocument());
+      await waitFor(() => expect(bar()).toHaveTextContent('Kapandı'));
+      expect(screen.getByText(AHEAD)).toBeInTheDocument();
+    });
+
+    it('is read again after the tie rule, whose answer has what somebody else chose meanwhile', async () => {
+      answer(
+        'POST',
+        '/imports/preview',
+        ok({ ...PREVIEW, warnings: [{ code: 'external_rank_unused', count: 2 }] }),
+        ok({ ...PREVIEW, basedOn: 'd2' }),
+      );
+      const user = await show();
+      const drawer = await previewed(user);
+      // The answer has the choice somebody else made just before
+      const next = {
+        ...competition,
+        stages: [
+          stage({
+            config: { tieChain: ['external_rank', 'shared'] },
+            configVersion: 5,
+            visibility: 'frozen',
+            freezeAt: at,
+            updatedAt: '2026-12-01T09:40:00.000002Z',
+          }),
+        ],
+      };
+      answer('PATCH', '/stages/st1', ok(next));
+      answer('GET', '', ok(next));
+      outside('frozen', true);
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Eşitlerde kaynağın sırasını kullan' }),
+      );
+      const question = await screen.findByRole('alertdialog');
+      await user.type(within(question).getByLabelText('Neden'), 'CTFd sırası');
+      await user.click(within(question).getByRole('button', { name: 'Kaynağın sırasını kullan' }));
+      await waitFor(() => expect(question).not.toBeInTheDocument());
+      // The drawer is still open over it
+      expect(await screen.findByText('Donmuş')).toBeInTheDocument();
+      expect(screen.getByText(AHEAD)).toBeInTheDocument();
+      expect(screen.queryByText('Canlı')).not.toBeInTheDocument();
+    });
   });
 
   describe('the past imports', () => {

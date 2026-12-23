@@ -4,6 +4,7 @@ import { Badge, Button, Radio, RadioGroup, cn } from '@skylab-kulubu/skylcn-ui';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
@@ -84,6 +85,7 @@ export function ResultImportDrawer({
 }) {
   const notify = useNotify();
   const topId = useId();
+  const tryId = useId();
   const [confirm, confirmDialog] = useConfirm();
   const formats = formatsOf(asksQuestions(stage));
   const [chosen, setChosen] = useState<ImportFormat>('csv');
@@ -118,14 +120,17 @@ export function ResultImportDrawer({
     };
   }, [open]);
 
-  // Back from the preview, whose buttons are gone: the keyboard goes on in the form
+  // Back from the preview, whose buttons are gone: the keyboard goes on in the form, at the file or,
+  // when the file is only to be tried again, at the button under why
   const entry = useRef<HTMLDivElement>(null);
-  const returning = useRef(false);
+  const returning = useRef<'file' | 'try' | null>(null);
   useEffect(() => {
-    if (tried || !returning.current) return;
-    returning.current = false;
-    entry.current?.querySelector<HTMLElement>('input[type="file"]')?.focus();
-  }, [tried]);
+    const to = returning.current;
+    if (tried || !to) return;
+    returning.current = null;
+    if (to === 'try') document.getElementById(tryId)?.focus();
+    else entry.current?.querySelector<HTMLElement>('input[type="file"]')?.focus();
+  }, [tried, tryId]);
 
   /** One request at a time; whether its drawer is still there is told by `here`. */
   async function run(
@@ -228,13 +233,13 @@ export function ResultImportDrawer({
         setTried({ key: tried.key, preview: { ...tried.preview, written: 0, entrants: [] } });
       else if (stale) {
         // No preview to look at: the one on screen writes nothing any more
-        returning.current = true;
+        returning.current = 'try';
         setTried(null);
         setError(
           `${reverted ? why : 'Yarışma bu arada değişti; hiçbir sonuç yazılmadı.'} Dosyayı yeniden önizle.`,
         );
         return;
-      } else setTried({ ...tried, lost });
+      } else setTried({ ...tried, lost: tried.lost || lost });
       setError(why);
     });
   }
@@ -268,6 +273,7 @@ export function ResultImportDrawer({
       if (here()) setTried(answer);
     } catch (err) {
       if (!here()) return;
+      returning.current = 'try';
       setTried(null);
       setError(importProblem(err, 'Dosya yeniden okunamadı', format));
     }
@@ -288,7 +294,7 @@ export function ResultImportDrawer({
       actionLabel: 'Kaynağın sırasını kullan',
       destructive: false,
       // Its button may be gone with the warning
-      focusAfter: () => document.getElementById(topId),
+      focusAfter: () => document.getElementById(topId) ?? document.getElementById(tryId),
       failure: (err) => scoringProblem(err, 'Eşitlik kuralı değiştirilemedi'),
       onConfirm: async () => {
         const why = reason.current.trim();
@@ -342,7 +348,7 @@ export function ResultImportDrawer({
           error={error}
           pending={pending}
           onBack={() => {
-            returning.current = true;
+            returning.current = 'file';
             setError(null);
             setTried(null);
           }}
@@ -402,12 +408,9 @@ export function ResultImportDrawer({
             </FilePick>
             <Sample>{MAPPING_SAMPLE}</Sample>
           </div>
-          {error ? (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          ) : null}
+          {error ? <DrawerProblem>{error}</DrawerProblem> : null}
           <SaveButton
+            id={tryId}
             type="button"
             className="self-start"
             focusableWhenDisabled
@@ -484,7 +487,7 @@ function FilePick({
   picked: Picked;
   /** What the file is, for how to save one that cannot be read. */
   format: ImportFormat;
-  /** May be left out again: not every browser empties the field when its window is cancelled. */
+  /** May be left out again: cancelling its window keeps the one held. */
   removable?: boolean;
   disabled: boolean;
   onPick: (next: Picked) => void;
@@ -520,6 +523,10 @@ function FilePick({
           disabled={disabled}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${problemId} ${hintId}` : hintId}
+          // The same file, corrected under its name, is no change to a field that still has it
+          onClick={({ currentTarget }) => {
+            currentTarget.value = '';
+          }}
           onChange={(change) => void pick(change.target.files?.[0])}
           className="file:bg-skylab-700 file:text-foreground block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-1.5 file:text-sm"
         />
@@ -528,9 +535,7 @@ function FilePick({
         {picked instanceof File ? `Seçilen: ${picked.name}` : children}
       </p>
       {problem ? (
-        <p id={problemId} role="alert" className="text-destructive text-sm">
-          {fileProblemText(problem, format)}
-        </p>
+        <DrawerProblem id={problemId}>{fileProblemText(problem, format)}</DrawerProblem>
       ) : null}
       {removable && picked ? (
         <Button
