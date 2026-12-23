@@ -57,6 +57,12 @@ export type Capabilities = {
     expiredAt: string | null;
   }>;
   /**
+   * How many waiting access requests the person may decide, for the menu's badge; `0` for a
+   * reader (DK). Absent while core's access requests are off, and from an older core. A hint
+   * kept 30 seconds: the list corrects it.
+   */
+  pendingAccessRequests?: number;
+  /**
    * What core sends now, whatever an Event asks for: whether a scan queues
    * the door's welcome and receipt mails (ATTENDANCE_MAIL, SkyNotify, the
    * template keys), and whether the day's summary goes (ATTENDANCE_SUMMARY_MAIL
