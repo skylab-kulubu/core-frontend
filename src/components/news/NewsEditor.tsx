@@ -18,6 +18,7 @@ import {
   CornerUpLeft,
   Eye,
   GitCompare,
+  ImageDown,
   ImageOff,
   ListFilter,
   PenLine,
@@ -44,6 +45,7 @@ import {
 } from '@/components/news/NewsMediaFields';
 import { NewsDiff } from '@/components/news/NewsDiff';
 import { NewsFeaturedCount } from '@/components/news/NewsFeaturedCount';
+import { NewsInstagramDrawer } from '@/components/news/NewsInstagram';
 import { NewsLinksField } from '@/components/news/NewsLinksField';
 import { NewsPreview, type NewsPreviewData } from '@/components/news/NewsPreview';
 import { NewsRemoveImageFields } from '@/components/news/NewsRemoveImageFields';
@@ -439,6 +441,7 @@ export function NewsEditor({
   const [actionError, setActionError] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
+  const [instagram, setInstagram] = useState(false);
   const [preview, setPreview] = useState<{
     which: 'latest' | 'pending';
     data: NewsPreviewData | null;
@@ -1167,6 +1170,7 @@ export function NewsEditor({
   const archives = Boolean(can.archive && view?.publication !== 'archived' && !view?.trashedAt);
   const unarchives = Boolean(can.unarchive && view?.publication === 'archived');
   const removesImage = removable.length > 0;
+  const sharesLive = Boolean(onSurfaces && view?.live);
   const commands =
     view &&
     (can.withdraw ||
@@ -1175,8 +1179,16 @@ export function NewsEditor({
       archives ||
       unarchives ||
       removesImage ||
+      sharesLive ||
       can.trash) ? (
       <CommandBar label={`${KIND_LABEL[kind]} komutları`}>
+        {sharesLive ? (
+          <Command
+            icon={ImageDown}
+            label="Instagram için hazırla"
+            onClick={() => setInstagram(true)}
+          />
+        ) : null}
         {can.withdraw ? <Command icon={Undo2} label="Geri çek" onClick={askWithdraw} /> : null}
         {restricts ? <Command icon={ListFilter} label="Kısıtla" onClick={askRestrict} /> : null}
         {unpublishes ? (
@@ -1193,6 +1205,11 @@ export function NewsEditor({
         ) : null}
         {can.trash ? <Command icon={Trash2} label="Çöpe at" onClick={askTrash} /> : null}
       </CommandBar>
+    ) : null;
+
+  const instagramDrawer =
+    view && sharesLive ? (
+      <NewsInstagramDrawer newsId={view.id} open={instagram} onClose={() => setInstagram(false)} />
     ) : null;
 
   const statusRow = (
@@ -1239,6 +1256,7 @@ export function NewsEditor({
           />
         )}
         {confirmDialog}
+        {instagramDrawer}
       </div>
     );
   }
@@ -1630,6 +1648,7 @@ export function NewsEditor({
         ) : null}
       </div>
       {confirmDialog}
+      {instagramDrawer}
       {leaving.dialog}
     </div>
   );
