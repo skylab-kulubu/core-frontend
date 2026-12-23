@@ -41,6 +41,8 @@ export type SidebarNavigationContext = Readonly<{
   newsVisible?: boolean;
   /** Onay bekleyenler: a Leader, YK and ADMIN who decide, DK reading (news-ui showsQueue). */
   newsQueueVisible?: boolean;
+  /** Sitemiz: a Team's site's Leaders, YK and ADMIN (news-ui showsSites). */
+  newsSitesVisible?: boolean;
   /** Yayın durumu: YK and ADMIN, DK reading (news-ui showsHealth). */
   newsHealthVisible?: boolean;
   /**
@@ -172,6 +174,14 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     label: 'Onay bekleyen haberler',
     keywords: 'onay kuyruğu ön onay haber duyuru',
     visibleWhen: ({ context }) => context.newsQueueVisible === true,
+    inSidebar: () => false,
+    under: '/news',
+  },
+  {
+    href: '/news/site',
+    label: 'Ekip sitesindeki haberler',
+    keywords: 'sitemiz ekip siteleri sabitle siteden kaldır haber duyuru',
+    visibleWhen: ({ context }) => context.newsSitesVisible === true,
     inSidebar: () => false,
     under: '/news',
   },
@@ -415,6 +425,7 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   hasStaffedCompetition: true,
   newsVisible: true,
   newsQueueVisible: true,
+  newsSitesVisible: true,
   newsHealthVisible: true,
 };
 

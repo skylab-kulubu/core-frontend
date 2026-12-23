@@ -47,6 +47,45 @@ describe('newsApi', () => {
     ]);
   });
 
+  it('answers for a Team’s site, reads it and pins on it', async () => {
+    const sent: Sent[] = [];
+    answering({ items: [] }, sent);
+    await newsApi.siteRequests();
+    await newsApi.siteRequestPreview('n1', 'artlab');
+    await newsApi.acceptForSite('n1', 'artlab', 'v1');
+    await newsApi.declineForSite('n1', 'artlab', 'v1', 'Konu dışı');
+    await newsApi.siteNews('artlab');
+    await newsApi.siteNews('artlab', 'a+b');
+    await newsApi.removeFromSite('n1', 'artlab');
+    await newsApi.removeFromSite('n1', 'artlab', 'Eskidi');
+    await newsApi.pinOnSite('n1', 'artlab', '2026-12-30T09:00:00.000Z');
+    await newsApi.unpinOnSite('n1', 'artlab');
+    expect(sent.map((s) => `${s.method} ${s.url.replace('https://core.test', '')}`)).toEqual([
+      'GET /v1/news/surface-requests',
+      'GET /v1/news/n1/surface-requests/artlab/preview',
+      'POST /v1/news/n1/surface-requests/artlab/accept',
+      'POST /v1/news/n1/surface-requests/artlab/decline',
+      'GET /v1/news/sites/artlab?limit=100',
+      'GET /v1/news/sites/artlab?limit=100&cursor=a%2Bb',
+      'POST /v1/news/n1/surfaces/artlab/remove',
+      'POST /v1/news/n1/surfaces/artlab/remove',
+      'PUT /v1/news/n1/surfaces/artlab/pin',
+      'DELETE /v1/news/n1/surfaces/artlab/pin',
+    ]);
+    expect(sent.map((s) => s.body)).toEqual([
+      '',
+      '',
+      '{"versionId":"v1"}',
+      '{"versionId":"v1","note":"Konu dışı"}',
+      '',
+      '',
+      '{}',
+      '{"note":"Eskidi"}',
+      '{"until":"2026-12-30T09:00:00.000Z"}',
+      '',
+    ]);
+  });
+
   it('names the revision it read as core’s strong entity tag', async () => {
     const sent: Sent[] = [];
     answering(view, sent);

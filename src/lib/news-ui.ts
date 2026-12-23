@@ -6,7 +6,14 @@ import type {
   NewsListView,
   NewsPeople,
   NewsPendingSummary,
+  NewsSiteRequest,
   NewsSummary,
+  NewsSurface,
+  NewsSurfaceOutcome,
+  NewsSurfaceRequest,
+  NewsSurfaceRequestState,
+  NewsEvent,
+  NewsVersion,
   NewsVersionState,
   NewsView,
 } from '@/lib/api/news';
@@ -28,15 +35,45 @@ export type NewsKindHref = (typeof NEWS_TABS)[number]['href'];
 
 /** The decisions waiting (ticket 15): the Leader's review and YK's approval, both kinds. */
 export const NEWS_QUEUE_HREF = '/news/queue';
+/** What a Team's own site shows: its Leaders take News off it and pin them. */
+export const NEWS_SITE_HREF = '/news/site';
 /** The publication's health: what fails to reach the sites, the consistency check. */
 export const NEWS_HEALTH_HREF = '/news/health';
 
-export type NewsTabHref = NewsKindHref | typeof NEWS_QUEUE_HREF | typeof NEWS_HEALTH_HREF;
+export type NewsTabHref =
+  | NewsKindHref
+  | typeof NEWS_QUEUE_HREF
+  | typeof NEWS_SITE_HREF
+  | typeof NEWS_HEALTH_HREF;
 
 /** Who sees "Onay bekleyenler": a Leader (their Teams' review), YK and ADMIN, and DK reading. */
 export function showsQueue(news: NewsCapabilities | null | undefined): boolean {
   if (!news || news.mode !== 'on') return false;
-  return news.canApprove || news.canReadAll || (news.reviewTeams?.length ?? 0) > 0;
+  return (
+    news.canApprove ||
+    news.canReadAll ||
+    (news.reviewTeams?.length ?? 0) > 0 ||
+    showsSiteRequests(news)
+  );
+}
+
+/**
+ * Whether core has the Teams' sites' requests and the person answers or reads them: the sites'
+ * Leaders, YK and ADMIN; DK reads (its `sites` is empty). An older core leaves `sites` out.
+ */
+export function showsSiteRequests(news: NewsCapabilities | null | undefined): boolean {
+  if (!news || news.mode !== 'on' || !news.sites) return false;
+  return news.sites.length > 0 || news.canReadAll;
+}
+
+/** Who sees a Team's site and what it shows: its Leaders, YK and ADMIN every one. */
+export function showsSites(news: NewsCapabilities | null | undefined): boolean {
+  return Boolean(news && news.mode === 'on' && news.sites?.length);
+}
+
+/** "Sitemiz" for a Leader, "Ekip siteleri" for YK and ADMIN, whose sites they are not. */
+export function sitesLabel(news: NewsCapabilities | null | undefined): string {
+  return news && (news.canApprove || news.canManage) ? 'Ekip siteleri' : 'Sitemiz';
 }
 
 /** Who sees "Yayın durumu": YK and ADMIN (who run the check), DK reading its report. */
@@ -54,6 +91,7 @@ export function newsTabsFor(
     label,
   }));
   if (showsQueue(news)) tabs.push({ href: NEWS_QUEUE_HREF, label: 'Onay bekleyenler' });
+  if (showsSites(news)) tabs.push({ href: NEWS_SITE_HREF, label: sitesLabel(news) });
   if (showsHealth(news)) tabs.push({ href: NEWS_HEALTH_HREF, label: 'Yayın durumu' });
   return tabs;
 }
@@ -88,7 +126,11 @@ export function newsCapabilities(state: CapabilitiesState): NewsCapabilities | n
 export function showsNews(news: NewsCapabilities | null | undefined): boolean {
   if (!news || news.mode !== 'on') return false;
   return (
-    (news.writableTeams?.length ?? 0) > 0 || news.canApprove || news.canManage || news.canReadAll
+    (news.writableTeams?.length ?? 0) > 0 ||
+    news.canApprove ||
+    news.canManage ||
+    news.canReadAll ||
+    showsSites(news)
   );
 }
 
@@ -262,6 +304,10 @@ const FIELD_NAMES: Record<string, string> = {
   email: 'E-posta',
 };
 
+/** An approval that would leave the News on no surface: said before core is asked, too. */
+export const NONE_ACCEPTED_TEXT =
+  'Kabul eden yayın yeri yok. Yanıtı bekle, ekibin yerine yanıtla ya da geri gönder.';
+
 /** "links[2].url" → "Bağlantılar"; "cover.alt" → "Kapak". */
 export function newsFieldName(field: unknown): string | undefined {
   if (typeof field !== 'string' || !field) return undefined;
@@ -280,6 +326,9 @@ const CODE_MESSAGES: Record<string, string> = {
   news_not_trashable: 'Yayımlanmış ya da onay bekleyen kayıt çöpe atılamaz.',
   news_link_invalid: 'Bağlantı https://, http:// ya da mailto: ile başlamalı.',
   news_surface_not_allowed: 'Bu yayın yerini seçemezsin.',
+  news_surface_not_accepted: NONE_ACCEPTED_TEXT,
+  news_site_not_allowed: "Bu sitenin kararı kendi liderlerinde ve YK'da.",
+  news_pin_limit: 'Bu sitede 3 sabit haber var. Önce birinin sabitlemesini kaldır.',
   news_event_not_published: 'Etkinlik yayımlanmamış ya da arşivde.',
   news_season_invalid: 'Sezon bulunamadı ya da arşivde.',
   news_team_invalid: 'Ekip bulunamadı.',
@@ -474,6 +523,13 @@ export const NEWS_EVENT_LABEL: Record<string, string> = {
   email_failed: 'E-posta gönderilemedi',
   email_cancelled: 'E-posta iptal edildi',
   email_test: 'Deneme e-postası gönderildi',
+  surface_requested: 'Ekip sitesine soruldu',
+  surface_accepted: 'Site kabul etti',
+  surface_declined: 'Site geri çevirdi',
+  surface_dropped: 'Kabul etmeyen site çıkarıldı',
+  surface_removed: 'Siteden kaldırıldı',
+  surface_pinned: 'Sitede sabitlendi',
+  surface_unpinned: 'Sabitleme kaldırıldı',
 };
 
 /** The tone a row takes in the timeline. */
@@ -483,7 +539,9 @@ export function eventTone(kind: string): 'neutral' | 'brand' | 'success' | 'warn
     case 'published':
     case 'synced':
     case 'email_sent':
+    case 'surface_accepted':
       return 'success';
+    case 'surface_requested':
     case 'submitted':
     case 'forwarded':
       return 'brand';
@@ -502,6 +560,9 @@ export function eventTone(kind: string): 'neutral' | 'brand' | 'success' | 'warn
     case 'restricted':
     case 'media_removed':
     case 'email_cancelled':
+    case 'surface_declined':
+    case 'surface_dropped':
+    case 'surface_removed':
       return 'warning';
     default:
       return 'neutral';
@@ -653,6 +714,28 @@ export function newsTodoRows(
   return out;
 }
 
+/**
+ * The home page's line for the versions asking for the person's site, not answered yet. Not for
+ * YK, who may answer in the Leaders' place but is not the one waited on.
+ */
+export function siteTodoRow(items: readonly NewsSiteRequest[], now: Date): NewsTodoRow | null {
+  const waiting = items.filter((item) => item.state === 'waiting' && item.canAnswer);
+  if (!waiting.length) return null;
+  const late = waiting.filter((item) => isOverdue(item.askedAt, now)).length;
+  return {
+    key: 'news-site',
+    title: `${waiting.length} haber ve duyuru sitende yayımlanmak için yanıtını bekliyor`,
+    detail: late ? `${late} tanesi 48 saati geçti` : undefined,
+    href: `${NEWS_QUEUE_HREF}?view=site`,
+    tone: late ? 'warning' : 'neutral',
+  };
+}
+
+/** Whether the home page asks for that line. */
+export function asksSiteTodo(news: NewsCapabilities | null | undefined): boolean {
+  return showsSites(news) && !news?.canApprove && !news?.canManage;
+}
+
 /** The lists the home page reads for those lines: YK both, a Leader their Teams' review. */
 export function todoViewsFor(news: NewsCapabilities | null | undefined): NewsListView[] {
   if (!news || news.mode !== 'on') return [];
@@ -768,4 +851,269 @@ export function removableImages(
     add(version.seo?.ogImageMediaId, 'Paylaşım görseli');
   }
   return [...byId.values()];
+}
+
+/** A site's answer to a version, as the queue and the record name it. */
+export const SITE_REQUEST_STATE: Record<
+  NewsSurfaceRequestState,
+  { label: string; chip: StatusChipKind }
+> = {
+  waiting: { label: 'Yanıt bekliyor', chip: 'pending' },
+  accepted: { label: 'Kabul etti', chip: 'active' },
+  declined: { label: 'Geri çevirdi', chip: 'cancelled' },
+  dropped: { label: 'Çıkarıldı', chip: 'ended' },
+  removed: { label: 'Kaldırıldı', chip: 'ended' },
+};
+
+/** Why a site does not show the version, in its Leaders' words where they wrote any. */
+export function siteRequestReason(
+  request: Pick<NewsSurfaceRequest, 'state' | 'note'>,
+): string | null {
+  const note = request.note?.trim();
+  switch (request.state) {
+    case 'declined':
+    case 'removed':
+      // Declined without a reason: the site's Leaders took the News off while this version waited
+      return note ? `Gerekçe: ${note}` : 'Haber bu siteden kaldırıldı';
+    case 'dropped':
+      return 'Onayda çıkarıldı; bu sitede yayımlanmaz.';
+    default:
+      return null;
+  }
+}
+
+/** What a site's audit row says of the News there, by core's kind. */
+const SITE_EVENT_STATE: Partial<Record<string, NewsSurfaceRequestState>> = {
+  surface_declined: 'declined',
+  surface_dropped: 'dropped',
+  surface_removed: 'removed',
+};
+
+/**
+ * The sites that do not show what YK approved last, with why. core keeps the requests on the
+ * waiting version alone, so once it is decided the audit record says it: from the approval on, a
+ * site's last answer that kept or took the News off it. A site narrowed out by the owner Team, or
+ * back on the News since, is not among them.
+ */
+export function leftSites(
+  view: Pick<NewsView, 'live' | 'publication'>,
+  events: readonly NewsEvent[],
+): NewsSurfaceRequest[] {
+  const last = view.live?.number ?? Number.POSITIVE_INFINITY;
+  const approved = events
+    .filter((event) => event.kind === 'approved' && (event.versionNumber ?? 0) <= last)
+    .reduce((latest, event) => Math.max(latest, event.versionNumber ?? 0), 0);
+  if (!approved) return [];
+  const until = view.live ? last : approved;
+  const shows =
+    view.publication === 'live' ? (view.live?.approvedSurfaces ?? view.live?.surfaces ?? []) : [];
+  const left = new Map<string, NewsSurfaceRequest>();
+  for (const event of events) {
+    const number = event.versionNumber ?? 0;
+    const state = SITE_EVENT_STATE[event.kind];
+    if (number < approved || number > until) continue;
+    if (event.kind === 'surface_accepted') event.surfaces?.forEach((key) => left.delete(key));
+    // Never out: only what its site took off says why it came back as a draft
+    if (!state || (!view.live && state !== 'removed')) continue;
+    for (const surface of event.surfaces ?? []) {
+      if (shows.includes(surface)) continue;
+      // The approval drops a site that declined too: its own answer says why
+      if (state === 'dropped' && left.get(surface)?.state === 'declined') continue;
+      left.set(surface, {
+        surface,
+        state,
+        askedAt: event.occurredAt,
+        decidedBy: event.actorId,
+        decidedAt: event.occurredAt,
+        note: event.note,
+      });
+    }
+  }
+  return [...left.values()];
+}
+
+/**
+ * The sites that declined the version that came back last, from the audit record: core keeps the
+ * answers on the waiting version alone.
+ */
+export function declinedBefore(
+  view: Pick<NewsView, 'live' | 'pending' | 'lastDecided'>,
+  events: readonly NewsEvent[],
+): NewsSurfaceRequest[] {
+  const number = view.lastDecided?.number;
+  if (view.pending || !number || (view.live && view.live.number > number)) return [];
+  const last = new Map<string, NewsSurfaceRequest>();
+  for (const event of events) {
+    if (event.versionNumber !== number) continue;
+    if (event.kind === 'surface_accepted') event.surfaces?.forEach((key) => last.delete(key));
+    if (event.kind !== 'surface_declined') continue;
+    for (const surface of event.surfaces ?? []) {
+      last.set(surface, {
+        surface,
+        state: 'declined',
+        askedAt: event.occurredAt,
+        decidedBy: event.actorId,
+        decidedAt: event.occurredAt,
+        note: event.note,
+      });
+    }
+  }
+  return [...last.values()];
+}
+
+/**
+ * What YK's approval does with a surface, under its name in the question: core's word alone
+ * (`drops`), its answer only saying why. Null where there is nothing to say.
+ */
+export function outcomeText(
+  outcome: Pick<NewsSurfaceOutcome, 'answer' | 'drops'>,
+  request?: Pick<NewsSurfaceRequest, 'state' | 'note'>,
+): string | null {
+  if (!outcome.drops) return outcome.answer === 'accepted' ? 'Site kabul etti.' : null;
+  switch (outcome.answer) {
+    case 'waiting':
+      return 'Siteden yanıt bekleniyor. Şimdi onaylarsan burada yayımlanmaz.';
+    case 'declined': {
+      const reason = request ? siteRequestReason(request) : null;
+      return `Site geri çevirdi${reason ? ` (${reason})` : ''}. Onaylarsan burada yayımlanmaz.`;
+    }
+    case 'not_asked':
+      return 'Bu siteye sorulmadı. Kabul etmezsen burada yayımlanmaz.';
+    default:
+      return 'Bu site artık haber alamıyor, burada yayımlanmaz.';
+  }
+}
+
+/** Whether an approval of these surfaces would leave none: core refuses it. */
+export function noneAccepted(
+  surfaces: readonly string[],
+  outcomes: readonly NewsSurfaceOutcome[] | undefined,
+): boolean {
+  return (
+    surfaces.length > 0 &&
+    surfaces.every((key) => outcomes?.some((row) => row.surface === key && row.drops))
+  );
+}
+
+/** The sites nobody asked that the approval leaves out unless the reader accepts for them. */
+export function unaskedSites(version: NewsVersion | null | undefined): string[] {
+  return (version?.surfaceOutcomes ?? [])
+    .filter((row) => row.answer === 'not_asked' && row.drops && row.canAnswer)
+    .map((row) => row.surface);
+}
+
+/**
+ * What the approval would do with the version's surfaces. core leaves its word out while it cannot
+ * read the Teams; a site that was asked and did not accept is left out all the same.
+ */
+export function saidOutcomes(
+  version: Pick<NewsVersion, 'surfaceOutcomes' | 'surfaceRequests'>,
+): NewsSurfaceOutcome[] {
+  return (
+    version.surfaceOutcomes ??
+    (version.surfaceRequests ?? [])
+      .filter((row) => row.state === 'waiting' || row.state === 'declined')
+      .map(({ surface, state }) => ({ surface, answer: state, drops: true, canAnswer: false }))
+  );
+}
+
+/** core's last word on the surfaces, with the answers given since; one that did not change stays. */
+function carriedOutcomes(
+  held: NewsSurfaceOutcome[] | undefined,
+  requests: readonly NewsSurfaceRequest[] | undefined,
+): NewsSurfaceOutcome[] | undefined {
+  return held?.map((row) => {
+    const state = requests?.find((request) => request.surface === row.surface)?.state;
+    return !state || state === row.answer
+      ? row
+      : { ...row, answer: state, drops: state !== 'accepted' };
+  });
+}
+
+/** A write's answer with what core said of the sites before, where it says nothing of them now. */
+export function keepOutcomes(next: NewsView, held: NewsView): NewsView {
+  if (!next.pending || next.pending.surfaceOutcomes || !sameWaiting(held, next)) return next;
+  const surfaceOutcomes = carriedOutcomes(
+    held.pending?.surfaceOutcomes,
+    next.pending.surfaceRequests,
+  );
+  return surfaceOutcomes ? { ...next, pending: { ...next.pending, surfaceOutcomes } } : next;
+}
+
+/** Whether the same version still waits for the same decision. */
+export function sameWaiting(
+  held: Pick<NewsView, 'pending'>,
+  read: Pick<NewsView, 'pending'>,
+): boolean {
+  return held.pending?.id === read.pending?.id && held.pending?.state === read.pending?.state;
+}
+
+/**
+ * The record with what its sites answered as `read` says it, and nothing else of it: what is
+ * being typed beside it stays. `moved` takes the whole version waiting, when it is another one.
+ */
+export function withSites(view: NewsView, read: NewsView, { moved = false } = {}): NewsView {
+  const people = { ...view.people, ...read.people };
+  if (moved) return { ...view, pending: read.pending, pendingState: read.pendingState, people };
+  if (!view.pending || !read.pending || !sameWaiting(view, read)) return view;
+  const { surfaceRequests } = read.pending;
+  const surfaceOutcomes =
+    read.pending.surfaceOutcomes ?? carriedOutcomes(view.pending.surfaceOutcomes, surfaceRequests);
+  return {
+    ...view,
+    people,
+    can: { ...view.can, ...read.can },
+    pending: { ...view.pending, surfaceRequests, surfaceOutcomes },
+  };
+}
+
+/** The record with a site's answer just given, until core is read again. */
+export function withAnswer(view: NewsView, answer: NewsSiteRequest): NewsView {
+  const pending = view.pending;
+  if (!pending || pending.id !== answer.versionId) return view;
+  const surface = answer.site.key;
+  const { state, askedAt, decidedBy, decidedAt, note } = answer;
+  const request: NewsSurfaceRequest = { surface, state, askedAt, decidedBy, decidedAt, note };
+  const requests = pending.surfaceRequests ?? [];
+  const surfaceRequests = requests.some((row) => row.surface === surface)
+    ? requests.map((row) => (row.surface === surface ? { ...row, ...request } : row))
+    : [...requests, request];
+  const surfaceOutcomes = carriedOutcomes(pending.surfaceOutcomes, surfaceRequests);
+  return { ...view, pending: { ...pending, surfaceRequests, surfaceOutcomes } };
+}
+
+/** What core's `news_surfaces_dropped` says, with the sites' names where its detail has the keys. */
+export function droppedSitesText(
+  warning: { count?: number; detail?: string },
+  asked: readonly string[],
+  surfaceName: (key: string) => string,
+): string {
+  const words = new Set((warning.detail ?? '').split(/[\s,]+/));
+  const names = asked.filter((key) => words.has(key)).map(surfaceName);
+  return names.length
+    ? `Kabul edilmediği için şu ${names.length > 1 ? 'sitelerde' : 'sitede'} yayımlanmaz: ${names.join(', ')}`
+    : `Kabul etmeyen ${warning.count ?? ''} site çıkarıldı`.replace(/\s+/g, ' ');
+}
+
+/** Whether a Team's News asks another Team's Leaders for the site: not its own, and not YK's News. */
+export function asksSite(
+  key: string,
+  news: Pick<NewsCapabilities, 'requestableSurfaces' | 'writableTeams' | 'canManage'>,
+  ownerTeamId: string | null | undefined,
+): boolean {
+  // news:manage targets every site without asking
+  if (news.canManage || !news.requestableSurfaces?.some((site) => site.key === key)) return false;
+  const own = news.writableTeams.find((team) => team.id === ownerTeamId)?.surfaces;
+  return Boolean(own && !own.includes(key));
+}
+
+/** The editor's surfaces: those the person may target, then the other Teams' sites. */
+export function surfaceOptions(
+  news: Pick<NewsCapabilities, 'surfaces' | 'requestableSurfaces'>,
+): NewsSurface[] {
+  const own = news.surfaces ?? [];
+  return [
+    ...own,
+    ...(news.requestableSurfaces ?? []).filter((site) => !own.some((row) => row.key === site.key)),
+  ];
 }

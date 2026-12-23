@@ -299,6 +299,21 @@ const news = {
   ),
 };
 
+const ARTLAB_SITE = { key: 'artlab', name: 'ARTLAB' };
+const siteItem = (n: number, title: string, over: object) => ({
+  newsId: id('4e000000', n),
+  kind: 'haber',
+  title,
+  ownerTeam: { id: TEAM, code: 'AIRLAB', displayName: airlab.displayName },
+  live: true,
+  publishedAt: at(-3),
+  ...over,
+});
+const onSite = [
+  siteItem(1, 'AIRLAB, Teknofest finalinde birinci oldu', { pinnedUntil: at(9) }),
+  siteItem(2, 'Güz dönemi üye kayıtları açıldı', { live: false, scheduledAt: at(4) }),
+];
+
 const app = {
   clientId: 'skynotify',
   name: 'SkyNotify bildirim merkezi',
@@ -374,6 +389,8 @@ export const READS: Record<string, unknown> = {
       canManage: true,
       canReadAll: true,
       surfaces: [{ key: 'ana-site', name: 'Ana site' }],
+      requestableSurfaces: [],
+      sites: [ARTLAB_SITE],
     },
   },
   '/v1/users/me/managed-groups': [
@@ -700,6 +717,28 @@ export const READS: Record<string, unknown> = {
   '/v1/news': news,
   '/v1/news/surfaces': { items: [{ key: 'ana-site', name: 'Ana site' }] },
   '/v1/news/featured': { limit: 5, items: [] },
+  '/v1/news/surface-requests': {
+    items: [
+      {
+        ...onSite[0],
+        versionId: id('4e100000', 1),
+        versionNumber: 1,
+        site: ARTLAB_SITE,
+        state: 'waiting',
+        askedAt: at(-1),
+        onSite: false,
+        canAnswer: true,
+      },
+    ],
+    people: {},
+  },
+  '/v1/news/sites/artlab': {
+    site: ARTLAB_SITE,
+    items: onSite,
+    pinned: { limit: 3, items: [{ id: onSite[0].newsId }] },
+    canManage: true,
+    nextCursor: null,
+  },
   [`/v1/workspaces/${TEAM}`]: {
     team: airlab,
     role: 'leader',

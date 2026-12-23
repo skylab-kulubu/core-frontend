@@ -8,6 +8,7 @@ import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { StateCard } from '@/components/chrome/StateCard';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
+import type { Flash } from '@/components/news/FlashNotice';
 import { NewsEditor } from '@/components/news/NewsEditor';
 import { NewsHistory } from '@/components/news/NewsHistory';
 import { readNewsRows } from '@/components/news/NewsList';
@@ -20,11 +21,15 @@ import {
   KIND_NEW,
   KIND_UNTITLED,
   canCreateNews,
+  keepOutcomes,
   listViewsFor,
   newsBase,
   newsCapabilities,
   newsProblemMessage,
+  sameWaiting,
   showsNews,
+  withAnswer,
+  withSites,
 } from '@/lib/news-ui';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -68,7 +73,7 @@ export function NewsEditorPage({
   const [missing, setMissing] = useState(false);
   // Bumped after a transition, so the editor opens anew from what core holds
   const [round, setRound] = useState(0);
-  const [flash, setFlash] = useState<string | null>(null);
+  const [flash, setFlash] = useState<Flash | null>(null);
 
   // core's answer is read again on return and every few minutes: a new answer must not
   // read the record again and open the editor anew over what is being typed
@@ -116,7 +121,11 @@ export function NewsEditorPage({
   // answer keeps those last read
   const keepSends = useCallback(
     (next: NewsView) =>
-      setView((held) => (next.emailSends || !held?.emailSends ? next : withSends(next, held))),
+      setView((held) => {
+        if (!held) return next;
+        const view = next.emailSends || !held.emailSends ? next : withSends(next, held);
+        return keepOutcomes(view, held);
+      }),
     [],
   );
   const refreshSends = useCallback(async () => {
@@ -128,6 +137,35 @@ export function NewsEditorPage({
   useRefreshOnReturn(
     () => void refreshSends().catch(() => undefined),
     Boolean(view?.emailSends?.length),
+  );
+
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const say = (text?: string | null) => setFlash(text ? { text } : null);
+  // The sites' answers alone, without opening the editor anew over what is being typed. Another
+  // version waiting is only told (`moved`), and shown when `take` asks for it: the whole record,
+  // with the editor opened anew, where `reopen` finds all that is typed in it
+  const refreshSites = useCallback(
+    async ({
+      take = false,
+      reopen,
+    }: { take?: boolean; reopen?: (read: NewsView) => boolean } = {}) => {
+      const held = viewRef.current;
+      if (!held) return null;
+      const read = await newsApi.get(held.id);
+      const moved = !sameWaiting(held, read);
+      if (moved && take && reopen?.(read)) {
+        setView(read);
+        setRound((value) => value + 1);
+      } else {
+        setView((now) => {
+          if (!now || (moved && !take)) return now;
+          return withSites(now, read, { moved });
+        });
+      }
+      return { moved, pending: withSites(held, read, { moved }).pending };
+    },
+    [],
   );
 
   const latest = view ? (view.draft ?? view.pending ?? view.live) : null;
@@ -169,9 +207,9 @@ export function NewsEditorPage({
           view={view}
           kind={kind}
           news={news}
-          flash={flash}
+          flash={flash?.text}
           onReload={(message) => {
-            setFlash(message ?? null);
+            say(message);
             void load();
           }}
         />
@@ -197,8 +235,11 @@ export function NewsEditorPage({
         }}
         onChanged={keepSends}
         onRefreshSends={refreshSends}
+        onSiteAnswer={(answer) => setView((held) => (held ? withAnswer(held, answer) : held))}
+        onRefreshSites={refreshSites}
+        onFlash={say}
         onReload={(message) => {
-          setFlash(message ?? null);
+          say(message);
           if (!recordId && view) setRecordId(view.id);
           else void load();
         }}

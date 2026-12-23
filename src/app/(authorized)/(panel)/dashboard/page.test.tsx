@@ -25,7 +25,7 @@ jest.mock('@/lib/api/dashboard', () => ({ dashboardApi: { summary: jest.fn() } }
 jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listDoorEvents: jest.fn() } }));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/competitions', () => ({ competitionsApi: { mineStaff: jest.fn() } }));
-jest.mock('@/lib/api/news', () => ({ newsApi: { list: jest.fn() } }));
+jest.mock('@/lib/api/news', () => ({ newsApi: { list: jest.fn(), siteRequests: jest.fn() } }));
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
@@ -412,4 +412,41 @@ it('puts the News waiting on YK first in the strip, each to its view of the queu
   expect(
     screen.getByRole('link', { name: /1 haber ve duyuru ön onayını bekliyor/ }),
   ).toHaveAttribute('href', '/news/queue?view=review');
+});
+
+it('tells a Leader what waits for their Team’s site', async () => {
+  signIn(['/UYELER/ARGE/ARTLAB/LIDERLER']);
+  const team = { id: 'g-artlab', code: 'ARTLAB', path: '/UYELER/ARGE/ARTLAB' };
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+    news: {
+      mode: 'on',
+      writableTeams: [{ ...team, basis: 'leader', surfaces: ['artlab'] }],
+      reviewTeams: [team],
+      canApprove: false,
+      canManage: false,
+      canReadAll: false,
+      surfaces: [],
+      requestableSurfaces: [],
+      sites: [{ key: 'artlab', name: 'ARTLAB' }],
+    },
+  });
+  (newsApi.list as jest.Mock).mockResolvedValue({ items: [], nextCursor: null });
+  (newsApi.siteRequests as jest.Mock).mockResolvedValue({
+    items: [{ state: 'waiting', askedAt: new Date().toISOString(), canAnswer: true }],
+  });
+  (dashboardApi.summary as jest.Mock).mockResolvedValue({
+    ...base,
+    home: {
+      ...charts,
+      todo: { drafts: [], incomplete: [], failedCertificates: [], subjectRequests: null },
+      week: { from: '2026-11-21T21:00:00Z', to: '2026-11-28T21:00:00Z', events: [], sessions: [] },
+      compare: null,
+    },
+  } satisfies DashboardSummary);
+  render(<DashboardPage />);
+  expect(
+    await screen.findByRole('link', {
+      name: /1 haber ve duyuru sitende yayımlanmak için yanıtını bekliyor/,
+    }),
+  ).toHaveAttribute('href', '/news/queue?view=site');
 });

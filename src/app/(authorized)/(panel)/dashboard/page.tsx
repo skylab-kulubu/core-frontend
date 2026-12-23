@@ -18,7 +18,14 @@ import { coreProblemMessage } from '@/lib/core-problems';
 import { homeView } from '@/lib/dashboard/home';
 import { panelHome, panelHomeBeforeAnswers } from '@/lib/navigation/sidebar-nav';
 import { useCapabilities } from '@/lib/capabilities-context';
-import { newsCapabilities, newsTodoRows, todoViewsFor, type NewsTodoRow } from '@/lib/news-ui';
+import {
+  asksSiteTodo,
+  newsCapabilities,
+  newsTodoRows,
+  siteTodoRow,
+  todoViewsFor,
+  type NewsTodoRow,
+} from '@/lib/news-ui';
 
 // The charts and their library load on their own, after the strip
 const HomeCharts = dynamic(() => import('@/components/dashboard/HomeCharts'), {
@@ -74,15 +81,17 @@ function useHome(): Home {
 }
 
 /**
- * The News decisions waiting on the person (YK's approvals, a Leader's reviews), for the
- * strip: one read of each queue core gives them; none while the workflow is off or the read
- * fails (the queue page says it then).
+ * The News decisions waiting on the person (YK's approvals, a Leader's reviews and what their
+ * Team's site is asked), for the strip: one read of each queue core gives them; none while the
+ * workflow is off or the read fails (the queue page says it then).
  */
 function useNewsTodo(enabled: boolean): NewsTodoRow[] {
-  const views = todoViewsFor(newsCapabilities(useCapabilities())).join(',');
+  const news = newsCapabilities(useCapabilities());
+  const views = todoViewsFor(news).join(',');
+  const asksSite = asksSiteTodo(news);
   const [rows, setRows] = useState<NewsTodoRow[]>([]);
   useEffect(() => {
-    if (!enabled || !views) {
+    if (!enabled || (!views && !asksSite)) {
       setRows([]);
       return;
     }
@@ -99,12 +108,21 @@ function useNewsTodo(enabled: boolean): NewsTodoRow[] {
       }
       return rows;
     };
-    Promise.all(views.split(',').map((view) => read(view as NewsListView)))
-      .then((lists) => {
+    // A failed read of one leaves the other's line
+    const site = asksSite
+      ? newsApi.siteRequests().then(
+          (answer) => siteTodoRow(answer.items ?? [], new Date()),
+          () => null,
+        )
+      : Promise.resolve(null);
+    const queues = views ? views.split(',').map((view) => read(view as NewsListView)) : [];
+    Promise.all([Promise.all(queues), site])
+      .then(([lists, siteRow]) => {
         if (cancelled) return;
         const byId = new Map<string, NewsSummary>();
         for (const list of lists) for (const row of list) byId.set(row.id, row);
-        setRows(newsTodoRows([...byId.values()], new Date()));
+        const rows = newsTodoRows([...byId.values()], new Date());
+        setRows(siteRow ? [...rows, siteRow] : rows);
       })
       .catch(() => {
         if (!cancelled) setRows([]);
@@ -112,7 +130,7 @@ function useNewsTodo(enabled: boolean): NewsTodoRow[] {
     return () => {
       cancelled = true;
     };
-  }, [enabled, views]);
+  }, [enabled, views, asksSite]);
   return rows;
 }
 
