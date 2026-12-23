@@ -14,6 +14,7 @@ import { ReasonBox } from '@/components/scheduling/CompetitionQuestions';
 import {
   REASON_REQUIRED,
   scoringProblem,
+  unanswered,
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
 import {
@@ -131,6 +132,16 @@ type Draft = {
   at: string;
 };
 
+const contentOf = (draft: Draft) => JSON.stringify(draft);
+
+/** A request whose answer was lost: whole, to go again as the same one. */
+type Pending = {
+  /** The form it was sent from. */
+  content: string;
+  key: string;
+  body: Parameters<typeof questionsApi.addVerdict>[2];
+};
+
 /**
  * What became of the submissions: one written after another without leaving the drawer, and those
  * already written, revoked or brought back with a reason. Every one carries its time.
@@ -146,6 +157,7 @@ export function VerdictDrawer({
   target,
   onClose,
   onChanged,
+  onQuestions,
 }: {
   competition: Competition;
   stage: Stage;
@@ -161,6 +173,8 @@ export function VerdictDrawer({
   onClose: () => void;
   /** Reads the ranking and the competition again, and with them the ledger. */
   onChanged: () => Promise<unknown>;
+  /** Reads the questions again, after a refusal that may be about one. */
+  onQuestions: () => Promise<unknown>;
 }) {
   const notify = useNotify();
   const [confirm, dialog] = useConfirm();
@@ -188,22 +202,34 @@ export function VerdictDrawer({
   const { saving, error, setError, save } = useDrawerSave(target);
   const question = useRef<HTMLDivElement>(null);
   const reason = useRef('');
-  // One key, and one "now", for one content until core has answered: a repeat is the same request
-  const requests = useRef(new Map<string, { key: string; occurredAt: string }>());
-  useEffect(() => requests.current.clear(), [target]);
+  // Kept while the form is left as it was sent, however long; any change makes the next one new,
+  // the same content typed again too
+  const [pending, setPending] = useState<Pending | null>(null);
+  const edits = useRef(0);
+  useEffect(
+    () => () => {
+      edits.current += 1;
+    },
+    [target],
+  );
+  const again = pending !== null && pending.content === contentOf(draft) ? pending : null;
 
   const live = questions.filter((one) => !one.archivedAt);
   const type = (change: Partial<Draft>) => {
+    if (contentOf({ ...draft, ...change }) === contentOf(draft)) return;
+    edits.current += 1;
+    setPending(null);
     setError(null);
     setDraft((typed) => ({ ...typed, ...change }));
   };
-  const asked = live.find((one) => one.id === draft.itemId);
+  // One that was taken out in the meantime is not picked any more
+  const picked = live.find((one) => one.id === draft.itemId);
   const inParts = worthOf(stage.config) === 'subtasks';
   const labels = inParts ? PART_LABELS : VERDICT_LABELS;
   // The parts to give points to
-  const full = inParts && asked && draft.verdict === 'rejected' ? subtasksOf(asked) : null;
+  const full = inParts && picked && draft.verdict === 'rejected' ? subtasksOf(picked) : null;
   // The moment passed while the drawer was open
-  const moment = nowTaken ? draft.moment : 'typed';
+  const moment = nowTaken || again ? draft.moment : 'typed';
   const teamOf = (entrantId: string) => {
     const row = rows.find((one) => one.entrantId === entrantId);
     return row !== undefined && isTeam(row);
@@ -214,7 +240,7 @@ export function VerdictDrawer({
     const { entrantId, itemId, verdict, at } = draft;
     const missing = !entrantId
       ? `${words.title} seç.`
-      : !itemId
+      : !picked
         ? 'Soru seç.'
         : !verdict
           ? 'Sonucu seç.'
@@ -231,39 +257,28 @@ export function VerdictDrawer({
       return;
     }
     const subtasks = parts?.points;
-    const content = JSON.stringify([
-      entrantId,
-      itemId,
-      verdict,
-      subtasks,
-      moment === 'now' ? 'now' : at,
-    ]);
-    const request = requests.current.get(content) ?? {
+    const request: Pending = again ?? {
+      content: contentOf(draft),
       key: crypto.randomUUID(),
-      occurredAt: moment === 'now' ? new Date().toISOString() : toRfc3339(at)!,
+      body: {
+        entrantId,
+        itemId,
+        verdict,
+        ...(subtasks ? { subtasks } : {}),
+        occurredAt: moment === 'now' ? new Date().toISOString() : toRfc3339(at)!,
+      },
     };
-    requests.current.set(content, request);
+    const sentAt = edits.current;
     const who = nameOf(entrantId);
-    const key = live.find((one) => one.id === itemId)?.key ?? '';
     const done = await save(
       async () => {
         try {
-          await questionsApi.addVerdict(
-            competition.id,
-            stage.id,
-            {
-              entrantId,
-              itemId,
-              verdict,
-              ...(subtasks ? { subtasks } : {}),
-              occurredAt: request.occurredAt,
-            },
-            request.key,
-          );
-          requests.current.delete(content);
+          await questionsApi.addVerdict(competition.id, stage.id, request.body, request.key);
+          setPending(null);
         } catch (err) {
           // Refused, so not written: the next one is another request
-          if (err instanceof ProblemError && err.status < 500) requests.current.delete(content);
+          setPending(unanswered(err) && sentAt === edits.current ? request : null);
+          if (!unanswered(err)) await onQuestions();
           throw err;
         } finally {
           await onChanged();
@@ -271,11 +286,18 @@ export function VerdictDrawer({
         const got = subtasks
           ? `${formatPoints(sumOf(subtasks))} puan`
           : labels[verdict].toLocaleLowerCase('tr-TR');
-        notify.success(`${who}: ${key}, ${got}`);
+        notify.success(`${who}: ${picked?.key ?? ''}, ${got}`);
       },
       {
         failed: `${who}: gönderim yazılamadı`,
-        why: (err) => verdictProblem(err, 'Gönderim yazılamadı', teamOf(entrantId)),
+        why: (err) =>
+          unanswered(err)
+            ? `Yanıt gelmedi; gönderim yazılmış olabilir. ${
+                sentAt === edits.current
+                  ? `"Tekrar dene" aynı gönderimi (${when(request.body.occurredAt)}) yollar, ikinci satır yazmaz.`
+                  : 'Yazılmış gönderimlerden denetle.'
+              }`
+            : verdictProblem(err, 'Gönderim yazılamadı', teamOf(entrantId)),
       },
     );
     if (!done) return;
@@ -323,6 +345,9 @@ export function VerdictDrawer({
         try {
           if (revoked) await questionsApi.restoreVerdict(competition.id, entry.id, why);
           else await competitionsApi.revoke(competition.id, entry.id, why);
+        } catch (err) {
+          if (!unanswered(err)) await onQuestions();
+          throw err;
         } finally {
           await onChanged();
         }
@@ -360,7 +385,7 @@ export function VerdictDrawer({
           <label className="block space-y-1">
             <FieldLabel>Soru</FieldLabel>
             <Select
-              value={draft.itemId}
+              value={picked?.id ?? ''}
               onChange={(change) => type({ itemId: change.target.value, parts: [] })}
             >
               <option value="">{live.length ? 'Seç' : 'Henüz soru yok'}</option>
@@ -411,7 +436,7 @@ export function VerdictDrawer({
           </fieldset>
         ) : null}
         <div className="space-y-2">
-          {nowTaken ? (
+          {nowTaken || again ? (
             <div className="space-y-1">
               <FieldLabel>Zaman</FieldLabel>
               <FilterPills
@@ -443,7 +468,9 @@ export function VerdictDrawer({
             {error}
           </p>
         ) : null}
-        <SaveButton disabled={saving}>{saving ? 'Yazılıyor…' : 'Gönderimi yaz'}</SaveButton>
+        <SaveButton disabled={saving}>
+          {saving ? 'Yazılıyor…' : again ? 'Tekrar dene' : 'Gönderimi yaz'}
+        </SaveButton>
       </form>
       <section
         ref={ledger.place}

@@ -313,6 +313,23 @@ describe('a competition scored by its questions', () => {
     });
   });
 
+  it('asks why when core does, the competition having started meanwhile', async () => {
+    questions.updateStage.mockRejectedValue(refused(400, 'reason_required'));
+    const read = { latestResult: null, publicResults: true };
+    api.get.mockResolvedValue(competition(read));
+    const user = await show(competition({ ...read, status: 'open' }));
+    await user.click(await screen.findByRole('button', { name: 'Puanlama' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Puanlama' });
+    const penalty = within(drawer).getByLabelText('Reddedilen deneme başına ceza (dakika)');
+    await user.clear(penalty);
+    await user.type(penalty, '10');
+    await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+    expect(await within(drawer).findByLabelText('Neden')).toBeInTheDocument();
+    expect(within(drawer).getByRole('alert')).toHaveTextContent('Neden gerekli.');
+    expect(api.get).toHaveBeenCalledWith('c1');
+    expect(penalty).toHaveValue('10');
+  });
+
   describe('its questions', () => {
     it('are added one after another, each with the next letter', async () => {
       questions.create.mockResolvedValue(question('D', 5));
@@ -392,6 +409,28 @@ describe('a competition scored by its questions', () => {
       expect(await within(back).findByText(/Bu kodla başka bir soru var/)).toBeInTheDocument();
     });
 
+    it('come back without the points the rule does not take', async () => {
+      questions.list.mockResolvedValue([
+        question('A', 1),
+        question('X', 2, { config: { points: 100 }, archivedAt: '2026-12-23T10:00:00' }),
+      ]);
+      questions.update.mockResolvedValue(question('X', 2));
+      const user = await show();
+      await user.click(await screen.findByRole('button', { name: 'Kaldırılan sorular (1)' }));
+      await user.click(screen.getByRole('button', { name: 'X sorusu: geri getir' }));
+      const ask = await screen.findByRole('alertdialog');
+      expect(ask).toHaveTextContent('100 puanı silinir');
+      await user.type(within(ask).getByLabelText('Neden'), 'Düzeldi');
+      await user.click(within(ask).getByRole('button', { name: 'Geri getir' }));
+      await waitFor(() =>
+        expect(questions.update).toHaveBeenCalledWith('c1', 'st1', 'qX', {
+          archived: false,
+          config: {},
+          reason: 'Düzeldi',
+        }),
+      );
+    });
+
     it('are read alone by who does not manage it', async () => {
       await show(competition({ can: { publish: false } }), false);
       expect(await screen.findByText(/Köprüler/)).toBeInTheDocument();
@@ -445,30 +484,100 @@ describe('a competition scored by its questions', () => {
       expect(within(drawer).getByLabelText('Soru')).toHaveFocus();
     });
 
-    it('goes again as the same request when its answer was lost, now staying that now', async () => {
+    describe('whose answer was lost', () => {
       const open = {
-        startsAt: new Date(Date.now() - 3_600_000).toISOString(),
-        endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+        startsAt: '2026-12-23T14:00:00',
+        endsAt: '2026-12-23T17:00:00',
       };
-      questions.addVerdict.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-      questions.addVerdict.mockResolvedValue(verdict('v1'));
-      const user = await show(competition({}, open));
+      const at = (time: string) => jest.setSystemTime(new Date(`2026-12-23T${time}`));
+      const lost = async () => {
+        jest.useFakeTimers({
+          doNotFake: [
+            'setTimeout',
+            'clearTimeout',
+            'setInterval',
+            'clearInterval',
+            'setImmediate',
+            'clearImmediate',
+            'queueMicrotask',
+            'nextTick',
+            'requestAnimationFrame',
+            'cancelAnimationFrame',
+            'performance',
+          ],
+        });
+        at('14:47:00');
+        questions.addVerdict.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        questions.addVerdict.mockResolvedValue(verdict('v1'));
+        const user = await show(competition({}, open));
+        const drawer = await openVerdicts(user);
+        await fill(user, drawer);
+        await user.click(within(drawer).getByRole('button', { name: 'Gönderimi yaz' }));
+        expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+          '"Tekrar dene" aynı gönderimi (23 Ara 14:47) yollar, ikinci satır yazmaz.',
+        );
+        return { user, drawer };
+      };
+
+      it('goes again as the same request, with its own time, however late', async () => {
+        const { user, drawer } = await lost();
+        // After the contest too: it was sent during it
+        at('17:20:00');
+        await user.click(await within(drawer).findByRole('button', { name: 'Tekrar dene' }));
+        await waitFor(() => expect(questions.addVerdict).toHaveBeenCalledTimes(2));
+        const [first, second] = questions.addVerdict.mock.calls;
+        expect(second).toEqual(first);
+        expect(first[2].occurredAt).toBe(new Date('2026-12-23T14:47:00').toISOString());
+        await waitFor(() => expect(within(drawer).getByLabelText('Soru')).toHaveValue(''));
+      });
+
+      it('is another one once the form changed, typed back the same too', async () => {
+        const { user, drawer } = await lost();
+        at('15:10:00');
+        await user.click(within(drawer).getByRole('button', { name: 'Ret' }));
+        expect(within(drawer).queryByRole('button', { name: 'Tekrar dene' })).toBeNull();
+        await user.click(within(drawer).getByRole('button', { name: 'Kabul' }));
+        await user.click(within(drawer).getByRole('button', { name: 'Gönderimi yaz' }));
+        await waitFor(() => expect(questions.addVerdict).toHaveBeenCalledTimes(2));
+        const [first, second] = questions.addVerdict.mock.calls;
+        expect(second[3]).not.toBe(first[3]);
+        expect(second[2]).toEqual({
+          ...first[2],
+          occurredAt: new Date('2026-12-23T15:10:00').toISOString(),
+        });
+      });
+
+      it('is another one after one that was written', async () => {
+        const { user, drawer } = await lost();
+        await user.click(within(drawer).getByRole('button', { name: 'Tekrar dene' }));
+        await waitFor(() => expect(within(drawer).getByLabelText('Soru')).toHaveValue(''));
+        await fill(user, drawer);
+        await user.click(within(drawer).getByRole('button', { name: 'Gönderimi yaz' }));
+        await waitFor(() => expect(questions.addVerdict).toHaveBeenCalledTimes(3));
+        const keys = questions.addVerdict.mock.calls.map((call) => call[3]);
+        expect(keys[1]).toBe(keys[0]);
+        expect(keys[2]).not.toBe(keys[0]);
+      });
+    });
+
+    it('to a question taken out meanwhile lets go of it', async () => {
+      questions.addVerdict.mockRejectedValue(
+        refused(400, 'competition_invalid', { reason: 'unknown_item' }),
+      );
+      const user = await show(competition({ status: 'closed' }));
       const drawer = await openVerdicts(user);
       await fill(user, drawer);
-      const send = within(drawer).getByRole('button', { name: 'Gönderimi yaz' });
-      await user.click(send);
-      expect(await within(drawer).findByRole('alert')).toBeInTheDocument();
-      await user.click(send);
-      await waitFor(() => expect(questions.addVerdict).toHaveBeenCalledTimes(2));
-      const [first, second] = questions.addVerdict.mock.calls;
-      expect(second).toEqual(first);
-      expect(Math.abs(Date.parse(first[2].occurredAt) - Date.now())).toBeLessThan(60_000);
-      await waitFor(() => expect(within(drawer).getByLabelText('Soru')).toHaveValue(''));
-      // The same once more is another submission
-      await fill(user, drawer);
-      await user.click(send);
-      await waitFor(() => expect(questions.addVerdict).toHaveBeenCalledTimes(3));
-      expect(questions.addVerdict.mock.calls[2][3]).not.toBe(first[3]);
+      await user.type(within(drawer).getByLabelText('Gönderim zamanı'), '23.12.2026 14:47');
+      questions.list.mockResolvedValue([
+        { ...LIST[0], archivedAt: '2026-12-23T15:00:00' },
+        ...LIST.slice(1),
+      ]);
+      await user.click(within(drawer).getByRole('button', { name: 'Gönderimi yaz' }));
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+        'Bu soru kaldırılmış; listeden yeniden seç.',
+      );
+      expect(within(drawer).getByLabelText('Soru')).toHaveValue('');
+      expect(within(drawer).queryByRole('option', { name: 'A · Köprüler' })).toBeNull();
     });
 
     it.each([

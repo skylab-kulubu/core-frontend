@@ -53,6 +53,9 @@ export const asksReason = ({ status }: Competition, ledger: CompetitionEntry[] |
   ledger === null ||
   ledger.some((entry) => !entry.revokedAt);
 
+/** Whether a write may have gone through: its answer was lost, or is a server's failure. */
+export const unanswered = (err: unknown) => !(err instanceof ProblemError) || err.status >= 500;
+
 /** Why a drawer or a question of the scoring was refused. */
 export function scoringProblem(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message === REASON_REQUIRED) return REASON_REQUIRED;
@@ -305,6 +308,7 @@ export function ScoringDrawer({
   open,
   onClose,
   onSaved,
+  onRefused,
 }: {
   competition: Competition;
   stage: Stage;
@@ -318,6 +322,8 @@ export function ScoringDrawer({
   open: boolean;
   onClose: () => void;
   onSaved: (competition: Competition) => void;
+  /** Reads the competition again: it changed under the drawer, or may have. */
+  onRefused: () => Promise<unknown>;
 }) {
   const notify = useNotify();
   const methods = methodsOf(strategies);
@@ -326,12 +332,15 @@ export function ScoringDrawer({
   // What the drawer was opened on: what was typed stays when the competition is read again
   // The method core refused because the questions have points it does not take
   const [refused, setRefused] = useState<string | null>(null);
+  // core wants a reason this page did not know of yet
+  const [asked, setAsked] = useState(false);
   const [was, setWas] = useState(false);
   if (open !== was) {
     setWas(open);
     if (open) {
       setDraft(draftOf(stage, now));
       setRefused(null);
+      setAsked(false);
     }
   }
   const { saving, error, setError, save } = useDrawerSave(open);
@@ -345,7 +354,7 @@ export function ScoringDrawer({
   const pointed =
     questions?.filter((one) => !one.archivedAt && Object.keys(one.config).length) ?? [];
   const clears = refused !== null && refused === draft.methodId && pointed.length > 0;
-  const asks = asksReason(competition, ledger);
+  const asks = asked || asksReason(competition, ledger);
   const switched = method !== undefined && method.strategy.key !== stage.strategy;
   const written = ledger?.some((entry) => !entry.revokedAt) ?? false;
   const dirty =
@@ -378,6 +387,8 @@ export function ScoringDrawer({
   }
 
   function why(err: unknown): string {
+    if (unanswered(err))
+      return 'Yanıt gelmedi; puanlama değişmiş olabilir. Yeniden kaydedebilirsin.';
     const fields = err instanceof ProblemError ? err.fields.fields : undefined;
     const reason = reasonOf(err);
     if (reason === 'item_config_invalid') return 'Bu kural, soruların şimdiki puanlarını almıyor.';
@@ -433,10 +444,9 @@ export function ScoringDrawer({
           );
         } catch (err) {
           if (reasonOf(err) === 'item_config_invalid') setRefused(method.id);
+          if (err instanceof ProblemError && err.code === 'reason_required') setAsked(true);
+          await onRefused();
           throw err;
-        } finally {
-          // Somebody may have given one points in the meantime
-          if (clear || pointed.length) await onQuestions();
         }
         notify.success('Puanlama kaydedildi');
       },

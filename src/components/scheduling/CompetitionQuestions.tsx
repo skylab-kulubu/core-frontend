@@ -506,13 +506,19 @@ export function CompetitionQuestions({
 
   /** Takes a question out of the scoring, or back into it. */
   function askArchived(question: Question, out: boolean) {
+    // Its points from before a rule that takes none: core brings it back without them alone
+    const points = !out && kind !== 'points' ? question.config.points : undefined;
     reason.current = '';
     setError(null);
     confirm({
       title: `${question.key} sorusu ${out ? 'kaldırılsın mı' : 'geri getirilsin mi'}?`,
       description: out
         ? 'Gönderimleri silinmez ama sayılmaz. "Kaldırılan sorular"dan geri getirebilirsin.'
-        : 'Gönderimleri yeniden sayılır.',
+        : `Gönderimleri yeniden sayılır.${
+            points === undefined
+              ? ''
+              : ` Bu kuralda soruya puan verilmez: ${formatPoints(points)} puanı silinir.`
+          }`,
       content: asks ? (
         <ReasonBox
           onChange={(typed) => {
@@ -530,6 +536,7 @@ export function CompetitionQuestions({
         try {
           await questionsApi.update(competition.id, stage.id, question.id, {
             archived: out,
+            ...(points === undefined ? {} : { config: {} }),
             ...(why ? { reason: why } : {}),
           });
         } finally {
