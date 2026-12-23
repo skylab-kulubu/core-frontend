@@ -188,7 +188,22 @@ it('does not send a file where members add no longer, and reads the Team again',
   });
   expect(await drawer.findByText(/yalnız yönetenler ekler/)).toBeInTheDocument();
   expect(upload).not.toHaveBeenCalled();
+  // Not the read kept a moment for the page
+  expect(summaryRead).toHaveBeenCalledWith('airlab', true);
   expect(reload).toHaveBeenCalled();
+});
+
+it('says only managers add when that is so by the time the form is sent', async () => {
+  workspace('member');
+  const view = render(<ResourcesPage />);
+  const drawer = await openForm('link');
+  fireEvent.change(drawer.getByLabelText('Başlık'), { target: { value: 'CS231n' } });
+  fireEvent.change(drawer.getByLabelText('Bağlantı'), { target: { value: 'https://a.b' } });
+  workspace('member', { memberResources: false });
+  view.rerender(<ResourcesPage />);
+  await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
+  expect(await drawer.findByText(/yalnız yönetenler ekler/)).toBeInTheDocument();
+  expect(api.createResource).not.toHaveBeenCalled();
 });
 
 it('reads the Team again when core refuses a member’s link', async () => {

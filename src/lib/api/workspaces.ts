@@ -716,7 +716,9 @@ export type WorkPoll = {
 
 export const workspacesApi = {
   myWork: () => coreFetch<MyWork>('/v1/users/me/work', live),
-  summary: (groupId: string) => coreFetch<WorkspaceSummary>(ws(groupId)),
+  /** `fresh`: past the read kept a moment for the whole page (core-read-cache). */
+  summary: (groupId: string, fresh = false) =>
+    coreFetch<WorkspaceSummary>(ws(groupId), fresh ? live : {}),
 
   listMeetings: (groupId: string, query: MeetingQuery = {}) =>
     coreFetch<Meeting[]>(`${ws(groupId)}/meetings${meetingQuery(query)}`, live),

@@ -25,6 +25,8 @@ export const RESOURCE_ACCEPT =
 const RESOURCE_TYPES = 'PDF, JPEG, PNG, DOCX, PPTX ya da ZIP';
 export const RESOURCE_FILE_RULES = `${RESOURCE_TYPES}; en çok 50 MB.`;
 
+export const RESOURCES_CLOSED = 'Bu ekipte kaynakları yalnız yönetenler ekler.';
+
 export const RESOURCE_KIND_LABELS: Record<ResourceKind, string> = {
   link: 'Bağlantı',
   file: 'Dosya',
@@ -250,7 +252,7 @@ export function resourceProblemMessage(error: unknown, fallback: string): string
     const max = Number(error.fields.max);
     switch (error.code) {
       case P.resourcesClosed:
-        return 'Bu ekipte kaynakları yalnız yönetenler ekler.';
+        return RESOURCES_CLOSED;
       case P.resourceArchived:
         return 'Kaynak arşivde.';
       case P.tooManyResources:

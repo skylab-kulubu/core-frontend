@@ -27,7 +27,7 @@ import {
   learningProblemMessage,
   matrixScopes,
 } from '@/lib/team-learning';
-import { readsClubOverview, scopeLabel } from '@/lib/team-workspace';
+import { scopeLabel } from '@/lib/team-workspace';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
@@ -48,7 +48,7 @@ export default function CoursePage() {
   const [confirm, confirmDialog] = useConfirm();
   const state = useCourse(teamId, courseId);
   const { course, error, load, replace } = state;
-  const links = useModuleLinks(teamId);
+  const links = useModuleLinks(teamId, course);
 
   const [editing, setEditing] = useState(false);
   const [ordering, setOrdering] = useState(false);
@@ -82,9 +82,10 @@ export default function CoursePage() {
   const writes = manages && !archived;
   const modules = activeModules(course);
   const stored = course.modules.filter((row) => row.archivedAt);
-  const scopes = summary
-    ? matrixScopes(course, summary, readsClubOverview(capabilities))
-    : { whole: false, subs: [] };
+  // The matrix is there with a core before the club overview too: not `features.clubOverview`
+  const readsClub =
+    capabilities.status === 'ready' && Boolean(capabilities.data.workspace?.clubOverview);
+  const scopes = summary ? matrixScopes(course, summary, readsClub) : { whole: false, subs: [] };
 
   /** A refused command, or one whose answer was lost, may mean another course: it is read again. */
   async function tried<T>(command: Promise<T>): Promise<T> {

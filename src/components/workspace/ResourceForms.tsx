@@ -25,6 +25,7 @@ import {
   RESOURCE_KIND_LABELS,
   RESOURCE_NOTE_MAX,
   RESOURCE_TITLE_MAX,
+  RESOURCES_CLOSED,
   newResourceBody,
   resourceChanges,
   resourceFileRefusal,
@@ -57,7 +58,7 @@ function useUpload(teamId: string, onFailed: (cause: unknown) => void) {
       setItem((shown) => (shown?.id === id ? { ...shown, ...next } : shown));
     try {
       // Asked again first: a large file is not sent where members no longer add
-      const { can, settings } = await workspacesApi.summary(teamId);
+      const { can, settings } = await workspacesApi.summary(teamId, true);
       if (settings.memberResources === false && !can.manageSome) {
         throw new ProblemError(403, 'Forbidden', { code: WORKSPACE_PROBLEMS.resourcesClosed });
       }
@@ -120,6 +121,8 @@ export function ResourceDrawer({
       unsaved={item !== null}
       initial={() => resourceForm(resource, initialScope(summary))}
       onSend={async (form, start) => {
+        const adds = summary.can.manage || summary.subTeams.some((sub) => sub.canManage);
+        if (!resource && !adds) return RESOURCES_CLOSED;
         if (!summary.can.manage && !form.scope.length) return 'Kimler için olduğunu seç.';
         if (!resource && form.kind === 'file' && item?.status === 'uploading') {
           return 'Dosyanın yüklenmesi bitsin.';

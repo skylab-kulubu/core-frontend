@@ -135,8 +135,11 @@ export function useCourse(teamId: string, courseId: string) {
   };
 }
 
-/** The tasks and the resources linked to modules; `failed` when either could not be read. */
-export function useModuleLinks(teamId: string) {
+/**
+ * The tasks and the resources linked to modules; `failed` when either could not be read. While a
+ * file of `course` is being scanned, the resources alone are read again.
+ */
+export function useModuleLinks(teamId: string, course: Course | null) {
   // null until read
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [resources, setResources] = useState<Resource[]>([]);
@@ -156,7 +159,18 @@ export function useModuleLinks(teamId: string) {
   useEffect(() => {
     void load();
   }, [load]);
-  useScanPoll(resources, load);
+  const loadResources = useCallback(async () => {
+    try {
+      setResources((await learningApi.resources(teamId)).filter((row) => row.moduleId));
+    } catch {
+      // Asked again at the next turn; what is shown stays
+    }
+  }, [teamId]);
+  const shown = course ? activeModules(course).map((row) => row.id) : [];
+  useScanPoll(
+    resources.filter((row) => row.moduleId && shown.includes(row.moduleId)),
+    loadResources,
+  );
   return { tasks, resources, failed, load };
 }
 

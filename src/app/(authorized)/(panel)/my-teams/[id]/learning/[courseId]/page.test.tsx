@@ -173,15 +173,25 @@ describe('a member', () => {
     await act(() => jest.advanceTimersByTimeAsync(10_000));
     expect(await screen.findByRole('button', { name: /CNN sunumu/ })).toBeInTheDocument();
     expect(screen.queryByText('taranıyor')).not.toBeInTheDocument();
+    // The tasks were not read again with it
+    expect(tasks).toHaveBeenCalledTimes(1);
     const reads = api.resources.mock.calls.length;
     await act(() => jest.advanceTimersByTimeAsync(30_000));
     expect(api.resources).toHaveBeenCalledTimes(reads);
   });
 
+  it('does not read again for a file of another course', async () => {
+    const file = { ...fileResource().file!, scan: 'pending' as const };
+    api.resources.mockResolvedValue([fileResource({ moduleId: 'baska', file })]);
+    render(<CoursePage />);
+    await screen.findByRole('list', { name: 'Modüller' });
+    await act(() => jest.advanceTimersByTimeAsync(30_000));
+    expect(api.resources).toHaveBeenCalledTimes(1);
+  });
+
   it('sees the matrix where they read the whole club too', async () => {
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({
       workspace: { mode: 'on', teams: [], clubOverview: true },
-      features: { clubOverview: true },
     });
     render(<CoursePage />);
     expect(await screen.findByRole('table')).toBeInTheDocument();
