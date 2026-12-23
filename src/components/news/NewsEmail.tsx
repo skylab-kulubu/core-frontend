@@ -28,6 +28,7 @@ import {
   type NewsEmailSend,
   type NewsKind,
   type NewsVersion,
+  type NewsView,
 } from '@/lib/api/news';
 import {
   EMAIL_LIMITS,
@@ -57,10 +58,14 @@ const WHEN = new Intl.DateTimeFormat('tr-TR', {
   timeZone: 'Europe/Istanbul',
 });
 
-const namer =
-  (teams: readonly NewsTeamOption[]): TeamName =>
-  (id) =>
-    teams.find((team) => team.id === id)?.label;
+/** The Teams' names: the options', else core's own beside the audiences (`emailTeams`). */
+export function teamNamer(
+  teams: readonly NewsTeamOption[],
+  named?: NewsView['emailTeams'],
+): TeamName {
+  return (id) =>
+    teams.find((team) => team.id === id)?.label ?? (named?.[id] ? teamLabel(named[id]) : undefined);
+}
 
 /** The Teams a person may send to: every Team for YK, those they lead (and those below) for a Leader. */
 export function emailTeams(
@@ -131,17 +136,20 @@ function AudienceField({
   role,
   value,
   teams,
+  named,
   onChange,
 }: {
   role: 'yk' | 'leader';
   value: { all: boolean; teamIds: string[] };
   teams: readonly NewsTeamOption[];
+  named: NewsView['emailTeams'];
   onChange: (value: { all: boolean; teamIds: string[] }) => void;
 }) {
   const id = useId();
   const [byTeam, setByTeam] = useState(value.teamIds.length > 0);
   const mode = value.all ? 'all' : byTeam || value.teamIds.length ? 'teams' : '';
   const picks = role === 'leader' || mode === 'teams';
+  const teamName = teamNamer(teams, named);
   return (
     <div className="space-y-1.5">
       <span id={id} className="text-muted-foreground block text-[13px]/5 font-medium">
@@ -171,7 +179,7 @@ function AudienceField({
               ...teams.map((team) => ({ value: team.id, label: team.label })),
               ...value.teamIds
                 .filter((team) => !teams.some((known) => known.id === team))
-                .map((team) => ({ value: team, label: 'Başka ekip' })),
+                .map((team) => ({ value: team, label: teamName(team) ?? 'Başka ekip' })),
             ]}
             value={value.teamIds}
             placeholder="Ekip seç"
@@ -250,7 +258,10 @@ export function NewsEmailTestButton({
 export function NewsEmailFields({
   value,
   role,
+  held,
   teams,
+  named,
+  own,
   newsId,
   title,
   summarySends,
@@ -260,8 +271,14 @@ export function NewsEmailFields({
 }: {
   value: NewsEmailForm;
   role: EmailRole;
+  /** Changed, but not saved until an audience is chosen. */
+  held: boolean;
   /** The Teams the person may choose (emailTeams). */
   teams: readonly NewsTeamOption[];
+  /** The names core gave of the audiences' Teams. */
+  named: NewsView['emailTeams'];
+  /** The audience core holds for the version. */
+  own: NewsEmailAudience | null | undefined;
   /** The record, once it is saved: core counts for a record. */
   newsId: string | null;
   title: string;
@@ -275,7 +292,7 @@ export function NewsEmailFields({
   const id = useId();
   const audience: NewsEmailAudience = { all: value.all, teamIds: value.teamIds };
   const counted = value.requested && role !== 'member' && !(role === 'leader' && value.all);
-  const { state, retry } = useEmailCount(newsId, 'latest', counted ? audience : null, 300);
+  const { state, retry } = useEmailCount(newsId, 'latest', counted ? audience : null, own, 300);
   const chosen = role === 'member' || !noAudience(audience);
   return (
     <div className="space-y-3">
@@ -293,10 +310,20 @@ export function NewsEmailFields({
             <p className={HINT}>Kime gideceğini lider seçer.</p>
           ) : (
             <>
-              <AudienceField role={role} value={value} teams={teams} onChange={onChange} />
+              <AudienceField
+                role={role}
+                value={value}
+                teams={teams}
+                named={named}
+                onChange={onChange}
+              />
               <p role="status" className={cn(HINT, 'empty:hidden')}>
                 {!chosen ? (
-                  'Seçmeden e-posta isteği kaydedilmez.'
+                  held ? (
+                    'Seçmeden e-posta isteği kaydedilmez.'
+                  ) : (
+                    'Kime gideceği seçilmedi.'
+                  )
                 ) : !newsId ? (
                   'Kişi sayısı taslak kaydedilince görünür.'
                 ) : (
@@ -388,6 +415,7 @@ export function NewsEmailDecision({
   newsId,
   kind,
   news,
+  names,
   onChange,
 }: {
   email: NewsEmail;
@@ -395,13 +423,14 @@ export function NewsEmailDecision({
   newsId: string;
   kind: NewsKind;
   news: NewsCapabilities;
+  names: NewsView['emailTeams'];
   onChange: (approved: boolean) => void;
 }) {
   const id = useId();
   const [choice, setChoice] = useState('');
   const { state, retry } = useEmailCount(newsId, 'pending');
   const { teams, retry: rereadTeams } = useTeams(news);
-  const teamName = namer(teams ?? []);
+  const teamName = teamNamer(teams ?? [], names);
   const named = audienceNamed(email.audience, teamName);
   const count = state.status === 'ready' ? state.count : null;
   const moved = Boolean(count && audienceKey(count.audience) !== audienceKey(email.audience));
@@ -464,6 +493,7 @@ export function NewsEmailForward({
   newsId,
   kind,
   news,
+  names,
   onChange,
 }: {
   email: NewsEmail;
@@ -471,6 +501,7 @@ export function NewsEmailForward({
   newsId: string;
   kind: NewsKind;
   news: NewsCapabilities;
+  names: NewsView['emailTeams'];
   onChange: (value: ForwardEmail) => void;
 }) {
   const role = news.canManage || news.canApprove ? 'yk' : 'leader';
@@ -480,7 +511,7 @@ export function NewsEmailForward({
   });
   const { teams } = useTeams(news);
   const own = audienceKey(audience) === audienceKey(email.audience);
-  const { state, retry } = useEmailCount(newsId, 'pending', audience, 300);
+  const { state, retry } = useEmailCount(newsId, 'pending', audience, email.audience, 300);
   const count = state.status === 'ready' ? state.count : null;
   const problem = noAudience(audience)
     ? FORWARD_AUDIENCE_MISSING
@@ -512,6 +543,7 @@ export function NewsEmailForward({
         role={role}
         value={audience}
         teams={emailTeams(news, role, teams ?? [])}
+        named={names}
         onChange={setAudience}
       />
       <p role="status" className={cn(HINT, 'empty:hidden')}>
@@ -525,14 +557,14 @@ export function NewsEmailForward({
 /** The News's e-mails: where each stands, its page in SkyNotify, and taking back one not gone. */
 export function NewsEmailSends({
   sends,
-  teams,
+  teamName,
   linked,
   stillGoing,
   onRefresh,
   onWithdraw,
 }: {
   sends: readonly NewsEmailSend[];
-  teams: readonly NewsTeamOption[];
+  teamName: TeamName;
   /** Whether the person reads the sends in SkyNotify (YK, ADMIN, DK). */
   linked: boolean;
   /** The News is off the surfaces while SkyNotify still sends. */
@@ -543,7 +575,6 @@ export function NewsEmailSends({
 }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const teamName = namer(teams);
   return (
     <Card className="p-4">
       <Section

@@ -81,13 +81,19 @@ export function noAudience(audience: NewsEmailAudience | null | undefined): bool
 }
 
 /**
- * The request as a draft write takes it, a merge patch inside: null for none, the Teams cleared
- * for every member. Undefined while it cannot be written yet: core refuses a request that names
- * no audience, unless a member asks.
+ * Whether core takes the request as it stands: it refuses one that names no audience, unless a
+ * member asks. One it holds already (a member's, opened by their Leader) stays as it is.
  */
-export function emailPayload(form: NewsEmailForm, role: EmailRole): NewsEmailPayload | undefined {
+export function emailWritable(form: NewsEmailForm, role: EmailRole): boolean {
+  return !form.requested || role === 'member' || !noAudience(form);
+}
+
+/**
+ * The request as a draft write takes it, a merge patch inside: null for none, the Teams cleared
+ * for every member.
+ */
+export function emailPayload(form: NewsEmailForm): NewsEmailPayload {
   if (!form.requested) return null;
-  if (role !== 'member' && noAudience(form)) return undefined;
   return {
     requested: true,
     audience: form.all
@@ -127,11 +133,13 @@ export function isEmailRefusal(error: unknown): boolean {
 }
 
 /**
- * The request a waiting version is decided with: as its Leader passed it on, else as it was
- * written; null when it asks for none.
+ * The request a version stands with, as core reads it: YK's decision once it is approved, else as
+ * its Leader passed it on, else as it was written; null when it asks for none.
  */
-export function pendingEmail(version: NewsVersion | null | undefined): NewsEmail | null {
-  const email = version?.leaderEmail ?? version?.email;
+export function versionEmail(version: NewsVersion | null | undefined): NewsEmail | null {
+  const email = version?.approval
+    ? version.approvedEmail
+    : (version?.leaderEmail ?? version?.email);
   return email?.requested ? email : null;
 }
 
@@ -237,7 +245,11 @@ export function sendStatus(send: NewsEmailSend): SendStatus {
         label: 'Bekliyor',
         chip: 'pending',
         lines: [
-          send.code ? "SkyNotify'a verilemedi; yeniden deneniyor." : "SkyNotify'a veriliyor.",
+          send.sending
+            ? "SkyNotify'a veriliyor; şu an geri çekilemez."
+            : send.code
+              ? "SkyNotify'a verilemedi; yeniden deneniyor."
+              : "SkyNotify'a veriliyor.",
         ],
       };
     case 'cancelled':
@@ -293,27 +305,32 @@ export function mailTaskHref(taskId: string, origin = mailOrigin()): string {
   return `${origin.replace(/\/+$/, '')}/mail-tasks/show/${encodeURIComponent(taskId)}`;
 }
 
-/** A send core can still take back: published, not handed over. One approved for later goes with its version. */
-export function isWithdrawable(send: NewsEmailSend): boolean {
+/** A published version's send, not gone yet. One approved for later goes with its version. */
+export function isYetToGo(send: NewsEmailSend): boolean {
   return send.state === 'pending' || (send.state === 'waiting' && Boolean(send.createdAt));
 }
 
-/** Whether "E-postayı geri çek" is there: core takes it back with a narrowing of the live News. */
+/**
+ * Whether "E-postayı geri çek" is there: core takes it back with a narrowing of the live News.
+ * Newer core says so itself (`can.withdrawEmail`).
+ */
 export function canWithdrawEmail(
   view: Pick<NewsView, 'can' | 'publication' | 'live' | 'emailSends'> | null | undefined,
 ): boolean {
+  if (view?.can?.withdrawEmail !== undefined) return view.can.withdrawEmail;
   return Boolean(
     view?.can?.restrict &&
     view.publication === 'live' &&
     view.live &&
-    view.emailSends?.some(isWithdrawable),
+    view.emailSends?.some(isYetToGo),
   );
 }
 
 /** What taking the News off the surfaces does to its e-mails; nothing when it has none. */
 export function takenOffText(sends: readonly NewsEmailSend[] | undefined): string {
   const out: string[] = [];
-  if (sends?.some(isWithdrawable)) out.push('Bekleyen e-posta iptal edilir.');
+  if (sends?.some((send) => isYetToGo(send) && !send.sending))
+    out.push('Bekleyen e-posta iptal edilir.');
   if (sends?.some((send) => onItsWay(send) || send.state === 'pending'))
     out.push("SkyNotify'a verilen e-posta durmaz.");
   return out.join(' ');

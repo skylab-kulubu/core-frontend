@@ -307,6 +307,137 @@ describe('the request in the editor', () => {
     expect(api.patchDraft).toHaveBeenLastCalledWith(ID, 5, { email: null });
   });
 
+  describe('a member’s request without an audience, opened by who may choose one', () => {
+    const asked = email({ audience: {} });
+
+    it.each([
+      ['their Leader', {}],
+      ['YK', YK],
+    ])('%s takes it off', async (_name, over) => {
+      capabilities = caps(over);
+      api.get.mockResolvedValue(record({ draft: version({ email: asked }) }));
+      render(<NewsRecordPage />);
+      expect(await emailBox()).toBeChecked();
+      expect(screen.getByText('Kime gideceği seçilmedi.')).toBeInTheDocument();
+      await user.click(await emailBox());
+      await rest();
+      expect(api.patchDraft).toHaveBeenCalledTimes(1);
+      expect(api.patchDraft).toHaveBeenCalledWith(ID, 4, { email: null });
+    });
+
+    it('stays as it is while something else is changed, and gets its audience', async () => {
+      api.get.mockResolvedValue(record({ draft: version({ email: asked }) }));
+      render(<NewsRecordPage />);
+      await user.type(await screen.findByLabelText('Başlık'), '!');
+      await rest();
+      expect(api.patchDraft).toHaveBeenLastCalledWith(ID, 4, { title: 'Hackathon sonuçları!' });
+      await user.click(screen.getByRole('combobox', { name: 'E-postanın gideceği ekipler' }));
+      await user.click(await screen.findByRole('option', { name: 'Yapay Zekâ' }));
+      await rest();
+      expect(api.patchDraft.mock.calls.at(-1)?.[2]).toMatchObject({
+        email: { audience: { all: false, teamIds: ['g-airlab'] } },
+      });
+    });
+
+    const passedOn = (over: Partial<NewsView> = {}) =>
+      record({
+        draft: null,
+        pending: version({
+          id: 'v2',
+          state: 'in_review',
+          email: asked,
+          leaderEmail: email({ audience: { teamIds: ['g-airlab'] } }),
+        }),
+        pendingState: 'in_review',
+        can: { read: true, write: true },
+        ...over,
+      });
+    /** Whether leaving the page would be asked about. */
+    const asksToLeave = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    it('passed on: the Leader reads what they chose, has nothing to send and leaves freely', async () => {
+      api.get.mockResolvedValue(passedOn());
+      render(<NewsRecordPage />);
+      expect(await emailBox()).toBeChecked();
+      expect(screen.getByText(/^E-posta istiyor:/)).toHaveTextContent(
+        'E-posta istiyor: Yapay Zekâ · Tam metin',
+      );
+      expect(screen.getByRole('button', { name: 'Onaya sun' })).toBeDisabled();
+      expect(asksToLeave()).toBe(false);
+      await rest();
+      expect(api.patchDraft).not.toHaveBeenCalled();
+      // Their own change of it is one: not saved until an audience is chosen
+      await user.type(screen.getByLabelText('Konu'), 'K');
+      expect(screen.getByText('Seçmeden e-posta isteği kaydedilmez.')).toBeInTheDocument();
+      expect(asksToLeave()).toBe(true);
+    });
+
+    it('passed on: who only reads it sees the same line and leaves freely', async () => {
+      api.get.mockResolvedValue(passedOn({ can: { read: true } }));
+      render(<NewsRecordPage />);
+      expect(await screen.findByText(/^E-posta istiyor:/)).toHaveTextContent('Yapay Zekâ');
+      expect(asksToLeave()).toBe(false);
+    });
+
+    it('beside a new draft, the line says whose it is', async () => {
+      api.get.mockResolvedValue(passedOn({ draft: version({ id: 'v3', number: 3 }) }));
+      render(<NewsRecordPage />);
+      expect(await screen.findByText('Onaydaki sürüm duruyor')).toBeInTheDocument();
+      expect(screen.getAllByText(/^E-posta istiyor:/)).toHaveLength(1);
+    });
+  });
+
+  it('a version approved for later shows YK’s decision, not what was asked', async () => {
+    const approved = (over: Partial<NewsVersion>) =>
+      record({
+        draft: null,
+        pending: version({
+          state: 'approved',
+          approval: 'approved',
+          email: email(),
+          leaderEmail: email(),
+          ...over,
+        }),
+        pendingState: 'approved',
+        can: { read: true },
+      });
+    api.get.mockResolvedValue(approved({ approvedEmail: email({ audience: { all: true } }) }));
+    const { unmount } = render(<NewsRecordPage />);
+    expect(await screen.findByText(/^Onaylanan e-posta:/)).toHaveTextContent('Bütün üyeler');
+    unmount();
+    api.get.mockResolvedValue(approved({}));
+    render(<NewsRecordPage />);
+    expect(await screen.findByText('Kazananlar belli oldu')).toBeInTheDocument();
+    expect(screen.queryByText(/^(Onaylanan e-posta|E-posta istiyor):/)).toBeNull();
+  });
+
+  it('counts an audience core holds as the version’s own, a changed one by name', async () => {
+    const held = { teamIds: ['g-web', 'g-airlab'] };
+    api.get.mockResolvedValue(record({ draft: version({ email: email({ audience: held }) }) }));
+    api.emailCount.mockResolvedValue(count({ audience: held }));
+    capabilities = caps(YK);
+    render(<NewsRecordPage />);
+    expect(await emailBox()).toBeChecked();
+    await pass(310);
+    expect(api.emailCount.mock.calls).toEqual([[ID, 'latest']]);
+    await user.click(screen.getByRole('radio', { name: 'Bütün üyeler' }));
+    await pass(310);
+    expect(api.emailCount).toHaveBeenLastCalledWith(ID, 'latest', { all: true });
+  });
+
+  it('counts by name when the version’s own is another audience by now', async () => {
+    api.get.mockResolvedValue(record({ draft: version({ email: email() }) }));
+    api.emailCount.mockResolvedValueOnce(count({ audience: { all: true } }));
+    render(<NewsRecordPage />);
+    expect(await emailBox()).toBeChecked();
+    await pass(310);
+    expect(api.emailCount).toHaveBeenLastCalledWith(ID, 'latest', { teamIds: ['g-airlab'] });
+  });
+
   it('a request core refuses does not hold the rest of the draft back', async () => {
     capabilities = caps(YK);
     api.patchDraft.mockImplementation(async (_id, revision, patch) => {
@@ -458,6 +589,21 @@ describe('YK’s answer', () => {
     const dialog = await ask('Onayla');
     await mailOffered(dialog);
     expect(within(dialog).getByText('Web')).toBeInTheDocument();
+  });
+
+  it('names the Teams as core does when the panel cannot read them', async () => {
+    mockTeams.mockResolvedValue([]);
+    const audience = { teamIds: ['g-far'] };
+    api.get.mockResolvedValue({
+      ...waiting({ email: email({ audience }) }),
+      emailTeams: { 'g-far': { id: 'g-far', code: 'FARLAB', path: '/x/FARLAB' } },
+    });
+    api.emailCount.mockResolvedValue(count({ audience }));
+    render(<NewsRecordPage />);
+    expect(await screen.findByText(/^E-posta istiyor:/)).toHaveTextContent('FARLAB');
+    const dialog = await ask('Onayla');
+    await mailOffered(dialog);
+    expect(within(dialog).getByText('FARLAB')).toBeInTheDocument();
   });
 
   it('without the mail is an answer too, and needs no count', async () => {
@@ -623,6 +769,8 @@ describe('the Leader passes a member’s request on', () => {
     render(<NewsRecordPage />);
     const dialog = await ask("YK'ya ilet");
     await within(dialog).findByText('42 kişi (3 kişi e-posta almıyor)');
+    // YK's audience, which the Leader may not ask about: only as the version's own
+    expect(api.emailCount.mock.calls).toEqual([[ID, 'pending']]);
     await user.click(within(dialog).getByRole('button', { name: "YK'ya ilet" }));
     await waitFor(() => expect(api.forward).toHaveBeenCalledWith(ID, 'v3', undefined));
   });
@@ -691,6 +839,41 @@ describe('where the mail stands', () => {
     await user.dblClick(within(dialog).getByRole('button', { name: 'E-postayı geri çek' }));
     await waitFor(() => expect(api.restrict).toHaveBeenCalledWith(ID, { withdrawEmail: true }));
     expect(api.restrict).toHaveBeenCalledTimes(1);
+  });
+
+  it('taking it back says what becomes of a version approved for later', async () => {
+    api.get.mockResolvedValue(
+      live([send({ state: 'waiting' })], {
+        pending: version({ id: 'v4', state: 'approved', approval: 'approved' }),
+        pendingState: 'approved',
+      }),
+    );
+    render(<NewsRecordPage />);
+    await user.click(await screen.findByRole('button', { name: 'E-postayı geri çek' }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      "Zamanlanmış onay düşer; sürümü Geçmiş'ten geri alıp yeniden göndermen gerekir.",
+    );
+  });
+
+  it('is not offered back while it is handed over, as core says, also after a save', async () => {
+    const can = { read: true, write: true, restrict: true };
+    api.get.mockResolvedValueOnce(
+      live([send({ state: 'pending', sending: true })], { can: { ...can, withdrawEmail: false } }),
+    );
+    api.patchDraft.mockResolvedValue({ ...live([]), can, emailSends: undefined, revision: 5 });
+    render(<NewsRecordPage />);
+    expect(
+      await screen.findByText("SkyNotify'a veriliyor; şu an geri çekilemez."),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Başlık'), '!');
+    await rest();
+    expect(api.patchDraft).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'E-postayı geri çek' })).toBeNull();
+    api.get.mockResolvedValueOnce(
+      live([send({ state: 'pending' })], { can: { ...can, withdrawEmail: true } }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Durumu yenile' }));
+    expect(await screen.findByRole('button', { name: 'E-postayı geri çek' })).toBeInTheDocument();
   });
 
   it('says why it is too late: being handed over stays in the question, gone opens the record anew', async () => {

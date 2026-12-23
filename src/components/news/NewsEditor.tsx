@@ -51,6 +51,7 @@ import {
   NewsEmailSends,
   FORWARD_COUNT_MISSING,
   emailTeams,
+  teamNamer,
   type ForwardEmail,
 } from '@/components/news/NewsEmail';
 import { NewsFeaturedCount } from '@/components/news/NewsFeaturedCount';
@@ -80,8 +81,9 @@ import {
   emailPayload,
   formatText,
   isEmailRefusal,
-  isWithdrawable,
-  pendingEmail,
+  emailWritable,
+  isYetToGo,
+  versionEmail,
   sendsOn,
   takenOffText,
   type EmailRole,
@@ -520,12 +522,14 @@ export function NewsEditor({
   const payloadOf = useCallback(
     (from: EditorForm): NewsPayload => {
       const base = payloadFromForm(from, { featured });
-      const email = mails ? emailPayload(from.email, emailRole) : undefined;
-      return email === undefined ? base : { ...base, email };
+      // One without an audience is not written: what core holds stays until one is chosen
+      if (!mails || !emailWritable(from.email, emailRole)) return base;
+      return { ...base, email: emailPayload(from.email) };
     },
     [featured, mails, emailRole],
   );
-  const savedRef = useRef<NewsPayload>(payloadOf(form));
+  // As core holds it, a member's e-mail request without an audience included
+  const savedRef = useRef<NewsPayload>({ ...payloadOf(form), email: emailPayload(form.email) });
   // The e-mail request core refused, as it was sent: not sent again until it changes
   const refusedEmail = useRef<string | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
@@ -537,8 +541,12 @@ export function NewsEditor({
   const editable = (view ? can.write === true : true) && !decides;
   const published = Boolean(view?.live);
   const payload = useMemo(() => payloadOf(form), [form, payloadOf]);
-  // Asked for, but without an audience: core takes no such request, so it is not saved yet
-  const emailHeld = mails && form.email.requested && payload.email === undefined;
+  // Changed, but without an audience: core takes no such request, so it is not saved yet. A
+  // member's, opened by their Leader and left as it was, is not a change
+  const emailHeld =
+    mails &&
+    !emailWritable(form.email, emailRole) &&
+    JSON.stringify(emailPayload(form.email)) !== JSON.stringify(savedRef.current.email ?? null);
   const unsaved =
     editable &&
     !stopped &&
@@ -803,7 +811,7 @@ export function NewsEditor({
     const self = isOwn(pending, userId);
     const asked = approvalTermsOf(pending);
     const terms: ApprovalTerms = { ...asked, surfaces: [...asked.surfaces] };
-    const email = mails ? pendingEmail(pending) : null;
+    const email = mails ? versionEmail(pending) : null;
     const answer: { mail: boolean | null } = { mail: null };
     const passed: { email: ForwardEmail } = { email: { problem: FORWARD_COUNT_MISSING } };
     const questions = {
@@ -857,6 +865,7 @@ export function NewsEditor({
               newsId={view.id}
               kind={kind}
               news={news}
+              names={view.emailTeams}
               onChange={(mail) => (answer.mail = mail)}
             />
           ) : null}
@@ -867,6 +876,7 @@ export function NewsEditor({
               newsId={view.id}
               kind={kind}
               news={news}
+              names={view.emailTeams}
               onChange={(next) => (passed.email = next)}
             />
           ) : null}
@@ -1019,7 +1029,7 @@ export function NewsEditor({
     confirm({
       title: `"${live.title || KIND_LABEL[kind]}" kısıtlansın mı?`,
       description: `Görünürlüğü yalnız azaltan değişiklik onay beklemeden yayına girer ve kayda düşer.${
-        view.emailSends?.some(isWithdrawable) ? ' Bekleyen e-posta yine gider.' : ''
+        view.emailSends?.some(isYetToGo) ? ' Bekleyen e-posta yine gider.' : ''
       }`,
       content: (
         <div className="space-y-3">
@@ -1063,7 +1073,9 @@ export function NewsEditor({
     confirm({
       title: 'E-posta geri çekilsin mi?',
       description: `Haber yayında kalır, bekleyen e-posta gitmez.${
-        view.pending?.state === 'approved' ? ' Zamanlanmış onay düşer; yeniden onaya sunulur.' : ''
+        view.pending?.state === 'approved'
+          ? " Zamanlanmış onay düşer; sürümü Geçmiş'ten geri alıp yeniden göndermen gerekir."
+          : ''
       }`,
       actionLabel: 'E-postayı geri çek',
       onConfirm: async () => {
@@ -1254,15 +1266,13 @@ export function NewsEditor({
       .map((id) => ({ value: id, label: 'Başka ekip' })),
   ];
   const lastDecided = view?.lastDecided;
-  const pendingMail = mails ? pendingEmail(pending) : null;
+  const teamName = teamNamer(options.teams, view?.emailTeams);
+  const pendingMail = mails ? versionEmail(pending) : null;
   const mailRequest = pendingMail ? (
     <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
-      E-posta istiyor:{' '}
+      {pending?.approval ? 'Onaylanan e-posta' : 'E-posta istiyor'}:{' '}
       {[
-        audienceText(
-          pendingMail.audience,
-          (id) => options.teams.find((team) => team.id === id)?.label,
-        ),
+        audienceText(pendingMail.audience, teamName),
         formatText(pendingMail.format, news.email?.summary ? undefined : 'full'),
       ].join(' · ')}
     </p>
@@ -1313,6 +1323,7 @@ export function NewsEditor({
       {view?.draft && pending && editable ? (
         <Notice tone="info" title="Onaydaki sürüm duruyor">
           <p className={TEXT_SECONDARY}>Bu taslağı gönderirsen onun yerine geçer.</p>
+          {mailRequest}
         </Notice>
       ) : null}
     </>
@@ -1483,7 +1494,7 @@ export function NewsEditor({
   const sends = view?.emailSends?.length ? (
     <NewsEmailSends
       sends={view.emailSends}
-      teams={options.teams}
+      teamName={teamName}
       linked={news.canApprove || news.canManage || news.canReadAll}
       stillGoing={sendsOn(view)}
       onRefresh={onRefreshSends}
@@ -1531,7 +1542,7 @@ export function NewsEditor({
       {commands}
       {statusRow}
       {notices}
-      {decisionPanel}
+      {view?.draft ? null : mailRequest}
       {sends}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-4">
@@ -1738,7 +1749,10 @@ export function NewsEditor({
               <NewsEmailFields
                 value={form.email}
                 role={emailRole}
+                held={emailHeld}
                 teams={emailTeams(news, emailRole, options.teams)}
+                named={view?.emailTeams}
+                own={versionEmail(shownVersion(view))?.audience}
                 newsId={view?.id ?? null}
                 title={payload.title}
                 summarySends={news.email?.summary === true}

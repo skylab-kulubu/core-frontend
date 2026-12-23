@@ -11,12 +11,13 @@ import {
   emailFormFrom,
   emailOn,
   emailPayload,
+  emailWritable,
   emailSubject,
   emptyEmailForm,
   formatText,
   isEmailRefusal,
   mailTaskHref,
-  pendingEmail,
+  versionEmail,
   sendStatus,
   sendsOn,
   takenOffText,
@@ -71,7 +72,7 @@ describe('the request as the editor holds it', () => {
 
   it('is a merge patch: every member clears the Teams, null takes the request off', () => {
     const form = { ...emptyEmailForm('haber'), requested: true, all: true, subject: ' Konu ' };
-    expect(emailPayload(form, 'yk')).toEqual({
+    expect(emailPayload(form)).toEqual({
       requested: true,
       audience: { all: true, teamIds: null },
       format: 'summary',
@@ -79,14 +80,17 @@ describe('the request as the editor holds it', () => {
       preheader: null,
       commercialContentAbsent: false,
     });
-    expect(emailPayload({ ...form, requested: false }, 'yk')).toBeNull();
+    expect(emailPayload({ ...form, requested: false })).toBeNull();
   });
 
   it('waits for an audience, but a member names none', () => {
     const form = { ...emptyEmailForm('haber'), requested: true };
-    expect(emailPayload(form, 'leader')).toBeUndefined();
-    expect(emailPayload(form, 'yk')).toBeUndefined();
-    expect(emailPayload(form, 'member')).toMatchObject({
+    expect(emailWritable(form, 'leader')).toBe(false);
+    expect(emailWritable(form, 'yk')).toBe(false);
+    expect(emailWritable(form, 'member')).toBe(true);
+    expect(emailWritable({ ...form, teamIds: ['a'] }, 'leader')).toBe(true);
+    expect(emailWritable({ ...form, requested: false }, 'leader')).toBe(true);
+    expect(emailPayload(form)).toMatchObject({
       requested: true,
       audience: { all: false, teamIds: null },
     });
@@ -118,13 +122,22 @@ describe('the request as the editor holds it', () => {
   });
 });
 
-describe('the request a version is decided with', () => {
+describe('the request a version stands with', () => {
   it('is the Leader’s, else the writer’s', () => {
     const leaderEmail = { ...asks, audience: { teamIds: ['a'] } };
-    expect(pendingEmail(version({ email: asks, leaderEmail }))).toBe(leaderEmail);
-    expect(pendingEmail(version({ email: asks }))).toBe(asks);
-    expect(pendingEmail(version({ email: { ...asks, requested: false } }))).toBeNull();
-    expect(pendingEmail(version({}))).toBeNull();
+    expect(versionEmail(version({ email: asks, leaderEmail }))).toBe(leaderEmail);
+    expect(versionEmail(version({ email: asks }))).toBe(asks);
+    expect(versionEmail(version({ email: { ...asks, requested: false } }))).toBeNull();
+    expect(versionEmail(version({}))).toBeNull();
+  });
+
+  it('is YK’s once approved, and none when they took it off', () => {
+    const asked = { email: asks, leaderEmail: asks, state: 'approved' as const };
+    const approvedEmail = { ...asks, audience: { teamIds: ['a'] } };
+    expect(versionEmail(version({ ...asked, approval: 'approved', approvedEmail }))).toBe(
+      approvedEmail,
+    );
+    expect(versionEmail(version({ ...asked, approval: 'approved' }))).toBeNull();
   });
 
   it('names its audience, and counts a Team without a name instead of hiding it', () => {
@@ -230,6 +243,12 @@ describe('where a send stands', () => {
       false,
     );
     expect(canWithdrawEmail(null)).toBe(false);
+    // Newer core says so itself: not while one is on its way
+    const can = (withdrawEmail: boolean) => ({ can: { restrict: true, withdrawEmail } });
+    expect(canWithdrawEmail(view([send({ state: 'pending' })], can(true)))).toBe(true);
+    expect(canWithdrawEmail(view([send({ state: 'pending', sending: true })], can(false)))).toBe(
+      false,
+    );
   });
 
   it('says what taking the News off does to its mails', () => {
@@ -239,6 +258,9 @@ describe('where a send stands', () => {
     expect(takenOffText([send({ state: 'waiting' })])).toBe('Bekleyen e-posta iptal edilir.');
     expect(takenOffText([send({ state: 'pending' })])).toBe(
       "Bekleyen e-posta iptal edilir. SkyNotify'a verilen e-posta durmaz.",
+    );
+    expect(takenOffText([send({ state: 'pending', sending: true })])).toBe(
+      "SkyNotify'a verilen e-posta durmaz.",
     );
     expect(sendsOn({ publication: 'unpublished', emailSends: [send()] })).toBe(true);
     expect(sendsOn({ publication: 'live', emailSends: [send()] })).toBe(false);

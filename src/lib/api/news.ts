@@ -143,7 +143,9 @@ export type NewsCan = Partial<
     | 'unpublish'
     | 'archive'
     | 'unarchive'
-    | 'removeMedia',
+    | 'removeMedia'
+    /** In the GET alone; newer core only. */
+    | 'withdrawEmail',
     boolean
   >
 >;
@@ -153,11 +155,16 @@ export type NewsWarning = { code: string; field?: string; count?: number; detail
 
 /**
  * One e-mail of a News. `waiting` without `createdAt`: approved for later, it goes with its
- * version; with it: published, the sites do not have it yet. `pending`: being handed to SkyNotify.
+ * version; with it: published, the sites do not have it yet. `pending`: to be handed to SkyNotify.
  */
 export type NewsEmailSend = {
   versionNumber: number;
   state: 'waiting' | 'pending' | 'sent' | 'failed' | 'cancelled';
+  /**
+   * A `pending` one on its way right now, or whose last try got no answer: it cannot be taken
+   * back (newer core only).
+   */
+  sending?: boolean;
   audience: NewsEmailAudience;
   subject?: string;
   format: NewsEmailFormat;
@@ -240,6 +247,8 @@ export type NewsView = {
   media?: Array<{ mediaId: string; roles: string[] }>;
   /** The News's e-mails, the latest first: in the GET alone, no write answers them. */
   emailSends?: NewsEmailSend[];
+  /** The Teams of every e-mail audience in the answer, by id: newer core only. */
+  emailTeams?: Record<string, NewsTeamRef>;
 };
 
 /** A News in a list (core `news.Summary`). */
