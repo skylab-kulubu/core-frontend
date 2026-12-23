@@ -24,8 +24,8 @@ export const LEGACY_IMAGE_PLACEMENT: BackgroundPlacement = {
 
 /**
  * How core prints a PDF background of a layout without a placement (core-backend
- * `LegacyPDFPlacement`, pdfcpu's watermark scale in Gotenberg 8.37): a PDF wider
- * than tall, or square, to the page's width; a taller one to its height; centred.
+ * `LegacyPDFPlacement`, drawn with Gotenberg's compose): a PDF wider than tall,
+ * or square, to the page's width; a taller one to its height; centred.
  */
 export function legacyPdfPlacement(source: Size): BackgroundPlacement {
   return {

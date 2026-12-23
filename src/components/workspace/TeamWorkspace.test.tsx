@@ -3,6 +3,7 @@ import React from 'react';
 import { TeamWorkspaceLayout, useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { workspacesApi } from '@/lib/api/workspaces';
+import { itemsWithoutIcon } from '@/test/menu-icons';
 
 let mockPath = '/my-teams/airlab';
 jest.mock('next/navigation', () => ({
@@ -76,6 +77,7 @@ it('gives a member the workspace alone: its overview, Toplantılar and Görevler
   expect(menu).toHaveTextContent('Toplantılar');
   expect(menu).toHaveTextContent('Görevler');
   expect(menu).not.toHaveTextContent('Üyeler');
+  expect(itemsWithoutIcon(menu)).toEqual([]);
   expect(screen.queryByTestId('group-workspace')).not.toBeInTheDocument();
 });
 

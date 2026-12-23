@@ -445,6 +445,15 @@ describe('ticket cancellation', () => {
     expect(ticketCancelProblem(new ProblemError(403, 'Forbidden'), 'restore')).toBe(
       'Bu bileti geri alma yetkin yok.',
     );
+    expect(
+      ticketCancelProblem(
+        new ProblemError(400, 'Bad Request', {
+          code: 'cancel_reason_too_long',
+          fields: { max: 500 },
+        }),
+        'cancel',
+      ),
+    ).toBe('Gerekçe en çok 500 karakter olabilir.');
     expect(ticketCancelProblem(new Error('boom'), 'cancel')).toBe('Bilet iptal edilemedi');
   });
 

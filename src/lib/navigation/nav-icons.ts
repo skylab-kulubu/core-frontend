@@ -1,17 +1,12 @@
 import {
   ArrowRightLeft,
-  Award,
   CalendarDays,
   ChevronRight,
   CircleUser,
   ClipboardCheck,
   ClipboardList,
-  Clock,
   FolderTree,
-  Gift,
   Hourglass,
-  DoorOpen,
-  Image,
   LayoutDashboard,
   LayoutGrid,
   LayoutTemplate,
@@ -25,15 +20,12 @@ import {
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
-  Ticket,
-  Trophy,
   Type,
   Mail,
   Users,
   UsersRound,
   type LucideIcon,
 } from 'lucide-react';
-import { eventTabFromPath, type EventTab } from '@/lib/event-workspace';
 
 const PAGE_ICON: Record<string, LucideIcon> = {
   '/dashboard': LayoutDashboard,
@@ -56,19 +48,6 @@ const PAGE_ICON: Record<string, LucideIcon> = {
   '/certificates/fonts': Type,
   '/handoff-targets': ArrowRightLeft,
   '/map-regions': MapIcon,
-};
-
-// The current event's pages link to the tabs of its workspace
-const EVENT_TAB_ICON: Record<EventTab, LucideIcon> = {
-  overview: LayoutDashboard,
-  participants: Ticket,
-  program: Clock,
-  checkin: DoorOpen,
-  emails: Mail,
-  certificates: Award,
-  content: Image,
-  competition: Trophy,
-  raffles: Gift,
 };
 
 const GROUP_ICON: Record<string, LucideIcon> = {
@@ -96,8 +75,6 @@ export function consoleIcon(name: string | undefined): LucideIcon | undefined {
 
 export function navIcon(href: string): LucideIcon {
   const [path] = href.split('#');
-  const tab = eventTabFromPath(path);
-  if (tab) return EVENT_TAB_ICON[tab];
   if (path.startsWith('/qr?')) return QrCode;
   return PAGE_ICON[path] ?? ChevronRight;
 }

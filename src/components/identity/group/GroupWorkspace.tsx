@@ -1,7 +1,7 @@
 'use client';
 
 import { Notice } from '@skylab-kulubu/skylcn-ui';
-import { Hourglass, RefreshCw, Settings, UserPlus } from 'lucide-react';
+import { Hourglass, RefreshCw, Settings2, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import {
@@ -323,7 +323,7 @@ export function GroupWorkspace({
               ) : null}
               {section !== 'settings' ? (
                 <Command
-                  icon={Settings}
+                  icon={Settings2}
                   label="Ayarlar"
                   href={groupSectionHref(base, id, 'settings')}
                 />

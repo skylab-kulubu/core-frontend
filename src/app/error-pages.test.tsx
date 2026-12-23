@@ -24,7 +24,7 @@ describe('error pages', () => {
       </SearchContext.Provider>,
     );
     expect(
-      await screen.findByRole('heading', { name: sceneTitle('notFound') }),
+      await screen.findByRole('heading', { name: 'Sayfa bulunamadı ya da erişimin yok' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('main')).not.toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);

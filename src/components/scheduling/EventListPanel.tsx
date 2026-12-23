@@ -20,7 +20,7 @@ const GAP_ROWS: Record<EventGap, { label: string; section: string }> = {
   date: { label: 'Tarih', section: 'zaman' },
   place: { label: 'Yer', section: 'zaman' },
   cover: { label: 'Kapak', section: 'temel' },
-  form: { label: 'Başvuru formu', section: 'basvuru' },
+  form: { label: 'Kayıt yolu', section: 'basvuru' },
 };
 
 const percent = (part: number, whole: number) =>

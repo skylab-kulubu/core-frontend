@@ -47,5 +47,9 @@ updates:
           - "*"
         update-types:
           - "major"
+    # v2 renames its inputs and pushes tags its own way; moved by hand (release-panel-modul.yml)
+    ignore:
+      - dependency-name: "changesets/action"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "ci"

@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import NewsHealthPage from '@/app/(authorized)/news/health/page';
+import NewsHealthPage from '@/app/(authorized)/(panel)/news/health/page';
 import { ProblemError } from '@/lib/api/core';
 import { newsApi, type NewsCapabilities } from '@/lib/api/news';
 import type { CapabilitiesState } from '@/lib/capabilities-context';

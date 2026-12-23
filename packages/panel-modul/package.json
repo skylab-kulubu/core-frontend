@@ -1,0 +1,71 @@
+{
+  "name": "@skylab-kulubu/panel-modul",
+  "version": "1.0.0",
+  "description": "SKY LAB yönetim paneli ile panelin çalışırken yüklediği ürün modülleri arasındaki sözleşme.",
+  "author": "SKY LAB Kulübü",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./shell": {
+      "types": "./dist/shell.d.ts",
+      "default": "./dist/shell.js"
+    },
+    "./test": {
+      "types": "./dist/test.d.ts",
+      "default": "./dist/test.js"
+    },
+    "./next-shim/link": {
+      "types": "./dist/next-shim/link.d.ts",
+      "default": "./dist/next-shim/link.js"
+    },
+    "./next-shim/navigation": {
+      "types": "./dist/next-shim/navigation.d.ts",
+      "default": "./dist/next-shim/navigation.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "pnpm clean && tsc -p tsconfig.build.json && node scripts/check-dist.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "check": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.1",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/jest": "^30.0.0",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "jest": "^30.2.0",
+    "jest-environment-jsdom": "^30.2.0",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "ts-jest": "^29.4.6",
+    "typescript": "^5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/skylab-kulubu/core-frontend.git",
+    "directory": "packages/panel-modul"
+  },
+  "homepage": "https://github.com/skylab-kulubu/core-frontend/tree/main/packages/panel-modul#readme",
+  "bugs": {
+    "url": "https://github.com/skylab-kulubu/core-frontend/issues"
+  }
+}

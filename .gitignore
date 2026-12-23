@@ -2,6 +2,8 @@
 
 # dependencies
 /node_modules
+/packages/*/node_modules
+/tests/e2e/module/node_modules
 /.pnp
 .pnp.*
 .yarn/*
@@ -20,6 +22,8 @@
 
 # production
 /build
+/packages/*/dist/
+/tests/e2e/module/dist/
 
 # misc
 .DS_Store

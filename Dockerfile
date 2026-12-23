@@ -6,13 +6,15 @@ ARG NEXT_PUBLIC_INCLUDE_PLAYGROUND=false
 # this pinned Corepack, which then runs the pnpm version packageManager names.
 ARG COREPACK_VERSION=0.37.0
 
-FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS deps
+FROM --platform=linux/amd64 node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS deps
 ARG COREPACK_VERSION
 WORKDIR /app
 RUN npm install -g corepack@${COREPACK_VERSION} && corepack enable
 ENV HUSKY=0
 # pnpm-workspace.yaml carries the install policy (allowed builds, release-age exceptions)
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# The lockfile names every package of the workspace; the install stops when one is missing
+COPY packages/panel-modul/package.json ./packages/panel-modul/
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # The skylcn-ui playground, served under /playground until the club wiki takes
@@ -22,7 +24,7 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 # SKYLCN_UI_REF to update it; to remove it for good, drop the two playground
 # stages, their COPY line below, the rewrites in next.config.ts and the
 # Playground entry in AdminSidebar.tsx.
-FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS playground-true
+FROM --platform=linux/amd64 node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS playground-true
 WORKDIR /src
 ARG COREPACK_VERSION
 RUN apk add --no-cache git && npm install -g corepack@${COREPACK_VERSION} && corepack enable
@@ -45,12 +47,12 @@ RUN git init -q ui && cd ui \
     && mv apps/docs/out/_next /out/playground-assets/_next
 
 # No playground: an empty /out for the final COPY
-FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS playground-false
+FROM --platform=linux/amd64 node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS playground-false
 RUN mkdir /out
 
 FROM playground-${NEXT_PUBLIC_INCLUDE_PLAYGROUND} AS playground
 
-FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS builder
+FROM --platform=linux/amd64 node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder
 ARG COREPACK_VERSION
 WORKDIR /app
 RUN npm install -g corepack@${COREPACK_VERSION} && corepack enable
@@ -90,7 +92,7 @@ RUN test -n "$NEXT_PUBLIC_API_URL" \
     && test -n "$NEXT_PUBLIC_SHORT_ORIGIN" \
     && pnpm run build
 
-FROM --platform=linux/amd64 node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
+FROM --platform=linux/amd64 node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 # Not root: the server runs as nextjs (uid 1001), which owns the app so Next.js

@@ -1,8 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import AnnouncementsPage from '@/app/(authorized)/announcements/page';
-import NewsPage from '@/app/(authorized)/news/page';
+import AnnouncementsPage from '@/app/(authorized)/(panel)/announcements/page';
+import NewsPage from '@/app/(authorized)/(panel)/news/page';
 import { ProblemError } from '@/lib/api/core';
 import { newsApi, type NewsCapabilities, type NewsSummary } from '@/lib/api/news';
 import type { CapabilitiesState } from '@/lib/capabilities-context';

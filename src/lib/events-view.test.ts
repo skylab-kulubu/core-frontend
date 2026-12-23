@@ -240,6 +240,7 @@ describe('eventGaps', () => {
     ]);
     expect(eventGapLine(['date', 'place', 'cover', 'form'])).toBe('Tarih, yer +2 eksik');
     expect(eventGapLine(['cover'])).toBe('Kapak eksik');
+    expect(eventGapLine(['form'])).toBe('Kayıt yolu eksik');
   });
 
   it('counts an extra form as a form', () => {
@@ -249,6 +250,16 @@ describe('eventGaps', () => {
         now,
       ),
     ).toEqual([]);
+  });
+
+  it('misses no form where people register on an external link', () => {
+    const ready = { ...base, coverImageUrl: 'c.png' };
+    expect(
+      eventGaps({ ...ready, externalRegistrationUrl: 'https://forms.office.com/r/x' }, now),
+    ).toEqual([]);
+    expect(
+      eventGaps({ ...ready, formUrl: '', extraFormUrls: [], externalRegistrationUrl: '' }, now),
+    ).toEqual(['form']);
   });
 
   it('warns about nothing once the Event is over or cancelled', () => {

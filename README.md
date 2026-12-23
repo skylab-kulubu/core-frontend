@@ -29,6 +29,16 @@ Next.js 16 (App Router) ile geliştirilmiş SKY LAB yönetim paneli.
   - `lib/api/server-client.ts`: Sunucu tarafı fetch wrapper’ı (cookie/token yönetimi)
   - `lib/auth/oauth2.ts`: OAuth2 URL üretimi, token alma/yenileme
 - `src/components`: Form ve UI bileşenleri
+- `packages/panel-modul`: panel ile panelin çalışırken yüklediği ürün modülleri arasındaki sözleşme paketi (`@skylab-kulubu/panel-modul`); kuralları kendi README'sinde
+
+### Ürün modülleri
+
+Bir ürünün yönetim ekranları panelin içinde, ürünün kendi derlemesinden çalışır (`src/lib/modules`, `src/components/modules`). Core'un `GET /v1/users/me/shell` cevabında uygulamanın `module` kaydı varsa menüde o ürünün bölümü, `/<önek>` altında sayfaları açılır; kaydı core yalnız uygulamayı açabilen kişiye verir.
+
+- Panel yalnız kendi kökenindeki `/_mf/<uygulama>/sha-<7>/remoteEntry.js` dosyasını, kayıttaki SHA-384 özetiyle yükler. Kural dışı kayıt hiç istenmez; yerinde "yüklenemedi" kartı çıkar, neden konsola yazılır.
+- Modülü olmayan ve hiç bilinmeyen adres aynı ekranı ve 404'ü verir. Bunun için `(authorized)/[module]`'ün üstünde `loading.tsx` olmaz; panelin kendi sayfaları `(authorized)/(panel)` altındadır.
+- Yeni bir üst sayfa eklerken adı `RESERVED_SEGMENTS`'e ve core'daki `reservedPrefixes`'e eklenir; testi eksikse söyler.
+- Yerel geliştirme: `PANEL_MODULES_DEV=notify=http://localhost:3105 pnpm dev`, `notify`'ın modülünü kendi geliştirme sunucusundan alır (yalnız `next dev`).
 
 ## Hızlı Başlangıç
 
@@ -87,7 +97,7 @@ APP_URL=http://localhost:3000
 ### Güvenlik başlıkları (CSP)
 
 - `src/proxy.ts` her istekte yeni bir nonce üretir ve Content Security Policy'yi yazar (`src/lib/security/content-security-policy.ts`, Hesap Merkezi'nin kalıbı): yalnız nonce'lu script'ler ve onların yüklediği chunk'lar çalışır (`'strict-dynamic'`), `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`. `connect-src` imajın `NEXT_PUBLIC_*` adreslerinden (core, CMS, GitHub bölümü), CDN'den ve medya deposundan (R2, imzalı yükleme adresleri) oluşur.
-- **Varsayılan Report-Only** (`Content-Security-Policy-Report-Only`): tarayıcı engellemez, yalnız raporlar. İhlaller konsola ve `/api/csp-report`'a gider; route her raporu container günlüğüne tek satır `csp-violation {...}` olarak yazar (sorgu dizesi olmadan). Dokploy'da container env'ine `CSP_ENFORCE=true` verilince politika bağlayıcı olur (`Content-Security-Policy`); yeniden build gerekmez, yeniden deploy yeter.
+- **Varsayılan Report-Only** (`Content-Security-Policy-Report-Only`): tarayıcı engellemez, yalnız raporlar. İhlaller konsola ve `/api/csp-report`'a gider; route her raporu container günlüğüne tek satır `csp-violation {...}` olarak yazar (sorgu dizesi olmadan). Dokploy'da container env'ine `CSP_ENFORCE=true` verilince politika bağlayıcı olur (`Content-Security-Policy`); yeniden build gerekmez, yeniden deploy yeter. Production'da ilk ürün modülü sabitlenmeden önce `CSP_ENFORCE=true` verilmiş olmalıdır.
 - `next.config.ts` her yanıta `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` ve `Permissions-Policy` (kamera yalnız panelin kendisine, kapı tarayıcısı için; mikrofon, konum vb. kapalı) ekler; `X-Powered-By` gönderilmez.
 
 ## Komutlar
@@ -123,6 +133,10 @@ APP_URL=http://localhost:3000
 
 - Panel bir BFF'dir ([ADR 0058](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0058-admin-panel-keeps-tokens-on-its-server.md)): tarayıcı core'u ve Forms'u yalnız panelin kendi sunucusundan çağırır, `/api/bff/core/v1/…` ve `/api/bff/forms/api/…` (`src/app/api/bff`, istemci `src/lib/api/core.ts` `bffFetch`). Sunucu httpOnly çerezdeki oturumun access token'ını `Authorization` olarak ekler; süresi dolmuşsa Keycloak'ta yeniler, aynı anda gelen istekler tek yenilemeyi paylaşır (`src/lib/auth/refresh-store.ts`). Token tarayıcı JS'ine ve tarayıcının gördüğü hiçbir yanıta girmez (token veren eski `/api/auth/token` ucu yok); yanıtlar yalnız token'ın kısa özetini taşır (`X-Admin-Token-Tag`, yenilenince sayfa yetkileri yeniden okur). Sunucu `NEXT_PUBLIC_API_URL`'e (yerelde dev proxy üzerinden sandbox'a) gider.
 - Yalnız bilinen yollar geçer (`src/lib/bff/upstreams.ts`): core'da `/v1/…` (`/v1/metrics` hariç), Forms'ta panelin çağırdığı dört biçim. İstek başlıklarından yalnız `Accept`, `Accept-Language`, `Content-Type`, `If-Match`, `If-None-Match`, `Idempotency-Key` geçer; tarayıcının çerezi ve `Authorization`'ı geçmez. Gövde akışla geçer (en çok 51 MiB); bir çağrıda 100 sn hiç bayt kıpırdamazsa (yükleme, yanıtın başlaması ya da akışı) kesilir (YARP'ın etkinlik zaman aşımı). Proxy (`src/proxy.ts`) bu yollara karışmaz. BFF'nin kendi hataları (413, 502, 504) sunucu loguna API adı, yöntem ve durumla yazılır, adres ve token yazılmaz.
+- Ürün modülleri kendi API'lerini aynı kapıdan çağırır: `/api/bff/skynotify/v1/…` (`src/lib/bff/product.ts`). Panelin token'ı ürüne gitmez; sunucu onu Keycloak'ta yalnız o ürün için geçerli bir token'la değiştirir (Standard Token Exchange, `src/lib/bff/product-tokens.ts`). Ürünün token'ı yalnız sunucunun belleğinde, panel token'ının özetine bağlı durur: başka oturuma verilmez, çıkışta silinir, oturum yenilenince yeniden alınır, aynı anda gelen istekler tek değişimi paylaşır. Kişiden geri alınan bir rol üründe en geç 5 dakika daha geçer.
+  - Yalnız modülün ekranlarının çağırdığı yöntem ve yollar geçer (`src/lib/bff/skynotify-shapes.ts`); yeni bir ekran yeni bir uç çağırıyorsa oraya satır eklenir. Ortak başlıklara ek olarak `X-Total-Count` yanıtta geçer. Gövde en çok 4 MiB'dir ve bellekte tutulur: ürün token'ı kabul etmezse (401) çağrı yeni token'la bir kez daha gider.
+  - Keycloak token vermezse ya da ürün yanıt vermezse yanıt 502, 503 ya da 504 ve `code: "module_unreachable"` olur; oturum, core ve Forms çağrıları etkilenmez. Yerelde `admin-local` public olduğu için değişim yapamaz, modül bu yanıtı alır.
+  - Adres: `SKYNOTIFY_API_URL` (sunucu, `/v1`'siz). Boşsa `NEXT_PUBLIC_API_URL` altındaki `/api/skynotify`.
 - CSRF (`src/lib/bff/request-guard.ts`): her çağrıda `X-Admin-Request: 1` zorunlu (başka köken CORS ön isteği olmadan gönderemez, rota CORS yanıtı vermez), `Sec-Fetch-Site` ya yoktur ya `same-origin`'dir (`same-site` de reddedilir, kardeş alt alan adları aynı sitedir), GET dışında `Origin` panelin adresidir. Herkese açık QR görselleri (`<img>`) ve R2'ye doğrudan parça yüklemesi token taşımaz, eskisi gibi doğrudan gider.
 - İstisna: "SkyApp'ten geçiş" (`/handoff-targets`) core'a gitmez. Tarayıcı yalnız `/api/handoff-targets` route handler'larını çağırır; bunlar httpOnly çerezdeki yönetici access token'ıyla (süresi dolmuşsa yenileyerek) Keycloak'ın `sky-handoff` yönetim uçlarına gider; bu sayfa token'ı tarayıcıya taşımaz. Yetkiyi Keycloak denetler (realm süper yöneticisi değilse 403 → sayfa gizlenir); menüde yalnız `/ADMIN` grubuna görünür.
 - Bazı uçlar form-data / blob ister (örn. QR kod).

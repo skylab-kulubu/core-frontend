@@ -171,7 +171,7 @@ export function primeEventWorkspace() {
  */
 export async function renderEventTab(page: ReactNode, pathname = '/events/e1') {
   const { default: EventWorkspaceLayout } =
-    await import('@/app/(authorized)/events/[id]/(workspace)/layout');
+    await import('@/app/(authorized)/(panel)/events/[id]/(workspace)/layout');
   const inLayout = (children: ReactNode) =>
     EventWorkspaceLayout({ children, params: Promise.resolve({ id: 'e1' }) });
   openPath.pathname = pathname;

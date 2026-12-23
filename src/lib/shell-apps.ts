@@ -1,5 +1,6 @@
 import type { ShellApp } from './api/shell';
 import { clubConsoleLinks } from './club-switcher';
+import { moduleOf } from './modules/registry';
 
 /**
  * The launcher on the brand at the top left (skylcn-ui SidebarBrand `consoles`), from core's
@@ -56,15 +57,30 @@ export function shellAppsFrom(body: unknown): ShellApp[] | null {
     seen.add(id);
     const description = text(app.description, 120);
     const icon = text(app.icon, 64);
+    const pages = moduleOf({ id, name }, app.module);
     read.push({
       id,
       name,
       url,
       ...(description ? { description } : {}),
       ...(icon ? { icon } : {}),
+      ...(pages ? { module: pages } : {}),
     });
   }
   return read;
+}
+
+/**
+ * Core's answer. `incomplete`: Keycloak did not tell core in time who may open one or more apps
+ * (core docs/shell.md), so an app missing from it may still be the person's. A core that does not
+ * say so is taken at its word.
+ */
+export type ShellAnswer = Readonly<{ apps: ShellApp[]; incomplete: boolean }>;
+
+/** Core's answer; null when it is not one (shellAppsFrom). */
+export function shellAnswerFrom(body: unknown): ShellAnswer | null {
+  const apps = shellAppsFrom(body);
+  return apps && { apps, incomplete: (body as { incomplete?: unknown }).incomplete === true };
 }
 
 const rank = (id: string) => {

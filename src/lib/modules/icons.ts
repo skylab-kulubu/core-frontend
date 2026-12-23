@@ -1,0 +1,63 @@
+import {
+  Ban,
+  Bell,
+  Calendar,
+  ChartColumn,
+  ChevronRight,
+  ClipboardCheck,
+  ClipboardList,
+  FileText,
+  Folder,
+  History,
+  House,
+  Image as ImageIcon,
+  Inbox,
+  KeyRound,
+  LayoutDashboard,
+  LayoutTemplate,
+  Link2,
+  List,
+  Mail,
+  Megaphone,
+  Send,
+  Settings2,
+  ShieldCheck,
+  Tag,
+  UserSearch,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+
+/** The lucide icons a module's menu can name; a new name is added here. */
+const MENU_ICON: Readonly<Record<string, LucideIcon>> = {
+  ban: Ban,
+  bell: Bell,
+  calendar: Calendar,
+  'chart-column': ChartColumn,
+  'clipboard-check': ClipboardCheck,
+  'clipboard-list': ClipboardList,
+  'file-text': FileText,
+  folder: Folder,
+  history: History,
+  house: House,
+  image: ImageIcon,
+  inbox: Inbox,
+  'key-round': KeyRound,
+  'layout-dashboard': LayoutDashboard,
+  'layout-template': LayoutTemplate,
+  'link-2': Link2,
+  list: List,
+  mail: Mail,
+  megaphone: Megaphone,
+  send: Send,
+  'settings-2': Settings2,
+  'shield-check': ShieldCheck,
+  tag: Tag,
+  'user-search': UserSearch,
+  users: Users,
+};
+
+/** The arrow of the panel's own pages without an icon, so the icon rail has a mark for each link. */
+export function menuIcon(name: string | undefined): LucideIcon {
+  return name && Object.hasOwn(MENU_ICON, name) ? MENU_ICON[name] : ChevronRight;
+}

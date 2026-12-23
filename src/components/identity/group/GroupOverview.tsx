@@ -9,6 +9,7 @@ import { identityApi, type TeamAuditRecord } from '@/lib/api/identity';
 import {
   GROUP_KIND_LABELS,
   auditActionLabel,
+  auditByline,
   groupKind,
   groupSectionHref,
   memberRole,
@@ -112,7 +113,7 @@ export function GroupOverview() {
                         {row.target?.displayName ? `: ${row.target.displayName}` : ''}
                       </span>
                       <span className={`text-subtle-foreground block ${TEXT_SECONDARY}`}>
-                        {row.actor?.displayName || 'Sistem'}
+                        {auditByline(row)}
                       </span>
                     </span>
                     <span className={`text-subtle-foreground shrink-0 ${TEXT_SECONDARY}`}>

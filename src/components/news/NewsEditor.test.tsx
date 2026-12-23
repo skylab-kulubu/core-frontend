@@ -1,9 +1,9 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import NewAnnouncementPage from '@/app/(authorized)/announcements/new/page';
-import NewsRecordPage from '@/app/(authorized)/news/[id]/page';
-import NewNewsPage from '@/app/(authorized)/news/new/page';
+import NewAnnouncementPage from '@/app/(authorized)/(panel)/announcements/new/page';
+import NewsRecordPage from '@/app/(authorized)/(panel)/news/[id]/page';
+import NewNewsPage from '@/app/(authorized)/(panel)/news/new/page';
 import { AUTOSAVE_DELAY_MS } from '@/components/news/NewsEditor';
 import { ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';

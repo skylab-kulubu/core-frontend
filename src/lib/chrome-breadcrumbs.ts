@@ -144,6 +144,10 @@ export function chromeCrumbs(pathname: string, names: ChromeCrumbNames = {}): Ch
   return trail(pathname, names).map(({ href, label }) => ({ href, label }));
 }
 
+export function documentTitle(parts: readonly string[]): string {
+  return [...parts, 'SKY LAB'].join(' · ');
+}
+
 /**
  * The browser tab's title: the page's place from its first named record on
  * ("Yıldız Hackathon · Katılımcılar"), or the whole trail on a page without
@@ -155,5 +159,5 @@ export function chromeDocumentTitle(pathname: string, names: ChromeCrumbNames = 
   const parts = (firstNamed >= 0 ? crumbs.slice(firstNamed) : crumbs)
     .filter((crumb) => !crumb.unnamed)
     .map((crumb) => crumb.label);
-  return [...parts, 'SKY LAB'].join(' · ');
+  return documentTitle(parts);
 }

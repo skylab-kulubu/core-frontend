@@ -12,9 +12,12 @@ export function StateCard({
   Icon,
   isLoading,
   tone = 'neutral',
+  level,
   children,
 }: {
   title: string;
+  /** The title's heading level: 1 when the card stands for a whole page, else 2. */
+  level?: 1 | 2;
   description?: string;
   Icon?: LucideIcon;
   isLoading?: boolean;
@@ -24,6 +27,8 @@ export function StateCard({
   return (
     <Card
       title={title}
+      // skylcn-ui draws `h${level}`; its type starts at 2
+      level={level as 2 | undefined}
       // 13px: skylcn-ui's state card writes its line at 12px
       description={description ? <span className={TEXT_SECONDARY}>{description}</span> : undefined}
       icon={Icon}

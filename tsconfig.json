@@ -9,6 +9,7 @@
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
     "jsx": "react-jsx",
@@ -19,7 +20,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@skylab-kulubu/panel-modul": ["./packages/panel-modul/src/index.ts"],
+      "@skylab-kulubu/panel-modul/shell": ["./packages/panel-modul/src/shell.tsx"]
     }
   },
   "include": [
@@ -30,5 +33,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "**/*.stories.ts", "**/*.stories.tsx", "**/*.stories.mdx"]
+  "exclude": ["node_modules", "packages", "**/*.stories.ts", "**/*.stories.tsx", "**/*.stories.mdx"]
 }
