@@ -8,12 +8,7 @@ import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { RowMenu } from '@/components/chrome/ListPage';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { StatusChip } from '@/components/chrome/StatusChip';
-import {
-  ReadFailure,
-  ReasonNote,
-  useRead,
-  when,
-} from '@/components/scheduling/CompetitionAdjustments';
+import { ReadFailure, ReasonNote, useRead } from '@/components/scheduling/CompetitionAdjustments';
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
@@ -22,6 +17,7 @@ import {
   type EntrantMove,
   type Leaderboard,
 } from '@/lib/api/competitions';
+import { when } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { MemberNames } from '@/components/scheduling/CompetitionResults';
 import type { ConfirmRequest } from '@/lib/ui/use-confirm';

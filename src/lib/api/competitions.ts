@@ -20,7 +20,16 @@ export type Competition = {
   teamMax?: number | null;
   status: CompetitionStatus;
   cancelReason?: string;
-  stages: Array<{ id: string; position: number; strategy: string }>;
+  stages: Array<{
+    id: string;
+    position: number;
+    /** `manual` takes scores typed in, `problems` verdicts on its questions. */
+    strategy: string;
+    /** The strategy's settings (`GET /v1/competition-strategies`). */
+    config?: Record<string, unknown>;
+    startsAt?: string;
+    endsAt?: string;
+  }>;
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -72,11 +81,19 @@ export type Entrant = {
 /** Out of the ranking (`withdrawn`, `disqualified`) and back into it. */
 export type EntrantMove = 'withdraw' | 'disqualify' | 'reinstate';
 
-/** A ledger row: a score as written, revoked rows kept. */
+/** A ledger row: a score as written, or a verdict on a question; revoked rows kept. */
 export type CompetitionEntry = {
   id: string;
   entrantId: string;
+  /** Null on a verdict. */
   points: number | null;
+  /** The question and what became of the submission to it; absent on a score. */
+  itemId?: string;
+  verdict?: string;
+  /** The contest's time of it. */
+  occurredAt?: string;
+  /** The revoked row it brought back. */
+  restoresId?: string;
   recordedAt: string;
   replacesId?: string;
   revokedAt?: string;
@@ -97,8 +114,26 @@ export type LeaderboardRow = {
   rawScore?: number | null;
   /** What the live penalties and bonuses add up to; absent without any. */
   adjustments?: number;
-  /** The live score's Entry: what a correction replaces. */
+  /** The live score's Entry: what a correction replaces; null in a Stage scored by verdicts. */
   entryId: string | null;
+} & QuestionScore;
+
+/** What a score is made of in a Stage with questions; both absent in any other. */
+export type QuestionScore = {
+  /** The minutes the solved questions and their rejected submissions cost; ICPC's rules alone. */
+  penaltyTime?: number;
+  /** On each question, in their order. */
+  items?: Array<{
+    itemId: string;
+    key: string;
+    solved: boolean;
+    /** The accepted submission and the rejected ones before it, or every rejected one. */
+    attempts: number;
+    points: number;
+    /** Whole minutes from the Stage's start to the accepted one. */
+    minute?: number;
+    acceptedAt?: string;
+  }>;
 };
 
 /** What a score is made of. */
@@ -202,7 +237,7 @@ export type ResultRow = {
   adjustments?: number;
   /** What it gets, with the titles of the publication; absent from a core without Awards. */
   awards?: Array<{ id: string; title: string }>;
-};
+} & QuestionScore;
 
 /** One publication of the result, without its rows. */
 export type ResultVersion = {

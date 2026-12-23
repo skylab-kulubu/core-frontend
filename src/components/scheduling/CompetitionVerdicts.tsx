@@ -1,0 +1,466 @@
+'use client';
+
+import { Button, FilterPills, cn } from '@skylab-kulubu/skylcn-ui';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Drawer } from '@/components/chrome/Drawer';
+import { FieldLabel } from '@/components/chrome/FieldLabel';
+import { PageSkeleton } from '@/components/chrome/PageSkeleton';
+import { SaveButton } from '@/components/chrome/SaveButton';
+import { Select } from '@/components/chrome/Select';
+import { DatePicker } from '@/components/forms/DatePicker';
+import { ReadFailure, type Read } from '@/components/scheduling/CompetitionAdjustments';
+import { ReasonBox } from '@/components/scheduling/CompetitionQuestions';
+import {
+  REASON_REQUIRED,
+  scoringProblem,
+  unanswered,
+  useDrawerSave,
+} from '@/components/scheduling/CompetitionScoring';
+import {
+  VERDICT_LABELS,
+  isVerdict,
+  questionTitle,
+  questionsApi,
+  restorable,
+  type Question,
+  type Stage,
+  type Verdict,
+  type VerdictEntry,
+} from '@/lib/api/competition-questions';
+import {
+  competitionsApi,
+  isTeam,
+  type Competition,
+  type CompetitionEntry,
+  type EntrantWords,
+  type LeaderboardRow,
+} from '@/lib/api/competitions';
+import { ProblemError } from '@/lib/api/core';
+import { when } from '@/lib/competition-scoring';
+import { coreProblemMessage } from '@/lib/core-problems';
+import { toRfc3339 } from '@/lib/datetime-local';
+import { useConfirm } from '@/lib/ui/use-confirm';
+import { useNotify } from '@/lib/ui/use-notify';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+
+/** Whose submissions the drawer is opened on; `entrantId` empty for anybody's. */
+export type VerdictTarget = { entrantId: string };
+
+/** How many of the latest rows show before somebody is picked. */
+const LATEST = 5;
+
+/** "A · Kabul · 23 Ara 14:05", for the lists of what was written. */
+export function verdictText(entry: VerdictEntry, questions: Question[]): string {
+  const key = questions.find((one) => one.id === entry.itemId)?.key;
+  const verdict = VERDICT_LABELS[entry.verdict] ?? entry.verdict;
+  return [key ?? 'Bir soru', verdict, when(entry.occurredAt)].join(' · ');
+}
+
+/** Why a verdict was not written, revoked or brought back. */
+function verdictProblem(err: unknown, fallback: string, team: boolean): string {
+  if (err instanceof ProblemError) {
+    switch (err.code) {
+      case 'own_entrant':
+        return `${team ? 'Kendi takımının' : 'Kendi'} gönderimini değiştiremezsin; başka bir yönetici yapar.`;
+      case 'unknown_entrant':
+        return `Bu ${team ? 'takım' : 'kişi'} artık yarışmada değil; liste yenilendi.`;
+      case 'idempotency_conflict':
+        return 'Bu istek daha önce başka içerikle gönderilmiş; aşağıdaki listeyi denetleyip yeniden dene.';
+      case 'competition_conflict':
+        return 'Bu gönderim bu arada değişti; liste yenilendi.';
+      case 'competition_status':
+        return 'Yarışma iptal edilmiş; gönderim yazılmaz.';
+    }
+  }
+  return scoringProblem(err, fallback);
+}
+
+/** Whether a submission made now counts, by this computer's clock; core has the last word. */
+function takesNow({ status }: Competition, { startsAt, endsAt }: Stage): boolean {
+  const now = Date.now();
+  return (
+    status !== 'closed' &&
+    (!startsAt || now >= Date.parse(startsAt)) &&
+    (!endsAt || now <= Date.parse(endsAt))
+  );
+}
+
+/** The hours a submission may be from; null when the Stage has none. */
+function windowText({ startsAt, endsAt }: Stage): string | null {
+  if (startsAt && endsAt) return `${when(startsAt)} ile ${when(endsAt)} arasında olmalı.`;
+  if (startsAt) return `${when(startsAt)} ve sonrası olmalı.`;
+  return endsAt ? `${when(endsAt)} ve öncesi olmalı.` : null;
+}
+
+type Draft = {
+  entrantId: string;
+  itemId: string;
+  verdict: Verdict | '';
+  /** `now`, or the time typed. */
+  moment: 'now' | 'typed';
+  at: string;
+};
+
+const contentOf = (draft: Draft) => JSON.stringify(draft);
+
+/** A request whose answer was lost: whole, to go again as the same one. */
+type Pending = {
+  /** The form it was sent from. */
+  content: string;
+  key: string;
+  body: Parameters<typeof questionsApi.addVerdict>[2];
+};
+
+/**
+ * What became of the submissions: one written after another without leaving the drawer, and those
+ * already written, revoked or brought back with a reason. Every one carries its time.
+ */
+export function VerdictDrawer({
+  competition,
+  stage,
+  questions,
+  ledger,
+  rows,
+  words,
+  nameOf,
+  target,
+  onClose,
+  onChanged,
+  onQuestions,
+}: {
+  competition: Competition;
+  stage: Stage;
+  /** The archived ones too: their submissions are kept. */
+  questions: Question[];
+  ledger: Read<CompetitionEntry[]>;
+  /** Who is in the ranking: a verdict is on one of them. */
+  rows: LeaderboardRow[];
+  words: EntrantWords;
+  nameOf: (entrantId: string) => string;
+  /** Null: closed. */
+  target: VerdictTarget | null;
+  onClose: () => void;
+  /** Reads the ranking and the competition again, and with them the ledger. */
+  onChanged: () => Promise<unknown>;
+  /** Reads the questions again, after a refusal that may be about one. */
+  onQuestions: () => Promise<unknown>;
+}) {
+  const notify = useNotify();
+  const [confirm, dialog] = useConfirm();
+  const [shown, setShown] = useState<VerdictTarget | null>(null);
+  const [draft, setDraft] = useState<Draft>({
+    entrantId: '',
+    itemId: '',
+    verdict: '',
+    moment: 'typed',
+    at: '',
+  });
+  const nowTaken = takesNow(competition, stage);
+  if (target && target !== shown) {
+    setShown(target);
+    setDraft({
+      entrantId: target.entrantId,
+      itemId: '',
+      verdict: '',
+      moment: nowTaken ? 'now' : 'typed',
+      at: '',
+    });
+  }
+  const { saving, error, setError, save } = useDrawerSave(target);
+  const question = useRef<HTMLDivElement>(null);
+  const reason = useRef('');
+  // Kept while the form is left as it was sent, however long; any change makes the next one new,
+  // the same content typed again too
+  const [pending, setPending] = useState<Pending | null>(null);
+  const edits = useRef(0);
+  useEffect(
+    () => () => {
+      edits.current += 1;
+    },
+    [target],
+  );
+  const again = pending !== null && pending.content === contentOf(draft) ? pending : null;
+
+  const live = questions.filter((one) => !one.archivedAt);
+  const type = (change: Partial<Draft>) => {
+    if (contentOf({ ...draft, ...change }) === contentOf(draft)) return;
+    edits.current += 1;
+    setPending(null);
+    setError(null);
+    setDraft((typed) => ({ ...typed, ...change }));
+  };
+  // The moment passed while the drawer was open
+  const moment = nowTaken || again ? draft.moment : 'typed';
+  // One that was taken out in the meantime is not picked any more
+  const picked = live.find((one) => one.id === draft.itemId);
+  const teamOf = (entrantId: string) => {
+    const row = rows.find((one) => one.entrantId === entrantId);
+    return row !== undefined && isTeam(row);
+  };
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const { entrantId, itemId, verdict, at } = draft;
+    const missing = !entrantId
+      ? `${words.title} seç.`
+      : !picked
+        ? 'Soru seç.'
+        : !verdict
+          ? 'Sonucu seç.'
+          : moment === 'typed' && !toRfc3339(at)
+            ? 'Gönderimin yapıldığı zamanı yaz.'
+            : null;
+    if (missing || !verdict) {
+      setError(missing);
+      return;
+    }
+    const request: Pending = again ?? {
+      content: contentOf(draft),
+      key: crypto.randomUUID(),
+      body: {
+        entrantId,
+        itemId,
+        verdict,
+        occurredAt: moment === 'now' ? new Date().toISOString() : toRfc3339(at)!,
+      },
+    };
+    const sentAt = edits.current;
+    const who = nameOf(entrantId);
+    const done = await save(
+      async () => {
+        try {
+          await questionsApi.addVerdict(competition.id, stage.id, request.body, request.key);
+          setPending(null);
+        } catch (err) {
+          // Refused, so not written: the next one is another request
+          setPending(unanswered(err) && sentAt === edits.current ? request : null);
+          if (!unanswered(err)) await onQuestions();
+          throw err;
+        } finally {
+          await onChanged();
+        }
+        notify.success(
+          `${who}: ${picked?.key ?? ''}, ${VERDICT_LABELS[verdict].toLocaleLowerCase('tr-TR')}`,
+        );
+      },
+      {
+        failed: `${who}: gönderim yazılamadı`,
+        why: (err) =>
+          unanswered(err)
+            ? `Yanıt gelmedi; gönderim yazılmış olabilir. ${
+                sentAt === edits.current
+                  ? `"Tekrar dene" aynı gönderimi (${when(request.body.occurredAt)}) yollar, ikinci satır yazmaz.`
+                  : 'Yazılmış gönderimlerden denetle.'
+              }`
+            : verdictProblem(err, 'Gönderim yazılamadı', teamOf(entrantId)),
+      },
+    );
+    if (!done) return;
+    setDraft((typed) => ({ ...typed, itemId: '', verdict: '' }));
+    question.current?.querySelector('select')?.focus();
+  }
+
+  const back = restorable(ledger.found ?? []);
+  const verdicts = (ledger.found ?? []).filter(isVerdict);
+  const listed = draft.entrantId
+    ? verdicts
+        .filter((entry) => entry.entrantId === draft.entrantId)
+        .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
+    : verdicts.slice(-LATEST).reverse();
+
+  /** Takes a verdict back, or brings back one that was. */
+  function ask(entry: VerdictEntry) {
+    const revoked = Boolean(entry.revokedAt);
+    const team = teamOf(entry.entrantId);
+    reason.current = '';
+    confirm({
+      title: `${nameOf(entry.entrantId)}: gönderim ${revoked ? 'geri getirilsin mi' : 'geri alınsın mı'}?`,
+      description: `${verdictText(entry, questions)}. ${
+        revoked ? 'Kendi zamanıyla yeniden sayılır.' : 'Artık sayılmaz; nedeniyle geçmişte kalır.'
+      }`,
+      content: (
+        <ReasonBox
+          onChange={(typed) => {
+            reason.current = typed;
+          }}
+        />
+      ),
+      actionLabel: revoked ? 'Geri getir' : 'Geri al',
+      destructive: !revoked,
+      failure: (err) =>
+        verdictProblem(
+          err,
+          revoked ? 'Gönderim geri getirilemedi' : 'Gönderim geri alınamadı',
+          team,
+        ),
+      focusAfter: () => ledger.place.current,
+      onConfirm: async () => {
+        const why = reason.current.trim();
+        if (!why) throw new Error(REASON_REQUIRED);
+        try {
+          if (revoked) await questionsApi.restoreVerdict(competition.id, entry.id, why);
+          else await competitionsApi.revoke(competition.id, entry.id, why);
+        } catch (err) {
+          if (!unanswered(err)) await onQuestions();
+          throw err;
+        } finally {
+          await onChanged();
+        }
+        notify.success(revoked ? 'Gönderim geri getirildi' : 'Gönderim geri alındı');
+      },
+    });
+  }
+
+  const hours = windowText(stage);
+  return (
+    <Drawer
+      open={target !== null}
+      onClose={onClose}
+      title="Gönderimler"
+      dirty={!saving && Boolean(draft.itemId || draft.verdict)}
+    >
+      <form className="space-y-3" noValidate onSubmit={(event) => void submit(event)}>
+        <label className="block space-y-1">
+          <FieldLabel>{words.title}</FieldLabel>
+          <Select
+            value={draft.entrantId}
+            onChange={(change) => type({ entrantId: change.target.value })}
+          >
+            <option value="">Seç</option>
+            {[...rows]
+              .sort((a, b) => a.displayName.localeCompare(b.displayName, 'tr'))
+              .map((row) => (
+                <option key={row.entrantId} value={row.entrantId}>
+                  {row.displayName}
+                </option>
+              ))}
+          </Select>
+        </label>
+        <div ref={question}>
+          <label className="block space-y-1">
+            <FieldLabel>Soru</FieldLabel>
+            <Select
+              value={picked?.id ?? ''}
+              onChange={(change) => type({ itemId: change.target.value })}
+            >
+              <option value="">{live.length ? 'Seç' : 'Henüz soru yok'}</option>
+              {live.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {questionTitle(one)}
+                </option>
+              ))}
+            </Select>
+          </label>
+        </div>
+        <div className="space-y-1">
+          <FieldLabel>Sonuç</FieldLabel>
+          <FilterPills
+            aria-label="Sonuç"
+            value={draft.verdict}
+            onValueChange={(verdict) => type({ verdict: verdict as Verdict })}
+            options={Object.entries(VERDICT_LABELS).map(([value, label]) => ({ value, label }))}
+          />
+        </div>
+        <div className="space-y-2">
+          {nowTaken || again ? (
+            <div className="space-y-1">
+              <FieldLabel>Zaman</FieldLabel>
+              <FilterPills
+                aria-label="Zaman"
+                value={moment}
+                onValueChange={(next) => type({ moment: next as Draft['moment'] })}
+                options={[
+                  { value: 'now', label: 'Şimdi' },
+                  { value: 'typed', label: 'Saati yaz' },
+                ]}
+              />
+            </div>
+          ) : null}
+          {moment === 'typed' ? (
+            <>
+              <DatePicker
+                label="Gönderim zamanı"
+                value={draft.at}
+                onChange={(at) => type({ at })}
+              />
+              {hours ? (
+                <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>{hours}</p>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+        {error ? (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        ) : null}
+        <SaveButton disabled={saving}>
+          {saving ? 'Yazılıyor…' : again ? 'Tekrar dene' : 'Gönderimi yaz'}
+        </SaveButton>
+      </form>
+      <section
+        ref={ledger.place}
+        tabIndex={-1}
+        aria-label="Yazılmış gönderimler"
+        className="space-y-1 outline-hidden"
+      >
+        <h3 className="text-foreground text-sm font-semibold">
+          {draft.entrantId ? 'Yazılmış gönderimler' : 'Son yazılanlar'}
+        </h3>
+        {ledger.error ? (
+          <ReadFailure
+            message={coreProblemMessage(ledger.error, 'Gönderimler yüklenemedi')}
+            onRetry={ledger.retry}
+          />
+        ) : null}
+        {ledger.found === null ? (
+          ledger.error ? null : (
+            <PageSkeleton variant="list" />
+          )
+        ) : listed.length ? (
+          <ul className="divide-border-subtle divide-y">
+            {listed.map((entry) => {
+              const text = verdictText(entry, questions);
+              const who = nameOf(entry.entrantId);
+              const can = entry.revokedAt ? back.has(entry.id) : true;
+              return (
+                <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1 break-words">
+                    {draft.entrantId ? null : <span className="text-foreground block">{who}</span>}
+                    <span
+                      className={cn(
+                        'block',
+                        entry.revokedAt ? 'text-subtle-foreground line-through' : 'text-foreground',
+                      )}
+                    >
+                      {text}
+                    </span>
+                    {entry.revokedAt ? (
+                      <span className={cn('text-subtle-foreground block', TEXT_SECONDARY)}>
+                        Geri alındı{entry.revokeReason ? `: ${entry.revokeReason}` : ''}
+                      </span>
+                    ) : null}
+                  </span>
+                  {can ? (
+                    <Button
+                      className={cn('shrink-0', BUTTON_TEXT)}
+                      size="sm"
+                      variant="outline"
+                      aria-label={`${who}, ${text}: ${entry.revokedAt ? 'geri getir' : 'geri al'}`}
+                      onClick={() => ask(entry)}
+                    >
+                      {entry.revokedAt ? 'Geri getir' : 'Geri al'}
+                    </Button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Yok</p>
+        )}
+      </section>
+      {dialog}
+    </Drawer>
+  );
+}

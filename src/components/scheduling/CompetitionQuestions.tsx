@@ -1,0 +1,589 @@
+'use client';
+
+import { Button, MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Minus,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
+import { useRef, useState, type FormEvent } from 'react';
+import { ActionButton } from '@/components/chrome/ActionButton';
+import { Drawer } from '@/components/chrome/Drawer';
+import { Field } from '@/components/chrome/Field';
+import { FieldLabel } from '@/components/chrome/FieldLabel';
+import { RowMenu } from '@/components/chrome/ListPage';
+import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
+import { PageSkeleton } from '@/components/chrome/PageSkeleton';
+import { SaveButton } from '@/components/chrome/SaveButton';
+import { ReadFailure, type Read } from '@/components/scheduling/CompetitionAdjustments';
+import {
+  REASON_REQUIRED,
+  ReasonField,
+  asksReason,
+  scoringProblem,
+  useDrawerSave,
+} from '@/components/scheduling/CompetitionScoring';
+import {
+  questionPenalty,
+  questionTitle,
+  questionsApi,
+  takesPoints,
+  type Question,
+  type QuestionInput,
+  type QuestionResult,
+  type Stage,
+  type Strategy,
+} from '@/lib/api/competition-questions';
+import {
+  formatPoints,
+  parsePoints,
+  pointsProblem,
+  pointsText,
+  type Competition,
+  type CompetitionEntry,
+  type QuestionScore,
+} from '@/lib/api/competitions';
+import { scoringSummary } from '@/lib/competition-scoring';
+import { coreProblemMessage } from '@/lib/core-problems';
+import { useConfirm } from '@/lib/ui/use-confirm';
+import { useNotify } from '@/lib/ui/use-notify';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+
+/** What an Entrant did on a question, in a sentence. */
+function resultText(result: QuestionResult, penaltyMinutes: number | null): string {
+  const { key, solved, attempts, points, minute } = result;
+  if (!attempts) return `${key}: deneme yok`;
+  if (!solved) return `${key}: çözülmedi, ${attempts} deneme`;
+  const penalty = questionPenalty(result, penaltyMinutes);
+  return [
+    `${key}: çözüldü`,
+    `${attempts} deneme`,
+    minute === undefined ? '' : `${minute}. dakika`,
+    penalty === null ? `${formatPoints(points)} puan` : `ceza ${formatPoints(penalty)} dk`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+const toneOf = ({ solved, attempts }: QuestionResult) =>
+  solved
+    ? 'border-success/40 bg-success/10 text-success'
+    : attempts
+      ? 'border-destructive/40 bg-destructive/10 text-destructive'
+      : 'border-border-subtle text-subtle-foreground';
+
+function ResultIcon({ result: { solved, attempts } }: { result: QuestionResult }) {
+  const Icon = solved ? Check : attempts ? X : Minus;
+  return <Icon aria-hidden className="size-3.5 shrink-0" />;
+}
+
+/**
+ * An Entrant's result on each question: cells of one width, so they stand under each other row
+ * after row and go on to another line where they do not fit.
+ */
+export function QuestionCells({
+  items = [],
+  penaltyMinutes,
+}: Pick<QuestionScore, 'items'> & { penaltyMinutes: number | null }) {
+  return items.length ? (
+    <ul aria-label="Soru sonuçları" className="flex flex-wrap gap-1 py-0.5">
+      {items.map((result) => {
+        const text = resultText(result, penaltyMinutes);
+        const penalty = questionPenalty(result, penaltyMinutes);
+        return (
+          <li
+            key={result.itemId}
+            title={text}
+            className={cn('w-[4.5rem] rounded-md border px-1.5 py-1', toneOf(result))}
+          >
+            <span className="sr-only">{text}</span>
+            <span aria-hidden className="flex items-center justify-between gap-1 text-xs/4">
+              <span className="truncate font-semibold">{result.key}</span>
+              <ResultIcon result={result} />
+            </span>
+            <span
+              aria-hidden
+              className="text-secondary-foreground block text-xs/4 whitespace-nowrap tabular-nums"
+            >
+              {result.attempts ? `${result.attempts} deneme` : ' '}
+            </span>
+            <span
+              aria-hidden
+              className="text-secondary-foreground block truncate text-xs/4 whitespace-nowrap tabular-nums"
+            >
+              {result.solved
+                ? penalty === null
+                  ? `${formatPoints(result.points)} puan`
+                  : `${formatPoints(penalty)} dk`
+                : ' '}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  ) : null;
+}
+
+/** The same on a phone: the questions tried alone, each with its number of attempts. */
+export function QuestionChips({
+  items = [],
+  penaltyMinutes,
+  className,
+}: Pick<QuestionScore, 'items'> & { penaltyMinutes: number | null; className?: string }) {
+  const tried = items.filter(({ attempts }) => attempts);
+  return tried.length ? (
+    <ul aria-label="Soru sonuçları" className={cn('flex flex-wrap gap-1 pt-1', className)}>
+      {tried.map((result) => (
+        <li
+          key={result.itemId}
+          className={cn(
+            'flex max-w-full items-center gap-0.5 rounded border px-1 text-xs/4 tabular-nums',
+            toneOf(result),
+          )}
+        >
+          <span className="sr-only">{resultText(result, penaltyMinutes)}</span>
+          <span aria-hidden className="min-w-0 truncate font-semibold">
+            {result.key}
+          </span>
+          <ResultIcon result={result} />
+          <span aria-hidden>{result.attempts}</span>
+        </li>
+      ))}
+    </ul>
+  ) : null;
+}
+
+/** Under a score: its penalty time, by a rule that has one. */
+export const PenaltyTime = ({ penaltyTime }: Pick<QuestionScore, 'penaltyTime'>) =>
+  penaltyTime === undefined ? null : (
+    <span className="text-subtle-foreground text-right text-xs/4 tabular-nums">
+      ceza süresi {formatPoints(penaltyTime)} dk
+    </span>
+  );
+
+/** The key of the next question: the first letter none has. */
+function nextKey(questions: Question[]): string {
+  const taken = new Set(
+    questions.filter((one) => !one.archivedAt).map((one) => one.key.toUpperCase()),
+  );
+  return [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find((letter) => !taken.has(letter)) ?? '';
+}
+
+/** A new question, or `question` as it is. */
+type QuestionTarget = { question: Question | null };
+
+type Draft = { key: string; name: string; points: string; reason: string };
+
+const draftOf = (target: QuestionTarget | null, questions: Question[]): Draft => ({
+  key: target?.question?.key ?? nextKey(questions),
+  name: target?.question?.name ?? '',
+  points: pointsText(target?.question?.config.points ?? null),
+  reason: '',
+});
+
+/** A question's key, name and points. A new one saved leaves the drawer open for the next. */
+function QuestionDrawer({
+  competition,
+  stage,
+  target,
+  questions,
+  asks,
+  onClose,
+  onChanged,
+}: {
+  competition: Competition;
+  stage: Stage;
+  /** Null: closed. */
+  target: QuestionTarget | null;
+  questions: Question[];
+  /** Whether a change of the points needs its reason. */
+  asks: boolean;
+  onClose: () => void;
+  onChanged: () => Promise<unknown>;
+}) {
+  const notify = useNotify();
+  const [shown, setShown] = useState<QuestionTarget | null>(null);
+  const [draft, setDraft] = useState<Draft>({ key: '', name: '', points: '', reason: '' });
+  if (target && target !== shown) {
+    setShown(target);
+    setDraft(draftOf(target, questions));
+  }
+  const { saving, error, setError, save } = useDrawerSave(target);
+  const name = useRef<HTMLDivElement>(null);
+  const question = shown?.question ?? null;
+  const pointed = takesPoints(stage.config);
+  const points = draft.points.trim() ? parsePoints(draft.points) : null;
+  const rescored = question !== null && (question.config.points ?? null) !== points;
+  const start = draftOf(shown, questions);
+  const dirty =
+    (question !== null && draft.key !== start.key) ||
+    draft.name !== start.name ||
+    draft.points !== start.points;
+  const type = (change: Partial<Draft>) => setDraft((typed) => ({ ...typed, ...change }));
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const key = draft.key.trim();
+    if (!key) {
+      setError('Kod yaz.');
+      return;
+    }
+    if (pointed && draft.points.trim() && (points === null || points <= 0)) {
+      setError(points === null ? pointsProblem(draft.points) : 'Puan sıfırdan büyük olmalı.');
+      return;
+    }
+    if (rescored && asks && !draft.reason.trim()) {
+      setError(REASON_REQUIRED);
+      return;
+    }
+    // The settings the panel does not show stay as they are
+    const config = { ...question?.config, points: points ?? undefined };
+    const body: QuestionInput = question
+      ? {
+          ...(key !== question.key ? { key } : {}),
+          ...(draft.name.trim() !== question.name ? { name: draft.name.trim() } : {}),
+          ...(rescored ? { config } : {}),
+          ...(rescored && draft.reason.trim() ? { reason: draft.reason.trim() } : {}),
+        }
+      : { key, name: draft.name.trim(), ...(pointed && points !== null ? { config } : {}) };
+    if (question && !Object.keys(body).length) {
+      onClose();
+      return;
+    }
+    const done = await save(
+      async () => {
+        try {
+          if (question) await questionsApi.update(competition.id, stage.id, question.id, body);
+          else await questionsApi.create(competition.id, stage.id, body);
+        } finally {
+          await onChanged();
+        }
+        notify.success(question ? 'Soru kaydedildi' : `${key} sorusu eklendi`);
+      },
+      {
+        failed: `${key} sorusu kaydedilemedi`,
+        why: (err) => scoringProblem(err, 'Soru kaydedilemedi'),
+      },
+    );
+    if (!done) return;
+    if (question) {
+      onClose();
+      return;
+    }
+    // The next one: its key by those there are now, this one with them
+    setDraft({
+      key: nextKey([...questions, { key } as Question]),
+      name: '',
+      points: draft.points,
+      reason: '',
+    });
+    name.current?.querySelector('input')?.focus();
+  }
+
+  return (
+    <Drawer
+      open={target !== null}
+      onClose={onClose}
+      title={question ? `${question.key} sorusu` : 'Soru ekle'}
+      dirty={!saving && (question ? dirty : Boolean(draft.name.trim()))}
+    >
+      <form className="space-y-3" noValidate onSubmit={(event) => void submit(event)}>
+        <label className="flex flex-col items-start gap-1">
+          <FieldLabel>Kod</FieldLabel>
+          <Field
+            className="w-24"
+            maxLength={32}
+            autoCapitalize="characters"
+            value={draft.key}
+            onChange={(typed) => type({ key: typed.target.value })}
+          />
+        </label>
+        <div ref={name}>
+          <label className="block space-y-1">
+            <FieldLabel>Ad</FieldLabel>
+            <Field
+              maxLength={200}
+              value={draft.name}
+              onChange={(typed) => type({ name: typed.target.value })}
+            />
+          </label>
+        </div>
+        {pointed ? (
+          <label className="flex flex-col items-start gap-1">
+            <FieldLabel>Puan</FieldLabel>
+            <Field
+              className="w-32 tabular-nums"
+              inputMode="decimal"
+              placeholder="1"
+              value={draft.points}
+              onChange={(typed) => type({ points: typed.target.value })}
+            />
+          </label>
+        ) : null}
+        {rescored && asks ? (
+          <ReasonField value={draft.reason} onChange={(reason) => type({ reason })} />
+        ) : null}
+        {error ? (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        ) : null}
+        <SaveButton disabled={saving}>
+          {saving ? 'Kaydediliyor…' : question ? 'Kaydet' : 'Ekle'}
+        </SaveButton>
+      </form>
+    </Drawer>
+  );
+}
+
+/**
+ * The questions of a competition scored by them, in their order: added, edited, moved, taken out
+ * of the scoring and brought back. Who only reads the competition reads the list.
+ */
+export function CompetitionQuestions({
+  competition,
+  stage,
+  strategies,
+  questions,
+  ledger,
+  editable,
+  onScoring,
+  onChanged,
+}: {
+  competition: Competition;
+  stage: Stage;
+  strategies: Strategy[];
+  questions: Read<Question[]>;
+  /** What is written to the competition; null while it is not read. */
+  ledger: CompetitionEntry[] | null;
+  editable: boolean;
+  /** Opens the settings of the scoring; absent while core's methods are not read. */
+  onScoring?: () => void;
+  /** Reads the ranking and the competition again. */
+  onChanged: () => Promise<unknown>;
+}) {
+  const notify = useNotify();
+  const [confirm, dialog] = useConfirm();
+  const [target, setTarget] = useState<QuestionTarget | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const moving = useRef(false);
+  const reason = useRef('');
+  const all = questions.found ?? [];
+  const live = all.filter((one) => !one.archivedAt);
+  const archived = all.filter((one) => one.archivedAt);
+  const asks = asksReason(competition, ledger);
+  const pointed = takesPoints(stage.config);
+  const changed = () => Promise.all([questions.read(), onChanged()]);
+
+  async function move(question: Question, to: Question) {
+    if (moving.current) return;
+    moving.current = true;
+    setError(null);
+    try {
+      await questionsApi.update(competition.id, stage.id, question.id, { position: to.position });
+    } catch (err) {
+      setError(`${question.key} sorusu: ${scoringProblem(err, 'sırası değiştirilemedi')}`);
+    } finally {
+      await changed();
+      moving.current = false;
+    }
+  }
+
+  /** Takes a question out of the scoring, or back into it. */
+  function askArchived(question: Question, out: boolean) {
+    // Its points from before a rule that takes none: core brings it back without them alone
+    const points = !out && !pointed ? question.config.points : undefined;
+    reason.current = '';
+    setError(null);
+    confirm({
+      title: `${question.key} sorusu ${out ? 'kaldırılsın mı' : 'geri getirilsin mi'}?`,
+      description: out
+        ? 'Gönderimleri silinmez ama sayılmaz. "Kaldırılan sorular"dan geri getirebilirsin.'
+        : `Gönderimleri yeniden sayılır.${
+            points === undefined
+              ? ''
+              : ` Bu kuralda soruya puan verilmez: ${formatPoints(points)} puanı silinir.`
+          }`,
+      content: asks ? (
+        <ReasonBox
+          onChange={(typed) => {
+            reason.current = typed;
+          }}
+        />
+      ) : undefined,
+      actionLabel: out ? 'Kaldır' : 'Geri getir',
+      destructive: out,
+      failure: (err) => scoringProblem(err, out ? 'Soru kaldırılamadı' : 'Soru geri getirilemedi'),
+      focusAfter: () => questions.place.current,
+      onConfirm: async () => {
+        const why = reason.current.trim();
+        if (asks && !why) throw new Error(REASON_REQUIRED);
+        try {
+          await questionsApi.update(competition.id, stage.id, question.id, {
+            archived: out,
+            ...(points === undefined ? {} : { config: {} }),
+            ...(why ? { reason: why } : {}),
+          });
+        } finally {
+          await changed();
+        }
+        notify.success(`${question.key} sorusu ${out ? 'kaldırıldı' : 'geri getirildi'}`);
+      },
+    });
+  }
+
+  return (
+    <div ref={questions.place} tabIndex={-1} className="outline-hidden">
+      <ObjectCard
+        title="Sorular"
+        action={
+          editable ? (
+            <span className="flex gap-2">
+              {onScoring ? (
+                <ActionButton
+                  icon={SlidersHorizontal}
+                  label="Puanlama"
+                  showLabel
+                  iconOnlyOnPhone
+                  onClick={onScoring}
+                />
+              ) : null}
+              {questions.found ? (
+                <ActionButton
+                  icon={Plus}
+                  label="Soru ekle"
+                  showLabel
+                  onClick={() => setTarget({ question: null })}
+                />
+              ) : null}
+            </span>
+          ) : undefined
+        }
+      >
+        <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+          {scoringSummary(stage, strategies)}
+        </p>
+        {error ? (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        ) : null}
+        {questions.error ? (
+          <ReadFailure
+            message={coreProblemMessage(questions.error, 'Sorular yüklenemedi')}
+            onRetry={questions.retry}
+          />
+        ) : questions.found === null ? (
+          <PageSkeleton variant="list" />
+        ) : live.length ? (
+          <ol aria-label="Sorular" className="divide-border-subtle divide-y">
+            {live.map((question, at) => (
+              <li key={question.id} className="flex min-h-10 items-center gap-3 py-1 text-sm">
+                <span className="text-foreground min-w-0 flex-1 break-words">
+                  <span className="font-semibold">{question.key}</span>
+                  {question.name ? ` · ${question.name}` : null}
+                </span>
+                {pointed ? (
+                  <span className="text-secondary-foreground shrink-0 tabular-nums">
+                    {formatPoints(question.config.points ?? 1)} puan
+                  </span>
+                ) : null}
+                {editable ? (
+                  <RowMenu rowName={`${question.key} sorusu`}>
+                    <MenuItem icon={Pencil} onClick={() => setTarget({ question })}>
+                      Düzenle
+                    </MenuItem>
+                    {at > 0 ? (
+                      <MenuItem icon={ArrowUp} onClick={() => void move(question, live[at - 1])}>
+                        Yukarı taşı
+                      </MenuItem>
+                    ) : null}
+                    {at < live.length - 1 ? (
+                      <MenuItem icon={ArrowDown} onClick={() => void move(question, live[at + 1])}>
+                        Aşağı taşı
+                      </MenuItem>
+                    ) : null}
+                    <MenuItem icon={Trash2} destructive onClick={() => askArchived(question, true)}>
+                      Kaldır…
+                    </MenuItem>
+                  </RowMenu>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Henüz soru yok</p>
+        )}
+        {archived.length ? (
+          <div className="space-y-1">
+            <button
+              type="button"
+              className="text-skylab-300 text-[13px]/5 hover:underline"
+              aria-expanded={archivedOpen}
+              onClick={() => setArchivedOpen((open) => !open)}
+            >
+              Kaldırılan sorular ({archived.length})
+            </button>
+            {archivedOpen ? (
+              <ul aria-label="Kaldırılan sorular" className="divide-border-subtle divide-y">
+                {archived.map((question) => (
+                  <li key={question.id} className="flex min-h-10 items-center gap-3 py-1 text-sm">
+                    <span className="text-subtle-foreground min-w-0 flex-1 break-words">
+                      {questionTitle(question)}
+                    </span>
+                    {editable ? (
+                      <Button
+                        className={cn('shrink-0', BUTTON_TEXT)}
+                        size="sm"
+                        variant="outline"
+                        aria-label={`${question.key} sorusu: geri getir`}
+                        onClick={() => askArchived(question, false)}
+                      >
+                        <Undo2 aria-hidden />
+                        Geri getir
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </ObjectCard>
+      {editable ? (
+        <QuestionDrawer
+          competition={competition}
+          stage={stage}
+          target={target}
+          questions={all}
+          asks={asks}
+          onClose={() => setTarget(null)}
+          onChanged={changed}
+        />
+      ) : null}
+      {dialog}
+    </div>
+  );
+}
+
+/** A reason inside a question asked: kept by its caller, who reads it when it is answered. */
+export function ReasonBox({ onChange }: { onChange: (value: string) => void }) {
+  const [value, setValue] = useState('');
+  return (
+    <ReasonField
+      value={value}
+      onChange={(typed) => {
+        setValue(typed);
+        onChange(typed);
+      }}
+    />
+  );
+}

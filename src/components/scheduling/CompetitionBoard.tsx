@@ -16,6 +16,7 @@ import {
   Copy,
   History,
   Layers,
+  ListChecks,
   ListOrdered,
   ListPlus,
   Megaphone,
@@ -23,6 +24,7 @@ import {
   Plus,
   RefreshCw,
   Scale,
+  SlidersHorizontal,
   Trophy,
   Undo2,
   UserPlus,
@@ -67,13 +69,25 @@ import {
   type Leaderboard,
   type LeaderboardRow,
 } from '@/lib/api/competitions';
+import {
+  asksQuestions,
+  isVerdict,
+  knowsQuestions,
+  questionsApi,
+  stageOf,
+  type Question,
+  type Strategy,
+} from '@/lib/api/competition-questions';
 import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
+import { penaltyMinutesOf } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   AdjustmentDrawer,
   CompetitionRecord,
   ScoreAdjustment,
   namesOf,
+  useRead,
+  useReadOf,
   type AdjustTarget,
 } from '@/components/scheduling/CompetitionAdjustments';
 import { CompetitionAwards } from '@/components/scheduling/CompetitionAwards';
@@ -93,6 +107,18 @@ import {
   hideItem,
   useHideName,
 } from '@/components/scheduling/CompetitionResults';
+import {
+  CompetitionQuestions,
+  PenaltyTime,
+  QuestionCells,
+  QuestionChips,
+} from '@/components/scheduling/CompetitionQuestions';
+import { ScoringDrawer } from '@/components/scheduling/CompetitionScoring';
+import {
+  VerdictDrawer,
+  verdictText,
+  type VerdictTarget,
+} from '@/components/scheduling/CompetitionVerdicts';
 import { useCompetitionSeries, type SeriesEvent } from '@/components/scheduling/CompetitionSeries';
 import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
 import { TeamImportDrawer } from '@/components/scheduling/CompetitionTeamImport';
@@ -558,6 +584,8 @@ export function CompetitionBoard({
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [adjusting, setAdjusting] = useState<AdjustTarget | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [scoring, setScoring] = useState(false);
+  const [judging, setJudging] = useState<VerdictTarget | null>(null);
   const [archivedError, setArchivedError] = useState<string | null>(null);
   const [archivedFailed, setArchivedFailed] = useState(false);
   const boardFocus = useRetryFocus();
@@ -640,6 +668,8 @@ export function CompetitionBoard({
     setHistory(false);
     setAdjusting(null);
     setPublishing(false);
+    setScoring(false);
+    setJudging(null);
     setTeam(null);
     setImporting(false);
     // Leaving a cell for another competition writes its score: that failure goes along, once
@@ -733,6 +763,28 @@ export function CompetitionBoard({
   const manages = canManage || current?.can?.publish === true;
   const archives = !onlyId && (current?.can?.archive ?? canArchive);
   const editable = manages && current !== null && current.status !== 'cancelled';
+
+  // How it is scored: a core without `can`, or that scores by hand alone, has nothing to ask
+  const stage = current?.can ? stageOf(current) : null;
+  const strategies = useRead<Strategy[]>(questionsApi.strategies, stage !== null, stage?.id);
+  const methods = Array.isArray(strategies.found) ? strategies.found : [];
+  const byQuestions = asksQuestions(stage);
+  const stageId = stage?.id;
+  const loadQuestions = useCallback(
+    () => questionsApi.list(openId ?? '', stageId ?? ''),
+    [openId, stageId],
+  );
+  const questions = useReadOf<Question[]>(stageId, loadQuestions, byQuestions, stage?.strategy);
+  const loadLedger = useCallback(() => questionsApi.entries(openId ?? ''), [openId]);
+  const ledger = useReadOf<CompetitionEntry[]>(
+    openId,
+    loadLedger,
+    editable && (byQuestions || scoring),
+    board,
+  );
+  const penaltyMinutes = penaltyMinutesOf(stage, methods);
+  const judges =
+    editable && byQuestions && Boolean(questions.found?.some((one) => !one.archivedAt));
 
   async function save(row: LeaderboardRow, points: number, revert: () => void) {
     if (!current) return;
@@ -976,6 +1028,13 @@ export function CompetitionBoard({
             <span className="block leading-[18px] break-words">{row.displayName}</span>
             {isTeam(row) ? <MemberNames members={row.members} /> : null}
             {hiddenNote(entrantOf(row.entrantId))}
+            {byQuestions ? (
+              <QuestionChips
+                items={row.items}
+                penaltyMinutes={penaltyMinutes}
+                className="md:hidden"
+              />
+            ) : null}
           </span>
           {row.rank === 1 ? (
             <Trophy className="text-warning size-4 shrink-0 max-sm:hidden" aria-hidden />
@@ -983,20 +1042,39 @@ export function CompetitionBoard({
         </span>
       ),
     },
+    ...(byQuestions
+      ? [
+          {
+            id: 'questions',
+            from: 'md',
+            width: 'minmax(0,2fr)',
+            header: 'Sorular',
+            cell: (row: LeaderboardRow) => (
+              <QuestionCells items={row.items} penaltyMinutes={penaltyMinutes} />
+            ),
+          } satisfies DataListColumn<LeaderboardRow>,
+        ]
+      : []),
     {
       id: 'score',
       width: { base: '6rem', sm: '7rem' },
       align: 'end',
       header: 'Puan',
-      interactive: editable,
-      cell: (row) => (
-        <ScoreCell
-          row={row}
-          editable={editable}
-          presets={current?.scorePresets?.length ? presetsId : undefined}
-          onSave={save}
-        />
-      ),
+      interactive: editable && !byQuestions,
+      cell: (row) =>
+        byQuestions ? (
+          <span className="flex flex-col items-end">
+            <ScoreCell row={row} editable={false} onSave={save} />
+            <PenaltyTime penaltyTime={row.penaltyTime} />
+          </span>
+        ) : (
+          <ScoreCell
+            row={row}
+            editable={editable}
+            presets={current?.scorePresets?.length ? presetsId : undefined}
+            onSave={save}
+          />
+        ),
     },
     ...(editable || canHide
       ? [
@@ -1014,10 +1092,19 @@ export function CompetitionBoard({
               const edits = editable && isTeam(row);
               const corrects = editable && adjustable;
               const hide = hideItemOf(who);
-              if (!corrects && !(editable && row.entryId) && !edits && !hide) return null;
+              if (!corrects && !(editable && row.entryId) && !edits && !hide && !judges)
+                return null;
               return (
                 <span data-entrant={row.entrantId}>
                   <RowMenu rowName={row.displayName}>
+                    {judges ? (
+                      <MenuItem
+                        icon={ListChecks}
+                        onClick={() => setJudging({ entrantId: row.entrantId })}
+                      >
+                        Gönderimler…
+                      </MenuItem>
+                    ) : null}
                     {edits ? teamMenuItem(row.entrantId, setTeam) : null}
                     {corrects ? (
                       <MenuItem
@@ -1116,7 +1203,9 @@ export function CompetitionBoard({
               <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
                 {takesTeams
                   ? 'Sıra, puan, ödüller, adlar ya da takım üyeleri değişti.'
-                  : 'Sıra, puan, ödüller ya da adlar değişti.'}
+                  : byQuestions
+                    ? 'Sıra, puan, soru sonuçları, ödüller ya da adlar değişti.'
+                    : 'Sıra, puan, ödüller ya da adlar değişti.'}
               </p>
             ) : null}
             {current.description ? (
@@ -1134,11 +1223,19 @@ export function CompetitionBoard({
               <p className={cn('text-destructive', TEXT_SECONDARY)}>{current.cancelReason}</p>
             ) : null}
             <CommandBar label="Yarışma komutları">
+              {judges ? (
+                <Command
+                  primary={current.status === 'running'}
+                  icon={ListChecks}
+                  label="Gönderim yaz"
+                  onClick={() => setJudging({ entrantId: '' })}
+                />
+              ) : null}
               {manages && takesEntrants(current.status) ? (
                 <>
                   {takesPeople ? (
                     <Command
-                      primary
+                      primary={!judges || current.status !== 'running'}
                       icon={UserPlus}
                       label="Katılımcı ekle"
                       onClick={() => setAdding(true)}
@@ -1147,7 +1244,7 @@ export function CompetitionBoard({
                   {takesTeams ? (
                     <>
                       <Command
-                        primary={!takesPeople}
+                        primary={!takesPeople && (!judges || current.status !== 'running')}
                         icon={Users}
                         label="Takım ekle"
                         onClick={() => setTeam({ entrantId: null })}
@@ -1183,7 +1280,15 @@ export function CompetitionBoard({
                     />
                   ))
                 : null}
-              <Command icon={RefreshCw} label="Yenile" onClick={() => void refresh()} />
+              <Command
+                icon={RefreshCw}
+                label="Yenile"
+                onClick={() => {
+                  void refresh();
+                  if (stage) void strategies.read();
+                  if (byQuestions) void questions.read();
+                }}
+              />
               <Command
                 icon={History}
                 label={history ? 'Geçmişi gizle' : 'Geçmiş'}
@@ -1196,6 +1301,17 @@ export function CompetitionBoard({
                       ? [
                           <MenuItem key="edit" icon={Pencil} onClick={() => setForm('edit')}>
                             Düzenle
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...(editable && stage && knowsQuestions(methods)
+                      ? [
+                          <MenuItem
+                            key="scoring"
+                            icon={SlidersHorizontal}
+                            onClick={() => setScoring(true)}
+                          >
+                            Puanlama…
                           </MenuItem>,
                         ]
                       : []),
@@ -1269,10 +1385,29 @@ export function CompetitionBoard({
             </p>
           ) : null}
 
+          {stage && byQuestions ? (
+            <CompetitionQuestions
+              key={`sorular-${current.id}`}
+              competition={current}
+              stage={stage}
+              strategies={methods}
+              questions={questions}
+              ledger={ledger.found}
+              editable={editable}
+              onScoring={knowsQuestions(methods) ? () => setScoring(true) : undefined}
+              onChanged={refresh}
+            />
+          ) : null}
           {boardUnread ? null : (
             // Side by side only where a name still has room: the event's own menu is beside them
             <div className="@container">
-              <div className="grid gap-4 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <div
+                className={cn(
+                  'grid gap-4',
+                  // The questions take the width of both
+                  !byQuestions && '@2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
+                )}
+              >
                 <ObjectCard title="Sıralama">
                   {rows.length ? (
                     <DataList
@@ -1302,7 +1437,9 @@ export function CompetitionBoard({
                     />
                   ) : (
                     <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                      Puan yazılınca burada görünür
+                      {byQuestions
+                        ? 'Gönderim yazılınca burada görünür'
+                        : 'Puan yazılınca burada görünür'}
                     </p>
                   )}
                 </ObjectCard>
@@ -1364,15 +1501,20 @@ export function CompetitionBoard({
                   <ul className="divide-border-subtle divide-y">
                     {[...entries].reverse().map((entry) => {
                       const who = nameOf(entry.entrantId);
+                      const verdict = isVerdict(entry);
                       return (
                         <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
                           <span
                             className={cn(
-                              'text-foreground min-w-0 flex-1 truncate',
+                              'text-foreground min-w-0 flex-1',
+                              verdict ? 'break-words' : 'truncate',
                               entry.revokedAt && 'text-subtle-foreground line-through',
                             )}
                           >
-                            {who}: {formatPoints(entry.points)}
+                            {who}:{' '}
+                            {verdict
+                              ? verdictText(entry, questions.found ?? [])
+                              : formatPoints(entry.points)}
                           </span>
                           <span className={cn('text-subtle-foreground shrink-0', TEXT_SECONDARY)}>
                             {entry.revokedAt
@@ -1403,6 +1545,7 @@ export function CompetitionBoard({
               canRevoke={editable}
               nameOf={nameOf}
               seriesNameOf={series.nameOf}
+              scoring={{ strategies: methods, questions: questions.found ?? [] }}
               entrants={entrants.all}
               canReadTickets={manages}
               onChanged={refresh}
@@ -1420,6 +1563,39 @@ export function CompetitionBoard({
               void refresh();
             }}
           />
+          {editable && stage && knowsQuestions(methods) ? (
+            <ScoringDrawer
+              key={`puanlama-${current.id}`}
+              competition={current}
+              stage={stage}
+              strategies={methods}
+              questions={questions.found}
+              ledger={ledger.found}
+              open={scoring}
+              onClose={() => setScoring(false)}
+              onSaved={(next) => {
+                replaceCompetition(next);
+                void refresh();
+              }}
+              onRefused={() => Promise.all([refresh(), byQuestions ? questions.read() : null])}
+            />
+          ) : null}
+          {editable && stage && byQuestions ? (
+            <VerdictDrawer
+              key={`gonderim-${current.id}`}
+              competition={current}
+              stage={stage}
+              questions={questions.found ?? []}
+              ledger={ledger}
+              rows={rows}
+              words={words}
+              nameOf={nameOf}
+              target={judging}
+              onClose={() => setJudging(null)}
+              onChanged={refresh}
+              onQuestions={questions.read}
+            />
+          ) : null}
           {editable && takesTeams ? (
             <>
               <TeamDrawer
