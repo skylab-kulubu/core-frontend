@@ -379,18 +379,44 @@ it.each([
   ['a member', { manage: false, self: true }],
 ] as const)('shows %s a meeting its series dropped as called off', async (_who, can) => {
   workspace(can.manage ? 'leader' : 'member', can.manage);
+  const mine = can.self ? { status: 'pending' as const, notice: null, awaitingCode: false } : null;
   api.getMeeting.mockResolvedValue(
-    meeting({ status: 'scheduled', archivedAt: '2026-11-30T10:00:00Z', can }),
+    meeting({ status: 'scheduled', archivedAt: '2026-11-30T10:00:00Z', can, mine }),
   );
-  api.attendance.mockResolvedValue({ ...ROWS, rows: can.manage ? ROWS.rows : null });
+  api.attendance.mockResolvedValue({ ...ROWS, rows: can.manage ? ROWS.rows : null, mine });
   render(<MeetingPage />);
 
   expect(await screen.findByText('İptal edildi')).toBeInTheDocument();
   expect(screen.queryByText(/Planlandı/)).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Yoklama sayıları')).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Yoklamam' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Bekleniyor')).not.toBeInTheDocument();
   for (const name of ['Yoklamayı aç', 'Düzenle', 'Bu tarihi iptal et', 'İptali geri al']) {
     expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
   }
+});
+
+it('keeps a member’s own line where one was written before the meeting was dropped', async () => {
+  workspace('member', false);
+  const mine = {
+    status: 'present' as const,
+    markedAt: '2026-12-01T14:52:00Z',
+    notice: null,
+    awaitingCode: false,
+  };
+  api.getMeeting.mockResolvedValue(
+    meeting({
+      status: 'open',
+      archivedAt: '2026-12-01T15:00:00Z',
+      can: { manage: false, self: true },
+      mine,
+    }),
+  );
+  api.attendance.mockResolvedValue({ ...ROWS, rows: null, mine });
+  render(<MeetingPage />);
+  expect(await screen.findByRole('heading', { name: 'Yoklamam' })).toBeInTheDocument();
+  expect(screen.getByText('İptal edildi')).toBeInTheDocument();
+  expect(screen.getByText(/^Var/)).toBeInTheDocument();
 });
 
 it('lets a Leader take a cancellation back', async () => {

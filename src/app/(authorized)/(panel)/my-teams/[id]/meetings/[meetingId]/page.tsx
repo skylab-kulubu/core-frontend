@@ -262,7 +262,9 @@ export default function MeetingPage() {
     .filter(Boolean)
     .join(' · ');
   const mine = list.mine ?? meeting.mine;
-  const own = meeting.can.self && !manages && mine;
+  // A meeting that is off waits for nobody: only a line already written is shown
+  const off = meeting.status === 'cancelled';
+  const own = meeting.can.self && !manages && mine && !(off && mine.status === 'pending');
 
   const columns = [
     {
