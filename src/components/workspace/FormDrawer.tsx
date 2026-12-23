@@ -1,12 +1,13 @@
 'use client';
 
-import { useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { TextArea } from '@/components/chrome/TextArea';
 import { answerLost } from '@/lib/team-polls';
+import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useDirtySince } from '@/lib/ui/use-unsaved-changes';
 
 export function TextField({
@@ -33,23 +34,34 @@ export function LongField({
   onChange,
   rows = 4,
   maxLength,
+  hint,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   rows?: number;
   maxLength?: number;
+  hint?: string;
 }) {
+  const hintId = useId();
   return (
-    <label className="block space-y-1">
-      <FieldLabel>{label}</FieldLabel>
-      <TextArea
-        rows={rows}
-        maxLength={maxLength}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
+    <div className="space-y-1">
+      <label className="block space-y-1">
+        <FieldLabel>{label}</FieldLabel>
+        <TextArea
+          rows={rows}
+          maxLength={maxLength}
+          aria-describedby={hint ? hintId : undefined}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </label>
+      {hint ? (
+        <p id={hintId} className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
+          {hint}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

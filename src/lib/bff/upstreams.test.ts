@@ -83,6 +83,18 @@ describe('upstreamFor: core', () => {
   });
 
   it.each([
+    ['GET', '/v1/workspaces/g1/notices', '?archived=true'],
+    ['POST', '/v1/workspaces/g1/notices', ''],
+    ['PATCH', '/v1/workspaces/g1/notices/n1', ''],
+    ['DELETE', '/v1/workspaces/g1/notices/n1', ''],
+  ])('passes a notice’s %s %s on', (method, path, search) => {
+    expect(upstreamFor(method, `/api/bff/core${path}`, search, CORE)).toEqual({
+      api: 'core',
+      url: `${CORE}${path}${search}`,
+    });
+  });
+
+  it.each([
     ['GET', '/v1/workspaces/g1/courses', '?archived=true'],
     ['POST', '/v1/workspaces/g1/courses', ''],
     ['PATCH', '/v1/workspaces/g1/courses/c1', ''],

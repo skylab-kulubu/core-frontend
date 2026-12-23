@@ -58,6 +58,9 @@ jest.mock('@/components/identity/group/GroupOverview', () => ({
     <div data-testid="group-overview" data-figures={String(figures)} />
   ),
 }));
+jest.mock('@/components/workspace/TeamNotices', () => ({
+  TeamNotices: () => <div data-testid="team-notices" />,
+}));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
 jest.mock('@/lib/api/seasons', () => ({ seasonsApi: { list: jest.fn(), get: jest.fn() } }));
 jest.mock('@/lib/api/workspace-report', () => ({
@@ -121,6 +124,16 @@ it('is the Group’s overview as before without a workspace', () => {
   expect(screen.getByTestId('group-overview')).toHaveAttribute('data-figures', 'true');
   expect(api.report).not.toHaveBeenCalled();
 });
+
+it.each(['leader', 'subteam_leader', 'member', 'privileged', 'reader'] as const)(
+  'has the notices over all of a %s’s overview',
+  async (role) => {
+    workspace(role);
+    render(<MyTeamPage />);
+    const notices = await screen.findByTestId('team-notices');
+    expect(notices.parentElement?.firstElementChild).toBe(notices);
+  },
+);
 
 it('shows a Leader the figures, the charts and the Group’s facts under them', async () => {
   workspace('leader');

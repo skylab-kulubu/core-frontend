@@ -49,6 +49,8 @@ on:
       - 'src/lib/navigation/**'
       - 'src/lib/use-app-can.ts'
       - 'src/lib/capabilities-context.tsx'
+      - 'src/app/(authorized)/(panel)/my-work/page.tsx'
+      - 'src/app/(authorized)/(panel)/my-teams/\[id\]/page.tsx'
       - 'src/app/(authorized)/(panel)/my-teams/\[id\]/learning/**'
       - 'src/app/(authorized)/(panel)/my-teams/\[id\]/resources/**'
       - 'src/components/workspace/**'
@@ -137,6 +139,8 @@ jobs:
           exit 1
       - name: Playwright, Öğrenme ve Kaynaklar
         run: pnpm exec playwright test tests/e2e/workspace-learning.spec.ts --project=chromium --workers=1
+      - name: Playwright, Ekip notları
+        run: pnpm exec playwright test tests/e2e/workspace-notices.spec.ts --project=chromium --workers=1
       - name: Playwright
         run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/bff-product.spec.ts tests/e2e/a11y.spec.ts tests/e2e/roles.spec.ts tests/e2e/panel-modules.spec.ts tests/e2e/csp.spec.ts tests/e2e/version-skew.spec.ts --project=chromium --workers=1
       - name: Report
