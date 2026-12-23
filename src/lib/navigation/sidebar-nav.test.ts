@@ -26,6 +26,8 @@ const CORE_PRIVILEGED: SidebarNavigationContext = {
   mapRegionsVisible: true,
   managementTermsVisible: true,
   newsVisible: true,
+  seriesKnown: true,
+  seriesVisible: true,
 };
 
 /** Each block of the sidebar as [its title, its links]; the day's work has no title. */
@@ -39,7 +41,17 @@ function shape(user: UserDto, context: SidebarNavigationContext = {}) {
 describe('buildSidebarNavigation', () => {
   it('puts the day’s work on top, Kulüp yönetimi under it and Ayarlar at the foot (ADMIN)', () => {
     expect(shape(person(['/ADMIN']), CORE_PRIVILEGED)).toEqual([
-      [null, ['Özet', 'Etkinlikler', 'Haberler ve duyurular', 'Sertifika şablonları', 'Kısa link']],
+      [
+        null,
+        [
+          'Özet',
+          'Etkinlikler',
+          'Seriler',
+          'Haberler ve duyurular',
+          'Sertifika şablonları',
+          'Kısa link',
+        ],
+      ],
       [
         'Kulüp yönetimi',
         ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Sezonlar', 'KVKK başvuruları'],
@@ -73,6 +85,20 @@ describe('buildSidebarNavigation', () => {
     expect(hrefs).not.toContain('/subject-requests');
     // Creating events is an action on the events page, never a menu link
     expect(hrefs).not.toContain('/events/new');
+  });
+
+  it('lists Seriler for who works with Competitions, and for a reader (DK) once core has them', () => {
+    const lists = (groups: string[], context: SidebarNavigationContext) =>
+      searchPages(person(groups), context).some((page) => page.href === '/series');
+    const dk = ['/UYELER/DK'];
+    const member = ['/UYELER/ARGE/WEBLAB'];
+    expect(lists(dk, { seriesKnown: true })).toBe(true);
+    expect(lists(member, { seriesKnown: true })).toBe(false);
+    // The Team's setting gives its Competitions to all its members
+    expect(lists(member, { seriesKnown: true, seriesVisible: true })).toBe(true);
+    // A core before Series
+    expect(lists(dk, {})).toBe(false);
+    expect(lists(['/ADMIN'], {})).toBe(false);
   });
 
   it('keeps an event’s pages out of the sidebar: they are its tabs', () => {

@@ -27,6 +27,7 @@ jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: { listByEvent: jest.fn().mockResolvedValue([]), leaderboard: jest.fn() },
 }));
+jest.mock('@/lib/api/series', () => ({ seriesApi: { list: jest.fn() } }));
 jest.mock('@/lib/api/teams', () => jest.requireActual('@/test/event-workspace').teamsModule);
 jest.mock('@/lib/api/seasons', () => jest.requireActual('@/test/event-workspace').seasonsModule);
 jest.mock('@/lib/scheduling/save-event', () =>
