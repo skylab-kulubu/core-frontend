@@ -5,6 +5,13 @@ import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
 import { ProblemError } from '@/lib/api/core';
 import { competitionsApi, type Adjustment, type Entrant } from '@/lib/api/competitions';
 
+jest.mock('@/lib/api/competition-awards', () => ({
+  ...jest.requireActual('@/lib/api/competition-awards'),
+  awardsApi: {
+    list: () => Promise.resolve([]),
+    certificates: () => Promise.resolve({ awards: [], batches: [], certificates: [] }),
+  },
+}));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: {
