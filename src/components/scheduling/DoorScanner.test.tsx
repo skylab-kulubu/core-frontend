@@ -148,9 +148,9 @@ describe('DoorScanner', () => {
         name: 'ChunkLoadError',
       }),
     );
-    const realFetch = global.fetch;
+    const realFetch = globalThis.fetch;
     const health = jest.fn().mockResolvedValueOnce({ ok: false }).mockResolvedValue({ ok: true });
-    global.fetch = health;
+    globalThis.fetch = health;
     const user = userEvent.setup();
     render(<DoorScanner onScan={jest.fn()} onClose={() => undefined} />);
     const button = await screen.findByRole('button', { name: 'Sayfayı yenile' });
@@ -165,6 +165,6 @@ describe('DoorScanner', () => {
 
     await user.click(button);
     await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
-    global.fetch = realFetch;
+    globalThis.fetch = realFetch;
   });
 });
