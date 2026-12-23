@@ -16,11 +16,21 @@ export function eventMailListHref(mailListId: string, origin = mailOrigin()): st
 
 export type EventMailSync = (eventId: string) => Promise<{ mailListId: string }>;
 
-export async function openEventMail(
-  eventId: string,
-  sync: EventMailSync,
-  open: (href: string) => void,
-): Promise<void> {
-  const got = await sync(eventId);
-  open(eventMailComposeHref(got.mailListId));
+/**
+ * Makes the Event's mailing list and opens SkyNotify's compose page for it. Called from the click
+ * itself: the tab opens at once, for a tab asked for after the list is a pop-up to the browser.
+ * Answers the page's address when no tab shows it (blocked, or closed meanwhile), else null.
+ */
+export async function openEventMail(eventId: string, sync: EventMailSync): Promise<string | null> {
+  const tab = window.open('', '_blank');
+  try {
+    const href = eventMailComposeHref((await sync(eventId)).mailListId);
+    if (!tab || tab.closed) return href;
+    tab.opener = null;
+    tab.location.href = href;
+    return null;
+  } catch (cause) {
+    tab?.close();
+    throw cause;
+  }
 }

@@ -69,8 +69,57 @@ describe('Event Yarışma: edit competitor', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Yarışmacı kaydedilemedi; kişiyi ve etkinliğin durumunu denetle.',
     );
-    expect(screen.getByLabelText('Puan')).toHaveValue(5);
+    expect(screen.getByLabelText('Puan')).toHaveValue('5');
     expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [40.5, '40,5'],
+    // An old record may have more decimals than a new score takes
+    [12.3456, '12,3456'],
+  ])('keeps the saved score %p when only the winner changes', async (score, shown) => {
+    const user = userEvent.setup();
+    (competitorsApi.get as jest.Mock).mockResolvedValue({ ...competitor, score });
+    (competitorsApi.update as jest.Mock).mockResolvedValue(competitor);
+    await renderEdit('e2');
+    expect(await screen.findByLabelText('Puan')).toHaveValue(shown);
+    await user.click(screen.getByRole('switch', { name: 'Kazanan' }));
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(competitorsApi.update).toHaveBeenCalledWith('c1', {
+        userId: 'u1',
+        eventId: 'e2',
+        score,
+        isWinner: true,
+      }),
+    );
+  });
+
+  it('takes a comma, asks about 1.250 and clears an emptied score', async () => {
+    const user = userEvent.setup();
+    (competitorsApi.update as jest.Mock).mockResolvedValue(competitor);
+    await renderEdit('e2');
+    const box = await screen.findByLabelText('Puan');
+    const save = async (text: string) => {
+      await user.clear(box);
+      if (text) await user.type(box, text);
+      await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    };
+    await save('1.250');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Binlikse 1250, ondalıksa 1,250 yaz.',
+    );
+    expect(competitorsApi.update).not.toHaveBeenCalled();
+    await save('87,25');
+    await waitFor(() =>
+      expect(competitorsApi.update).toHaveBeenLastCalledWith(
+        'c1',
+        expect.objectContaining({ score: 87.25 }),
+      ),
+    );
+    await save('');
+    await waitFor(() => expect(competitorsApi.update).toHaveBeenCalledTimes(2));
+    expect((competitorsApi.update as jest.Mock).mock.calls[1][1].score).toBeUndefined();
   });
 
   it('says the competitor was saved and deleted', async () => {
