@@ -786,7 +786,10 @@ export function CompetitionBoard({
     editable,
     canReadTickets,
     confirm,
-    onStage: replaceCompetition,
+    onStage: (next) => {
+      replaceCompetition(next);
+      void refresh();
+    },
     onChanged: refresh,
     onFailure: (of, message) => setWriteError({ of, message }),
   });

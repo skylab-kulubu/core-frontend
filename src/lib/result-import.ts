@@ -55,8 +55,16 @@ export const MAPPING_SAMPLE = 'handle;eposta\ntourist;ada@example.com';
 const FILE_MAX_BYTES = 5 * 1024 * 1024;
 const MAPPING_MAX_BYTES = 256 * 1024;
 
-const UNREADABLE = 'Dosya okunamadı. CSV dosyasını UTF-8 olarak kaydedip yeniden yükleyin.';
+const unreadable = (format: ImportFormat) =>
+  format === 'codeforces_gym'
+    ? 'Dosya okunamadı. contest.status yanıtını JSON olarak kaydedip yeniden yükle.'
+    : 'Dosya okunamadı. CSV dosyasını UTF-8 olarak kaydedip yeniden yükle.';
 const TOO_LARGE = 'Dosya çok büyük (en çok 5 MB; eşleme listesi en çok 256 KB).';
+
+/** Why a chosen file is not sent at all. */
+export type FileProblem = 'unreadable' | 'too_large';
+export const fileProblemText = (problem: FileProblem, format: ImportFormat) =>
+  problem === 'too_large' ? TOO_LARGE : unreadable(format);
 
 /**
  * The chosen file with its bytes in memory: the import sends what was previewed, whatever becomes
@@ -65,34 +73,31 @@ const TOO_LARGE = 'Dosya çok büyük (en çok 5 MB; eşleme listesi en çok 256
 export async function heldFile(
   file: File,
   kind: 'results' | 'mapping',
-): Promise<{ file: File } | { problem: string }> {
-  if (file.size > (kind === 'results' ? FILE_MAX_BYTES : MAPPING_MAX_BYTES))
-    return { problem: TOO_LARGE };
+): Promise<File | FileProblem> {
+  if (file.size > (kind === 'results' ? FILE_MAX_BYTES : MAPPING_MAX_BYTES)) return 'too_large';
   try {
     const bytes = await file.arrayBuffer();
     new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    return { file: new File([bytes], file.name, { type: file.type }) };
+    return new File([bytes], file.name, { type: file.type });
   } catch {
-    return { problem: UNREADABLE };
+    return 'unreadable';
   }
 }
 
 /** Why a result of the file cannot be written. */
 const REFUSED: Record<string, string> = {
   entrant_not_found: 'Yarışmada böyle biri yok.',
-  not_entrant: 'Etkinliğe bileti var ama yarışmacı değil. Önce yarışmacı olarak ekleyin.',
-  entrant_ambiguous: 'Bu ad birden çok yarışmacıda var. E-posta ya da bilet numarasıyla yazın.',
-  email_ambiguous: 'Bu e-posta birden çok yarışmacıda var. Bilet numarasıyla yazın.',
+  not_entrant: 'Etkinliğe bileti var ama yarışmacı değil. Önce yarışmacı olarak ekle.',
+  entrant_ambiguous: 'Bu ad birden çok yarışmacıda var. E-posta ya da bilet numarasıyla yaz.',
+  email_ambiguous: 'Bu e-posta birden çok yarışmacıda var. Bilet numarasıyla yaz.',
   entrant_inactive: 'Yarışmadan çekilmiş ya da diskalifiye edilmiş.',
-  own_entrant: 'Kendi sonucunuzu aktaramazsınız. Bunu başka bir yetkili yapmalı.',
+  own_entrant: 'Kendi sonucunu aktaramazsın. Bunu başka bir yetkili yapmalı.',
   duplicate_entrant: 'Dosyada bu yarışmacının birden çok toplam puanı var.',
   score_exists:
-    'Yarışmacının zaten başka bir puanı var. Aktarma onu değiştirmez; gerekiyorsa puanı elle düzeltin.',
+    'Yarışmacının zaten başka bir puanı var. Aktarma onu değiştirmez; gerekiyorsa puanı elle düzelt.',
   verdict_changed:
-    'Bu gönderimin sonucu kaynakta sonradan değişmiş ya da kaldırılmış. Önceki aktarmayı geri alıp dosyayı yeniden aktarın.',
-  revoked_before:
-    'Bu sonuç daha önce geri çekilmiş, aktarma onu geri getirmez. Geçerliyse satırı defterden geri getirin.',
-  points_invalid: 'Puan okunamadı. Binlik ayırıcı kullanmayın: 1.234 yerine 1234 yazın.',
+    'Bu gönderimin sonucu kaynakta sonradan değişmiş ya da kaldırılmış. Önceki aktarmayı geri alıp dosyayı yeniden aktar.',
+  points_invalid: 'Puan okunamadı. Binlik ayırıcı kullanma: 1.234 yerine 1234 yaz.',
   rank_invalid: 'Derece 1 ya da daha büyük bir tam sayı olmalı.',
   time_invalid: 'Zaman okunamadı.',
   verdict_unknown: 'Sonuç tanınmıyor ya da henüz değerlendirilmemiş.',
@@ -101,10 +106,13 @@ const REFUSED: Record<string, string> = {
   verdict_time_required: 'Gönderimin zamanı yazılmamış.',
 };
 
-export const refusedText = ({ code, item }: RefusedResult) =>
-  code === 'unknown_item'
-    ? `Aşamada bu soru yok${item ? ` (${item})` : ''}.`
-    : (REFUSED[code] ?? 'Bu sonuç yazılamıyor.');
+export function refusedText({ code, item }: RefusedResult, byQuestions: boolean): string {
+  if (code === 'unknown_item') return `Aşamada bu soru yok${item ? ` (${item})` : ''}.`;
+  // A submission is restored where they are listed; a total has no such button
+  if (code === 'revoked_before')
+    return `Bu sonuç daha önce geri alınmış, aktarma onu geri getirmez. Geçerliyse ${byQuestions ? "Gönderimler'den geri getir." : 'puanı sıralamada elle yaz.'}`;
+  return REFUSED[code] ?? 'Bu sonuç yazılamıyor.';
+}
 
 const SKIPPED: Record<string, string> = {
   already_recorded: 'Zaten kayıtlı',
@@ -118,7 +126,7 @@ export function warningText({ code, count: many = 0 }: ImportWarning): string | 
     case 'file_imported':
       return 'Bu dosya daha önce aktarılmış.';
     case 'submissions_same_minute':
-      return `${count(many)} gönderim, aynı dakikada daha önce aktarılmış bir gönderimin yanına yazılacak. Önceki aktarma başka biçimdeyse önce onu geri alın, yoksa aynı gönderim iki kez sayılır.`;
+      return `${count(many)} gönderim, aynı dakikada daha önce aktarılmış bir gönderimin yanına yazılacak. Önceki aktarma başka biçimdeyse önce onu geri al, yoksa aynı gönderim iki kez sayılır.`;
     case 'external_rank_unused':
       return `Kaynak, eşit puanlı ${count(many)} yarışmacıyı ayırmış; burada aynı dereceyi paylaşıyorlar.`;
     case 'external_rank_contradicts':
@@ -132,17 +140,18 @@ export function warningText({ code, count: many = 0 }: ImportWarning): string | 
 
 /** The codes of a whole file that say something else of a list of people (core-problems). */
 const FILE_PROBLEMS: Record<string, string> = {
-  import_unreadable: UNREADABLE,
   import_empty: 'Dosyada sonuç yok.',
   import_too_large: TOO_LARGE,
   body_too_large: TOO_LARGE,
-  import_too_many_rows: 'Dosyada çok fazla sonuç var (en çok 10.000). Dosyayı bölün.',
+  import_too_many_rows: 'Dosyada çok fazla sonuç var (en çok 10.000). Dosyayı böl.',
   competition_status: 'Yarışma iptal edilmiş; sonuç aktarılmaz.',
-  unknown_stage: 'Yarışma bu arada değişti; sayfayı yenileyin.',
+  unknown_stage: 'Yarışma bu arada değişti; sayfayı yenile.',
 };
 
-export function importProblem(err: unknown, fallback: string): string {
+export function importProblem(err: unknown, fallback: string, format: ImportFormat): string {
   if (err instanceof ProblemError) {
+    if (err.code === 'import_unreadable' || err.code === 'file_unreadable')
+      return unreadable(format);
     const known = FILE_PROBLEMS[err.code ?? ''];
     if (known) return known;
     // A proxy's own limit answers without a code
@@ -154,7 +163,7 @@ export function importProblem(err: unknown, fallback: string): string {
 export function revertProblem(err: unknown): string {
   if (err instanceof ProblemError) {
     if (err.code === 'own_entrant')
-      return 'Bu aktarmada kendi sonucunuz var. Onu başka bir yetkili geri almalı.';
+      return 'Bu aktarmada kendi sonucun var. Onu başka bir yetkili geri almalı.';
     if (err.code === 'competition_status') return 'Yarışma iptal edilmiş; aktarma geri alınmaz.';
   }
   return coreProblemMessage(err, 'Aktarma geri alınamadı');

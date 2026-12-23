@@ -273,7 +273,7 @@ test.describe('Dış sonuç içe aktarma', () => {
       await expect(page.getByLabel('Bora Örnek: puan')).toBeVisible();
       await pick(page, 'Dış sonuç içe aktar…');
       const drawer = page.getByRole('dialog', { name: 'Dış sonuç içe aktar' });
-      await expect(drawer.getByText('Bir yarışmayı hep aynı biçimden aktarın.')).toBeVisible();
+      await expect(drawer.getByText('Bir yarışmayı hep aynı biçimden aktar.')).toBeVisible();
       await sound(page);
       await drawer
         .getByLabel('Sonuç dosyası')
@@ -287,7 +287,7 @@ test.describe('Dış sonuç içe aktarma', () => {
       await expect(drawer.getByText(/^2 gönderim, aynı dakikada/)).toBeInViewport({ ratio: 1 });
       const refused = drawer.getByRole('region', { name: /Yazılamayanlar/ });
       await expect(refused.getByRole('listitem')).toHaveCount(50);
-      await expect(refused.getByText(/Kendi sonucunuzu aktaramazsınız/)).toBeVisible();
+      await expect(refused.getByText(/Kendi sonucunu aktaramazsın/)).toBeVisible();
       await sound(page);
       // The page goes on answering: the next rows come at once, and focus is not under the bar
       const more = refused.getByRole('button', { name: /daha fazla/ });
@@ -300,6 +300,7 @@ test.describe('Dış sonuç içe aktarma', () => {
       await page.keyboard.press('Enter');
       await expect(drawer.getByRole('alert')).toContainText('Yeniden denemek iki kez yazmaz.');
       await expect(write).toBeFocused();
+      await expect(drawer.getByText('Henüz hiçbiri yazılmadı')).toHaveCount(0);
       await page.keyboard.press('Enter');
       await expect(drawer).toBeHidden();
       const card = page.getByRole('heading', { name: 'İçe aktarılan sonuçlar' });

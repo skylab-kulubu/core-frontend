@@ -14,7 +14,7 @@ jest.mock('@/lib/api/exports', () => ({
 // jsdom reads and decodes no bytes; result-import.test.ts does
 jest.mock('@/lib/result-import', () => ({
   ...jest.requireActual('@/lib/result-import'),
-  heldFile: async (file: File) => ({ file }),
+  heldFile: async (file: File) => (file.name === 'bozuk.csv' ? 'unreadable' : file),
 }));
 
 type Sent = { method: string; path: string; form: FormData | null; json: unknown; key?: string };
@@ -281,7 +281,7 @@ describe('results from a file', () => {
     const drawer = await openDrawer(await show());
     const radios = within(drawer).getAllByRole('radio');
     expect(radios).toHaveLength(2);
-    expect(within(drawer).getByText('Bir yarışmayı hep aynı biçimden aktarın.')).toBeVisible();
+    expect(within(drawer).getByText('Bir yarışmayı hep aynı biçimden aktar.')).toBeVisible();
     expect(within(drawer).getByText(/eposta;puan;derece/)).toBeVisible();
     await userEvent.click(within(drawer).getByRole('radio', { name: 'CTFd' }));
     expect(within(drawer).getByText(/place,user name,user email,score/)).toBeVisible();
@@ -357,7 +357,7 @@ describe('results from a file', () => {
     expect(within(list).getByText('Satır 4: a***@example.com')).toBeInTheDocument();
     expect(within(list).getByText('Satır 7: a***@example.com')).toBeInTheDocument();
     expect(within(list).getByText('Yarışmada böyle biri yok.')).toBeInTheDocument();
-    expect(within(list).getByText(/Kendi sonucunuzu aktaramazsınız/)).toBeInTheDocument();
+    expect(within(list).getByText(/Kendi sonucunu aktaramazsın/)).toBeInTheDocument();
     expect(within(drawer).getByText('Zaten kayıtlı: 2')).toBeInTheDocument();
     expect(within(drawer).getByText('2 sonuç yazılmayacak.')).toBeInTheDocument();
     await user.click(within(drawer).getByRole('button', { name: 'Kalan 2 sonucu aktar' }));
@@ -382,6 +382,8 @@ describe('results from a file', () => {
     expect(await within(drawer).findByRole('alert')).toHaveTextContent(
       'Yanıt gelmedi; sonuçlar yazılmış olabilir. Yeniden denemek iki kez yazmaz.',
     );
+    expect(within(drawer).getByText(/2 sonuç var\./)).toBeInTheDocument();
+    expect(within(drawer).queryByText(/Henüz hiçbiri yazılmadı/)).not.toBeInTheDocument();
     await press();
     await waitFor(() => expect(calls('POST', '/imports')).toHaveLength(2));
     await waitFor(() =>
@@ -391,12 +393,63 @@ describe('results from a file', () => {
     await press();
     // It changed: a new preview, and it says so
     expect(await within(drawer).findByRole('alert')).toHaveTextContent('Yarışma bu arada değişti');
+    expect(within(drawer).getByText(/Henüz hiçbiri yazılmadı/)).toBeInTheDocument();
     expect(calls('POST', '/imports/preview')).toHaveLength(2);
     await press();
     await waitFor(() => expect(drawer).not.toBeInTheDocument());
     const writes = calls('POST', '/imports');
     expect(writes.map((one) => one.key)).toEqual(['key-1', 'key-1', 'key-1', 'key-2']);
     expect(writes.map((one) => one.form!.get('basedOn'))).toEqual(['d1', 'd1', 'd1', 'd2']);
+  });
+
+  it('says that the import whose answer was lost was taken back since, and tries the file again', async () => {
+    answer('POST', '/imports/preview', ok(PREVIEW), ok({ ...PREVIEW, basedOn: 'd2' }));
+    answer(
+      'POST',
+      '/imports',
+      'lost',
+      ok({ ...IMPORT, live: 0, revertedAt: '2026-12-01T10:05:00Z' }),
+      ok(IMPORT, 201),
+    );
+    const user = await show();
+    const drawer = await previewed(user);
+    const press = () => user.click(within(drawer).getByRole('button', { name: '2 sonucu aktar' }));
+    await press();
+    await within(drawer).findByRole('alert');
+    await press();
+    await waitFor(() =>
+      expect(within(drawer).getByRole('alert')).toHaveTextContent(
+        'Bu aktarma yazılmış, sonra geri alınmış.',
+      ),
+    );
+    expect(screen.queryByText('1.200 sonuç aktarıldı')).not.toBeInTheDocument();
+    await press();
+    await waitFor(() => expect(drawer).not.toBeInTheDocument());
+    expect(calls('POST', '/imports').map((one) => one.key)).toEqual(['key-1', 'key-1', 'key-2']);
+  });
+
+  it('stops at a mapping that cannot be read, until it is replaced or left out', async () => {
+    answer('POST', '/imports/preview', ok(PREVIEW));
+    const user = await show();
+    const drawer = await openDrawer(user);
+    const mapping = within(drawer).getByLabelText('Eşleme listesi (CSV, isteğe bağlı)');
+    await user.upload(mapping, new File(['x'], 'bozuk.csv'));
+    await within(drawer).findByRole('alert');
+    // Another file does not take the words away
+    await user.upload(within(drawer).getByLabelText('Sonuç dosyası'), FILE);
+    await within(drawer).findByText('Seçilen: sonuc.csv');
+    expect(within(drawer).getByRole('alert')).toHaveTextContent(/^Dosya okunamadı\. CSV/);
+    expect(mapping).toHaveAccessibleDescription(/Dosya okunamadı/);
+    const tryIt = within(drawer).getByRole('button', { name: 'Önizle' });
+    expect(tryIt).toHaveAttribute('aria-disabled', 'true');
+    await user.click(tryIt);
+    expect(calls('POST', '/imports/preview')).toHaveLength(0);
+    await user.click(within(drawer).getByRole('button', { name: /^Eşleme listesi.*kaldır$/ }));
+    expect(within(drawer).queryByRole('alert')).not.toBeInTheDocument();
+    expect(mapping).toHaveFocus();
+    await user.click(tryIt);
+    await within(drawer).findByRole('heading', { name: 'Önizleme' });
+    expect(calls('POST', '/imports/preview')[0].form!.has('mapping')).toBe(false);
   });
 
   it('goes back to the file when what changed cannot be shown', async () => {
@@ -406,7 +459,7 @@ describe('results from a file', () => {
     const drawer = await previewed(user);
     await user.click(within(drawer).getByRole('button', { name: '2 sonucu aktar' }));
     expect(await within(drawer).findByRole('button', { name: 'Önizle' })).toBeEnabled();
-    expect(within(drawer).getByRole('alert')).toHaveTextContent('Dosyayı yeniden önizleyin.');
+    expect(within(drawer).getByRole('alert')).toHaveTextContent('Dosyayı yeniden önizle.');
     expect(within(drawer).getByText('Seçilen: sonuc.csv')).toBeInTheDocument();
   });
 
@@ -456,6 +509,7 @@ describe('results from a file', () => {
     const button = within(drawer).getByRole('button', { name: '2 sonucu aktar' });
     const warning = within(drawer).getByText(/3 gönderim, aynı dakikada/);
     expect(button.parentElement!.parentElement).toContainElement(warning);
+    expect(button).toHaveAccessibleDescription(/3 gönderim, aynı dakikada/);
     expect(button).toBeEnabled();
   });
 
@@ -480,6 +534,25 @@ describe('results from a file', () => {
       answer('POST', '/imports', ok(IMPORT, 201));
       const user = await show();
       const drawer = await previewed(user);
+      const ranked = (rank: number, entrantId: string, displayName: string) => ({
+        rank,
+        entrantId,
+        displayName,
+        score: 5,
+        rawScore: 5,
+        entryId: `x-${entrantId}`,
+      });
+      answer(
+        'GET',
+        '/leaderboard',
+        ok({
+          competitionId: 'c1',
+          stageId: 'st1',
+          strategy: 'manual',
+          rows: [ranked(1, 'n2', 'Grace Hopper'), ranked(2, 'n1', 'Ada Lovelace')],
+        }),
+      );
+      const boards = calls('GET', '/leaderboard').length;
       await user.click(
         within(drawer).getByRole('button', { name: 'Eşitlerde kaynağın sırasını kullan' }),
       );
@@ -495,6 +568,10 @@ describe('results from a file', () => {
         reason: 'CTFd sırası',
       });
       expect(within(drawer).queryByText(/aynı dereceyi paylaşıyorlar/)).not.toBeInTheDocument();
+      // The ranking on the page is by the new rule before anything is imported
+      await waitFor(() => expect(calls('GET', '/leaderboard').length).toBeGreaterThan(boards));
+      expect(await screen.findByLabelText('Grace Hopper: puan')).toBeInTheDocument();
+      expect(calls('POST', '/imports')).toHaveLength(0);
       await user.click(within(drawer).getByRole('button', { name: '2 sonucu aktar' }));
       await waitFor(() => expect(drawer).not.toBeInTheDocument());
       const [written] = calls('POST', '/imports');
@@ -532,6 +609,21 @@ describe('results from a file', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(50);
     await user.click(within(list).getByRole('button', { name: /daha fazla, 9\.950 kaldı/ }));
     expect(within(list).getAllByRole('listitem')).toHaveLength(100);
+  });
+
+  it('goes on from the first new row when no more are left to draw', async () => {
+    const many = Array.from({ length: 120 }, (_, at) => ({ ...REFUSED[0], line: at + 2 }));
+    answer('POST', '/imports/preview', ok({ ...PREVIEW, rows: 122, refused: many }));
+    const user = await show();
+    const drawer = await previewed(user);
+    const list = within(drawer).getByRole('region', { name: /Yazılamayanlar/ });
+    const more = within(list).getByRole('button', { name: /daha fazla/ });
+    await user.click(more);
+    expect(more).toHaveFocus();
+    await user.click(more);
+    expect(more).not.toBeInTheDocument();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(120);
+    expect(within(list).getAllByRole('listitem')[100]).toHaveFocus();
   });
 
   it('says a file core cannot read on the form, which keeps the file', async () => {
@@ -591,6 +683,8 @@ describe('results from a file', () => {
             actorName: 'Yasemin Kurul',
             data: { rows: 40 },
           },
+          // core leaves a zero out
+          { ...event('import_reverted', 'i9', 'Ege Lider'), data: { importId: 'i9' } },
         ]),
       );
     });
@@ -648,6 +742,7 @@ describe('results from a file', () => {
       expect(await screen.findAllByText('Dış sonuç içe aktarıldı (1.200 satır)')).toHaveLength(2);
       expect(screen.getByText('İçe aktarma geri alındı (1.200 satır)')).toBeInTheDocument();
       expect(screen.getByText('Sıralama e-postalarla indirildi (40 adres)')).toBeInTheDocument();
+      expect(screen.getByText('İçe aktarma geri alındı (0 satır)')).toBeInTheDocument();
       expect(await screen.findByText('İçe aktarıldı, kaynakta 3. sırada')).toBeInTheDocument();
       expect(screen.queryByText('Ada Lovelace: 0')).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: /Puan geçmişi: daha fazla/ }));

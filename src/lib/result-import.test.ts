@@ -3,6 +3,7 @@ import type { ImportWarning, RefusedResult, ResultImport } from '@/lib/api/compe
 import type { CompetitionEntry } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
 import {
+  fileProblemText,
   formatsOf,
   heldFile,
   importProblem,
@@ -32,12 +33,20 @@ it.each(
     /\s+/,
   ),
 )('says why a result is refused with %s', (code) => {
-  expect(refusedText(refused(code))).not.toBe(refusedText(refused('a_new_code')));
+  for (const byQuestions of [false, true])
+    expect(refusedText(refused(code), byQuestions)).not.toBe(
+      refusedText(refused('a_new_code'), byQuestions),
+    );
 });
 
 it('names the question a Stage does not have', () => {
-  expect(refusedText(refused('unknown_item', 'F'))).toBe('Aşamada bu soru yok (F).');
-  expect(refusedText(refused('unknown_item'))).toBe('Aşamada bu soru yok.');
+  expect(refusedText(refused('unknown_item', 'F'), true)).toBe('Aşamada bu soru yok (F).');
+  expect(refusedText(refused('unknown_item'), true)).toBe('Aşamada bu soru yok.');
+});
+
+it('sends who counts a result that was taken back to where that is done', () => {
+  expect(refusedText(refused('revoked_before'), false)).toMatch(/puanı sıralamada elle yaz\.$/);
+  expect(refusedText(refused('revoked_before'), true)).toMatch(/Gönderimler'den geri getir\.$/);
 });
 
 it('says what is skipped and warned of', () => {
@@ -74,8 +83,18 @@ it.each([
   [400, 'competition_invalid', { reason: 'import_mapping_invalid' }, /aynı hesap iki kez/],
   [400, 'competition_invalid', { reason: 'stage_start_required' }, /başlangıç zamanını yaz/],
 ])('says why a file is refused: %i %s %j', (status, code, fields, text) => {
-  expect(importProblem(problem(status, code, fields), 'x')).toMatch(text);
+  expect(importProblem(problem(status, code, fields), 'x', 'csv')).toMatch(text);
 });
+
+it.each(['import_unreadable', 'file_unreadable'])(
+  'does not say to save a Codeforces answer as CSV: %s',
+  (code) => {
+    const text = importProblem(problem(400, code), 'x', 'codeforces_gym');
+    expect(text).toMatch(/JSON/);
+    expect(text).not.toMatch(/CSV/);
+    expect(fileProblemText('unreadable', 'codeforces_gym')).toBe(text);
+  },
+);
 
 it('says why an import is not taken back', () => {
   expect(revertProblem(problem(403, 'own_entrant'))).toMatch(/başka bir yetkili/);
@@ -101,23 +120,24 @@ describe('heldFile', () => {
   it('keeps the bytes as they are', async () => {
     const bytes = new TextEncoder().encode('\ufeffeposta;puan\nada@example.com;5');
     const read = await heldFile(new File([bytes], 'sonuc.csv', { type: 'text/csv' }), 'results');
-    if (!('file' in read)) throw new Error(read.problem);
-    expect(read.file.name).toBe('sonuc.csv');
-    expect(new Uint8Array(await read.file.arrayBuffer())).toEqual(bytes);
+    if (typeof read === 'string') throw new Error(read);
+    expect(read.name).toBe('sonuc.csv');
+    expect(new Uint8Array(await read.arrayBuffer())).toEqual(bytes);
   });
 
   it('refuses letters that are not UTF-8, which would name nobody', async () => {
     const windows1254 = new Uint8Array([0x61, 0x64, 0x0a, 0xde, 0x61, 0x68, 0x69, 0x6e]);
-    expect(await heldFile(new File([windows1254], 'a.csv'), 'results')).toEqual({
-      problem: 'Dosya okunamadı. CSV dosyasını UTF-8 olarak kaydedip yeniden yükleyin.',
-    });
+    expect(await heldFile(new File([windows1254], 'a.csv'), 'results')).toBe('unreadable');
+    expect(fileProblemText('unreadable', 'csv')).toBe(
+      'Dosya okunamadı. CSV dosyasını UTF-8 olarak kaydedip yeniden yükle.',
+    );
   });
 
   it('refuses one core takes at no size, before it is sent', async () => {
     const of = (bytes: number) => new File([new Uint8Array(bytes).fill(0x61)], 'a.csv');
-    expect(await heldFile(of(5 * 1024 * 1024), 'results')).toHaveProperty('file');
-    expect(await heldFile(of(5 * 1024 * 1024 + 1), 'results')).toHaveProperty('problem');
-    expect(await heldFile(of(256 * 1024), 'mapping')).toHaveProperty('file');
-    expect(await heldFile(of(256 * 1024 + 1), 'mapping')).toHaveProperty('problem');
+    expect(await heldFile(of(5 * 1024 * 1024), 'results')).toBeInstanceOf(File);
+    expect(await heldFile(of(5 * 1024 * 1024 + 1), 'results')).toBe('too_large');
+    expect(await heldFile(of(256 * 1024), 'mapping')).toBeInstanceOf(File);
+    expect(await heldFile(of(256 * 1024 + 1), 'mapping')).toBe('too_large');
   });
 });

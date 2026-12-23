@@ -27,6 +27,7 @@ import {
   FORMAT_LABELS,
   MAPPING_SAMPLE,
   count,
+  fileProblemText,
   formatSample,
   formatsOf,
   heldFile,
@@ -34,6 +35,7 @@ import {
   refusedText,
   skippedText,
   warningText,
+  type FileProblem,
 } from '@/lib/result-import';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -45,7 +47,15 @@ const SHOWN = 50;
 const NOTE_BOX = 'rounded-md border px-3 py-2 text-[13px]/5';
 
 /** What was tried, and the key that writes it once however often it is sent. */
-type Tried = { preview: ImportPreview; key: string };
+type Tried = {
+  preview: ImportPreview;
+  key: string;
+  /** An answer to writing it was lost: some of it may be written. */
+  lost?: boolean;
+};
+
+/** A field's file: held, still being read, or why it is not sent. */
+type Picked = File | 'reading' | FileProblem | null;
 
 /**
  * Writes the results of a contest held elsewhere: core tries the file first and writes nothing,
@@ -78,8 +88,10 @@ export function ResultImportDrawer({
   const formats = formatsOf(asksQuestions(stage));
   const [chosen, setChosen] = useState<ImportFormat>('csv');
   const format = formats.includes(chosen) ? chosen : 'csv';
-  const [file, setFile] = useState<File | null>(null);
-  const [mapping, setMapping] = useState<File | null>(null);
+  const [picked, setPicked] = useState<Picked>(null);
+  const [pickedMapping, setPickedMapping] = useState<Picked>(null);
+  const file = picked instanceof File ? picked : null;
+  const mapping = pickedMapping instanceof File ? pickedMapping : null;
   const [tried, setTried] = useState<Tried | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<'preview' | 'write' | 'ties' | null>(null);
@@ -95,8 +107,8 @@ export function ResultImportDrawer({
   }, [stage]);
   useEffect(() => {
     setChosen('csv');
-    setFile(null);
-    setMapping(null);
+    setPicked(null);
+    setPickedMapping(null);
     setTried(null);
     setError(null);
     setPending(null);
@@ -144,7 +156,8 @@ export function ResultImportDrawer({
   }
 
   function tryFile() {
-    if (!input) return;
+    // A mapping that could not be read is not left out in silence
+    if (!input || typeof pickedMapping === 'string') return;
     if (format === 'codeforces_gym' && !mapping) {
       setError('Codeforces için eşleme listesi gerekir.');
       return;
@@ -154,7 +167,7 @@ export function ResultImportDrawer({
         const answer = await preview(input);
         if (here()) setTried(answer);
       } catch (err) {
-        if (here()) setError(importProblem(err, 'Dosya okunamadı'));
+        if (here()) setError(importProblem(err, 'Dosya okunamadı', format));
       }
     });
   }
@@ -163,53 +176,66 @@ export function ResultImportDrawer({
     if (!input || !tried) return;
     const { basedOn, refused } = tried.preview;
     void run('write', async (here) => {
+      let why: string | null;
+      let code: string | undefined;
+      let lost = false;
+      let reverted = false;
       try {
-        const { written } = await importsApi.write(competition.id, input, {
+        const { written, revertedAt } = await importsApi.write(competition.id, input, {
           basedOn,
           // The button said how many are left when it was pressed
           skipRefused: refused.length > 0,
           key: tried.key,
         });
-        notify.success(`${count(written)} sonuç aktarıldı`);
-        if (here()) onClose();
-        void onChanged();
+        if (!revertedAt) {
+          notify.success(`${count(written)} sonuç aktarıldı`);
+          if (here()) onClose();
+          void onChanged();
+          return;
+        }
+        // The lost answer's import, taken back since: only a new preview writes again
+        reverted = true;
+        why = 'Bu aktarma yazılmış, sonra geri alınmış.';
       } catch (err) {
-        const code = err instanceof ProblemError ? err.code : undefined;
-        const lost = unanswered(err);
-        const why = lost
+        code = err instanceof ProblemError ? err.code : undefined;
+        lost = unanswered(err);
+        why = lost
           ? 'Yanıt gelmedi; sonuçlar yazılmış olabilir. Yeniden denemek iki kez yazmaz.'
           : code === 'nothing_to_import'
             ? null
             : code === 'idempotency_conflict'
-              ? 'Yeni önizlemeye bakıp yeniden deneyin.'
-              : importProblem(err, 'Sonuçlar aktarılamadı');
-        // The same preview and key stay for an answer that was lost: core writes them once
-        const stale =
-          code === 'import_changed' ||
-          code === 'import_refused' ||
-          code === 'nothing_to_import' ||
-          code === 'idempotency_conflict';
-        const [now] = await Promise.all([
-          stale && here() ? preview(input).catch(() => null) : null,
-          onChanged(),
-        ]);
-        if (!here()) {
-          if (why) onLateFailure(`Dış sonuç: ${why}`);
-          return;
-        }
-        if (now) setTried(now);
-        // Nothing is left to write: the preview says so, and is no failure
-        else if (code === 'nothing_to_import')
-          setTried({ ...tried, preview: { ...tried.preview, written: 0, entrants: [] } });
-        else if (stale) {
-          // No preview to look at: the one on screen writes nothing any more
-          returning.current = true;
-          setTried(null);
-          setError('Yarışma bu arada değişti; hiçbir sonuç yazılmadı. Dosyayı yeniden önizleyin.');
-          return;
-        }
-        setError(why);
+              ? 'Yeni önizlemeye bakıp yeniden dene.'
+              : importProblem(err, 'Sonuçlar aktarılamadı', format);
       }
+      // The same preview and key stay for an answer that was lost: core writes them once
+      const stale =
+        reverted ||
+        code === 'import_changed' ||
+        code === 'import_refused' ||
+        code === 'nothing_to_import' ||
+        code === 'idempotency_conflict';
+      const [now] = await Promise.all([
+        stale && here() ? preview(input).catch(() => null) : null,
+        onChanged(),
+      ]);
+      if (!here()) {
+        if (why) onLateFailure(`Dış sonuç: ${why}`);
+        return;
+      }
+      if (now) setTried(now);
+      // Nothing is left to write: the preview says so, and is no failure
+      else if (code === 'nothing_to_import')
+        setTried({ key: tried.key, preview: { ...tried.preview, written: 0, entrants: [] } });
+      else if (stale) {
+        // No preview to look at: the one on screen writes nothing any more
+        returning.current = true;
+        setTried(null);
+        setError(
+          `${reverted ? why : 'Yarışma bu arada değişti; hiçbir sonuç yazılmadı.'} Dosyayı yeniden önizle.`,
+        );
+        return;
+      } else setTried({ ...tried, lost });
+      setError(why);
     });
   }
 
@@ -243,7 +269,7 @@ export function ResultImportDrawer({
     } catch (err) {
       if (!here()) return;
       setTried(null);
-      setError(importProblem(err, 'Dosya yeniden okunamadı'));
+      setError(importProblem(err, 'Dosya yeniden okunamadı', format));
     }
   }
 
@@ -306,11 +332,12 @@ export function ResultImportDrawer({
       open={open}
       onClose={onClose}
       title="Dış sonuç içe aktar"
-      dirty={!pending && file !== null}
+      dirty={!pending && picked !== null}
     >
       {tried ? (
         <Preview
           topId={topId}
+          byQuestions={asksQuestions(stage)}
           tried={tried}
           error={error}
           pending={pending}
@@ -342,10 +369,13 @@ export function ResultImportDrawer({
                 ? '.json,application/json'
                 : '.csv,.tsv,.txt,text/csv,text/plain'
             }
-            held={file}
+            picked={picked}
+            format={format}
             disabled={pending !== null}
-            onPick={setFile}
-            onProblem={setError}
+            onPick={(next) => {
+              setPicked(next);
+              setError(null);
+            }}
           >
             En çok 5 MB ve 10.000 sonuç.
           </FilePick>
@@ -358,10 +388,14 @@ export function ResultImportDrawer({
               }
               kind="mapping"
               accept=".csv,.tsv,.txt,text/csv,text/plain"
-              held={mapping}
+              picked={pickedMapping}
+              format="csv"
+              removable
               disabled={pending !== null}
-              onPick={setMapping}
-              onProblem={setError}
+              onPick={(next) => {
+                setPickedMapping(next);
+                setError(null);
+              }}
             >
               Kaynaktaki hesabın hangi yarışmacı olduğunu söyler. handle sütunu ve eposta, takim, ad
               ya da ticketId. En çok 256 KB.
@@ -377,7 +411,7 @@ export function ResultImportDrawer({
             type="button"
             className="self-start"
             focusableWhenDisabled
-            disabled={pending !== null || !file}
+            disabled={pending !== null || !file || typeof pickedMapping === 'string'}
             onClick={tryFile}
           >
             {pending ? 'Okunuyor…' : 'Önizle'}
@@ -424,7 +458,7 @@ function FormatChoice({
         ))}
       </RadioGroup>
       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-        Bir yarışmayı hep aynı biçimden aktarın.
+        Bir yarışmayı hep aynı biçimden aktar.
       </p>
       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>{note}</p>
       <Sample>{sample}</Sample>
@@ -437,22 +471,29 @@ function FilePick({
   label,
   kind,
   accept,
-  held,
+  picked,
+  format,
+  removable = false,
   disabled,
   onPick,
-  onProblem,
   children,
 }: {
   label: string;
   kind: 'results' | 'mapping';
   accept: string;
-  held: File | null;
+  picked: Picked;
+  /** What the file is, for how to save one that cannot be read. */
+  format: ImportFormat;
+  /** May be left out again: not every browser empties the field when its window is cancelled. */
+  removable?: boolean;
   disabled: boolean;
-  onPick: (file: File | null) => void;
-  onProblem: (message: string | null) => void;
+  onPick: (next: Picked) => void;
   children: ReactNode;
 }) {
   const hintId = useId();
+  const problemId = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const problem = picked === 'unreadable' || picked === 'too_large' ? picked : null;
   // The last one picked, when an earlier one is read after it; none once the field is gone
   const turn = useRef(0);
   useEffect(
@@ -463,30 +504,51 @@ function FilePick({
   );
   async function pick(file: File | undefined) {
     const mine = ++turn.current;
-    onProblem(null);
-    onPick(null);
+    onPick(file ? 'reading' : null);
     if (!file) return;
     const read = await heldFile(file, kind);
-    if (mine !== turn.current) return;
-    if ('problem' in read) onProblem(read.problem);
-    else onPick(read.file);
+    if (mine === turn.current) onPick(read);
   }
   return (
     <div className="space-y-1">
       <label className="block space-y-1">
         <FieldLabel>{label}</FieldLabel>
         <input
+          ref={field}
           type="file"
           accept={accept}
           disabled={disabled}
-          aria-describedby={hintId}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? `${problemId} ${hintId}` : hintId}
           onChange={(change) => void pick(change.target.files?.[0])}
           className="file:bg-skylab-700 file:text-foreground block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-1.5 file:text-sm"
         />
       </label>
       <p id={hintId} className={cn('text-subtle-foreground break-words', TEXT_SECONDARY)}>
-        {held ? `Seçilen: ${held.name}` : children}
+        {picked instanceof File ? `Seçilen: ${picked.name}` : children}
       </p>
+      {problem ? (
+        <p id={problemId} role="alert" className="text-destructive text-sm">
+          {fileProblemText(problem, format)}
+        </p>
+      ) : null}
+      {removable && picked ? (
+        <Button
+          className={BUTTON_TEXT}
+          size="sm"
+          variant="outline"
+          aria-label={`${label}: kaldır`}
+          disabled={disabled}
+          onClick={() => {
+            if (!field.current) return;
+            field.current.value = '';
+            field.current.focus();
+            void pick(undefined);
+          }}
+        >
+          Kaldır
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -513,6 +575,7 @@ export function ImportReason({ onChange }: { onChange: (typed: string) => void }
 /** What the file would write, what it cannot, and the button that writes it. */
 function Preview({
   topId,
+  byQuestions,
   tried,
   error,
   pending,
@@ -521,6 +584,7 @@ function Preview({
   onSourceOrder,
 }: {
   topId: string;
+  byQuestions: boolean;
   tried: Tried;
   error: string | null;
   pending: 'preview' | 'write' | 'ties' | null;
@@ -532,7 +596,8 @@ function Preview({
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
     top.current?.focus();
-  }, [tried]);
+  }, [tried.preview]);
+  const doubledId = useId();
   const { rows, written, entrants, refused, skipped, warnings } = tried.preview;
   const bad = refused.reduce((sum, one) => sum + one.rows, 0);
   const left = skipped.reduce((sum, one) => sum + one.rows, 0);
@@ -542,7 +607,7 @@ function Preview({
       <div ref={top} id={topId} tabIndex={-1} className="space-y-2 outline-hidden">
         <h3 className="text-foreground text-sm font-semibold">Önizleme</h3>
         <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-          Dosyada {count(rows)} sonuç var. Henüz hiçbiri yazılmadı.
+          Dosyada {count(rows)} sonuç var.{tried.lost ? null : ' Henüz hiçbiri yazılmadı.'}
         </p>
         <div className="flex flex-wrap gap-2">
           {written ? <Badge tone="success">Yazılacak {count(written)}</Badge> : null}
@@ -589,7 +654,9 @@ function Preview({
               {one.item && one.code !== 'unknown_item' ? ` · ${one.item}` : ''}
               {one.rows > 1 ? ` · ${count(one.rows)} sonuç` : ''}
             </p>
-            <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>{refusedText(one)}</p>
+            <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+              {refusedText(one, byQuestions)}
+            </p>
           </li>
         )}
       </LongList>
@@ -635,6 +702,7 @@ function Preview({
       <div className="border-border-subtle bg-sheet sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 space-y-2 border-t px-4 py-3">
         {doubled && written ? (
           <p
+            id={doubledId}
             className={cn(
               'border-warning/50 bg-warning/15 text-foreground flex gap-2 font-medium',
               NOTE_BOX,
@@ -675,6 +743,7 @@ function Preview({
             <SaveButton
               type="button"
               focusableWhenDisabled
+              aria-describedby={doubled ? doubledId : undefined}
               disabled={pending !== null}
               onClick={onWrite}
             >
@@ -734,7 +803,7 @@ function LongList<T>({
   );
 }
 
-/** "Daha fazla" under a long list; nothing once all of it is drawn. */
+/** "Daha fazla" right after a long list; nothing once all of it is drawn. */
 export function MoreRows({
   left,
   name,
@@ -744,6 +813,16 @@ export function MoreRows({
   name: string;
   onMore: () => void;
 }) {
+  // The last press takes the button away: the keyboard goes on from the first row it brought
+  const pressed = useRef<{ list: Element; at: number } | null>(null);
+  useEffect(() => {
+    const from = pressed.current;
+    pressed.current = null;
+    const row = left <= 0 ? from?.list.children[from.at] : null;
+    if (!(row instanceof HTMLElement)) return;
+    row.tabIndex = -1;
+    row.focus();
+  }, [left]);
   if (left <= 0) return null;
   return (
     <Button
@@ -751,7 +830,11 @@ export function MoreRows({
       size="sm"
       variant="outline"
       aria-label={`${name}: daha fazla, ${count(left)} kaldı`}
-      onClick={onMore}
+      onClick={({ currentTarget }) => {
+        const list = currentTarget.previousElementSibling;
+        pressed.current = list && { list, at: list.children.length };
+        onMore();
+      }}
     >
       Daha fazla ({count(left)} kaldı)
     </Button>
