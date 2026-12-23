@@ -250,9 +250,12 @@ test.describe('Dış sonuç içe aktarma', () => {
     ).toEqual([]);
   };
 
-  /** Picks a command of the "Diğer" menu by keyboard. */
+  /** Picks a command of the competition's "Diğer" menu by keyboard; the event has its own. */
   async function pick(page: Page, name: string) {
-    await page.getByRole('button', { name: 'Diğer eylemler' }).focus();
+    await page
+      .getByRole('group', { name: 'Yarışma komutları' })
+      .getByRole('button', { name: 'Diğer eylemler' })
+      .focus();
     await page.keyboard.press('Enter');
     const item = page.getByRole('menuitem', { name, exact: true });
     await expect(async () => {

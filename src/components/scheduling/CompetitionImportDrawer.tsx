@@ -632,7 +632,7 @@ function Preview({
         )}
       </LongList>
       {/* In sight however long the lists are */}
-      <div className="border-border-subtle bg-sheet sticky bottom-0 z-10 -mx-4 mt-auto -mb-4 space-y-2 border-t px-4 py-3">
+      <div className="border-border-subtle bg-sheet sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 space-y-2 border-t px-4 py-3">
         {doubled && written ? (
           <p
             className={cn(

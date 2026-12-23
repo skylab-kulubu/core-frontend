@@ -1577,7 +1577,10 @@ export function CompetitionBoard({
                       const verdict = isVerdict(entry);
                       const imported = importedNote(entry);
                       return (
-                        <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
+                        <li
+                          key={entry.id}
+                          className="flex flex-wrap items-center gap-x-3 py-2 text-sm"
+                        >
                           <span
                             className={cn(
                               'text-foreground min-w-0 flex-1',
@@ -1589,17 +1592,6 @@ export function CompetitionBoard({
                             {verdict
                               ? verdictText(entry, questions.found ?? [], countsSeconds(stage))
                               : formatPoints(entry.points)}
-                            {imported ? (
-                              // On its own line, not struck through with the score
-                              <span
-                                className={cn(
-                                  'text-subtle-foreground inline-block w-full whitespace-normal',
-                                  TEXT_SECONDARY,
-                                )}
-                              >
-                                {imported}
-                              </span>
-                            ) : null}
                           </span>
                           <span className={cn('text-subtle-foreground shrink-0', TEXT_SECONDARY)}>
                             {entry.revokedAt
@@ -1611,6 +1603,12 @@ export function CompetitionBoard({
                                   minute: '2-digit',
                                 })}
                           </span>
+                          {imported ? (
+                            // On its own line, not struck through or cut off with the score
+                            <span className={cn('text-subtle-foreground w-full', TEXT_SECONDARY)}>
+                              {imported}
+                            </span>
+                          ) : null}
                         </li>
                       );
                     })}
