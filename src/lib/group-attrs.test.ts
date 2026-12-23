@@ -2,10 +2,12 @@ import {
   buildGroupAttrs,
   competitionManagers,
   extraGroupAttrs,
+  groupTextLength,
   isKnownGroupAttr,
   isRetiredGroupAttr,
   isTeamSettingAttr,
   isToggleOn,
+  keptGroupAttrs,
 } from './group-attrs';
 
 describe('group attributes', () => {
@@ -34,6 +36,29 @@ describe('group attributes', () => {
     expect(isKnownGroupAttr('members_manage_competitors')).toBe(true);
     expect(isTeamSettingAttr('members_manage_competitors')).toBe(false);
     expect(isRetiredGroupAttr('members_manage_competitors')).toBe(true);
+  });
+
+  it('counts a text as core does: code points, the blanks around it aside', () => {
+    expect(groupTextLength('  Işık 🚀 ')).toBe(6);
+    expect(groupTextLength('')).toBe(0);
+  });
+
+  it('carries the logo, the Team settings and the retired value on a whole-map save', () => {
+    expect(isKnownGroupAttr('logo_media_id')).toBe(true);
+    expect(
+      keptGroupAttrs({
+        logo_media_id: 'm1',
+        team_news_member_authoring: 'members',
+        members_manage_competitors: 'false',
+        display_name_tr: 'Web',
+        slack_channel: '#weblab',
+      }),
+    ).toEqual({
+      logo_media_id: 'm1',
+      team_news_member_authoring: 'members',
+      members_manage_competitors: 'false',
+    });
+    expect(keptGroupAttrs(undefined)).toEqual({});
   });
 
   it('keeps unknown keys as extras', () => {

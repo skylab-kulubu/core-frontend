@@ -967,3 +967,44 @@ describe('owner team refusals', () => {
     ).toBe('Ekip listesi okunamadı; biraz sonra tekrar dene.');
   });
 });
+
+describe('a Team’s own texts and logo', () => {
+  const refusal = (status: number, code: string, fields: Record<string, unknown> = {}) =>
+    coreProblemMessage(new ProblemError(status, 'Refused', { code, fields }), 'x');
+
+  it('names the field and its limit', () => {
+    expect(
+      refusal(400, 'team_profile_invalid', {
+        field: 'descriptionEn',
+        reason: 'too_long',
+        max: 255,
+      }),
+    ).toBe('Açıklama (İngilizce) en çok 255 karakter olabilir.');
+    expect(
+      refusal(400, 'team_profile_invalid', {
+        field: 'displayNameTr',
+        reason: 'invalid_characters',
+      }),
+    ).toBe('Görünen ad (Türkçe): satır sonu, < ve > gibi karakterler kullanılamaz.');
+  });
+
+  it('names an attribute of the whole-map save, one without a field by its key', () => {
+    expect(
+      refusal(400, 'group_attribute_too_long', { attribute: 'description_tr', max: 255 }),
+    ).toBe('Açıklama (Türkçe) en çok 255 karakter olabilir.');
+    expect(refusal(400, 'group_attribute_too_long', { attribute: 'slack_channel', max: 255 })).toBe(
+      'slack_channel en çok 255 karakter olabilir.',
+    );
+  });
+
+  it('words a logo core does not take', () => {
+    expect(refusal(422, 'media_not_square', { mediaId: 'm1', role: 'team_logo' })).toBe(
+      'Logo kare olmalı.',
+    );
+    expect(
+      refusal(422, 'media_purpose_mismatch', { purpose: 'event_cover', role: 'team_logo' }),
+    ).toBe(
+      'Bu dosya Etkinlik kapağı için yüklenmiş; ekip logosu olarak kullanılamaz. Dosyayı bu alan için yeniden yükle.',
+    );
+  });
+});

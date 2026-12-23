@@ -1,4 +1,5 @@
 import { ProblemError } from '@/lib/api/core';
+import { GROUP_TEXTS } from '@/lib/group-attrs';
 import { mediaPurposeLabel, mediaRoleName } from '@/lib/media-purposes';
 import { rolePlacementMessage } from '@/lib/role-placement';
 import { passwordPolicyMessage } from '@/lib/user-account';
@@ -430,6 +431,19 @@ export function groupWriteProblemMessage(
   return coreProblemMessage(error, fallback);
 }
 
+/** A Group's name, description or other attribute core cannot store, by its label on the page. */
+function groupTextMessage(error: ProblemError): string {
+  const { field, attribute, reason, max } = error.fields;
+  const row = GROUP_TEXTS.find((text) => text.field === field || text.key === attribute);
+  const label = row?.label ?? (text(attribute) || 'Alan');
+  if (reason === 'invalid_characters') {
+    return `${label}: satır sonu, < ve > gibi karakterler kullanılamaz.`;
+  }
+  return Number(max) > 0
+    ? `${label} en çok ${Number(max)} karakter olabilir.`
+    : `${label} geçersiz; düzeltip tekrar dene.`;
+}
+
 /** Deleting a Group has stricter safeguards than renaming or changing membership. */
 export function groupDeleteProblemMessage(error: unknown): string {
   if (error instanceof ProblemError) {
@@ -636,6 +650,11 @@ export function coreProblemMessage(
     }
     case 'media_not_linkable':
       return 'Seçilen dosya artık kullanılamıyor: silinmiş, arşivlenmiş ya da kaydedilmeden süresi dolmuş. Dosyayı yeniden yükle.';
+    case 'media_not_square':
+      return 'Logo kare olmalı.';
+    case 'team_profile_invalid':
+    case 'group_attribute_too_long':
+      return groupTextMessage(error);
     case 'role_placement':
       return rolePlacementMessage(fields.reason);
     case 'event_incomplete': {

@@ -16,12 +16,49 @@ export const GROUP_TOGGLES = [
   },
 ] as const;
 
+/** `field` and `max` are core's for a Team's own texts (PATCH /v1/groups/{id}/profile). */
 export const GROUP_TEXTS = [
-  { key: 'display_name_tr', label: 'Görünen ad (Türkçe)', multiline: false },
-  { key: 'display_name_en', label: 'Görünen ad (İngilizce)', multiline: false },
-  { key: 'description_tr', label: 'Açıklama (Türkçe)', multiline: true },
-  { key: 'description_en', label: 'Açıklama (İngilizce)', multiline: true },
+  {
+    key: 'display_name_tr',
+    field: 'displayNameTr',
+    label: 'Görünen ad (Türkçe)',
+    max: 64,
+    multiline: false,
+  },
+  {
+    key: 'display_name_en',
+    field: 'displayNameEn',
+    label: 'Görünen ad (İngilizce)',
+    max: 64,
+    multiline: false,
+  },
+  {
+    key: 'description_tr',
+    field: 'descriptionTr',
+    label: 'Açıklama (Türkçe)',
+    max: 255,
+    multiline: true,
+  },
+  {
+    key: 'description_en',
+    field: 'descriptionEn',
+    label: 'Açıklama (İngilizce)',
+    max: 255,
+    multiline: true,
+  },
 ] as const;
+
+/** How long core counts a text: characters (code points), blanks around it aside. */
+export function groupTextLength(text: string): number {
+  return [...text.trim()].length;
+}
+
+/**
+ * A Team's logo, written through core's profile route. core refuses a whole-map
+ * save whose value is not the Group's current one, and a map without it takes
+ * the logo off, so a save carries the value as just read (keptGroupAttrs).
+ */
+export const TEAM_LOGO_ATTR = 'logo_media_id';
 
 const knownKeys = new Set<string>([
   ...GROUP_TOGGLES.map((row) => row.key),
@@ -58,8 +95,13 @@ export function isRetiredGroupAttr(key: string): boolean {
   return (RETIRED_GROUP_ATTRS as readonly string[]).includes(key);
 }
 
+/** Written elsewhere or no more: never a "Gelişmiş" row, kept as it is on a save. */
+function isKeptGroupAttr(key: string): boolean {
+  return key === TEAM_LOGO_ATTR || isTeamSettingAttr(key) || isRetiredGroupAttr(key);
+}
+
 export function isKnownGroupAttr(key: string): boolean {
-  return knownKeys.has(key) || isTeamSettingAttr(key) || isRetiredGroupAttr(key);
+  return knownKeys.has(key) || isKeptGroupAttr(key);
 }
 
 /** Who manages a Team's Competitions ("Yarışmaları kim yönetir"); core's values. */
@@ -102,6 +144,11 @@ export function extraGroupAttrs(attrs: Record<string, string> | undefined): Reco
     if (!knownKeys.has(key)) extra[key] = value;
   }
   return extra;
+}
+
+/** The attributes a whole-map save carries as they are. */
+export function keptGroupAttrs(attrs: Record<string, string> | undefined): Record<string, string> {
+  return Object.fromEntries(Object.entries(attrs ?? {}).filter(([key]) => isKeptGroupAttr(key)));
 }
 
 export function buildGroupAttrs(opts: {

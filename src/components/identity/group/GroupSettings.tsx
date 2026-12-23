@@ -3,7 +3,7 @@
 import { Radio, RadioGroup } from '@skylab-kulubu/skylcn-ui';
 import { Plus, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
@@ -11,7 +11,13 @@ import { DangerSection, SettingsPage, SettingsSection } from '@/components/chrom
 import { Switch } from '@/components/chrome/Switch';
 import { TextArea } from '@/components/chrome/TextArea';
 import { useGroupWorkspace } from '@/components/identity/group/GroupWorkspace';
-import { identityApi, type Group, type TeamSettings } from '@/lib/api/identity';
+import { TeamLogoField } from '@/components/identity/group/TeamLogoField';
+import {
+  identityApi,
+  type Group,
+  type TeamProfileChange,
+  type TeamSettings,
+} from '@/lib/api/identity';
 import { useCapabilities } from '@/lib/capabilities-context';
 import {
   coreProblemMessage,
@@ -21,14 +27,17 @@ import {
 import {
   GROUP_TEXTS,
   GROUP_TOGGLES,
+  TEAM_LOGO_ATTR,
   TEAM_SETTING_SECTION,
   buildGroupAttrs,
   competitionManagers,
   extraGroupAttrs,
+  groupTextLength,
   isKnownGroupAttr,
   isRetiredGroupAttr,
   isTeamSettingAttr,
   isToggleOn,
+  keptGroupAttrs,
   newsMemberAuthoring,
   type CompetitionManagers,
   type NewsMemberAuthoring,
@@ -64,19 +73,17 @@ type Form = {
   name: string;
   toggles: Record<string, boolean>;
   texts: Record<string, string>;
+  /** The logo's Media; '' without one. */
+  logo: string;
   /** The attributes no field above holds, as typed (Gelişmiş). */
   extra: Extra[];
   competition: CompetitionManagers;
   news: NewsMemberAuthoring;
 };
 
-/** The attributes only core's own routes write: kept as they are on a save. */
-function keptAttrs(group: Group): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(extraGroupAttrs(group.attributes)).filter(
-      ([key]) => isTeamSettingAttr(key) || isRetiredGroupAttr(key),
-    ),
-  );
+/** The Group's texts as they are stored. */
+function textsOf(group: Group): Record<string, string> {
+  return Object.fromEntries(GROUP_TEXTS.map((row) => [row.key, group.attributes?.[row.key] ?? '']));
 }
 
 function formOf(group: Group): Form {
@@ -85,11 +92,10 @@ function formOf(group: Group): Form {
     toggles: Object.fromEntries(
       GROUP_TOGGLES.map((row) => [row.key, isToggleOn(group.attributes, row.key)]),
     ),
-    texts: Object.fromEntries(
-      GROUP_TEXTS.map((row) => [row.key, group.attributes?.[row.key] ?? '']),
-    ),
+    texts: textsOf(group),
+    logo: group.attributes?.[TEAM_LOGO_ATTR] ?? '',
     extra: Object.entries(extraGroupAttrs(group.attributes))
-      .filter(([key]) => !isTeamSettingAttr(key) && !isRetiredGroupAttr(key))
+      .filter(([key]) => !isKnownGroupAttr(key))
       .map(([key, value]) => ({ key, value })),
     competition: competitionManagers(group.attributes),
     news: newsMemberAuthoring(group.attributes),
@@ -102,6 +108,7 @@ function extraProblem(rows: readonly Extra[]): string | null {
   for (const key of keys) {
     if (isTeamSettingAttr(key))
       return `${key}: bu ayar ${TEAM_SETTING_SECTION[key as keyof typeof TEAM_SETTING_SECTION]} bölümünde.`;
+    if (key === TEAM_LOGO_ATTR) return `${key}: logo buradan değiştirilemez.`;
     if (isRetiredGroupAttr(key)) return `${key}: bu ayar kaldırıldı.`;
     if (isKnownGroupAttr(key)) return `${key}: bu alan yukarıdaki bölümlerde.`;
   }
@@ -110,10 +117,75 @@ function extraProblem(rows: readonly Extra[]): string | null {
 }
 
 /**
- * Ayarlar: the Group's names, description, visibility, a Team's Competition
+ * Whether core takes a Team's names, descriptions and logo on their own
+ * (PATCH /v1/groups/{id}/profile); an older core does not, and the page stays as it was.
+ */
+function useTeamProfileRoute(id: string, wanted: boolean): boolean {
+  const [there, setThere] = useState(false);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    void identityApi.hasTeamProfile(id).then((answer) => live && setThere(answer));
+    return () => {
+      live = false;
+    };
+  }, [id, wanted]);
+  return wanted && there;
+}
+
+/** One of the Group's texts; `counted` shows how much of core's limit it takes. */
+function GroupText({
+  row,
+  value,
+  counted,
+  disabled,
+  onChange,
+}: {
+  row: (typeof GROUP_TEXTS)[number];
+  value: string;
+  counted: boolean;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const length = groupTextLength(value);
+  const over = counted && length > row.max;
+  const field = { id, value, disabled, 'aria-invalid': over || undefined };
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id}>
+          <FieldLabel>{row.label}</FieldLabel>
+        </label>
+        {counted ? (
+          <span
+            className={`tabular-nums ${TEXT_SECONDARY} ${over ? 'text-destructive' : 'text-subtle-foreground'}`}
+          >
+            {`${length}/${row.max}`}
+          </span>
+        ) : null}
+      </div>
+      {row.multiline ? (
+        <TextArea
+          {...field}
+          rows={3}
+          // core keeps a Team's description on one line
+          onChange={(e) =>
+            onChange(counted ? e.target.value.replace(/\s*[\r\n]+\s*/g, ' ') : e.target.value)
+          }
+        />
+      ) : (
+        <Field {...field} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Ayarlar: the Group's names, description, logo, visibility, a Team's Competition
  * managers and its other attributes, saved together with one Kaydet; deleting
  * the Group last. Privileged writers change the Group (group.write); a Team's
- * managers change its Competition setting (core's team.settings).
+ * managers change its names, description, logo and settings (core's team.settings).
  */
 export function GroupSettings() {
   const { id, group, isTeam, managed, managedGroups, canWrite, reload } = useGroupWorkspace();
@@ -138,37 +210,51 @@ export function GroupSettings() {
   // Leader, one above: core's team.settings; Privileged: group.write) changes them
   const settingsWrite = isTeam && (canWrite || managed?.can?.['team.settings'] === true);
   const settingsKnown = canWrite || managedGroups.status !== 'loading';
-  const profileDirty =
+  // The same people change the Team's names, description and logo, on core's own route for them
+  const profileRoute = useTeamProfileRoute(id, settingsWrite);
+  const textsWrite = canWrite || profileRoute;
+  const changedTexts = GROUP_TEXTS.filter((row) => form.texts[row.key] !== saved.texts[row.key]);
+  const profileDirty = profileRoute && (changedTexts.length > 0 || form.logo !== saved.logo);
+  const groupDirty =
     form.name !== saved.name ||
-    JSON.stringify([form.toggles, form.texts, form.extra]) !==
-      JSON.stringify([saved.toggles, saved.texts, saved.extra]);
+    JSON.stringify([form.toggles, form.extra]) !== JSON.stringify([saved.toggles, saved.extra]) ||
+    (!profileRoute && changedTexts.length > 0);
   const competitionDirty = form.competition !== saved.competition;
   const newsDirty = newsOn && form.news !== saved.news;
   const settingsDirty = competitionDirty || newsDirty;
-  const dirty = (canWrite && profileDirty) || (settingsWrite && settingsDirty);
+  const dirty = (canWrite && groupDirty) || profileDirty || (settingsWrite && settingsDirty);
 
   async function write() {
     setSaving(true);
     setError(null);
     try {
-      if (canWrite && profileDirty) {
+      if (canWrite && groupDirty) {
         const extra = Object.fromEntries(
           form.extra
             .filter((row) => row.key.trim())
             .map((row) => [row.key.trim(), row.value] as const),
         );
         try {
+          // The save replaces every attribute: what is not changed here goes as it is now, not as
+          // the page read it (a manager may have changed the logo or a text meanwhile)
+          const now = await identityApi.getGroup(id, true);
           await identityApi.updateGroup(id, {
             name: form.name.trim(),
             attributes: buildGroupAttrs({
               toggles: form.toggles,
-              texts: form.texts,
-              extra: { ...keptAttrs(group), ...extra },
+              texts: profileRoute ? textsOf(now) : form.texts,
+              extra: { ...keptGroupAttrs(now.attributes), ...extra },
             }),
           });
         } catch (err) {
           throw new SaveRefused(groupWriteProblemMessage(err, 'save', 'Kaydedilemedi'));
         }
+      }
+      if (profileDirty) {
+        const change: TeamProfileChange = {};
+        for (const row of changedTexts) change[row.field] = form.texts[row.key].trim() || null;
+        if (form.logo !== saved.logo) change.logoMediaId = form.logo || null;
+        await identityApi.setTeamProfile(id, change);
       }
       if (settingsWrite && settingsDirty) {
         // Only what changed: a field left out keeps its value
@@ -193,6 +279,13 @@ export function GroupSettings() {
     const problem = extraProblem(form.extra);
     if (problem) {
       setError(problem);
+      return;
+    }
+    const long = profileRoute
+      ? changedTexts.find((row) => groupTextLength(form.texts[row.key]) > row.max)
+      : undefined;
+    if (long) {
+      setError(`${long.label} en çok ${long.max} karakter olabilir.`);
       return;
     }
     const widensCompetition = competitionDirty && form.competition === 'members';
@@ -232,6 +325,19 @@ export function GroupSettings() {
   }
 
   const set = (change: Partial<Form>) => setForm((current) => ({ ...current, ...change }));
+  const textFields = (multiline: boolean) =>
+    GROUP_TEXTS.filter((row) => row.multiline === multiline).map((row) => (
+      <GroupText
+        key={row.key}
+        row={row}
+        value={form.texts[row.key] ?? ''}
+        counted={profileRoute}
+        disabled={!textsWrite}
+        onChange={(value) =>
+          setForm((current) => ({ ...current, texts: { ...current.texts, [row.key]: value } }))
+        }
+      />
+    ));
 
   return (
     <SettingsPage
@@ -245,36 +351,31 @@ export function GroupSettings() {
       }}
     >
       <SettingsSection title="Ad">
-        <fieldset disabled={!canWrite} className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1 sm:col-span-2">
             <FieldLabel>Grup kodu</FieldLabel>
-            <Field value={form.name} onChange={(e) => set({ name: e.target.value })} required />
+            <Field
+              value={form.name}
+              disabled={!canWrite}
+              onChange={(e) => set({ name: e.target.value })}
+              required
+            />
           </label>
-          {GROUP_TEXTS.filter((row) => !row.multiline).map((row) => (
-            <label key={row.key} className="block space-y-1">
-              <FieldLabel>{row.label}</FieldLabel>
-              <Field
-                value={form.texts[row.key] ?? ''}
-                onChange={(e) => set({ texts: { ...form.texts, [row.key]: e.target.value } })}
-              />
-            </label>
-          ))}
-        </fieldset>
+          {textFields(false)}
+        </div>
       </SettingsSection>
       <SettingsSection title="Açıklama">
-        <fieldset disabled={!canWrite} className="grid gap-3">
-          {GROUP_TEXTS.filter((row) => row.multiline).map((row) => (
-            <label key={row.key} className="block space-y-1">
-              <FieldLabel>{row.label}</FieldLabel>
-              <TextArea
-                rows={3}
-                value={form.texts[row.key] ?? ''}
-                onChange={(e) => set({ texts: { ...form.texts, [row.key]: e.target.value } })}
-              />
-            </label>
-          ))}
-        </fieldset>
+        <div className="grid gap-3">{textFields(true)}</div>
       </SettingsSection>
+      {profileRoute ? (
+        <SettingsSection title="Logo">
+          <TeamLogoField
+            mediaId={form.logo}
+            disabled={saving}
+            onChange={(logo) => setForm((current) => ({ ...current, logo }))}
+          />
+        </SettingsSection>
+      ) : null}
       <SettingsSection title="Görünürlük ve kapı">
         <fieldset disabled={!canWrite} className="space-y-2">
           {GROUP_TOGGLES.map((row) => (

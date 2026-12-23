@@ -1,5 +1,5 @@
 import type { ProfilePicture } from '@/lib/profile-picture';
-import { coreFetch } from './core';
+import { coreFetch, ProblemError } from './core';
 
 export type Group = {
   id: string;
@@ -91,6 +91,24 @@ export type ManagedGroup = {
   children?: ManagedGroup[];
 };
 
+/** What a Team says about itself, kept as its Group's attributes (core docs/team-delegation.md). */
+export type TeamProfile = {
+  displayNameTr: string;
+  displayNameEn: string;
+  descriptionTr: string;
+  descriptionEn: string;
+  /** Its logo's Media (purpose `team_logo`), when it has one. */
+  logoMediaId?: string;
+  logoUrl?: string;
+};
+
+export type TeamProfileChange = Partial<
+  Record<
+    'displayNameTr' | 'displayNameEn' | 'descriptionTr' | 'descriptionEn' | 'logoMediaId',
+    string | null
+  >
+>;
+
 /** A Team's own settings, kept as its Group's attributes (core docs/team-delegation.md). */
 export type TeamSettings = {
   /** Who manages its Events' Competitions: the Leaders (default) or all its members too. */
@@ -170,7 +188,9 @@ export type UserCard = Person & {
 
 export const identityApi = {
   listGroups: () => coreFetch<Group[]>('/v1/groups'),
-  getGroup: (id: string) => coreFetch<Group>(`/v1/groups/${encodeURIComponent(id)}`),
+  /** `fresh`: past the read kept a moment for the page (right before a whole-map save). */
+  getGroup: (id: string, fresh = false) =>
+    coreFetch<Group>(`/v1/groups/${encodeURIComponent(id)}`, fresh ? { cache: 'no-store' } : {}),
   updateGroup: (id: string, body: { name?: string; attributes?: Record<string, string> }) =>
     coreFetch<Group>(`/v1/groups/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -209,6 +229,24 @@ export const identityApi = {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),
+  /**
+   * A Team's names, descriptions and logo (PATCH /v1/groups/{id}/profile): its manager or
+   * Privileged. A field left out keeps its value, `null` empties it.
+   */
+  setTeamProfile: (id: string, change: TeamProfileChange) =>
+    coreFetch<TeamProfile>(`/v1/groups/${encodeURIComponent(id)}/profile`, {
+      method: 'PATCH',
+      body: JSON.stringify(change),
+    }),
+  /**
+   * Whether this core has the profile route. It only takes PATCH, so a read answers 405 where
+   * the route is and 404 on an older core; any other answer counts as not known, so not there.
+   */
+  hasTeamProfile: (id: string): Promise<boolean> =>
+    coreFetch<unknown>(`/v1/groups/${encodeURIComponent(id)}/profile`, { cache: 'no-store' }).then(
+      () => false,
+      (error: unknown) => error instanceof ProblemError && error.status === 405,
+    ),
   /** Opens a Sub-team under the Team `parentId` (core docs/team-delegation.md "Team structure"). */
   createSubTeam: (
     parentId: string,
