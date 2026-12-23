@@ -1,0 +1,307 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import type http from 'node:http';
+import {
+  APP_ALL,
+  close,
+  listen,
+  prefer,
+  settle,
+  signIn,
+  standInCore,
+  TEAM_ALL,
+  VIEWER_ALL,
+} from './support/stand-in';
+
+/**
+ * A Competition scored by its questions against a stand-in core: what became of each question is
+ * read on a phone (375), a tablet and a wide page without a sideways scroll, and an organizer
+ * writes a submission by keyboard, with axe (WCAG 2.2 AA, dark and light). Runs like
+ * a11y.spec.ts:
+ *
+ *   E2E_CORE_PORT=48701 PLAYWRIGHT_BASE_URL=http://localhost:3000 \
+ *     pnpm exec playwright test tests/e2e/questions.spec.ts --project=chromium
+ */
+const PORT = Number(process.env.E2E_CORE_PORT ?? 0);
+test.skip(!PORT, 'E2E_CORE_PORT gerekir');
+test.use({
+  launchOptions: process.env.PW_CHROMIUM_PATH
+    ? { executablePath: process.env.PW_CHROMIUM_PATH }
+    : {},
+  video: 'off',
+});
+
+const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+/** skylcn-ui's console switcher, as a11y.spec.ts KNOWN explains it. */
+const SHELL = 'aria-label="Kulüp konsolları"';
+
+const EVENT = {
+  id: 'e1',
+  name: 'Algoritma Gecesi',
+  description: '',
+  location: 'YTÜ Davutpaşa',
+  ownerTeam: 'AIRLAB',
+  status: 'published',
+  active: true,
+  capacity: 40,
+  ranked: true,
+  startDate: '2026-10-02T18:00:00+03:00',
+  endDate: '2026-10-02T21:00:00+03:00',
+  createdAt: '2026-09-20T10:00:00Z',
+  updatedAt: '2026-09-20T10:00:00Z',
+  viewer: { via: 'privileged', can: VIEWER_ALL },
+};
+const COMPETITION = {
+  id: 'c1',
+  eventId: 'e1',
+  ownerTeam: 'AIRLAB',
+  name: 'Final',
+  description: '',
+  entrantMode: 'individual',
+  teamMin: 0,
+  teamMax: 0,
+  status: 'closed',
+  stages: [
+    {
+      id: 'st1',
+      competitionId: 'c1',
+      position: 1,
+      name: '',
+      strategy: 'problems',
+      config: { preset: 'icpc' },
+      configVersion: 1,
+      startsAt: '2026-10-02T15:00:00Z',
+      endsAt: '2026-10-02T18:00:00Z',
+    },
+  ],
+  createdAt: '2026-09-20T10:00:00Z',
+  updatedAt: '2026-09-20T10:00:00Z',
+  publicResults: true,
+  latestResult: null,
+  unpublishedChanges: false,
+  seriesId: null,
+  scorePresets: [],
+  can: { publish: true, attachSeries: true, assignStaff: true, archive: true },
+};
+const STRATEGIES = [
+  { key: 'manual', title: 'Elle puan', presets: [], configSchema: { type: 'object' } },
+  {
+    key: 'problems',
+    title: 'Sorular',
+    presets: [
+      {
+        key: 'icpc',
+        title: 'ICPC',
+        config: {
+          preset: 'icpc',
+          penaltyMinutes: 20,
+          compileErrorPenalty: false,
+          tieChain: ['penalty_time', 'last_accepted'],
+        },
+      },
+    ],
+    configSchema: {
+      type: 'object',
+      properties: {
+        preset: { title: 'Puanlama kuralı', oneOf: [{ const: 'icpc', title: 'ICPC' }] },
+        penaltyMinutes: {
+          title: 'Reddedilen deneme başına ceza (dakika)',
+          description: 'Çözülen soruda, kabulden önceki her ret için ceza süresine eklenir.',
+          type: 'integer',
+          minimum: 0,
+          maximum: 1000,
+        },
+        compileErrorPenalty: { title: 'Derleme hatası ret sayılsın', type: 'boolean' },
+        tieChain: {
+          title: 'Eşitlik',
+          type: 'array',
+          items: {
+            oneOf: [
+              { const: 'penalty_time', title: 'Ceza süresi daha az olan önde' },
+              { const: 'last_accepted', title: 'Son kabulü daha erken olan önde' },
+              { const: 'shared', title: 'Eşitler aynı dereceyi paylaşır' },
+            ],
+          },
+        },
+      },
+    },
+    itemSchema: { type: 'object' },
+  },
+];
+const KEYS = [...'ABCDEFGHIJKL'];
+const QUESTIONS = KEYS.map((key, at) => ({
+  id: `q${key}`,
+  stageId: 'st1',
+  position: at + 1,
+  key,
+  name: at === 1 ? 'Büyükçekmece köprüsünden geçemeyen otobüslerin uzun hikâyesi' : `Soru ${key}`,
+  config: {},
+}));
+const row = (rank: number | null, entrantId: string, displayName: string, solved: number) => ({
+  rank,
+  entrantId,
+  displayName,
+  members: [],
+  score: rank === null ? null : solved,
+  rawScore: rank === null ? null : solved,
+  entryId: null,
+  ...(rank === null
+    ? {}
+    : {
+        penaltyTime: solved * 60,
+        items: KEYS.map((key, at) => ({
+          itemId: `q${key}`,
+          key,
+          solved: at < solved,
+          attempts: at < solved ? 2 : at < 9 ? 11 : 0,
+          points: at < solved ? 1 : 0,
+          ...(at < solved ? { minute: 40 + at * 10 } : {}),
+        })),
+      }),
+});
+const ROWS = [
+  row(1, 'n1', 'Abdurrahman Karaoğlu-Büyükçekmecelioğlu', 7),
+  row(2, 'n2', 'Bora Örnek', 3),
+  row(null, 'n3', 'Ceyda Örnek', 0),
+];
+const YK = {
+  id: 'aaaaaaaa-0000-4000-8000-000000000051',
+  first: 'Yasemin',
+  last: 'Kurul',
+  groups: ['/UYELER/YK'],
+};
+
+test.describe('Soru bazlı yarışma', () => {
+  let core: http.Server;
+  let entries: object[] = [];
+
+  test.afterEach(async () => {
+    if (core?.listening) await close(core);
+  });
+
+  async function start(page: Page, baseURL: string, theme: 'dark' | 'light') {
+    entries = [];
+    core = standInCore(
+      {
+        '/v1/users/me/capabilities': {
+          can: APP_ALL,
+          otherTeams: { can: TEAM_ALL },
+          noOwnerTeam: { can: TEAM_ALL },
+        },
+        '/v1/users/me': {},
+        '/v1/users/me/shell': { products: [] },
+        '/v1/events': [EVENT],
+        '/v1/events/e1': EVENT,
+        '/v1/events/e1/competitions': (query: URLSearchParams) =>
+          query.get('lifecycle') ? [] : [COMPETITION],
+        '/v1/competitions/c1': COMPETITION,
+        '/v1/competitions/c1/leaderboard': {
+          competitionId: 'c1',
+          stageId: 'st1',
+          strategy: 'problems',
+          rows: ROWS,
+        },
+        '/v1/competitions/c1/entries': () => entries,
+        '/v1/competitions/c1/stages/st1/items': QUESTIONS,
+        '/v1/competition-strategies': STRATEGIES,
+      },
+      [],
+    );
+    await listen(core, PORT);
+    await prefer(page, theme);
+    await signIn(page, baseURL, YK);
+  }
+
+  const fits = async (page: Page) =>
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+  const sound = async (page: Page) => {
+    await fits(page);
+    await settle(page);
+    const { violations } = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
+    expect(
+      violations.flatMap((violation) =>
+        violation.nodes
+          .filter((node) => !node.html.includes(SHELL))
+          .map((node) => `${violation.id}: ${node.html.slice(0, 200)}`),
+      ),
+    ).toEqual([]);
+  };
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`sıralama okunur, gönderim klavyeyle yazılır, ${theme}`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await start(page, baseURL!, theme);
+      await page.goto('/events/e1/competition');
+      const solved = page.getByText('A: çözüldü, 2 deneme, 40. dakika, ceza 60 dk');
+      await expect(solved.first()).toBeAttached();
+      await expect(page.getByText('ceza süresi 420 dk')).toBeVisible();
+      await expect(page.getByRole('list', { name: 'Sorular', exact: true })).toBeVisible();
+      await sound(page);
+      for (const width of [768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(page.getByText('J: deneme yok').first()).toBeAttached();
+        await sound(page);
+      }
+      await page.setViewportSize({ width: 375, height: 812 });
+
+      const sent: { body: Record<string, unknown>; key?: string }[] = [];
+      await page.route(
+        (url) => url.pathname.endsWith('/v1/competitions/c1/stages/st1/verdicts'),
+        async (route) => {
+          const body = route.request().postDataJSON();
+          sent.push({ body, key: route.request().headers()['idempotency-key'] });
+          const entry = {
+            id: 'v1',
+            competitionId: 'c1',
+            stageId: 'st1',
+            source: 'manual',
+            points: null,
+            recordedAt: '2026-10-02T18:30:00Z',
+            ...body,
+          };
+          entries = [entry];
+          return route.fulfill({ status: 201, json: entry });
+        },
+      );
+      const write = page.getByRole('button', { name: 'Gönderim yaz', exact: true });
+      await write.focus();
+      await page.keyboard.press('Enter');
+      const drawer = page.getByRole('dialog', { name: 'Gönderimler' });
+      await expect(drawer.getByLabel('Katılımcı')).toBeFocused();
+      await sound(page);
+      await drawer.getByLabel('Katılımcı').selectOption('n2');
+      await drawer.getByLabel('Soru', { exact: true }).selectOption('qD');
+      await drawer.getByRole('button', { name: 'Ret', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      const time = drawer.getByLabel('Gönderim zamanı', { exact: true });
+      await time.focus();
+      await page.keyboard.type('02.10.2026 19:15');
+      await page.keyboard.press('Enter');
+      await expect(drawer.getByText(/^D · Ret · /)).toBeVisible();
+      await expect(drawer.getByLabel('Soru', { exact: true })).toHaveValue('');
+      await sound(page);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].key).toBeTruthy();
+      expect(sent[0].body).toMatchObject({ entrantId: 'n2', itemId: 'qD', verdict: 'rejected' });
+      expect(Date.parse(String(sent[0].body.occurredAt))).not.toBeNaN();
+    });
+  }
+
+  test('puanlama ve soru çekmeceleri telefonda okunur', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await start(page, baseURL!, 'dark');
+    await page.goto('/events/e1/competition');
+    await page.getByRole('button', { name: 'Puanlama', exact: true }).click();
+    const scoring = page.getByRole('dialog', { name: 'Puanlama' });
+    await expect(scoring.getByLabel('Reddedilen deneme başına ceza (dakika)')).toHaveValue('20');
+    await sound(page);
+    await page.keyboard.press('Escape');
+    await expect(scoring).toBeHidden();
+    await page.getByRole('button', { name: 'Soru ekle', exact: true }).click();
+    const question = page.getByRole('dialog', { name: 'Soru ekle' });
+    await expect(question.getByLabel('Kod')).toHaveValue('M');
+    await sound(page);
+  });
+});

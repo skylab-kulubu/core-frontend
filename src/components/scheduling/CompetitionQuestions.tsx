@@ -79,7 +79,7 @@ const toneOf = ({ solved, attempts }: QuestionResult) =>
       ? 'border-destructive/40 bg-destructive/10 text-destructive'
       : 'border-border-subtle text-subtle-foreground';
 
-function ResultIcon({ solved, attempts }: QuestionResult) {
+function ResultIcon({ result: { solved, attempts } }: { result: QuestionResult }) {
   const Icon = solved ? Check : attempts ? X : Minus;
   return <Icon aria-hidden className="size-3.5 shrink-0" />;
 }
@@ -93,7 +93,7 @@ export function QuestionCells({
   penaltyMinutes,
 }: Pick<QuestionScore, 'items'> & { penaltyMinutes: number | null }) {
   return items.length ? (
-    <ul aria-label="Sorular" className="flex flex-wrap gap-1 py-0.5">
+    <ul aria-label="Soru sonuçları" className="flex flex-wrap gap-1 py-0.5">
       {items.map((result) => {
         const text = resultText(result, penaltyMinutes);
         const penalty = questionPenalty(result, penaltyMinutes);
@@ -106,7 +106,7 @@ export function QuestionCells({
             <span className="sr-only">{text}</span>
             <span aria-hidden className="flex items-center justify-between gap-1 text-xs/4">
               <span className="truncate font-semibold">{result.key}</span>
-              <ResultIcon {...result} />
+              <ResultIcon result={result} />
             </span>
             <span
               aria-hidden
@@ -139,7 +139,7 @@ export function QuestionChips({
 }: Pick<QuestionScore, 'items'> & { penaltyMinutes: number | null; className?: string }) {
   const tried = items.filter(({ attempts }) => attempts);
   return tried.length ? (
-    <ul aria-label="Sorular" className={cn('flex flex-wrap gap-1 pt-1', className)}>
+    <ul aria-label="Soru sonuçları" className={cn('flex flex-wrap gap-1 pt-1', className)}>
       {tried.map((result) => (
         <li
           key={result.itemId}
@@ -152,7 +152,7 @@ export function QuestionChips({
           <span aria-hidden className="min-w-0 truncate font-semibold">
             {result.key}
           </span>
-          <ResultIcon {...result} />
+          <ResultIcon result={result} />
           <span aria-hidden>{result.attempts}</span>
         </li>
       ))}
