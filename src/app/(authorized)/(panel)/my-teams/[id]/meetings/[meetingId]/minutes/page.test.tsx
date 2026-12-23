@@ -423,6 +423,15 @@ describe('a manager', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   });
 
+  it('is written for no meeting its series dropped', async () => {
+    api.getMeeting.mockResolvedValue(
+      meeting({ status: 'scheduled', archivedAt: '2026-11-30T10:00:00Z' }),
+    );
+    const page = await open(minutes({ state: 'none', version: 0, notes: '', decisions: [] }));
+    expect(page.getByText('Toplantı iptal edildi; tutanak yazılmaz.')).toBeInTheDocument();
+    expect(page.queryByLabelText('Notlar')).not.toBeInTheDocument();
+  });
+
   it('waits for the meeting to begin', async () => {
     api.getMeeting.mockResolvedValue(
       meeting({

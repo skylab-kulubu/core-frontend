@@ -43,6 +43,7 @@ import {
 } from '@/lib/team-minutes';
 import {
   ATTENDANCE_LABELS,
+  asKnown,
   dateLabel,
   lineName,
   meetingHref,
@@ -150,7 +151,7 @@ export default function MinutesPage() {
           return missing;
         }),
       ]);
-      setMeeting(readMeeting);
+      setMeeting(asKnown(readMeeting));
       setNow(new Date());
       if (typeof readMinutes === 'string') {
         if (holdsTyping(latest.current)) {

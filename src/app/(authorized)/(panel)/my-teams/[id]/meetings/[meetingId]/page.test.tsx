@@ -373,3 +373,30 @@ it('shows no tabs with a core that has no minutes', async () => {
   expect(api.getMinutes).toHaveBeenCalled();
   expect(screen.queryByRole('link', { name: 'Tutanak' })).not.toBeInTheDocument();
 });
+
+it.each([
+  ['a Leader', { manage: true, self: false }],
+  ['a member', { manage: false, self: true }],
+] as const)('shows %s a meeting its series dropped as called off', async (_who, can) => {
+  workspace(can.manage ? 'leader' : 'member', can.manage);
+  api.getMeeting.mockResolvedValue(
+    meeting({ status: 'scheduled', archivedAt: '2026-11-30T10:00:00Z', can }),
+  );
+  api.attendance.mockResolvedValue({ ...ROWS, rows: can.manage ? ROWS.rows : null });
+  render(<MeetingPage />);
+
+  expect(await screen.findByText('İptal edildi')).toBeInTheDocument();
+  expect(screen.queryByText(/Planlandı/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Yoklama sayıları')).not.toBeInTheDocument();
+  for (const name of ['Yoklamayı aç', 'Düzenle', 'Bu tarihi iptal et', 'İptali geri al']) {
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  }
+});
+
+it('lets a Leader take a cancellation back', async () => {
+  workspace('leader', true);
+  api.getMeeting.mockResolvedValue(meeting({ status: 'cancelled' }));
+  api.attendance.mockResolvedValue(ROWS);
+  render(<MeetingPage />);
+  expect(await screen.findByRole('button', { name: 'İptali geri al' })).toBeInTheDocument();
+});

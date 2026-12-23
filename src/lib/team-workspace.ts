@@ -267,6 +267,16 @@ export function meetingProblemMessage(error: unknown, fallback: string): string 
   return coreProblemMessage(error, fallback);
 }
 
+/**
+ * The meeting as its people know it. One its series dropped is archived with the state it had:
+ * it is off like a cancelled one.
+ */
+export function asKnown<T extends Pick<Meeting, 'status' | 'archivedAt'>>(meeting: T): T {
+  return meeting.archivedAt && meeting.status !== 'closed'
+    ? { ...meeting, status: 'cancelled' }
+    : meeting;
+}
+
 /** How the meeting stands, in a few words. */
 export function meetingStateLabel(status: MeetingStatus): string {
   switch (status) {
