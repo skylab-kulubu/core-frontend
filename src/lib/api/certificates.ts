@@ -1,5 +1,8 @@
 import { coreFetch, coreFetchBlob } from './core';
 
+/** What only an Award certificate fills; a participation one prints them empty. */
+export type AwardElementKind = 'awardTitle' | 'competitionName' | 'rank' | 'teamName';
+
 export type CertificateElementKind =
   | 'staticText'
   | 'recipientName'
@@ -8,6 +11,7 @@ export type CertificateElementKind =
   | 'issueDate'
   | 'ownerTeam'
   | 'serial'
+  | AwardElementKind
   | 'verificationQr'
   | 'image'
   | 'shape';
@@ -243,9 +247,12 @@ export type EventCertificateTemplateState = {
 /** Where a new Event template starts: the layout in use now, an empty page, or a choice's id. */
 export type EventTemplateFrom = 'current' | 'blank' | (string & {});
 
+/** What a template is chosen for: `scopeKey` is a team's name or the thing's id. */
+export type CertificateBindingScope = 'club' | 'ownerTeam' | 'event' | 'competition' | 'award';
+
 export type CertificateTemplateBinding = {
   id: string;
-  scope: 'club' | 'ownerTeam' | 'event';
+  scope: CertificateBindingScope;
   scopeKey: string;
   templateId: string;
   updatedAt: string;
@@ -265,7 +272,8 @@ export type CertificateBatch = {
   eventId: string;
   templateVersionId: string;
   templateSource: string;
-  reason: 'finalization' | 'manual' | 'reissue' | 'rescan';
+  /** `award`: of a Competition's published result; its reissues are `reissue` too. */
+  reason: 'finalization' | 'manual' | 'reissue' | 'rescan' | 'award';
   status: 'queued' | 'running' | 'completed' | 'partial' | 'failed' | 'cancelled';
   /** Why a manual issue was given; required below the rule's threshold. */
   justification?: string;
@@ -512,11 +520,11 @@ export const certificatesApi = {
   archiveFont: (id: string) =>
     coreFetch<void>(`/v1/certificate-fonts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   bindings: () => coreFetch<CertificateTemplateBinding[]>('/v1/certificate-template-bindings'),
-  setBinding: (body: {
-    scope: 'club' | 'ownerTeam' | 'event';
-    scopeKey: string;
-    templateId: string;
-  }) =>
+  /**
+   * For an Award or a Competition the template needs an `awardTitle` layer (400
+   * `template_award_title_missing`).
+   */
+  setBinding: (body: { scope: CertificateBindingScope; scopeKey: string; templateId: string }) =>
     coreFetch<CertificateTemplateBinding>('/v1/certificate-template-bindings', {
       method: 'PUT',
       body: JSON.stringify(body),
@@ -573,6 +581,11 @@ export const certificatesApi = {
   reissue: (serial: string) =>
     coreFetch<CertificateBatch>(`/v1/certificates/${encodeURIComponent(serial)}/reissue`, {
       method: 'POST',
+    }),
+  /** With its jobs; the lists leave them out. */
+  batch: (id: string) =>
+    coreFetch<CertificateBatch>(`/v1/certificate-batches/${encodeURIComponent(id)}`, {
+      cache: 'no-store',
     }),
   /** One certificate's mail again; 409 for a revoked one. */
   resendMail: (serial: string) =>

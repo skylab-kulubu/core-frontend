@@ -122,6 +122,7 @@ const batchReasonLabel: Record<CertificateBatch['reason'], string> = {
   manual: 'Elle verme',
   reissue: 'Yeniden verme',
   rescan: 'Yeniden tarama',
+  award: 'Derece sertifikası',
 };
 
 /** Batches with failed jobs, newest first: what "Yeniden dene" can act on. */

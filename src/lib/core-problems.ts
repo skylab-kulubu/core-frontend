@@ -238,8 +238,10 @@ const CODE_MESSAGES: Record<string, string> = {
   template_from_invalid: 'Başlangıç şablonu geçersiz; listeden yeniden seç.',
   template_id_required: 'Şablon seç.',
   template_binding_invalid: 'Bu şablon burada kullanılamaz; başka bir şablon seç.',
-  binding_scope_invalid: 'Şablon yalnız etkinliğe, ekibe ya da kulübe atanır.',
-  binding_scope_key_invalid: 'Şablonun atanacağı ekip ya da etkinlik geçersiz; yeniden seç.',
+  template_award_title_missing:
+    'Bu şablonda "Ödül adı" katmanı yok. Şablona ekleyip yayınla ya da başka bir şablon seç.',
+  binding_scope_invalid: 'Şablon buraya atanamaz; sayfayı yenileyip yeniden dene.',
+  binding_scope_key_invalid: 'Şablonun atanacağı yer geçersiz; sayfayı yenileyip yeniden seç.',
   // Competitions and competitors (core docs/problem-codes.md); a board words its own refusals
   competition_status: 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.',
   competition_conflict: 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.',
@@ -266,6 +268,7 @@ const CODE_MESSAGES: Record<string, string> = {
   staff_not_found: 'Bu kişi artık görevli değil; sayfayı yenile.',
   award_not_found: 'Ödül silinmiş ya da arşivlenmiş; sayfayı yenile.',
   award_published: 'Ödül ilan edilmiş bir sonuçta var; silinmez, arşivle.',
+  award_not_granted: 'Son ilan edilen sürüm bu ödülü bu kişiye vermiyor; sertifika verilmez.',
   result_outdated: 'Bu arada yeni bir sürüm ilan edilmiş; sayfayı yenileyip yeniden dene.',
   // Series: the standing tables of a Team's Competitions
   series_owner_mismatch:
