@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, MenuItem, cn, useToast, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
-import { EyeOff } from 'lucide-react';
+import { Award as AwardIcon, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { Drawer } from '@/components/chrome/Drawer';
@@ -21,6 +21,7 @@ import {
   useRead,
   when,
 } from '@/components/scheduling/CompetitionAdjustments';
+import { awardsApi, type Award } from '@/lib/api/competition-awards';
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
@@ -74,6 +75,26 @@ export function MemberNames({
   ) : null;
 }
 
+/** The names a line has room for, and how many are left. */
+export function namedList(names: string[], one: string): string {
+  const rest = names.length - NAMED;
+  const said = names.slice(0, NAMED).join(', ');
+  return rest > 0 ? `${said} ve ${rest} ${one} daha` : said;
+}
+
+/** Under a name of the result: every award it gets with this version. */
+function RowAwards({ awards = [] }: Pick<ResultRow, 'awards'>) {
+  return awards.length ? (
+    <span className="text-foreground mt-0.5 flex items-start gap-1 text-xs/4">
+      <AwardIcon className="text-warning mt-px size-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0 break-words">
+        <span className="sr-only">Ödül: </span>
+        {awards.map((award) => award.title).join(', ')}
+      </span>
+    </span>
+  ) : null;
+}
+
 const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
   {
     id: 'rank',
@@ -95,6 +116,7 @@ const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
           {row.displayName}
         </span>
         <MemberNames members={row.members} />
+        <RowAwards awards={row.awards} />
       </span>
     ),
   },
@@ -152,28 +174,34 @@ function publishProblem(err: unknown): string {
 }
 
 /** What the organizer should know of the result before it is published. */
-function previewNotes(preview: ResultPreview, competition: Competition, nameOf: NameOf): string[] {
-  const { one } = entrantWords(competition.entrantMode);
+function previewNotes(
+  preview: ResultPreview,
+  competition: Competition,
+  nameOf: NameOf,
+  awards: Award[],
+): string[] {
+  const { one, of } = entrantWords(competition.entrantMode);
   const people = (code: string) => {
     const ids = preview.warnings.find((warning) => warning.code === code)?.entrantIds ?? [];
-    const names = ids.slice(0, NAMED).map(nameOf).join(', ');
-    const rest = ids.length - NAMED;
-    return ids.length
-      ? { count: ids.length, names: rest > 0 ? `${names} ve ${rest} ${one} daha` : names }
-      : null;
+    return ids.length ? { count: ids.length, names: namedList(ids.map(nameOf), one) } : null;
   };
   if (preview.nothingToPublish)
     return [
       preview.version > 1
         ? competition.entrantMode === 'individual'
-          ? 'Son ilandan beri sıra, puan ve adlar değişmedi.'
-          : 'Son ilandan beri sıra, puan, adlar ve takım üyeleri değişmedi.'
+          ? 'Son ilandan beri sıra, puan, ödüller ve adlar değişmedi.'
+          : 'Son ilandan beri sıra, puan, ödüller, adlar ve takım üyeleri değişmedi.'
         : 'Puanı olan kimse yok; ilan edilecek sonuç oluşmadı.',
     ];
   const unscored = people('unscored_entrants');
   const shared = people('shared_ranks');
   const small = people('team_too_small');
   const large = people('team_too_large');
+  const bare = people('ranks_without_award');
+  const outside = people('recipients_not_in_result');
+  const organizers = people('organizer_awards');
+  const unwon = unwonAwards(preview);
+  const unwonTitles = awards.filter((award) => unwon.includes(award.id)).map(({ title }) => title);
   return [
     competition.status === 'running' ? 'İlan edilince yarışma kapanır.' : '',
     preview.rows.length ? '' : 'Sıralamada kimse yok; boş sonuç ilan edilir.',
@@ -185,8 +213,22 @@ function previewNotes(preview: ResultPreview, competition: Competition, nameOf: 
     large
       ? `Üyesi ${competition.teamMax} kişiden çok olan ${large.count} takım var: ${large.names}.`
       : '',
+    bare ? `${bare.count} ${of} derecesine ödül tanımlı değil: ${bare.names}.` : '',
+    unwon.length
+      ? `${unwon.length} ödülü alan yok${unwonTitles.length ? `: ${namedList(unwonTitles, 'ödül')}` : ''}.`
+      : '',
+    outside
+      ? `Elle ödül verilen ${outside.count} ${one} sonuçta yok, ödülü ilan edilmez: ${outside.names}.`
+      : '',
+    organizers
+      ? `Ödül alan ${organizers.count} ${one} yarışmanın düzenlenmesinde görev aldı: ${organizers.names}.`
+      : '',
   ].filter(Boolean);
 }
+
+/** The Awards nobody in the result gets; core names them by id. */
+const unwonAwards = (preview: ResultPreview) =>
+  preview.warnings.find((warning) => warning.code === 'awards_without_entrant')?.awardIds ?? [];
 
 type NameOf = (entrantId: string) => string;
 
@@ -234,6 +276,9 @@ export function PublishDrawer({
   const preview = fresh || saving ? found : null;
   const again = (preview?.version ?? (competition.latestResult ? 2 : 1)) > 1;
   const ready = preview !== null && !preview.nothingToPublish && publishable(competition);
+  const loadAwards = useCallback(() => awardsApi.list(id), [id]);
+  const unwon = preview !== null && unwonAwards(preview).length > 0;
+  const awards = useRead<Award[]>(loadAwards, open && unwon, preview);
 
   async function send() {
     if (sending.current || !ready || !preview) return;
@@ -277,7 +322,7 @@ export function PublishDrawer({
     }
   }
 
-  const notes = preview ? previewNotes(preview, competition, nameOf) : [];
+  const notes = preview ? previewNotes(preview, competition, nameOf, awards.found ?? []) : [];
   const words = entrantWords(competition.entrantMode);
   return (
     <Drawer

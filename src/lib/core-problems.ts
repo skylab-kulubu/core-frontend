@@ -251,6 +251,9 @@ const CODE_MESSAGES: Record<string, string> = {
   entrants_exist: 'Yarışmaya katılımcı eklenmiş; katılım biçimi artık değişmez.',
   team_name_taken: 'Bu yarışmada aynı adda bir takım var; başka bir ad yaz.',
   team_import_refused: 'Listede hatalı satırlar var; hiçbir takım eklenmedi.',
+  award_not_found: 'Ödül silinmiş ya da arşivlenmiş; sayfayı yenile.',
+  award_published: 'Ödül ilan edilmiş bir sonuçta var; silinmez, arşivle.',
+  result_outdated: 'Bu arada yeni bir sürüm ilan edilmiş; sayfayı yenileyip yeniden dene.',
   // Series: the standing tables of a Team's Competitions
   series_owner_mismatch:
     'Bu etkinlik serinin ekibinin ya da alt ekiplerinin değil; başka bir seri seç.',
@@ -663,6 +666,14 @@ const COMPETITION_REASONS: Record<string, string> = {
   rank_points_invalid: 'En az bir, en çok 100 sıra puanı yaz; hiçbiri eksi olamaz.',
   too_many_score_presets: 'En çok 20 hazır puan olabilir.',
   too_many_periods: 'Bir seride en çok 100 dönem olabilir.',
+  award_title_required: 'Ödülün adını yaz.',
+  award_title_too_long: 'Ödülün adı en çok 200 karakter olabilir.',
+  award_kind_invalid: 'Ödülün türü geçersiz; sayfayı yenileyip tekrar dene.',
+  award_ranks_invalid:
+    'Dereceleri 1 ile 10000 arasında yaz; son derece ilk dereceden küçük olamaz.',
+  award_position_invalid: 'Ödüllerin sırası bu arada değişti; sayfayı yenile.',
+  award_not_manual: 'Bu ödül dereceye göre verilir; elle verilmez.',
+  too_many_awards: 'Bir yarışmada arşivdekilerle en çok 100 ödül olabilir.',
   period_dates_invalid: 'İlk ve son günü yaz; son gün ilk günden önce olamaz.',
   period_overlap: 'Günleri başka bir dönemle çakışıyor.',
   period_slug_taken: 'Bu ad başka bir dönemin adıyla aynı adresi verir; adı değiştir.',

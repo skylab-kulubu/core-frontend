@@ -75,6 +75,7 @@ import {
   namesOf,
   type AdjustTarget,
 } from '@/components/scheduling/CompetitionAdjustments';
+import { CompetitionAwards } from '@/components/scheduling/CompetitionAwards';
 import { CandidateList, useCandidates } from '@/components/scheduling/CompetitionCandidates';
 import {
   EntrantsOut,
@@ -1097,8 +1098,8 @@ export function CompetitionBoard({
               // Also when a person changed the name on their own profile
               <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
                 {takesTeams
-                  ? 'Sıra, puan, adlar ya da takım üyeleri değişti.'
-                  : 'Sıra, puan ya da adlar değişti.'}
+                  ? 'Sıra, puan, ödüller, adlar ya da takım üyeleri değişti.'
+                  : 'Sıra, puan, ödüller ya da adlar değişti.'}
               </p>
             ) : null}
             {current.description ? (
@@ -1306,6 +1307,16 @@ export function CompetitionBoard({
               canManage={canManage}
               onSaved={replaceCompetition}
               onStale={refresh}
+            />
+          ) : null}
+          {withResults ? (
+            <CompetitionAwards
+              key={`odul-${current.id}`}
+              competition={current}
+              board={board}
+              canManage={canManage}
+              nameOf={nameOf}
+              onChanged={refresh}
             />
           ) : null}
           {history ? (
