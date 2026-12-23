@@ -286,7 +286,7 @@ test.describe('Soru bazlı yarışma', () => {
       await expect(drawer.getByLabel('Katılımcı')).toBeFocused();
       await sound(page);
       await drawer.getByLabel('Katılımcı').selectOption('n2');
-      await drawer.getByLabel('Soru', { exact: true }).selectOption('qD');
+      await drawer.getByRole('combobox', { name: 'Soru' }).selectOption('qD');
       await drawer.getByRole('button', { name: 'Ret', exact: true }).focus();
       await page.keyboard.press('Enter');
       const time = drawer.getByLabel('Gönderim zamanı', { exact: true });
@@ -294,7 +294,7 @@ test.describe('Soru bazlı yarışma', () => {
       await page.keyboard.type('02.10.2026 19:15');
       await page.keyboard.press('Enter');
       await expect(drawer.getByText(/^D · Ret · /)).toBeVisible();
-      await expect(drawer.getByLabel('Soru', { exact: true })).toHaveValue('');
+      await expect(drawer.getByRole('combobox', { name: 'Soru' })).toHaveValue('');
       await sound(page);
       expect(sent).toHaveLength(1);
       expect(sent[0].key).toBeTruthy();
