@@ -2,6 +2,7 @@ import { emptyEventForm, type EventFormState } from '@/components/scheduling/Eve
 import type { CoreEvent } from '@/lib/api/events';
 import { toDatetimeLocal } from '@/lib/datetime-local';
 import { pointOf, pointPatch } from '@/lib/event-location';
+import { personStorage } from '@/lib/person-storage';
 import {
   APPLY_SLOT_KEY,
   FEEDBACK_SLOT_KEY,
@@ -16,6 +17,11 @@ import {
 } from '@/lib/event-forms';
 
 export const EVENT_DRAFT_PREFIX = 'superadmin:eventDraft';
+
+/** Where a person's drafts are kept in the tab; every read and write takes it as its storage. */
+export const eventDraftStorage = (person: string | undefined) =>
+  personStorage(`${EVENT_DRAFT_PREFIX}:`, person);
+
 export const EVENT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type EventDraftStorage = {
