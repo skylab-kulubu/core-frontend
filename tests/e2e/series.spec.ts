@@ -415,6 +415,15 @@ test.describe('Seriler', () => {
     await page.goto('/series');
     await expect(page.getByRole('link', { name: 'Algoritma Geceleri Ligi' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Seri ekle' })).toHaveCount(0);
+
+    await page.goto('/events/e1/competition');
+    await competitionMenu(page).click();
+    await expect(page.getByRole('menuitem', { name: 'Seriye bağlı yarışma aç…' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Arşivle…' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'Seriye bağla…' }).click();
+    await expect(page.getByRole('dialog', { name: 'Seriye bağla' })).toContainText(
+      '"Algoritma Geceleri Ligi" tablosuna hemen girer.',
+    );
   });
 
   test('serisi olmayan core: menüde, sayfada ve yarışmada iz yok', async ({ page, baseURL }) => {
