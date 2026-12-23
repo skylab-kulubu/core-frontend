@@ -21,6 +21,7 @@ import {
 } from '@/components/workspace/AttendanceScreen';
 import { CheckInForm } from '@/components/workspace/CheckInForm';
 import { MeetingDrawer } from '@/components/workspace/MeetingForms';
+import { MeetingTabs, useHasMinutes } from '@/components/workspace/MeetingTabs';
 import {
   LeaveForTeamPage,
   WorkspaceSummaryNotice,
@@ -172,6 +173,7 @@ export default function MeetingPage() {
     return () => clearInterval(timer);
   }, [open, readsRows, load]);
 
+  const hasMinutes = useHasMinutes(teamId, meetingId);
   const code = useMeetingCode(teamId, meetingId, open && manages);
   useChromeCrumbName(meetingHref(teamId, meetingId), meeting?.title);
 
@@ -336,6 +338,7 @@ export default function MeetingPage() {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <WorkspaceSummaryNotice workspace={workspace} />
+      {hasMinutes ? <MeetingTabs teamId={teamId} meetingId={meetingId} active="meeting" /> : null}
       {manages ? (
         <CommandBar label="Toplantı komutları">
           {meeting.status === 'scheduled' ? (

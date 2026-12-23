@@ -59,6 +59,8 @@ export type CoreEvent = {
    */
   attendanceWelcomeMail?: boolean;
   attendanceRecordedMail?: boolean;
+  /** The day's summary after its last session, on unless off. Absent before core sends it. */
+  attendanceSummaryMail?: boolean;
   /**
    * The organizer's note for whoever enters (Wi-Fi, the room), sent in the welcome mail alone:
    * only to who may edit the event, `""` for none; absent otherwise and before core's door mails.
@@ -242,6 +244,7 @@ export type EventBody = {
   /** Left out: core's default (on). */
   attendanceWelcomeMail?: boolean;
   attendanceRecordedMail?: boolean;
+  attendanceSummaryMail?: boolean;
   attendeeNote?: string;
   ticketNote?: string;
   /** Left out: core's default (on). */
@@ -301,6 +304,7 @@ export type EventPatch = {
   /** Take no `null` (400). */
   attendanceWelcomeMail?: boolean;
   attendanceRecordedMail?: boolean;
+  attendanceSummaryMail?: boolean;
   /** `""` or `null` clears it. */
   attendeeNote?: string | null;
   /** `""` or `null` clears it. */

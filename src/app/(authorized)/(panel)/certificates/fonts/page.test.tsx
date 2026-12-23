@@ -4,7 +4,7 @@ import React from 'react';
 import CertificateFontsPage from '@/app/(authorized)/(panel)/certificates/fonts/page';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { certificatesApi } from '@/lib/api/certificates';
-import { ProblemError } from '@/lib/api/core';
+import { problemFromResponse, ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
 import { teamsApi } from '@/lib/api/teams';
 
@@ -208,11 +208,14 @@ describe('Certificate fonts: upload', () => {
     ['font_exists', 409, 'Bu ekipte bu aile, kalınlık ve stilde bir yazı tipi zaten var.'],
     ['pdf_tools_unavailable', 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
     ['busy', 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
-    ['', 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
+    [undefined, 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
+    ['service_unavailable', 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
+    ['account_check_unavailable', 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
+    ['groups_unavailable', 503, 'Yazı tipi şu an denetlenemiyor; biraz sonra tekrar dene.'],
   ])('says %s in a short Turkish line', async (code, status, text) => {
     const user = userEvent.setup();
     (certificatesApi.createFont as jest.Mock).mockRejectedValue(
-      new ProblemError(status, 'Refused', { code, fields: { fontId: 'f-club' } }),
+      problemFromResponse(status, JSON.stringify({ title: 'Refused', code, fontId: 'f-club' })),
     );
     render(<CertificateFontsPage />);
     const panel = await openUpload(user);

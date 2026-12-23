@@ -50,6 +50,38 @@ describe('upstreamFor: core', () => {
     });
   });
 
+  it.each([
+    ['GET', '/v1/workspaces/g1/minutes', '?q=%C3%A7%C3%B6z%C3%BCm&season=s1'],
+    ['GET', '/v1/workspaces/g1/meetings/m1/minutes', ''],
+    ['PUT', '/v1/workspaces/g1/meetings/m1/minutes', ''],
+    ['POST', '/v1/workspaces/g1/meetings/m1/minutes/publish', ''],
+    ['POST', '/v1/workspaces/g1/meetings/m1/minutes/action-items', ''],
+  ])('passes the minutes’ %s %s on', (method, path, search) => {
+    expect(upstreamFor(method, `/api/bff/core${path}`, search, CORE)).toEqual({
+      api: 'core',
+      url: `${CORE}${path}${search}`,
+    });
+  });
+
+  it.each([
+    ['GET', '/v1/workspaces/g1/polls', '?archived=true'],
+    ['POST', '/v1/workspaces/g1/polls', ''],
+    ['GET', '/v1/workspaces/g1/polls/p1', ''],
+    ['PATCH', '/v1/workspaces/g1/polls/p1', ''],
+    ['POST', '/v1/workspaces/g1/polls/p1/close', ''],
+    ['POST', '/v1/workspaces/g1/polls/p1/archive', ''],
+    ['POST', '/v1/workspaces/g1/polls/p1/restore', ''],
+    ['PUT', '/v1/workspaces/g1/polls/p1/vote', ''],
+    ['POST', '/v1/workspaces/g1/polls/p1/options', ''],
+    ['DELETE', '/v1/workspaces/g1/polls/p1/options/o1', ''],
+    ['POST', '/v1/workspaces/g1/polls/p1/options/o1/to-task', ''],
+  ])('passes a poll’s %s %s on', (method, path, search) => {
+    expect(upstreamFor(method, `/api/bff/core${path}`, search, CORE)).toEqual({
+      api: 'core',
+      url: `${CORE}${path}${search}`,
+    });
+  });
+
   it('builds on a base with a path of its own (local development through /sandbox-api)', () => {
     expect(
       upstreamFor('GET', '/api/bff/core/v1/events', '', 'http://localhost:3000/sandbox-api'),
@@ -149,9 +181,12 @@ describe('upstreamFor: skynotify', () => {
     ['GET', '/v1/me/team_audiences'],
     ['GET', '/v1/mail_tasks'],
     ['POST', '/v1/mail_tasks'],
+    ['GET', '/v1/mail_tasks.csv'],
     ['POST', '/v1/mail_tasks/single'],
     ['POST', '/v1/mail_tasks/form-source'],
     ['POST', '/v1/mail_tasks/skip-count'],
+    ['POST', '/v1/mail_tasks/scheduled/list'],
+    ['POST', '/v1/mail_tasks/scheduled/single'],
     ['GET', '/v1/mail_tasks/summary'],
     ['GET', '/v1/mail_tasks/tracking-mode'],
     ['GET', `/v1/mail_tasks/${ID}`],
@@ -159,6 +194,7 @@ describe('upstreamFor: skynotify', () => {
     ['GET', `/v1/mail_tasks/${ID}/content-views`],
     ['GET', `/v1/mail_tasks/${ID}/tracking`],
     ['GET', `/v1/mail_tasks/${ID}/tracking/recipients`],
+    ['GET', `/v1/mail_tasks/${ID}/recipients.csv`],
     ['GET', `/v1/mail_tasks/${ID}/queue`],
     ['GET', `/v1/mail_tasks/${ID}/queue/${OTHER}`],
     ['GET', `/v1/mail_tasks/${ID}/queue/${OTHER}/content`],
@@ -166,6 +202,7 @@ describe('upstreamFor: skynotify', () => {
     ['POST', `/v1/mail_tasks/${ID}/resume`],
     ['POST', `/v1/mail_tasks/${ID}/cancel`],
     ['POST', `/v1/mail_tasks/${ID}/retry-failed`],
+    ['PATCH', `/v1/mail_tasks/${ID}/schedule`],
     ['GET', `/v1/mail_queue/${ID}`],
     ['GET', '/v1/recipients/history'],
     ['GET', `/v1/form_mail_sources/${ID}`],
@@ -202,6 +239,11 @@ describe('upstreamFor: skynotify', () => {
     ['POST', `/v1/templates/${ID}/versions/${OTHER}/restore`],
     ['POST', `/v1/templates/${ID}/versions/${OTHER}/discard`],
     ['GET', '/v1/notification_types'],
+    ['GET', '/v1/notification_types/event.reminder-day'],
+    ['PATCH', '/v1/notification_types/event.reminder-day'],
+    ['GET', '/v1/notification_types/event.reminder-day/revisions'],
+    ['POST', '/v1/notification_types/event.reminder-day/revisions/12/restore'],
+    ['POST', '/v1/notification_types/event.reminder-day/inbox/preview'],
     ['GET', '/v1/mailing_lists'],
     ['POST', '/v1/mailing_lists'],
     ['GET', `/v1/mailing_lists/${ID}`],
@@ -212,6 +254,7 @@ describe('upstreamFor: skynotify', () => {
     ['POST', `/v1/mailing_lists/${ID}/recipients`],
     ['DELETE', `/v1/mailing_lists/${ID}/recipients/${OTHER}`],
     ['GET', '/v1/suppressions'],
+    ['GET', '/v1/suppressions.csv'],
     ['GET', '/v1/suppressions/bounces'],
     ['GET', '/v1/suppressions/soft-bounces'],
     ['GET', '/v1/suppressions/reactivations'],
@@ -257,6 +300,14 @@ describe('upstreamFor: skynotify', () => {
     ['GET', '/v1/Mail_Tasks'],
     ['GET', '/v1/%6Dail_tasks'],
     ['GET', '/v1/mail_tasks/1'],
+    ['GET', '/v1/mail_tasksxcsv'],
+    ['GET', '/v1/mail_tasks.json'],
+    ['GET', '/v1/mail_tasks/1/recipients.csv'],
+    ['POST', '/v1/mail_tasks/scheduled'],
+    ['PATCH', '/v1/mail_tasks/1/schedule'],
+    ['GET', '/v1/templates.csv'],
+    ['POST', '/v1/notification_types/event.reminder-day/revisions/0/restore'],
+    ['GET', '/v1/notification_types/event.reminder-day/revisions/1'],
     ['GET', `/v1/mail_tasks/${ID};x`],
     ['GET', `/v1/mail_tasks/${ID}/queue/${OTHER}/content/x`],
     ['GET', '/v1/templates/by-key/Free Basic'.replace(' ', '%20')],
@@ -291,7 +342,11 @@ describe('upstreamFor: skynotify', () => {
     ['DELETE', '/v1/mail_tasks', ['GET', 'HEAD', 'POST']],
     ['PATCH', `/v1/templates/${ID}`, ['GET', 'HEAD', 'DELETE']],
     ['PUT', '/v1/templates/by-key/free.basic', ['GET', 'HEAD']],
+    ['PUT', '/v1/notification_types/event.reminder-day', ['GET', 'HEAD', 'PATCH']],
+    ['POST', '/v1/mail_tasks.csv', ['GET', 'HEAD']],
     ['GET', `/v1/mail_tasks/${ID}/cancel`, ['POST']],
+    ['GET', '/v1/mail_tasks/scheduled/list', ['POST']],
+    ['POST', `/v1/mail_tasks/${ID}/schedule`, ['PATCH']],
     ['POST', '/v1/me/access', ['GET', 'HEAD']],
   ])('refuses %s %s: the path takes other methods', (method, path, allow) => {
     expect(upstreamFor(method, at(path), '', CORE)).toEqual({ refused: 405, allow });

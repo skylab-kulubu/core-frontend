@@ -7,7 +7,7 @@ import { useModuleHost } from '@/lib/modules/host';
 import { reloadPage, useModuleParts } from '@/lib/modules/parts';
 import { moduleAt, type PanelModule } from '@/lib/modules/registry';
 import type { ShellAnswer } from '@/lib/shell-apps';
-import { forgetShellApps, onShellAnswer, readShellApps } from '@/lib/use-shell-apps';
+import { followShellApps, forgetShellApps, readShellApps } from '@/lib/use-shell-apps';
 import { ModulePageFailed } from './ModuleStates';
 import { useFocusAfterRetry, type FocusAfterRetry } from './use-focus-after-retry';
 
@@ -43,10 +43,10 @@ export function ModulePlace({ prefix, known }: { prefix: string; known?: PanelMo
     };
   }, [known, id, prefix, attempt]);
 
-  // The sidebar goes on asking (useShellApps): the answer it gets opens the page too
+  // Asked on with the sidebar, which stops at a whole answer: this read may have failed after one
   useEffect(() => {
     if (asked !== 'unanswered') return;
-    return onShellAnswer(id, (answer) => {
+    return followShellApps(id, (answer) => {
       const found = foundIn(answer, prefix);
       if (found === 'unanswered') return;
       const show = () => setAsked(found);
@@ -62,8 +62,13 @@ export function ModulePlace({ prefix, known }: { prefix: string; known?: PanelMo
   }, []);
 
   if (asked === 'missing') notFound();
+  // A page that fits the screen (skylcn-ui's AppShellFill) takes the shell's height through here
   return (
-    <div ref={place} tabIndex={-1} className="outline-hidden">
+    <div
+      ref={place}
+      tabIndex={-1}
+      className="outline-hidden md:has-data-[slot=app-shell-fill]:h-full"
+    >
       {asked === 'asking' ? (
         <PageSkeleton />
       ) : asked === 'unanswered' ? (

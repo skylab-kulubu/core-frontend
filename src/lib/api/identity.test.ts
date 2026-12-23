@@ -98,3 +98,32 @@ describe('identity Team structure calls (ekip yetki devri 11)', () => {
     ]);
   });
 });
+
+describe('identity Team profile calls', () => {
+  const realFetch = global.fetch;
+  afterAll(() => {
+    global.fetch = realFetch;
+  });
+
+  it('sends only the fields given, null to empty one', async () => {
+    const fetchMock = jest.fn(async () => Response.json({}));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await identityApi.setTeamProfile('g 1', { displayNameTr: 'Web', logoMediaId: null });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [RequestInfo, RequestInit];
+    expect(coreCallUrl(url).pathname).toBe('/v1/groups/g%201/profile');
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(String(init.body))).toEqual({ displayNameTr: 'Web', logoMediaId: null });
+  });
+
+  it.each([
+    [405, true],
+    [404, false],
+    [403, false],
+    [503, false],
+  ])('reads a %s on the route as there: %s', async (status, there) => {
+    global.fetch = jest.fn(async () =>
+      Response.json({ title: 'x', status }, { status }),
+    ) as unknown as typeof fetch;
+    await expect(identityApi.hasTeamProfile('g1')).resolves.toBe(there);
+  });
+});

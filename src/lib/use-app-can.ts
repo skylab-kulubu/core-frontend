@@ -155,13 +155,21 @@ export function leaderTeamsOf(state: CapabilitiesState, groups: readonly string[
  * Whether core sends the door's mails now (capabilities `features`): `false`
  * only when core's answer says so. Until it arrives, when it cannot be read
  * and from an older core without `features`, the Event's switches are offered
- * as before.
+ * as before. `hasSummary`: this core knows the day's summary (it says whether
+ * it goes); a new event offers its switch only then.
  */
-export function useAttendanceMailOn(): { welcome: boolean; recorded: boolean } {
+export function useAttendanceMailOn(): {
+  welcome: boolean;
+  recorded: boolean;
+  summary: boolean;
+  hasSummary: boolean;
+} {
   const state = useCapabilities();
   const features = state.status === 'ready' ? state.data.features : undefined;
   return {
     welcome: features?.attendanceWelcomeMail !== false,
     recorded: features?.attendanceRecordedMail !== false,
+    summary: features?.attendanceSummaryMail !== false,
+    hasSummary: features?.attendanceSummaryMail !== undefined,
   };
 }

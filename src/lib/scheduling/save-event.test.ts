@@ -512,6 +512,11 @@ describe('the door’s mode and mails', () => {
     expect(eventPatchFromForm({ ...loaded, attendanceRecordedMail: false }, loaded)).toEqual({
       attendanceRecordedMail: false,
     });
+    const summary = formStateFromEvent({ ...savedEvent, attendanceSummaryMail: true });
+    expect(eventPatchFromForm(summary, summary)).toEqual({});
+    expect(eventPatchFromForm({ ...summary, attendanceSummaryMail: false }, summary)).toEqual({
+      attendanceSummaryMail: false,
+    });
   });
 
   it('leaves them to core on an older Event and on a new one not touched', () => {
@@ -519,6 +524,7 @@ describe('the door’s mode and mails', () => {
     const patch = eventPatchFromForm(older);
     expect(patch).not.toHaveProperty('entryMode');
     expect(patch).not.toHaveProperty('attendanceWelcomeMail');
+    expect(patch).not.toHaveProperty('attendanceSummaryMail');
     expect(eventBodyFromForm(older)).not.toHaveProperty('attendanceRecordedMail');
   });
 });
@@ -560,6 +566,12 @@ describe('a new event’s door mails', () => {
     const fresh = emptyEventForm('GECEKODU');
     expect(fresh.attendanceWelcomeMail).toBe(true);
     expect(eventBodyFromForm(fresh)).not.toHaveProperty('attendanceWelcomeMail');
+    expect(eventBodyFromForm({ ...fresh, attendanceSummaryMail: true })).not.toHaveProperty(
+      'attendanceSummaryMail',
+    );
+    expect(eventBodyFromForm({ ...fresh, attendanceSummaryMail: false })).toMatchObject({
+      attendanceSummaryMail: false,
+    });
     expect(eventBodyFromForm({ ...fresh, attendanceRecordedMail: false })).toMatchObject({
       attendanceRecordedMail: false,
     });

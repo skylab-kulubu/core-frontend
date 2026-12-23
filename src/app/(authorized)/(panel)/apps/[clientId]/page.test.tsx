@@ -123,6 +123,16 @@ beforeEach(() => {
 });
 
 describe('SkyNotify · Kullanıcılar ve gruplar', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('leaves Atayan out where the names would have no room beside it', async () => {
+    writer();
+    render(<AppAssignmentsPage />);
+    expect(await screen.findByText('Web Lab')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Atayan' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Yusuf A')).not.toBeInTheDocument();
+  });
+
   it('finds an assignment by the role name it shows, not only by its key', async () => {
     writer();
     at('bolum=atamalar&q=şablon');
@@ -134,6 +144,10 @@ describe('SkyNotify · Kullanıcılar ve gruplar', () => {
 
   it('lists Groups and people, the code’s rows locked with the reason written, and filters to people', async () => {
     writer();
+    const wide = window.matchMedia('');
+    jest
+      .spyOn(window, 'matchMedia')
+      .mockImplementation((media) => ({ ...wide, media, matches: media === '(min-width: 90rem)' }));
     const user = userEvent.setup();
     render(<AppAssignmentsPage />);
     expect(await screen.findByText('Web Lab')).toBeInTheDocument();

@@ -63,6 +63,34 @@ function GroupSettings({
 describe('SettingsPage', () => {
   beforeEach(() => push.mockClear());
 
+  it('waits for an upload before Kaydet, and asks before leaving meanwhile', async () => {
+    const pointer = userEvent.setup();
+    const onSave = jest.fn();
+    const page = (uploading: boolean, dirty: boolean) => (
+      <SettingsPage dirty={dirty} uploading={uploading} onSave={onSave} onDiscard={jest.fn()}>
+        <SettingsSection title="Ad">
+          <input aria-label="Görünen ad" />
+          <Link href="/groups">Gruplar</Link>
+        </SettingsSection>
+      </SettingsPage>
+    );
+    const { rerender } = render(page(true, false));
+    expect(screen.getByText('Dosya yükleniyor…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Vazgeç' })).toBeDisabled();
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    await pointer.click(screen.getByRole('link', { name: 'Gruplar' }));
+    expect(await screen.findByText('Kaydedilmemiş değişiklikler silinsin mi?')).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    await pointer.keyboard('{Escape}');
+
+    rerender(page(false, true));
+    await pointer.click(await screen.findByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  });
+
   it('names its cards and shows the save bar only once something changed', async () => {
     const pointer = userEvent.setup();
     render(<GroupSettings save={jest.fn().mockResolvedValue(undefined)} />);

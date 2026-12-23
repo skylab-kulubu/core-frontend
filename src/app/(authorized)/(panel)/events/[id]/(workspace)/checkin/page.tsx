@@ -1,11 +1,12 @@
 'use client';
 
 import { buttonVariants, cn } from '@skylab-kulubu/skylcn-ui';
-import { DoorOpen, QrCode } from 'lucide-react';
+import { DoorOpen, MonitorPlay, QrCode } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Forbidden } from '@/components/chrome/PageState';
 import { StateCard } from '@/components/chrome/StateCard';
+import { useAttendanceDisplays } from '@/components/scheduling/AttendanceDisplays';
 import { DoorStaffStatsCard } from '@/components/scheduling/DoorStaffStatsCard';
 import { DoorStaffField, EntryModeField } from '@/components/scheduling/EventEditor';
 import { useEditsDoorStaff, useEventWorkspace } from '@/components/scheduling/EventWorkspace';
@@ -16,6 +17,7 @@ import {
 import { SessionQrDrawer, sessionForQr } from '@/components/scheduling/SessionQrDrawer';
 import { VenueEntrySummaryCard } from '@/components/scheduling/VenueEntrySummaryCard';
 import type { EventSession } from '@/lib/api/sessions';
+import { displayCreateBlock } from '@/lib/attendance-displays';
 import { EVENT_CARDS, eventDoorHref } from '@/lib/event-workspace';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -26,21 +28,31 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
  * and how many came into the venue each day.
  */
 export default function EventCheckinPage() {
-  const { event, days, sessions, canDesk, canMutate, canTickets, editor } = useEventWorkspace();
+  const { event, days, sessions, canDesk, canDoor, canMutate, canTickets, editor } =
+    useEventWorkspace();
   const editsDoorStaff = useEditsDoorStaff();
   const [qrSession, setQrSession] = useState<EventSession | null>(null);
   const qrTarget = sessionForQr(sessions);
+  const displays = useAttendanceDisplays({
+    eventId: event.id,
+    sessions,
+    canRead: canDoor || canTickets,
+    canWrite: canDoor,
+    createBlock: displayCreateBlock(event),
+  });
 
-  // Who only reads the tickets (DK) gets the counts alone: no scanning, no QR, no settings
+  // Who only reads the tickets (DK) gets the counts and the screen links' list: no scanning, no QR
   if (!canDesk && !canMutate && !canTickets) return <Forbidden />;
 
   return (
     <div className="flex max-w-3xl min-w-0 flex-col gap-4">
-      {canDesk || (qrTarget && canMutate) ? (
+      {canDesk || (qrTarget && canMutate) || displays.shown ? (
         <EventCardFrame id="tarama" title="Tarama">
-          <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
-            Bilet okutma, kapıda kayıt ve misafir QR’ı tarama sayfasında.
-          </p>
+          {canDesk || canMutate ? (
+            <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
+              Bilet okutma, kapıda kayıt ve misafir QR’ı tarama sayfasında.
+            </p>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2">
             {canDesk ? (
               <Link
@@ -51,7 +63,7 @@ export default function EventCheckinPage() {
                 Taramayı aç
               </Link>
             ) : null}
-            {qrTarget ? (
+            {qrTarget && (canDesk || canMutate) ? (
               <button
                 type="button"
                 className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), BUTTON_TEXT)}
@@ -59,6 +71,16 @@ export default function EventCheckinPage() {
               >
                 <QrCode aria-hidden />
                 Oturum QR
+              </button>
+            ) : null}
+            {displays.shown ? (
+              <button
+                type="button"
+                className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), BUTTON_TEXT)}
+                onClick={() => displays.open()}
+              >
+                <MonitorPlay aria-hidden />
+                Yoklama ekranı
               </button>
             ) : null}
           </div>
@@ -88,7 +110,9 @@ export default function EventCheckinPage() {
         sessions={sessions}
         canDesk={canDesk}
         onClose={() => setQrSession(null)}
+        onDisplays={displays.shown ? () => displays.open() : undefined}
       />
+      {displays.drawer}
     </div>
   );
 }

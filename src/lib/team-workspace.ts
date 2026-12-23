@@ -350,9 +350,15 @@ export function ratePercent(rate: Pick<AttendanceRate, 'rate'> | undefined): num
   return Math.round(rate.rate * 100);
 }
 
-/** A person's name in a meeting's list; an erased account reads as such. */
-export function lineName(line: Pick<AttendanceLine, 'firstName' | 'lastName' | 'erased'>): string {
+/**
+ * A person's name in a record. Two reasons leave it without one, each said in its own words: the
+ * account was erased, or the record is too old to name anyone (`removed`).
+ */
+export function lineName(
+  line: Pick<AttendanceLine, 'firstName' | 'lastName' | 'erased'> & { removed?: boolean },
+): string {
   if (line.erased) return 'Silinmiş kullanıcı';
+  if (line.removed) return 'Adı artık saklanmıyor';
   return `${line.firstName ?? ''} ${line.lastName ?? ''}`.trim() || 'Adsız';
 }
 

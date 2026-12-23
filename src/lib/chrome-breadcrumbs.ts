@@ -66,6 +66,8 @@ function formatSegment(part: string): string {
     audit: 'Denetim kaydı',
     meetings: 'Toplantılar',
     tasks: 'Görevler',
+    minutes: 'Tutanak',
+    polls: 'Oylamalar',
     history: 'Geçmiş',
   };
   if (known[part]) return known[part];
