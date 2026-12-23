@@ -64,7 +64,7 @@ jest.mock('@/lib/api/club-overview', () => ({
   ...jest.requireActual('@/lib/api/club-overview'),
   clubOverviewApi: { get: jest.fn(), download: jest.fn() },
 }));
-const mockNotify = { success: jest.fn(), error: jest.fn() };
+const mockNotify = { success: jest.fn() };
 jest.mock('@/lib/ui/use-notify', () => ({ useNotify: () => mockNotify }));
 
 const api = clubOverviewApi as jest.Mocked<typeof clubOverviewApi>;
@@ -194,7 +194,7 @@ it('downloads what is shown', async () => {
   expect(api.download).toHaveBeenCalledWith({ season: undefined, weeks: 12, area: undefined });
   api.download.mockRejectedValueOnce(new ProblemError(503, 'x', { code: 'audit_unavailable' }));
   await user.click(screen.getByRole('button', { name: 'CSV indir' }));
-  await waitFor(() =>
-    expect(mockNotify.error).toHaveBeenCalledWith('Şu an indirilemiyor. Biraz sonra tekrar dene.'),
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Şu an indirilemiyor. Biraz sonra tekrar dene.',
   );
 });

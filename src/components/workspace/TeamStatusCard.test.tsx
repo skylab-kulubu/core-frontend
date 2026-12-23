@@ -10,7 +10,7 @@ jest.mock('@/lib/api/club-overview', () => ({
   teamStatusApi: { list: jest.fn(), write: jest.fn() },
 }));
 jest.mock('@/lib/ui/use-notify', () => ({
-  useNotify: () => ({ success: jest.fn(), error: jest.fn() }),
+  useNotify: () => ({ success: jest.fn() }),
 }));
 
 const api = teamStatusApi as jest.Mocked<typeof teamStatusApi>;

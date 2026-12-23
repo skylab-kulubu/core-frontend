@@ -88,6 +88,7 @@ export function ClubBoard() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const round = useRef(0);
 
   const { season, weeks, area } = filters;
@@ -130,10 +131,11 @@ export function ClubBoard() {
 
   async function download() {
     setDownloading(true);
+    setDownloadError(null);
     try {
       notify.success('İndirildi', await clubOverviewApi.download(query));
     } catch (cause) {
-      notify.error(
+      setDownloadError(
         cause instanceof ProblemError && cause.code === 'audit_unavailable'
           ? 'Şu an indirilemiyor. Biraz sonra tekrar dene.'
           : coreProblemMessage(cause, 'Dosya hazırlanamadı. Tekrar dene.'),
@@ -158,6 +160,11 @@ export function ClubBoard() {
         />
         <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
       </CommandBar>
+      {downloadError ? (
+        <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
+          {downloadError}
+        </p>
+      ) : null}
 
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {overview && overview.areas.length > 1 ? (
