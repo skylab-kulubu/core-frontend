@@ -34,7 +34,7 @@ import {
   type CompetitionEvent,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
-import { partsText, when } from '@/lib/competition-scoring';
+import { when, worthText } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -286,10 +286,6 @@ function draftOf(stage: Stage, method: Method | undefined): Draft {
 
 const reasonOf = (err: unknown) => (err instanceof ProblemError ? err.fields.reason : undefined);
 
-/** "A 100", "B 10 + 30" */
-const worthLine = ({ key, config }: Question) =>
-  `${key} ${config.subtasks ? partsText(config.subtasks) : formatPoints(config.points ?? null)}`;
-
 /** What questions without points are worth by a method, and where to write them. */
 const AFTER_CLEARING = {
   points: 'Sonra her soru 1 puan olur; yeni puanları Sorular bölümünden yaz.',
@@ -304,7 +300,6 @@ export function ScoringDrawer({
   strategies,
   questions,
   ledger,
-  onQuestions,
   open,
   onClose,
   onSaved,
@@ -317,12 +312,10 @@ export function ScoringDrawer({
   questions: Question[] | null;
   /** What is written to it so far; null while it is not read. */
   ledger: CompetitionEntry[] | null;
-  /** Reads the questions again. */
-  onQuestions: () => Promise<unknown>;
   open: boolean;
   onClose: () => void;
   onSaved: (competition: Competition) => void;
-  /** Reads the competition again: it changed under the drawer, or may have. */
+  /** Reads the competition and its questions again: they changed under the drawer, or may have. */
   onRefused: () => Promise<unknown>;
 }) {
   const notify = useNotify();
@@ -353,7 +346,6 @@ export function ScoringDrawer({
   // By one method all questions have the same settings, and every method takes one without any
   const pointed =
     questions?.filter((one) => !one.archivedAt && Object.keys(one.config).length) ?? [];
-  const clears = refused !== null && refused === draft.methodId && pointed.length > 0;
   const asks = asked || asksReason(competition, ledger);
   const switched = method !== undefined && method.strategy.key !== stage.strategy;
   const written = ledger?.some((entry) => !entry.revokedAt) ?? false;
@@ -362,6 +354,7 @@ export function ScoringDrawer({
     !sameConfig(draft.values, saved.values) ||
     startsAt !== saved.startsAt ||
     endsAt !== saved.endsAt;
+  const clears = dirty && refused !== null && refused === draft.methodId;
 
   function pick(id: string) {
     const next = methods.find((one) => one.id === id);
@@ -401,7 +394,7 @@ export function ScoringDrawer({
     return scoringProblem(err, 'Puanlama kaydedilemedi');
   }
 
-  /** Saves the scoring; `clear` first takes the points off the questions that have some. */
+  /** Saves the scoring; `clear` takes the points off the questions in the same write. */
   async function submit(clear: boolean) {
     if (!method) return;
     if (!dirty) {
@@ -413,30 +406,26 @@ export function ScoringDrawer({
       setError(answer.problem);
       return;
     }
+    if (method.needsStart && !startsAt) {
+      setError('Bu kural süreyi başlangıçtan sayar; başlangıç zamanını yaz.');
+      return;
+    }
     const reason = draft.reason.trim();
     if (asks && !reason) {
       setError(REASON_REQUIRED);
       return;
     }
     const date = (typed: string) => toRfc3339(typed) ?? null;
-    const cleared: string[] = [];
     const done = await save(
       async () => {
         try {
-          if (clear)
-            for (const { id, key } of pointed) {
-              await questionsApi.update(competition.id, stage.id, id, {
-                config: {},
-                ...(reason ? { reason } : {}),
-              });
-              cleared.push(key);
-            }
           onSaved(
             await questionsApi.updateStage(competition.id, stage.id, {
               ...(switched ? { strategy: method.strategy.key } : {}),
               ...(switched || !sameConfig(answer.config, saved.values)
                 ? { config: answer.config }
                 : {}),
+              ...(clear ? { clearItemConfigs: true } : {}),
               ...(startsAt !== saved.startsAt ? { startsAt: date(startsAt) } : {}),
               ...(endsAt !== saved.endsAt ? { endsAt: date(endsAt) } : {}),
               ...(reason ? { reason } : {}),
@@ -453,8 +442,8 @@ export function ScoringDrawer({
       {
         failed: `${competition.name}: puanlama kaydedilemedi`,
         why: (err) =>
-          cleared.length
-            ? `Puanı silinen: ${cleared.join(', ')}. Kural değişmedi: ${why(err)}`
+          clear && unanswered(err)
+            ? 'Yanıt gelmedi; puanlar silinmiş ve kural değişmiş olabilir. Yeniden kaydedebilirsin.'
             : why(err),
       },
     );
@@ -536,8 +525,12 @@ export function ScoringDrawer({
         {clears && method ? (
           <div className="border-destructive/40 space-y-2 rounded-md border p-3">
             <p className="text-foreground text-sm break-words">
-              Kuralı değiştirmek için şu puanlar silinir: {pointed.map(worthLine).join(', ')}.{' '}
-              {AFTER_CLEARING[worthOf(method.config) ?? 'none']} Silinenler Geçmiş’te kalır.
+              {pointed.length
+                ? `Kuralı değiştirmek için şu puanlar silinir: ${pointed
+                    .map(({ key, config }) => `${key} ${worthText(config)}`)
+                    .join(', ')}.`
+                : 'Kuralı değiştirmek için soruların puanları silinir.'}{' '}
+              {AFTER_CLEARING[worthOf(method) ?? 'none']} Silinenler Geçmiş’te kalır.
             </p>
             <Button
               type="button"

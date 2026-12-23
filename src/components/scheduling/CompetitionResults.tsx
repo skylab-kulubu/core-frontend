@@ -96,7 +96,7 @@ const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
           {row.displayName}
         </span>
         <MemberNames members={row.members} />
-        <QuestionChips items={row.items} penaltyMinutes={null} />
+        <QuestionChips items={row.items} />
       </span>
     ),
   },

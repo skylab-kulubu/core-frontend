@@ -104,6 +104,8 @@ const STRATEGIES = [
           compileErrorPenalty: false,
           tieChain: ['penalty_time', 'last_accepted'],
         },
+        itemSchema: { type: 'object', properties: {} },
+        needsStart: true,
       },
     ],
     configSchema: {
@@ -161,7 +163,7 @@ const row = (rank: number | null, entrantId: string, displayName: string, solved
           solved: at < solved,
           attempts: at < solved ? 2 : at < 9 ? 11 : 0,
           points: at < solved ? 1 : 0,
-          ...(at < solved ? { minute: 40 + at * 10 } : {}),
+          ...(at < solved ? { minute: 40 + at * 10, penaltyTime: 60 + at * 10 } : {}),
         })),
       }),
 });
@@ -318,13 +320,31 @@ test.describe('Soru bazlı yarışma', () => {
           STRATEGIES[0],
           {
             ...STRATEGIES[1],
-            presets: [{ key: 'ioi', title: 'IOI (alt görevli)', config: ioi }],
+            presets: [
+              {
+                key: 'ioi',
+                title: 'IOI (alt görevli)',
+                config: ioi,
+                itemSchema: { type: 'object', properties: { subtasks: { type: 'array' } } },
+                needsStart: false,
+              },
+              {
+                key: 'fixed',
+                title: 'Sabit puan',
+                config: { preset: 'fixed' },
+                itemSchema: { type: 'object', properties: { points: { type: 'number' } } },
+                needsStart: false,
+              },
+            ],
             configSchema: {
               type: 'object',
               properties: {
                 preset: {
                   title: 'Puanlama kuralı',
-                  oneOf: [{ const: 'ioi', title: 'IOI (alt görevli)' }],
+                  oneOf: [
+                    { const: 'ioi', title: 'IOI (alt görevli)' },
+                    { const: 'fixed', title: 'Sabit puan' },
+                  ],
                 },
               },
             },
@@ -385,8 +405,46 @@ test.describe('Soru bazlı yarışma', () => {
       const question = page.getByRole('dialog', { name: 'A sorusu' });
       await expect(question.getByText(/Yeni alt görevi sona ekle/)).toBeVisible();
       await sound(page);
-      await page.keyboard.press('Escape');
+      await question.getByLabel('Alt görevlerin puanları').fill('10 15 12,5 20 27,5 30');
+      await question.getByLabel('Neden').fill('Eksik alt görev');
+      await question.getByRole('button', { name: 'Kaydet' }).click();
+      const ask = page.getByRole('alertdialog', { name: 'Alt görev listesi değişsin mi?' });
+      await expect(ask).toBeVisible();
+      await sound(page);
+      await ask.getByRole('button', { name: 'Vazgeç' }).click();
+      await question
+        .getByLabel('Alt görevlerin puanları')
+        .fill(parts.join(' ').replaceAll('.', ','));
+      await question.getByRole('button', { name: 'Kaydet' }).click();
       await expect(question).toBeHidden();
+
+      await page.route(
+        (url) => url.pathname.endsWith('/v1/competitions/c1/stages/st1'),
+        (route) =>
+          route.fulfill({
+            status: 400,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({
+              title: 'Bad Request',
+              status: 400,
+              code: 'competition_invalid',
+              reason: 'item_config_invalid',
+              fields: ['items.A.config.subtasks'],
+            }),
+          }),
+      );
+      await page.getByRole('button', { name: 'Puanlama', exact: true }).click();
+      const scoring = page.getByRole('dialog', { name: 'Puanlama' });
+      await scoring.getByLabel('Yöntem').selectOption({ label: 'Sorular: Sabit puan' });
+      await scoring.getByLabel('Neden').fill('Kural kitapçığı');
+      await scoring.getByRole('button', { name: 'Kaydet', exact: true }).click();
+      await expect(scoring.getByRole('button', { name: 'Puanları sil ve kaydet' })).toBeVisible();
+      await expect(scoring.getByText(/A 10 \+ 12,5 \+ 20 \+ 27,5 \+ 30\./)).toBeVisible();
+      await sound(page);
+      await scoring.getByLabel('Yöntem').selectOption({ label: 'Sorular: IOI (alt görevli)' });
+      await scoring.getByRole('button', { name: 'Kaydet', exact: true }).click();
+      await expect(scoring).toBeHidden();
+
       await page.getByRole('button', { name: 'Gönderim yaz', exact: true }).click();
       const drawer = page.getByRole('dialog', { name: 'Gönderimler' });
       await drawer.getByRole('combobox', { name: 'Soru' }).selectOption('qA');

@@ -16,6 +16,9 @@ export const MANUAL: Strategy = {
   },
 };
 
+const POINTS = { points: { title: 'Puan', type: 'number', default: 1 } };
+const SUBTASKS = { subtasks: { title: 'Alt görevlerin puanları', type: 'array', default: [100] } };
+
 export const PROBLEMS: Strategy = {
   key: 'problems',
   title: 'Sorular',
@@ -24,6 +27,8 @@ export const PROBLEMS: Strategy = {
       key: 'fixed',
       title: 'Sabit puan',
       config: { preset: 'fixed', tieChain: ['last_accepted'] },
+      itemSchema: { properties: POINTS },
+      needsStart: false,
     },
     {
       key: 'icpc',
@@ -34,6 +39,8 @@ export const PROBLEMS: Strategy = {
         compileErrorPenalty: false,
         tieChain: ['penalty_time', 'last_accepted'],
       },
+      itemSchema: { properties: {} },
+      needsStart: true,
     },
   ],
   configSchema: {
@@ -80,7 +87,7 @@ export const PROBLEMS: Strategy = {
       },
     },
   },
-  itemSchema: { properties: { points: { title: 'Puan', type: 'number', default: 1 } } },
+  itemSchema: { properties: { ...POINTS, ...SUBTASKS } },
 };
 
 const TIES = [
@@ -164,7 +171,13 @@ const SETTINGS = {
 /** `PROBLEMS` from a core with every rule set: each says by itself which settings it takes. */
 export const ALL_RULES: Strategy = {
   ...PROBLEMS,
-  presets: RULES.map(({ key, title, config }) => ({ key, title, config })),
+  presets: RULES.map(({ key, title, config }) => ({
+    key,
+    title,
+    config,
+    itemSchema: { properties: key === 'icpc' ? {} : key === 'ioi' ? SUBTASKS : POINTS },
+    needsStart: ['icpc', 'atcoder', 'decay'].includes(key),
+  })),
   configSchema: {
     properties: {
       preset: {

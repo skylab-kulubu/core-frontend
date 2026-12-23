@@ -3,16 +3,17 @@ import {
   knowsQuestions,
   methodOf,
   methodsOf,
+  misfits,
   movesParts,
-  questionPenalty,
   restorable,
   settingsOf,
   type Question,
   type SettingsSchema,
   type Strategy,
+  worthOf,
 } from '@/lib/api/competition-questions';
 import { ALL_RULES, MANUAL, PROBLEMS } from '@/test/competition-strategies';
-import { clockText, penaltyMinutesOf, scoringLines } from '@/lib/competition-scoring';
+import { clockText, scoringLines } from '@/lib/competition-scoring';
 
 const D: Question = { id: 'q4', position: 4, key: 'D', name: 'Köprüler', config: { points: 1000 } };
 const words = { strategies: [MANUAL, PROBLEMS], questions: [D] };
@@ -95,7 +96,9 @@ describe('a question’s parts', () => {
   it.each([
     [[10, 30], [10, 30, 60], false],
     [[10, 30], [10, 40], false],
-    [[10, 30, 60], [10, 30], false],
+    [[10, 30, 60], [20, 40, 40], false],
+    [[10, 30, 60], [10, 30], true],
+    [[10, 30, 60], [30, 10, 50], true],
     [[10, 30], [10, 20, 30], true],
     [[10, 30], [30, 10], true],
     [[10, 20, 30], [10, 30], true],
@@ -109,15 +112,40 @@ it('a penalty time in seconds reads as a clock', () => {
   expect([0, 63, 963, 3727].map(clockText)).toEqual(['0:00', '1:03', '16:03', '1:02:07']);
 });
 
-describe('what a question cost', () => {
-  const solved = { itemId: 'q', key: 'A', solved: true, attempts: 3, points: 1, minute: 47 };
-  it('is its minute and its rejected submissions, by the stage’s own setting', () => {
-    const stage = { id: 's', position: 1, strategy: 'problems', config: ICPC };
-    expect(penaltyMinutesOf(stage, [PROBLEMS])).toBe(20);
-    expect(penaltyMinutesOf({ ...stage, config: { ...ICPC, penaltyMinutes: 5 } }, [])).toBe(5);
-    expect(penaltyMinutesOf({ ...stage, config: FIXED }, [PROBLEMS])).toBeNull();
-    expect(questionPenalty(solved, 20)).toBe(87);
-    expect(questionPenalty({ ...solved, solved: false }, 20)).toBeNull();
+describe('what a question is worth', () => {
+  const worth = (strategies: Strategy[], preset: string) =>
+    worthOf(
+      methodOf(methodsOf(strategies), {
+        id: 's',
+        position: 1,
+        strategy: 'problems',
+        config: { preset },
+      }),
+    );
+  it('is what core says of the rule', () => {
+    expect(
+      ['fixed', 'icpc', 'atcoder', 'decay', 'ioi'].map((key) => worth([ALL_RULES], key)),
+    ).toEqual(['points', null, 'points', 'points', 'subtasks']);
+    expect(worth([], 'ioi')).toBeUndefined();
+  });
+
+  it('tells the settings of another rule', () => {
+    const [points, parts, none] = [{ points: 5 }, { subtasks: [5] }, {}].map((config) => ({
+      config,
+    }));
+    expect([points, parts, none].map((one) => misfits(one, 'points'))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect([points, parts, none].map((one) => misfits(one, 'subtasks'))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect([points, parts, none].map((one) => misfits(one, null))).toEqual([true, true, false]);
+    // Nothing goes by a rule that is not known
+    expect(misfits(points, undefined)).toBe(false);
   });
 });
 

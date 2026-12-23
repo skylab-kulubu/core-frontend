@@ -32,7 +32,9 @@ import {
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
 import {
-  questionPenalty,
+  methodOf,
+  methodsOf,
+  misfits,
   questionTitle,
   questionsApi,
   movesParts,
@@ -43,6 +45,7 @@ import {
   type QuestionResult,
   type Stage,
   type Strategy,
+  type Worth,
   worthOf,
 } from '@/lib/api/competition-questions';
 import {
@@ -54,27 +57,28 @@ import {
   type CompetitionEntry,
   type QuestionScore,
 } from '@/lib/api/competitions';
-import { clockText, partsText, scoringSummary } from '@/lib/competition-scoring';
+import { clockText, partsText, scoringSummary, worthText } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /** What an Entrant did on a question, in a sentence. */
-function resultText(result: QuestionResult, penaltyMinutes: number | null): string {
-  const { key, solved, attempts, points, subtasks, minute } = result;
+function resultText(result: QuestionResult): string {
+  const { key, solved, attempts, points, subtasks, minute, penaltyTime } = result;
   if (!attempts) return `${key}: deneme yok`;
   if (subtasks) {
     const parts = subtasks.length > 1 ? ` (${partsText(subtasks)})` : '';
     return `${key}: ${solved ? 'tam puan, ' : ''}${formatPoints(points)} puan${parts}, ${attempts} deneme`;
   }
   if (!solved) return `${key}: çözülmedi, ${attempts} deneme`;
-  const penalty = questionPenalty(result, penaltyMinutes);
   return [
     `${key}: çözüldü`,
     `${attempts} deneme`,
     minute === undefined ? '' : `${minute}. dakika`,
-    penalty === null ? `${formatPoints(points)} puan` : `ceza ${formatPoints(penalty)} dk`,
+    penaltyTime === undefined
+      ? `${formatPoints(points)} puan`
+      : `ceza ${formatPoints(penaltyTime)} dk`,
   ]
     .filter(Boolean)
     .join(', ');
@@ -98,15 +102,11 @@ function ResultIcon({ result: { solved, attempts, points } }: { result: Question
  * An Entrant's result on each question: cells of one width, so they stand under each other row
  * after row and go on to another line where they do not fit.
  */
-export function QuestionCells({
-  items = [],
-  penaltyMinutes,
-}: Pick<QuestionScore, 'items'> & { penaltyMinutes: number | null }) {
+export function QuestionCells({ items = [] }: Pick<QuestionScore, 'items'>) {
   return items.length ? (
     <ul aria-label="Soru sonuçları" className="flex flex-wrap gap-1 py-0.5">
       {items.map((result) => {
-        const text = resultText(result, penaltyMinutes);
-        const penalty = questionPenalty(result, penaltyMinutes);
+        const text = resultText(result);
         return (
           <li
             key={result.itemId}
@@ -129,9 +129,9 @@ export function QuestionCells({
               className="text-secondary-foreground block truncate text-xs/4 whitespace-nowrap tabular-nums"
             >
               {result.solved || result.points
-                ? penalty === null
+                ? result.penaltyTime === undefined
                   ? `${formatPoints(result.points)} puan`
-                  : `${formatPoints(penalty)} dk`
+                  : `${formatPoints(result.penaltyTime)} dk`
                 : ' '}
             </span>
           </li>
@@ -144,9 +144,8 @@ export function QuestionCells({
 /** The same on a phone: the questions tried alone, each with its number of attempts. */
 export function QuestionChips({
   items = [],
-  penaltyMinutes,
   className,
-}: Pick<QuestionScore, 'items'> & { penaltyMinutes: number | null; className?: string }) {
+}: Pick<QuestionScore, 'items'> & { className?: string }) {
   const tried = items.filter(({ attempts }) => attempts);
   return tried.length ? (
     <ul aria-label="Soru sonuçları" className={cn('flex flex-wrap gap-1 pt-1', className)}>
@@ -158,7 +157,7 @@ export function QuestionChips({
             toneOf(result),
           )}
         >
-          <span className="sr-only">{resultText(result, penaltyMinutes)}</span>
+          <span className="sr-only">{resultText(result)}</span>
           <span aria-hidden className="min-w-0 truncate font-semibold">
             {result.key}
           </span>
@@ -199,7 +198,7 @@ type QuestionTarget = { question: Question | null };
 type Draft = { key: string; name: string; worth: string; reason: string };
 
 /** What a question is worth as it is typed: "2,5", or its parts "10 30 60". */
-const worthText = ({ points, subtasks }: Question['config']) =>
+const typedWorth = ({ points, subtasks }: Question['config']) =>
   subtasks?.map(pointsText).join(' ') ?? pointsText(points ?? null);
 
 const MAX_PARTS = 50;
@@ -207,9 +206,9 @@ const MAX_PARTS = 50;
 /** The typed worth as core takes it, `{}` for none, or what is wrong with it. */
 function readWorth(
   text: string,
-  kind: ReturnType<typeof worthOf>,
+  kind: Worth,
 ): { config: Question['config'] } | { problem: string } {
-  if (kind === null || !text.trim()) return { config: {} };
+  if (!kind || !text.trim()) return { config: {} };
   if (kind === 'points') {
     const points = parsePoints(text);
     if (points === null) return { problem: pointsProblem(text) };
@@ -231,7 +230,7 @@ function readWorth(
 const draftOf = (target: QuestionTarget | null, questions: Question[]): Draft => ({
   key: target?.question?.key ?? nextKey(questions),
   name: target?.question?.name ?? '',
-  worth: target?.question ? worthText(target.question.config) : '',
+  worth: target?.question ? typedWorth(target.question.config) : '',
   reason: '',
 });
 
@@ -239,6 +238,7 @@ const draftOf = (target: QuestionTarget | null, questions: Question[]): Draft =>
 function QuestionDrawer({
   competition,
   stage,
+  kind,
   target,
   questions,
   ledger,
@@ -248,6 +248,8 @@ function QuestionDrawer({
 }: {
   competition: Competition;
   stage: Stage;
+  /** What a question is worth by the Stage's rule. */
+  kind: Worth;
   /** Null: closed. */
   target: QuestionTarget | null;
   questions: Question[];
@@ -269,7 +271,6 @@ function QuestionDrawer({
   const name = useRef<HTMLDivElement>(null);
   const question = shown?.question ?? null;
   const [confirm, dialog] = useConfirm();
-  const kind = worthOf(stage.config);
   const worth = readWorth(draft.worth, kind);
   const noteId = useId();
   // The settings the panel does not show stay as they are
@@ -277,14 +278,18 @@ function QuestionDrawer({
   const config = { ...hidden, ...('config' in worth ? worth.config : {}) };
   const rescored =
     question !== null &&
-    kind !== null &&
+    Boolean(kind) &&
     'config' in worth &&
-    worthText(worth.config) !== worthText(question.config);
-  // Submissions keep what they got by a part's place in the list
+    typedWorth(worth.config) !== typedWorth(question.config);
+  // Submissions keep what they got from each part by its place in the list
   const placed =
     kind === 'subtasks' &&
     question !== null &&
-    (ledger === null || ledger.some((entry) => entry.itemId === question.id && !entry.revokedAt));
+    (ledger === null ||
+      ledger.some(
+        (entry) => entry.itemId === question.id && !entry.revokedAt && entry.subtasks?.length,
+      ));
+  const moved = placed && rescored && movesParts(subtasksOf(question), subtasksOf({ config }));
   const start = draftOf(shown, questions);
   const dirty =
     (question !== null && draft.key !== start.key) ||
@@ -307,11 +312,11 @@ function QuestionDrawer({
       setError(REASON_REQUIRED);
       return;
     }
-    if (placed && rescored && movesParts(subtasksOf(question), subtasksOf({ config }))) {
+    if (moved) {
       setError(null);
       confirm({
-        title: 'Alt görevlerin yeri değişsin mi?',
-        description: `Yazılmış gönderimlerin puanları yer değiştirmez: 2. alt görevden alınan puan, yeni listenin 2. alt görevine sayılır. Eski liste: ${partsText(subtasksOf(question))}. Yeni liste: ${partsText(subtasksOf({ config }))}.`,
+        title: 'Alt görev listesi değişsin mi?',
+        description: `Yazılmış puanlar yerinde kalır: 2. alt görevden alınan puan yeni listenin 2. alt görevine sayılır, listede yeri kalmayan sayılmaz. Eski liste: ${partsText(subtasksOf(question))}. Yeni liste: ${partsText(subtasksOf({ config }))}.`,
         actionLabel: 'Yine de kaydet',
         focusAfter: () => name.current?.querySelector('input'),
         onConfirm: () => {
@@ -412,7 +417,7 @@ function QuestionDrawer({
                   ? `${worth.config.subtasks.length} alt görev, toplam ${formatPoints(sumOf(worth.config.subtasks))} puan.`
                   : 'Boşlukla ayır: 10 30 60. Boşsa soru tek parça ve 100 puandır.'}
               </p>
-              {placed ? (
+              {placed && (moved || !rescored) ? (
                 <p className="text-warning">
                   Puanlar listedeki sıraya göre okunur. Yeni alt görevi sona ekle, sırayı
                   değiştirme.
@@ -487,7 +492,7 @@ export function CompetitionQuestions({
   const live = all.filter((one) => !one.archivedAt);
   const archived = all.filter((one) => one.archivedAt);
   const asks = asksReason(competition, ledger);
-  const kind = worthOf(stage.config);
+  const kind = worthOf(methodOf(methodsOf(strategies), stage));
   const changed = () => Promise.all([questions.read(), onChanged()]);
 
   async function move(question: Question, to: Question) {
@@ -506,8 +511,8 @@ export function CompetitionQuestions({
 
   /** Takes a question out of the scoring, or back into it. */
   function askArchived(question: Question, out: boolean) {
-    // Its points from before a rule that takes none: core brings it back without them alone
-    const points = !out && kind !== 'points' ? question.config.points : undefined;
+    // Points from before a rule that does not take them: core brings it back without them alone
+    const clears = !out && misfits(question, kind);
     reason.current = '';
     setError(null);
     confirm({
@@ -515,9 +520,7 @@ export function CompetitionQuestions({
       description: out
         ? 'Gönderimleri silinmez ama sayılmaz. "Kaldırılan sorular"dan geri getirebilirsin.'
         : `Gönderimleri yeniden sayılır.${
-            points === undefined
-              ? ''
-              : ` Bu kuralda soruya puan verilmez: ${formatPoints(points)} puanı silinir.`
+            clears ? ` Eski puanı (${worthText(question.config)}) bu kurala uymuyor; silinir.` : ''
           }`,
       content: asks ? (
         <ReasonBox
@@ -536,7 +539,7 @@ export function CompetitionQuestions({
         try {
           await questionsApi.update(competition.id, stage.id, question.id, {
             archived: out,
-            ...(points === undefined ? {} : { config: {} }),
+            ...(clears ? { config: {} } : {}),
             ...(why ? { reason: why } : {}),
           });
         } finally {
@@ -679,6 +682,7 @@ export function CompetitionQuestions({
         <QuestionDrawer
           competition={competition}
           stage={stage}
+          kind={kind}
           target={target}
           questions={all}
           ledger={ledger}

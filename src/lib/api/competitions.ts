@@ -136,6 +136,8 @@ export type QuestionScore = {
     subtasks?: number[];
     /** Whole minutes from the Stage's start to the accepted one. */
     minute?: number;
+    /** A solved one's share of the row's `penaltyTime`, in minutes. */
+    penaltyTime?: number;
     acceptedAt?: string;
   }>;
 };

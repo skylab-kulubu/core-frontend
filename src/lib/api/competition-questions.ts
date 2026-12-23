@@ -32,9 +32,17 @@ export type Strategy = {
   key: string;
   title: string;
   /** Ready settings, each with every setting it takes at its default. */
-  presets: Array<{ key: string; title: string; config: StageConfig }>;
+  presets: Array<{
+    key: string;
+    title: string;
+    config: StageConfig;
+    /** What a question takes by this one; without properties when nothing. */
+    itemSchema?: SettingsSchema;
+    /** Whether the Stage must have its start by it. */
+    needsStart?: boolean;
+  }>;
   configSchema: SettingsSchema;
-  /** A question's settings; absent where there are none to ask. */
+  /** A question's settings by any preset; absent where there are no questions. */
   itemSchema?: SettingsSchema;
 };
 
@@ -91,6 +99,8 @@ export const questionsApi = {
     body: {
       strategy?: string;
       config?: StageConfig;
+      /** Takes the settings off every question in the same write; the archived ones keep theirs. */
+      clearItemConfigs?: true;
       startsAt?: string | null;
       endsAt?: string | null;
       reason?: string;
@@ -147,6 +157,8 @@ export const questionsApi = {
 const MANUAL = 'manual';
 const PROBLEMS = 'problems';
 
+const presetOf = (config: StageConfig | undefined) => config?.preset;
+
 /** The Stage on screen: a Competition has one for now. */
 export const stageOf = (competition: Competition | null): Stage | null =>
   competition?.stages[0] ?? null;
@@ -154,6 +166,13 @@ export const stageOf = (competition: Competition | null): Stage | null =>
 /** Whether the Stage is scored from its questions. */
 export const asksQuestions = (stage: Pick<Stage, 'strategy'> | null) =>
   stage?.strategy === PROBLEMS;
+
+/**
+ * Whether the time of a submission counts to the second, so one typed in needs them. core does not
+ * say it by rule: AtCoder's does.
+ */
+export const countsSeconds = (stage: Pick<Stage, 'config'> | null) =>
+  presetOf(stage?.config) === 'atcoder';
 
 /** The strategies this panel can draw: scores typed in, and questions. */
 export const drawable = (strategies: Strategy[]) =>
@@ -164,7 +183,14 @@ export const knowsQuestions = (strategies: Strategy[]) =>
   strategies.some(({ key }) => key === PROBLEMS);
 
 /** One way to score a Stage: a strategy, by one of its presets where it has some. */
-export type Method = { id: string; title: string; strategy: Strategy; config: StageConfig };
+export type Method = {
+  id: string;
+  title: string;
+  strategy: Strategy;
+  config: StageConfig;
+  itemSchema?: SettingsSchema;
+  needsStart?: boolean;
+};
 
 export const methodsOf = (strategies: Strategy[]): Method[] =>
   drawable(strategies).flatMap((strategy) =>
@@ -174,11 +200,11 @@ export const methodsOf = (strategies: Strategy[]): Method[] =>
           title: `${strategy.title}: ${preset.title}`,
           strategy,
           config: preset.config,
+          itemSchema: preset.itemSchema ?? strategy.itemSchema,
+          needsStart: preset.needsStart,
         }))
       : [{ id: strategy.key, title: strategy.title, strategy, config: {} }],
   );
-
-const presetOf = (config: StageConfig | undefined) => config?.preset;
 
 export const methodOf = (methods: Method[], { strategy, config }: Stage) =>
   methods.find(
@@ -214,11 +240,22 @@ export const choicesOf = ({ items }: Setting) =>
   (items?.oneOf ?? []).filter((choice) => !items?.enum || items.enum.includes(choice.const));
 
 /**
- * What a question is worth by a rule: points of its own, those of its parts, or nothing to say
- * (by the ICPC rules each is worth 1). core does not say it by preset.
+ * What a question is worth by a method: points of its own, those of its parts, or nothing to say
+ * (each counts 1). Undefined for a method that is not known.
  */
-export const worthOf = (config: StageConfig | undefined): 'points' | 'subtasks' | null =>
-  presetOf(config) === 'icpc' ? null : presetOf(config) === 'ioi' ? 'subtasks' : 'points';
+export type Worth = 'points' | 'subtasks' | null | undefined;
+
+export const worthOf = (method: Method | undefined): Worth => {
+  if (!method) return undefined;
+  const takes = method.itemSchema?.properties ?? {};
+  return 'points' in takes ? 'points' : 'subtasks' in takes ? 'subtasks' : null;
+};
+
+/** Whether a question has settings of another method. */
+export const misfits = ({ config }: Pick<Question, 'config'>, worth: Worth) =>
+  worth !== undefined &&
+  ((worth !== 'points' && config.points !== undefined) ||
+    (worth !== 'subtasks' && config.subtasks !== undefined));
 
 /** A question's parts by the IOI rules: one of 100 points where none are written. */
 export const subtasksOf = ({ config }: Pick<Question, 'config'>): number[] =>
@@ -226,12 +263,15 @@ export const subtasksOf = ({ config }: Pick<Question, 'config'>): number[] =>
 
 /**
  * Whether what was written for a question's parts, read by their place in the list, would be read
- * for another part of a new list: one put in between, taken out or moved. More at the end moves
- * none, and neither do the points of a single part.
+ * for another part of a new list, or for none: one put in between, taken out or moved. More at the
+ * end moves none, and neither do other points in the same places.
  */
 export function movesParts(from: number[], to: number[]): boolean {
-  const changed = from.filter((points, at) => at < to.length && points !== to[at]).length;
-  return from.length === to.length ? changed > 1 : changed > 0;
+  if (to.length < from.length) return true;
+  const changed = to.flatMap((points, at) => (points === from[at] ? [] : [at]));
+  return to.length > from.length
+    ? changed.some((at) => at < from.length)
+    : changed.some((at) => changed.some((other) => other !== at && from[at] === to[other]));
 }
 
 export const sumOf = (points: number[]) =>
@@ -265,14 +305,4 @@ export function restorable(entries: CompetitionEntry[]): ReadonlySet<string> {
   // The ledger is oldest first
   for (const entry of entries) if (isVerdict(entry)) last.set(submissionOf(entry), entry);
   return new Set([...last.values()].filter((entry) => entry.revokedAt).map((entry) => entry.id));
-}
-
-/** The minutes a solved question cost by a rule that adds them up; null under any other. */
-export function questionPenalty(
-  { solved, attempts, minute }: QuestionResult,
-  penaltyMinutes: number | null,
-): number | null {
-  return solved && minute !== undefined && penaltyMinutes !== null
-    ? minute + (attempts - 1) * penaltyMinutes
-    : null;
 }

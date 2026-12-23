@@ -25,6 +25,8 @@ import {
   restorable,
   subtasksOf,
   sumOf,
+  countsSeconds,
+  type Method,
   type Question,
   type Stage,
   type Verdict,
@@ -56,13 +58,13 @@ export type VerdictTarget = { entrantId: string };
 const LATEST = 5;
 
 /** "A · Kabul · 23 Ara 14:05", for the lists of what was written. */
-export function verdictText(entry: VerdictEntry, questions: Question[]): string {
+export function verdictText(entry: VerdictEntry, questions: Question[], seconds: boolean): string {
   const key = questions.find((one) => one.id === entry.itemId)?.key;
   const parts = entry.subtasks ?? [];
   const verdict = parts.length
     ? `${formatPoints(sumOf(parts))} puan${parts.length > 1 ? ` (${partsText(parts)})` : ''}`
     : (VERDICT_LABELS[entry.verdict] ?? entry.verdict);
-  return [key ?? 'Bir soru', verdict, when(entry.occurredAt)].join(' · ');
+  return [key ?? 'Bir soru', verdict, when(entry.occurredAt, seconds)].join(' · ');
 }
 
 /** Why a verdict was not written, revoked or brought back. */
@@ -130,7 +132,13 @@ type Draft = {
   /** `now`, or the time typed. */
   moment: 'now' | 'typed';
   at: string;
+  /** The seconds of it, where they count. */
+  second: string;
 };
+
+/** A typed time as core takes it, its seconds where they count. */
+const timeOf = (at: string, second: string) =>
+  new Date(Date.parse(toRfc3339(at)!) + Number(second) * 1000).toISOString();
 
 const contentOf = (draft: Draft) => JSON.stringify(draft);
 
@@ -149,6 +157,7 @@ type Pending = {
 export function VerdictDrawer({
   competition,
   stage,
+  method,
   questions,
   ledger,
   rows,
@@ -161,6 +170,8 @@ export function VerdictDrawer({
 }: {
   competition: Competition;
   stage: Stage;
+  /** How the Stage is scored. */
+  method: Method | undefined;
   /** The archived ones too: their submissions are kept. */
   questions: Question[];
   ledger: Read<CompetitionEntry[]>;
@@ -186,8 +197,10 @@ export function VerdictDrawer({
     parts: [],
     moment: 'typed',
     at: '',
+    second: '',
   });
   const nowTaken = takesNow(competition, stage);
+  const seconds = countsSeconds(stage);
   if (target && target !== shown) {
     setShown(target);
     setDraft({
@@ -197,6 +210,7 @@ export function VerdictDrawer({
       parts: [],
       moment: nowTaken ? 'now' : 'typed',
       at: '',
+      second: '',
     });
   }
   const { saving, error, setError, save } = useDrawerSave(target);
@@ -224,7 +238,7 @@ export function VerdictDrawer({
   };
   // One that was taken out in the meantime is not picked any more
   const picked = live.find((one) => one.id === draft.itemId);
-  const inParts = worthOf(stage.config) === 'subtasks';
+  const inParts = worthOf(method) === 'subtasks';
   const labels = inParts ? PART_LABELS : VERDICT_LABELS;
   // The parts to give points to
   const full = inParts && picked && draft.verdict === 'rejected' ? subtasksOf(picked) : null;
@@ -246,7 +260,9 @@ export function VerdictDrawer({
           ? 'Sonucu seç.'
           : moment === 'typed' && !toRfc3339(at)
             ? 'Gönderimin yapıldığı zamanı yaz.'
-            : null;
+            : moment === 'typed' && seconds && !/^[0-5]?\d?$/.test(draft.second.trim())
+              ? 'Saniye 0 ile 59 arasında olmalı.'
+              : null;
     if (missing || !verdict) {
       setError(missing);
       return;
@@ -265,7 +281,7 @@ export function VerdictDrawer({
         itemId,
         verdict,
         ...(subtasks ? { subtasks } : {}),
-        occurredAt: moment === 'now' ? new Date().toISOString() : toRfc3339(at)!,
+        occurredAt: moment === 'now' ? new Date().toISOString() : timeOf(at, draft.second),
       },
     };
     const sentAt = edits.current;
@@ -294,7 +310,7 @@ export function VerdictDrawer({
           unanswered(err)
             ? `Yanıt gelmedi; gönderim yazılmış olabilir. ${
                 sentAt === edits.current
-                  ? `"Tekrar dene" aynı gönderimi (${when(request.body.occurredAt)}) yollar, ikinci satır yazmaz.`
+                  ? `"Tekrar dene" aynı gönderimi (${when(request.body.occurredAt, seconds)}) yollar, ikinci satır yazmaz.`
                   : 'Yazılmış gönderimlerden denetle.'
               }`
             : verdictProblem(err, 'Gönderim yazılamadı', teamOf(entrantId)),
@@ -320,7 +336,7 @@ export function VerdictDrawer({
     reason.current = '';
     confirm({
       title: `${nameOf(entry.entrantId)}: gönderim ${revoked ? 'geri getirilsin mi' : 'geri alınsın mı'}?`,
-      description: `${verdictText(entry, questions)}. ${
+      description: `${verdictText(entry, questions, seconds)}. ${
         revoked ? 'Kendi zamanıyla yeniden sayılır.' : 'Artık sayılmaz; nedeniyle geçmişte kalır.'
       }`,
       content: (
@@ -457,6 +473,19 @@ export function VerdictDrawer({
                 value={draft.at}
                 onChange={(at) => type({ at })}
               />
+              {seconds ? (
+                <label className="flex flex-col items-start gap-1">
+                  <FieldLabel>Saniye</FieldLabel>
+                  <Field
+                    className="w-20 tabular-nums"
+                    inputMode="numeric"
+                    maxLength={2}
+                    placeholder="0"
+                    value={draft.second}
+                    onChange={(typed) => type({ second: typed.target.value })}
+                  />
+                </label>
+              ) : null}
               {hours ? (
                 <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>{hours}</p>
               ) : null}
@@ -494,7 +523,7 @@ export function VerdictDrawer({
         ) : listed.length ? (
           <ul className="divide-border-subtle divide-y">
             {listed.map((entry) => {
-              const text = verdictText(entry, questions);
+              const text = verdictText(entry, questions, seconds);
               const who = nameOf(entry.entrantId);
               const can = entry.revokedAt ? back.has(entry.id) : true;
               return (

@@ -8,16 +8,21 @@ import type {
 import { formatPoints, type CompetitionEvent } from '@/lib/api/competitions';
 
 /** A moment of a competition: "23 Ara 14:05". */
-export const when = (iso: string) =>
+export const when = (iso: string, seconds = false) =>
   new Date(iso).toLocaleString('tr-TR', {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    ...(seconds ? { second: '2-digit' } : {}),
   });
 
 /** The points of a question's parts: "10 + 30 + 60". */
 export const partsText = (points: number[]) => points.map(formatPoints).join(' + ');
+
+/** A question's own points: "100", or those of its parts. */
+export const worthText = ({ points, subtasks }: Question['config']) =>
+  subtasks ? partsText(subtasks) : formatPoints(points ?? null);
 
 /** A penalty time in seconds as a clock: "16:03", "1:02:07". */
 export function clockText(seconds: number): string {
@@ -164,12 +169,4 @@ export function scoringSummary(stage: Stage, strategies: Strategy[]): string {
           ? `${when(endsAt)} biter`
           : 'Yarışma saati yok';
   return [preset?.title, time].filter(Boolean).join(' · ');
-}
-
-/** What a rejected submission costs by the Stage's rule, in minutes; null without a penalty. */
-export function penaltyMinutesOf(stage: Stage | null, strategies: Strategy[]): number | null {
-  const strategy = strategies.find((one) => one.key === stage?.strategy);
-  const preset = strategy?.presets.find((one) => one.config.preset === stage?.config?.preset);
-  const value = stage?.config?.penaltyMinutes ?? preset?.config.penaltyMinutes;
-  return typeof value === 'number' ? value : null;
 }
