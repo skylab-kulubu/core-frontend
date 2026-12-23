@@ -94,6 +94,7 @@ function renderInChrome(navigation: SidebarNavigationContext) {
 beforeEach(() => {
   // The page's own read of core's capabilities (the News queue lines) outside the chrome
   (capabilitiesApi.get as jest.Mock).mockResolvedValue({});
+  (competitionsApi.mineStaff as jest.Mock).mockResolvedValue([]);
   jest.useFakeTimers({
     now: new Date('2026-11-22T12:00:00Z'),
     doNotFake: ['setTimeout', 'queueMicrotask', 'nextTick'],

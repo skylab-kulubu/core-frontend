@@ -319,6 +319,7 @@ describe('the teams of a competition', () => {
   });
 
   it('shows the members to who only reads, and nothing to change', async () => {
+    shown(competition({ can: { publish: false } }));
     show({ canManage: false });
     expect(await screen.findByText('Ada Lovelace, Grace Hopper')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /akım ekle/ })).not.toBeInTheDocument();
