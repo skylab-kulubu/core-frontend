@@ -209,10 +209,13 @@ export function VersionList({
   const notify = useNotify();
   const open = useCallback(
     async (file: SubmissionFile) => {
-      const unopened = await openInTab(
-        async () => (await workspacesApi.fileLink(task.teamId, task.id, userId, file.mediaId)).url,
-      );
-      if (unopened) notify.unopenedTab('Dosyayı aç', unopened);
+      let expiresAt = '';
+      const unopened = await openInTab(async () => {
+        const link = await workspacesApi.fileLink(task.teamId, task.id, userId, file.mediaId);
+        expiresAt = link.expiresAt;
+        return link.url;
+      });
+      if (unopened) notify.unopenedTab('Dosyayı aç', unopened, expiresAt);
     },
     [task.teamId, task.id, userId, notify],
   );
