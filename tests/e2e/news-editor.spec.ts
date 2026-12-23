@@ -432,3 +432,259 @@ test.describe('Instagram için hazırla', () => {
     });
   }
 });
+
+/** "Haberi yayınla ve e-postala" on a phone, by keyboard: the audience and its count before YK's answer. */
+test.describe('Haber e-postası', () => {
+  const WEB = { id: 'g-web', team: 'WEBLAB', path: '/UYELER/WEBLAB', displayName: { tr: 'Web' } };
+  const email = {
+    requested: true,
+    audience: { teamIds: [WEB.id] },
+    format: 'full',
+    commercialContentAbsent: true,
+  };
+  const version = {
+    id: 'v1',
+    newsId: NEWS_ID,
+    number: 1,
+    state: 'in_review',
+    title: 'Hackathon sonuçları',
+    summary: 'Kazananlar belli oldu',
+    body: '<p>Metin</p>',
+    surfaces: ['ana-site'],
+    submittedAt: '2026-12-04T09:00:00Z',
+    email,
+  };
+  let core: http.Server;
+  let view: Record<string, unknown>;
+  let writes: { path: string; body: unknown }[];
+  let answers: Record<string, [number, unknown]>;
+  /** Holds the count back until it is let go. */
+  let counted: Promise<void>;
+  let letCount: () => void;
+
+  test.beforeEach(async () => {
+    writes = [];
+    answers = {};
+    counted = new Promise((resolve) => (letCount = resolve));
+    view = {
+      id: NEWS_ID,
+      kind: 'haber',
+      ownerTeamId: null,
+      ownerTeam: null,
+      slug: 'hackathon',
+      source: 'panel',
+      createdAt: '2026-12-04T09:00:00Z',
+      updatedAt: '2026-12-04T09:00:00Z',
+      revision: 1,
+      draft: null,
+      pending: version,
+      live: null,
+      state: 'in_review',
+      pendingState: 'in_review',
+      publication: 'none',
+      can: { read: true, write: true, decide: true, approve: true },
+    };
+    const news = `/v1/news/${NEWS_ID}`;
+    core = http.createServer((req, res) => {
+      const path = new URL(req.url ?? '/', 'http://stand-in').pathname;
+      let raw = '';
+      req.on('data', (part) => (raw += part));
+      req.on('end', async () => {
+        const send = (status: number, body: unknown) => {
+          res.writeHead(status, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(body));
+        };
+        if (req.method !== 'GET') {
+          writes.push({ path, body: raw ? JSON.parse(raw) : null });
+          const [status, body] = answers[path] ?? [200, view];
+          return send(status, body);
+        }
+        if (path === `${news}/email/count`) {
+          await counted;
+          return send(200, {
+            audience: email.audience,
+            counts: { members: 42, followers: 0, total: 42 },
+            skipped: { optedOut: 3 },
+            format: 'full',
+            sentFormat: 'full',
+            alreadySent: false,
+          });
+        }
+        const reads: Record<string, unknown> = {
+          '/v1/users/me': {},
+          '/v1/users/me/shell': { products: [] },
+          '/v1/users/me/capabilities': {
+            can: shared.APP_ALL,
+            otherTeams: { can: shared.TEAM_ALL },
+            noOwnerTeam: { can: shared.TEAM_ALL },
+            managedTeams: [],
+            news: {
+              mode: 'on',
+              writableTeams: [],
+              reviewTeams: [],
+              canApprove: true,
+              canManage: true,
+              canReadAll: true,
+              surfaces: [{ key: 'ana-site', name: 'Ana site' }],
+              email: { enabled: true, summary: false },
+            },
+          },
+          '/v1/owner-teams': [WEB],
+          '/v1/news/featured': { limit: 5, items: [] },
+          [news]: view,
+        };
+        return send(200, reads[path] ?? []);
+      });
+    });
+    await shared.listen(core, PORT);
+  });
+  test.afterEach(async () => {
+    letCount();
+    await shared.close(core);
+  });
+
+  async function open(page: Page, baseURL: string, theme: 'dark' | 'light') {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await shared.prefer(page, theme);
+    await shared.signIn(page, baseURL, {
+      id: 'aaaaaaaa-0000-4000-8000-000000000001',
+      first: 'Deneme',
+      last: 'Yönetici',
+      groups: ['/ADMIN'],
+    });
+    await page.goto(`/news/${NEWS_ID}`);
+  }
+
+  async function clean(page: Page, part: string) {
+    await shared.settle(page);
+    const { violations } = await new AxeBuilder({ page })
+      .include(part)
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(wide).toBe(0);
+  }
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`kitle ve kişi sayısı görünmeden e-postayla onaylanmaz (${theme})`, async ({
+      page,
+      baseURL,
+    }) => {
+      await open(page, baseURL!, theme);
+      const panel = page.getByRole('region', { name: 'Karar' });
+      await expect(panel).toContainText('E-posta istiyor: Web · Tam metin');
+      await panel.getByRole('button', { name: 'Onayla' }).press('Enter');
+      const dialog = page.getByRole('alertdialog');
+      const withMail = dialog.getByRole('radio', { name: 'E-postayla yayınla' });
+      const without = dialog.getByRole('radio', { name: 'Postasız yayınla' });
+      const approve = dialog.getByRole('button', { name: 'Onayla' });
+      await expect(dialog.getByText('Sayılıyor…')).toBeVisible();
+      await expect(withMail).toBeDisabled();
+      await expect(without).toBeEnabled();
+      letCount();
+      await expect(dialog.getByText('42 kişi (3 kişi e-posta almıyor)')).toBeVisible();
+      await expect(withMail).toBeEnabled();
+      await clean(page, '[role=alertdialog]');
+
+      await approve.press('Enter');
+      await expect(dialog.getByRole('alert')).toContainText('E-posta için karar ver');
+      expect(writes).toEqual([]);
+
+      await withMail.press('Space');
+      await expect(withMail).toBeChecked();
+      const live = { ...version, state: 'live', approval: 'approved', approvedEmail: email };
+      view = {
+        ...view,
+        pending: null,
+        pendingState: undefined,
+        live,
+        state: 'live',
+        publication: 'live',
+        can: { read: true, restrict: true, unpublish: true },
+        emailSends: [
+          {
+            versionNumber: 1,
+            state: 'pending',
+            audience: email.audience,
+            format: 'full',
+            createdAt: '2026-12-04T10:00:00Z',
+          },
+        ],
+      };
+      await approve.press('Enter');
+      await expect(page.getByText("SkyNotify'a veriliyor.")).toBeVisible();
+      expect(writes).toEqual([
+        {
+          path: `/v1/news/${NEWS_ID}/approve`,
+          body: { versionId: 'v1', email: { approved: true } },
+        },
+      ]);
+      await clean(page, 'main');
+
+      // Too late to take it back: SkyNotify is being asked
+      answers[`/v1/news/${NEWS_ID}/restrict`] = [
+        409,
+        { status: 409, title: 'Conflict', code: 'news_email_sending' },
+      ];
+      await page.getByRole('button', { name: 'E-postayı geri çek' }).press('Enter');
+      const question = page.getByRole('alertdialog');
+      await question.getByRole('button', { name: 'E-postayı geri çek' }).press('Enter');
+      await expect(question.getByRole('alert')).toContainText('geri çekilemez');
+      expect(writes.at(-1)?.body).toEqual({ withdrawEmail: true });
+      await question.getByRole('button', { name: 'Vazgeç' }).press('Enter');
+      await expect(question).toBeHidden();
+      await page.getByRole('button', { name: 'Yayından kaldır' }).press('Enter');
+      await expect(question).toContainText("SkyNotify'a verilen e-posta durmaz.");
+    });
+  }
+
+  test('sürüm değişmişken verilen onay kaydı yeniden açar', async ({ page, baseURL }) => {
+    letCount();
+    answers[`/v1/news/${NEWS_ID}/approve`] = [
+      409,
+      { status: 409, title: 'Conflict', code: 'news_version_changed' },
+    ];
+    await open(page, baseURL!, 'dark');
+    await page
+      .getByRole('region', { name: 'Karar' })
+      .getByRole('button', { name: 'Onayla' })
+      .click();
+    const dialog = page.getByRole('alertdialog');
+    await dialog.getByRole('radio', { name: 'Postasız yayınla' }).click();
+    view = { ...view, pending: { ...version, id: 'v2', number: 2, title: 'Yeni sonuçlar' } };
+    await dialog.getByRole('button', { name: 'Onayla' }).click();
+    await expect(
+      page.getByText('Bekleyen sürüm değişti. Güncel hâli yüklendi; yeniden bak.'),
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Yeni sonuçlar' }).first()).toBeVisible();
+    expect(writes[0].body).toEqual({ versionId: 'v1', email: { approved: false } });
+  });
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`editörde e-posta isteği (${theme})`, async ({ page, baseURL }) => {
+      letCount();
+      view = {
+        ...view,
+        draft: { ...version, state: 'draft' },
+        pending: null,
+        pendingState: undefined,
+        state: 'draft',
+        can: { read: true, write: true, submit: true },
+      };
+      await open(page, baseURL!, theme);
+      const asks = page.getByRole('checkbox', { name: 'E-postayla da gönder' });
+      await expect(asks).toBeChecked();
+      await expect(page.getByText('42 kişi (3 kişi e-posta almıyor)')).toBeVisible();
+      await clean(page, 'main');
+      await page.getByRole('radio', { name: 'Bütün üyeler' }).press('Space');
+      await expect.poll(() => writes.length).toBe(1);
+      expect(writes[0].body).toMatchObject({
+        email: { requested: true, audience: { all: true, teamIds: null } },
+      });
+      await asks.press('Space');
+      await expect.poll(() => writes.length).toBe(2);
+      expect(writes[1].body).toEqual({ email: null });
+    });
+  }
+});
