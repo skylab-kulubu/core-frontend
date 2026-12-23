@@ -15,15 +15,19 @@ import {
 } from '@/lib/access-reviews';
 import { accessReviewsApi, type AccessReview, type ReviewScope } from '@/lib/api/access-reviews';
 import { todayInTurkey } from '@/lib/subject-requests';
+import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useDirtySince } from '@/lib/ui/use-unsaved-changes';
 
 /** "Gözden geçirme başlat": a manual review's days and what it covers. */
 export function StartReviewDrawer({
   open,
+  trial,
   onClose,
   onStarted,
 }: {
   open: boolean;
+  /** core would start it as a trial. */
+  trial: boolean;
   onClose: () => void;
   onStarted: (review: AccessReview) => void;
 }) {
@@ -119,6 +123,11 @@ export function StartReviewDrawer({
             </label>
           ))}
         </fieldset>
+        {trial ? (
+          <p className={`${TEXT_SECONDARY} text-warning`}>
+            Bu dönem deneme olur; kimse çıkarılmaz.
+          </p>
+        ) : null}
         {error ? (
           <p role="alert" className="text-destructive text-sm">
             {error}

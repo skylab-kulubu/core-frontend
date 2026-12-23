@@ -516,6 +516,9 @@ export function AccessReviews() {
   const drawer = (
     <StartReviewDrawer
       open={starting}
+      trial={
+        capabilities.status === 'ready' && capabilities.data.features?.accessReviewsTrial === true
+      }
       onClose={() => setStarting(false)}
       onStarted={() => {
         setStarting(false);

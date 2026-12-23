@@ -595,6 +595,20 @@ describe('Erişim gözden geçirme', () => {
     expect(api.start).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [true, 1],
+    [false, 0],
+    [undefined, 0],
+  ])('says in the form that the review would be a trial (%s)', async (trial, shown) => {
+    const user = userEvent.setup();
+    open([], [], { ...WRITER, features: { accessReviews: true, accessReviewsTrial: trial } });
+    await user.click(await screen.findByRole('button', { name: 'Gözden geçirme başlat' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Gözden geçirme başlat' });
+    expect(within(drawer).queryAllByText('Bu dönem deneme olur; kimse çıkarılmaz.')).toHaveLength(
+      shown,
+    );
+  });
+
   it('starts a manual review with its days and scopes', async () => {
     const user = userEvent.setup();
     open([], [], WRITER);
