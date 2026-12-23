@@ -105,6 +105,8 @@ export const EVENT_CARDS = {
   registrationForm: 'kayit-formu',
   capacity: 'kontenjan',
   ticket: 'bilet',
+  ticketImage: 'bilet-gorseli',
+  theme: 'tema',
   doorStaff: 'kapi-gorevlileri',
   entryMode: 'kapi-duzeni',
   feedback: 'geri-bildirim',

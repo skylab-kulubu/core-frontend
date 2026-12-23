@@ -8,6 +8,7 @@ import {
   TicketNoteField,
 } from '@/components/scheduling/EventEditor';
 import { EventTicketImageFields } from '@/components/scheduling/EventTicketImageFields';
+import { EventTicketPreview } from '@/components/scheduling/EventTicketPreview';
 import { useEventWorkspace } from '@/components/scheduling/EventWorkspace';
 import {
   EventCardFrame,
@@ -31,7 +32,7 @@ export default function EventRegistrationSettingsPage() {
   const canSendTickets = canMutate || canAssign;
   const { markDirty } = editor;
   const ticketImageDirty = useCallback(
-    (dirty: boolean) => markDirty('bilet-gorseli', dirty),
+    (dirty: boolean) => markDirty(EVENT_CARDS.ticketImage, dirty),
     [markDirty],
   );
   const base = editor.base;
@@ -89,7 +90,7 @@ export default function EventRegistrationSettingsPage() {
           {(fields) => <TicketNoteField {...fields} />}
         </EventSettingsCard>
       ) : null}
-      <EventCardFrame id="bilet-gorseli" title="Bilet görseli">
+      <EventCardFrame id={EVENT_CARDS.ticketImage} title="Bilet görseli">
         <EventTicketImageFields
           eventId={event.id}
           coverImageId={base?.coverImageId ?? ''}
@@ -97,6 +98,7 @@ export default function EventRegistrationSettingsPage() {
           theme={base?.theme}
           onDirtyChange={ticketImageDirty}
         />
+        <EventTicketPreview />
       </EventCardFrame>
       {bindDialog}
     </EventSettingsCards>
