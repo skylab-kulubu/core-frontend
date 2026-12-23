@@ -395,6 +395,32 @@ describe('Erişim gözden geçirme', () => {
       expect(api.apply).toHaveBeenCalledTimes(2);
     });
 
+    it('goes on to the rest after a request whose removals were all refused', async () => {
+      const user = userEvent.setup();
+      openMine(['Ada', 'Bora', 'Cem']);
+      const refused = (itemId: string) => ({ itemId, outcome: 'skipped_added_again' as const });
+      api.apply
+        .mockResolvedValueOnce({
+          removed: 0,
+          gone: 0,
+          notApplied: [refused('Ada'), refused('Bora')],
+          remaining: 1,
+        })
+        // The refused ones come last, and still count as left
+        .mockResolvedValueOnce({
+          removed: 1,
+          gone: 0,
+          notApplied: [refused('Ada')],
+          remaining: 1,
+        });
+      const dialog = await ask(user);
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        /^Ada K, Bora K: Kişi karardan sonra yeniden eklendi\.$/,
+      );
+      expect(dialog).toHaveTextContent('2 erişim kaldırılmadı');
+      expect(api.apply).toHaveBeenCalledTimes(2);
+    });
+
     it('says when core is carrying removals out already', async () => {
       const user = userEvent.setup();
       openMine(['Ada', 'Bora']);

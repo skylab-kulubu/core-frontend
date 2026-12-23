@@ -385,7 +385,7 @@ export function AccessReviews() {
       },
       onConfirm: async (answered) => {
         let removed = 0;
-        let remaining = 0;
+        let remaining = left;
         let slowed = false;
         const reasons = new Map<string, string>();
         try {
@@ -394,13 +394,15 @@ export function AccessReviews() {
             answered();
             removed += receipt.removed;
             left = Math.max(0, left - receipt.removed - receipt.gone);
-            remaining = receipt.remaining;
             for (const { itemId, outcome } of receipt.notApplied ?? []) {
               reasons.set(itemId, outcomeText(outcome) ?? 'Kaldırılamadı.');
             }
+            const before = remaining;
+            // Each one has its answer: what core still counts are the refused ones
+            remaining = left > reasons.size ? receipt.remaining : 0;
             if (!remaining || stopped.current) break;
-            // core slows a Leader's changes down, or came only to ones it keeps
-            if (!receipt.removed && !receipt.gone) {
+            // core slows a Leader's changes down, or comes only to ones it refused
+            if (remaining >= before) {
               slowed = true;
               break;
             }
