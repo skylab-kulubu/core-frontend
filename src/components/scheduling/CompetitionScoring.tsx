@@ -52,6 +52,9 @@ export const asksReason = ({ status }: Competition, ledger: CompetitionEntry[] |
   ledger === null ||
   ledger.some((entry) => !entry.revokedAt);
 
+/** Whether a write may have gone through: its answer was lost, or is a server's failure. */
+export const unanswered = (err: unknown) => !(err instanceof ProblemError) || err.status >= 500;
+
 /** Why a drawer or a question of the scoring was refused. */
 export function scoringProblem(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message === REASON_REQUIRED) return REASON_REQUIRED;
@@ -290,6 +293,7 @@ export function ScoringDrawer({
   open,
   onClose,
   onSaved,
+  onRefused,
 }: {
   competition: Competition;
   stage: Stage;
@@ -301,16 +305,23 @@ export function ScoringDrawer({
   open: boolean;
   onClose: () => void;
   onSaved: (competition: Competition) => void;
+  /** Reads the competition again: it changed under the drawer, or may have. */
+  onRefused: () => Promise<unknown>;
 }) {
   const notify = useNotify();
   const methods = methodsOf(strategies);
   const now = methodOf(methods, stage);
   const [draft, setDraft] = useState(() => draftOf(stage, now));
   // What the drawer was opened on: what was typed stays when the competition is read again
+  // core wants a reason this page did not know of yet
+  const [asked, setAsked] = useState(false);
   const [was, setWas] = useState(false);
   if (open !== was) {
     setWas(open);
-    if (open) setDraft(draftOf(stage, now));
+    if (open) {
+      setDraft(draftOf(stage, now));
+      setAsked(false);
+    }
   }
   const { saving, error, setError, save } = useDrawerSave(open);
   const saved = draftOf(stage, now);
@@ -319,7 +330,7 @@ export function ScoringDrawer({
   const questionsAsked = method?.strategy.itemSchema !== undefined;
   // Typed for the questions, then hidden with them: not sent
   const { startsAt, endsAt } = questionsAsked ? draft : saved;
-  const asks = asksReason(competition, ledger);
+  const asks = asked || asksReason(competition, ledger);
   const switched = method !== undefined && method.strategy.key !== stage.strategy;
   const written = ledger?.some((entry) => !entry.revokedAt) ?? false;
   const dirty =
@@ -352,6 +363,8 @@ export function ScoringDrawer({
   }
 
   function why(err: unknown): string {
+    if (unanswered(err))
+      return 'Yanıt gelmedi; puanlama değişmiş olabilir. Yeniden kaydedebilirsin.';
     const fields = err instanceof ProblemError ? err.fields.fields : undefined;
     const reason = err instanceof ProblemError ? err.fields.reason : undefined;
     if (reason === 'item_config_invalid') {
@@ -391,17 +404,23 @@ export function ScoringDrawer({
     const date = (typed: string) => toRfc3339(typed) ?? null;
     const done = await save(
       async () => {
-        onSaved(
-          await questionsApi.updateStage(competition.id, stage.id, {
-            ...(switched ? { strategy: method.strategy.key } : {}),
-            ...(switched || !sameConfig(answer.config, saved.values)
-              ? { config: answer.config }
-              : {}),
-            ...(startsAt !== saved.startsAt ? { startsAt: date(startsAt) } : {}),
-            ...(endsAt !== saved.endsAt ? { endsAt: date(endsAt) } : {}),
-            ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}),
-          }),
-        );
+        try {
+          onSaved(
+            await questionsApi.updateStage(competition.id, stage.id, {
+              ...(switched ? { strategy: method.strategy.key } : {}),
+              ...(switched || !sameConfig(answer.config, saved.values)
+                ? { config: answer.config }
+                : {}),
+              ...(startsAt !== saved.startsAt ? { startsAt: date(startsAt) } : {}),
+              ...(endsAt !== saved.endsAt ? { endsAt: date(endsAt) } : {}),
+              ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}),
+            }),
+          );
+        } catch (err) {
+          if (err instanceof ProblemError && err.code === 'reason_required') setAsked(true);
+          await onRefused();
+          throw err;
+        }
         notify.success('Puanlama kaydedildi');
       },
       { failed: `${competition.name}: puanlama kaydedilemedi`, why },

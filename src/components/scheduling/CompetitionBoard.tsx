@@ -1562,6 +1562,7 @@ export function CompetitionBoard({
                 replaceCompetition(next);
                 void refresh();
               }}
+              onRefused={() => Promise.all([refresh(), byQuestions ? questions.read() : null])}
             />
           ) : null}
           {editable && stage && byQuestions ? (
@@ -1577,6 +1578,7 @@ export function CompetitionBoard({
               target={judging}
               onClose={() => setJudging(null)}
               onChanged={refresh}
+              onQuestions={questions.read}
             />
           ) : null}
           {editable && takesTeams ? (
