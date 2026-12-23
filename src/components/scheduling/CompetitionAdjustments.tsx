@@ -630,7 +630,11 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 /** What a change of the competition was; a kind this panel does not know says no more than that. */
-function eventText({ kind, data }: CompetitionEvent, nameOf: NameOf): string {
+function eventText(
+  { kind, data }: CompetitionEvent,
+  nameOf: NameOf,
+  seriesNameOf: (id: unknown) => string | undefined,
+): string {
   switch (kind) {
     case 'created':
       return 'Yarışma oluşturuldu';
@@ -658,6 +662,13 @@ function eventText({ kind, data }: CompetitionEvent, nameOf: NameOf): string {
       return `Sonuç ilan edildi (sürüm ${String(data.version)})`;
     case 'name_hidden':
       return `${nameOf(String(data.entrantId))}: adı ilan edilen sonuçta gizlendi`;
+    case 'series_attached':
+    case 'series_detached': {
+      const series = seriesNameOf(data.seriesId);
+      const into = kind === 'series_attached';
+      if (!series) return into ? 'Bir seriye bağlandı' : 'Seriden ayrıldı';
+      return into ? `"${series}" serisine bağlandı` : `"${series}" serisinden ayrıldı`;
+    }
     default:
       return 'Yarışmada değişiklik';
   }
@@ -674,6 +685,7 @@ export function CompetitionRecord({
   adjustable,
   canRevoke,
   nameOf,
+  seriesNameOf = () => undefined,
   onChanged,
 }: {
   competition: Competition;
@@ -682,6 +694,8 @@ export function CompetitionRecord({
   adjustable: boolean | null;
   canRevoke: boolean;
   nameOf: NameOf;
+  /** The name of a Series the reader may read. */
+  seriesNameOf?: (id: unknown) => string | undefined;
   onChanged: () => Promise<unknown>;
 }) {
   const id = competition.id;
@@ -743,7 +757,7 @@ export function CompetitionRecord({
               <ul className="divide-border-subtle divide-y">
                 {history.found.map((event) => (
                   <li key={event.id} className="py-2 text-sm break-words">
-                    <p className="text-foreground">{eventText(event, nameOf)}</p>
+                    <p className="text-foreground">{eventText(event, nameOf, seriesNameOf)}</p>
                     {typeof event.data.reason === 'string' && event.data.reason ? (
                       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
                         Neden: {event.data.reason}

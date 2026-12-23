@@ -8,6 +8,7 @@ import { pendingRequestCount, showsAccessRequests } from '@/lib/access-requests'
 import { pendingReviewCount, showsAccessReviews } from '@/lib/access-reviews';
 import { showsManagementTerms } from '@/lib/management-terms';
 import { newsCapabilities, showsHealth, showsNews, showsQueue } from '@/lib/news-ui';
+import { knowsSeries, worksWithSeries } from '@/lib/series-view';
 import { siteEditLinks } from '@/lib/site-edit-links';
 import { readsClubOverview, workspaceTeams } from '@/lib/team-workspace';
 import type { UserDto } from '@/types/api';
@@ -35,6 +36,9 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // Harita bölgeleri only once core says the person holds media:manage (ADMIN, YK)
   const mapRegionsVisible =
     capabilities.status === 'ready' && capabilities.data.can?.['media.delete'] === true;
+  // Seriler only over a core that has them, for who works with Competitions (or is Privileged)
+  const seriesKnown = knowsSeries(capabilities);
+  const seriesVisible = worksWithSeries(capabilities);
   // Haberler ve duyurular only once core says the switch is on and the person has News to do
   const newsVisible = showsNews(newsCapabilities(capabilities));
   // Onay bekleyenler and Yayın durumu: who decides or reads them (Ctrl+K)
@@ -90,6 +94,8 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       managementTermsVisible,
       subjectRequestsVisible,
       mapRegionsVisible,
+      seriesKnown,
+      seriesVisible,
       newsVisible,
       newsQueueVisible,
       newsHealthVisible,
@@ -110,6 +116,8 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       managementTermsVisible,
       subjectRequestsVisible,
       mapRegionsVisible,
+      seriesKnown,
+      seriesVisible,
       newsVisible,
       newsQueueVisible,
       newsHealthVisible,

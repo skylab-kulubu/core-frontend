@@ -248,6 +248,7 @@ test.describe('Roller', () => {
     expect(await menu(page)).toEqual(
       expect.arrayContaining(['Özet', 'Etkinlikler', 'Kullanıcılar', 'Gruplar', 'Sezonlar']),
     );
+    await expect(sidebar(page).getByRole('link', { name: 'Seriler' })).toBeVisible();
     await expect(page.getByRole('button', { name: OWN.name, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: OTHER.name, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Etkinlik ekle' }).first()).toBeVisible();
@@ -283,6 +284,7 @@ test.describe('Roller', () => {
       ['/users', 'Kullanıcılar', 'Kullanıcı ekle'],
       ['/groups', 'Gruplar', 'Grup ekle'],
       ['/seasons', 'Sezonlar', 'Sezon ekle'],
+      ['/series', 'Seriler', 'Seri ekle'],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
@@ -307,7 +309,13 @@ test.describe('Roller', () => {
     const links = sidebar(page).getByRole('link');
     await expect(links).toHaveText(['Özet', 'Etkinlikler', 'Sertifika şablonları']);
     answer();
-    await expect(links).toHaveText(['Özet', 'Etkinlikler', 'Ekibim', 'Sertifika şablonları']);
+    await expect(links).toHaveText([
+      'Özet',
+      'Etkinlikler',
+      'Seriler',
+      'Ekibim',
+      'Sertifika şablonları',
+    ]);
     await expect(page.getByRole('button', { name: 'Etkinlik ekle' }).first()).toBeVisible();
     // Bütün etkinlikler: the other Team's event is listed, with nothing to do to it
     await page.getByRole('button', { name: 'Bütün etkinlikler' }).click();

@@ -54,6 +54,7 @@ export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set([
   'qr',
   'sandbox-api',
   'seasons',
+  'series',
   'sessions',
   'subject-requests',
   'teams',

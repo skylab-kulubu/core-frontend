@@ -328,6 +328,35 @@ describe('AuthenticatedChrome', () => {
     await act(async () => undefined);
     expect(screen.queryByRole('link', { name: 'Harita bölgeleri' })).not.toBeInTheDocument();
   });
+
+  it('lists Seriler only over a core that has them', async () => {
+    currentPathname = '/seasons';
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      otherTeams: { can: { 'competition.manage': true, 'series.manage': true } },
+    });
+    const first = render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <p>İçerik</p>
+      </AuthenticatedChrome>,
+    );
+    expect(await screen.findByRole('link', { name: 'Seriler' })).toHaveAttribute('href', '/series');
+    first.unmount();
+
+    (capabilitiesApi.get as jest.Mock).mockClear();
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      otherTeams: { can: { 'competition.manage': true } },
+    });
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <p>İçerik</p>
+      </AuthenticatedChrome>,
+    );
+    expect(await screen.findByRole('link', { name: 'Sezonlar' })).toBeInTheDocument();
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(screen.queryByRole('link', { name: 'Seriler' })).not.toBeInTheDocument();
+  });
+
   it('puts the search in the top bar and opens it from there', async () => {
     const pointer = userEvent.setup();
     render(

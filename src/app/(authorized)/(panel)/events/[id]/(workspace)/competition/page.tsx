@@ -15,6 +15,7 @@ import { canManageCompetitors } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { eventTabHref } from '@/lib/event-workspace';
 import { listStatus } from '@/lib/list-status';
+import { knowsSeries } from '@/lib/series-view';
 import { eventDecision } from '@/lib/use-app-can';
 
 /**
@@ -42,7 +43,12 @@ export default function EventCompetitionPage() {
 
   return (
     <div ref={place} tabIndex={-1} className="space-y-6 outline-hidden">
-      <CompetitionBoard eventId={event.id} canManage={canManage} canArchive={canArchive} />
+      <CompetitionBoard
+        eventId={event.id}
+        canManage={canManage}
+        canArchive={canArchive}
+        seriesEvent={knowsSeries(capabilities) ? event : null}
+      />
       {competitorsFailed ? (
         <EmptyState
           kind="failed"

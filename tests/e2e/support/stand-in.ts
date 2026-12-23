@@ -25,6 +25,7 @@ export const TEAM_KEYS = [
   'competitor.delete',
   'competition.manage',
   'competition.archive',
+  'series.manage',
   'certificate.read',
   'certificate.issue',
   'certificate.revoke',

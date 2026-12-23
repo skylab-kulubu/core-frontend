@@ -247,6 +247,12 @@ const CODE_MESSAGES: Record<string, string> = {
   result_changed: 'Sonuç bu arada değişti; önizlemeyi yenileyip yeniden dene.',
   nothing_to_publish: 'İlan edilecek değişiklik yok.',
   ticket_taken: 'Seçilenlerden biri zaten katılımcı; sayfayı yenileyip yeniden seç.',
+  // Series: the standing tables of a Team's Competitions
+  series_owner_mismatch:
+    'Bu etkinlik serinin ekibinin ya da alt ekiplerinin değil; başka bir seri seç.',
+  series_not_found: 'Seri artık yok ya da arşivde; başka bir seri seç.',
+  series_changed: 'Seri bu arada değişti; sayfayı yenileyip tekrar dene.',
+  period_not_found: 'Bu dönem artık yok; başka bir dönem seç.',
   own_entrant: 'Kendi puanını yazamazsın; başka bir yönetici yazar.',
   own_competitor: 'Kendi puanını yazamazsın; başka bir yönetici yazar.',
   reason_required: 'Neden gerekli.',
@@ -639,6 +645,17 @@ const COMPETITION_REASONS: Record<string, string> = {
     'Seçilenlerden birinin bu etkinlikte geçerli bileti yok; sayfayı yenileyip yeniden seç.',
   stage_not_manual: 'Bu aşamaya elle puan yazılmaz.',
   candidate_query_too_long: 'Arama en çok 100 karakter olabilir.',
+  owner_team_required: 'Sahip ekibi seç.',
+  aggregation_invalid: 'Toplama kuralı geçersiz; sayfayı yenileyip yeniden seç.',
+  tie_rule_invalid: 'Eşitlik kuralı geçersiz; sayfayı yenileyip yeniden seç.',
+  best_n_invalid: 'Kaç sonucun sayılacağını 1 ile 100 arasında yaz.',
+  rank_points_invalid: 'En az bir, en çok 100 sıra puanı yaz; hiçbiri eksi olamaz.',
+  too_many_score_presets: 'En çok 20 hazır puan olabilir.',
+  too_many_periods: 'Bir seride en çok 100 dönem olabilir.',
+  period_dates_invalid: 'İlk ve son günü yaz; son gün ilk günden önce olamaz.',
+  period_overlap: 'Günleri başka bir dönemle çakışıyor.',
+  period_slug_taken: 'Bu ad başka bir dönemin adıyla aynı adresi verir; adı değiştir.',
+  slug_invalid: 'Bu addan adres üretilemiyor; adı değiştir.',
 };
 
 /** `retryAfterSeconds` as when to try again. */

@@ -1303,6 +1303,20 @@ describe('Group detail: who manages the Team’s Competitions (yarışma 27)', (
     expect(await screen.findByText(said)).toBeInTheDocument();
   });
 
+  it('says members put them into the Team’s Series, not set it up, once core has Series', async () => {
+    leads();
+    const own = await capabilitiesApi.get();
+    const can = { 'competition.publish': false, 'series.manage': false };
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ ...own, otherTeams: { can } });
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab());
+    render(<GroupPage />);
+    expect(
+      await screen.findByText(
+        /sonucu ilan eder ve yarışmayı ekibin serisine bağlar\. Arşivleyemez, yarışmacının adını gizleyemez, seri ayarını değiştiremez\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('asks on Kaydet before letting all members manage them, and writes only on the answer', async () => {
     leads();
     (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab());
