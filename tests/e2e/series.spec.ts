@@ -483,55 +483,66 @@ test.describe('Seriler', () => {
     );
   });
 
-  test('1280: adın kelimeleri bölünmez, sayılar içeriği kadar', async ({ page, baseURL }) => {
-    await page.setViewportSize({ width: 1280, height: 820 });
-    const names = ['Abdurrahman Karaoğlu', 'Bora Örnek', 'Ceyda Uzunsoyadlı Örnekoğlu'];
-    await open(page, baseURL!, '/series/s1', {
-      reads: {
-        '/v1/series/s1/leaderboard': {
-          ...TABLE,
-          rows: names.map((displayName, i) => ({
-            rank: i + 1,
-            displayName,
-            nameState: 'shown',
-            total: 1290.5 - i * 40,
-            rounds: 12 - i,
-          })),
+  // The row's menu takes its room from the name
+  for (const menu of [false, true]) {
+    test(`1280${menu ? ', satır menüsüyle' : ''}: adın kelimeleri bölünmez, sayılar içeriği kadar`, async ({
+      page,
+      baseURL,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 820 });
+      const names = ['Abdurrahman Karaoğlu', 'Bora Örnek', 'Ceyda Uzunsoyadlı Örnekoğlu'];
+      await open(page, baseURL!, '/series/s1', {
+        reads: {
+          '/v1/series/s1': series({ can: { manage: true, attach: true, hideNames: menu } }),
+          '/v1/series/s1/leaderboard': {
+            ...TABLE,
+            rows: names.map((displayName, i) => ({
+              rank: i + 1,
+              entrantId: `n${i}`,
+              displayName,
+              nameState: 'shown',
+              total: 1290.5 - i * 40,
+              rounds: 12 - i,
+            })),
+          },
         },
-      },
-    });
-    const table = page.getByRole('table', { name: 'Sıralama' });
-    await expect(table.getByText('1.290,5')).toBeVisible();
-    await settle(page);
-    for (const name of names) {
-      // The words that take more than one line
-      const broken = await table.getByText(name, { exact: true }).evaluate((box) => {
-        const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode()!;
-        return [...text.textContent!.matchAll(/\S+/g)]
-          .filter((word) => {
-            const range = document.createRange();
-            range.setStart(text, word.index);
-            range.setEnd(text, word.index + word[0].length);
-            return new Set([...range.getClientRects()].map((rect) => rect.top)).size > 1;
-          })
-          .map((word) => word[0]);
       });
-      expect(broken).toEqual([]);
-    }
-    // No figure or header is wider than its column
-    const cut = await table.locator('[role="cell"], [role="columnheader"]').evaluateAll((cells) =>
-      cells
-        .filter((cell) => {
-          // A figure set at the end runs out over the start, which scrollWidth does not count
-          const range = document.createRange();
-          range.selectNodeContents(cell);
-          return range.getBoundingClientRect().width > cell.getBoundingClientRect().width + 1;
-        })
-        .map((cell) => cell.textContent),
-    );
-    expect(cut).toEqual([]);
-    await fits(page);
-  });
+      const table = page.getByRole('table', { name: 'Sıralama' });
+      await expect(table.getByText('1.290,5')).toBeVisible();
+      await expect(table.getByRole('button', { name: /: eylemler$/ })).toHaveCount(
+        menu ? names.length : 0,
+      );
+      await settle(page);
+      for (const name of names) {
+        // The words that take more than one line
+        const broken = await table.getByText(name, { exact: true }).evaluate((box) => {
+          const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode()!;
+          return [...text.textContent!.matchAll(/\S+/g)]
+            .filter((word) => {
+              const range = document.createRange();
+              range.setStart(text, word.index);
+              range.setEnd(text, word.index + word[0].length);
+              return new Set([...range.getClientRects()].map((rect) => rect.top)).size > 1;
+            })
+            .map((word) => word[0]);
+        });
+        expect(broken).toEqual([]);
+      }
+      // No figure or header is wider than its column
+      const cut = await table.locator('[role="cell"], [role="columnheader"]').evaluateAll((cells) =>
+        cells
+          .filter((cell) => {
+            // A figure set at the end runs out over the start, which scrollWidth does not count
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            return range.getBoundingClientRect().width > cell.getBoundingClientRect().width + 1;
+          })
+          .map((cell) => cell.textContent),
+      );
+      expect(cut).toEqual([]);
+      await fits(page);
+    });
+  }
 
   test('özet satırı kırılınca "·" satır başında görünmez', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 320, height: 820 });
