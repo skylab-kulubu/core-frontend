@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { FormMappingPanel, TICKET_JOB_POLL_MS, bindQuestion } from './FormMappingPanel';
 import { newlyListedForms, respondentJobKey } from './use-bind-question';
-import { ProblemError } from '@/lib/api/core';
+import { problemFromResponse, ProblemError } from '@/lib/api/core';
 import { formRespondentsApi } from '@/lib/api/form-respondents';
 import { readFormAnswerCounts } from '@/lib/api/skyforms';
 
@@ -181,8 +181,12 @@ describe('FormMappingPanel', () => {
     expect(screen.queryByRole('button', { name: 'Eşlemeyi kaydet' })).not.toBeInTheDocument();
   });
 
-  it('shows nothing for an Event core does not have yet', async () => {
-    api.questions!.mockRejectedValue(new ProblemError(404, 'Not Found'));
+  it.each([
+    ['no code', '{"title":"Not Found"}'],
+    ['not_found', '{"title":"Not Found","code":"not_found"}'],
+    ['route_not_found', '{"title":"Not Found","code":"route_not_found"}'],
+  ])('shows nothing for an Event core does not have yet (%s)', async (_, body) => {
+    api.questions!.mockRejectedValue(problemFromResponse(404, body));
     const { container } = render(<FormMappingPanel eventId={EVENT} formId={FORM} />);
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
