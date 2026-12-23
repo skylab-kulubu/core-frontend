@@ -171,7 +171,9 @@ describe('DoorScanner', () => {
   it('does not reload when the reader is closed while the server is asked', async () => {
     fakeCamera();
     mockQrScanner.createQrEngine.mockRejectedValue(
-      Object.assign(new Error('Failed to load chunk'), { name: 'ChunkLoadError' }),
+      Object.assign(new Error('Failed to load chunk /_next/static/chunks/0a1b.js'), {
+        name: 'ChunkLoadError',
+      }),
     );
     const realFetch = globalThis.fetch;
     let answer: (res: { ok: boolean }) => void = () => undefined;
