@@ -98,6 +98,7 @@ type TrailCrumb = ChromeCrumb & {
 const RECORD_KINDS: Readonly<Record<string, string>> = {
   competition: 'Yarışmacı',
   templates: 'Şablon',
+  competitions: 'Yarışma',
 };
 
 // A ticket's address sits under /events/[id]/tickets, which is the Katılımcılar tab
@@ -126,6 +127,8 @@ function trail(pathname: string, names: ChromeCrumbNames): TrailCrumb[] {
   let acc = '';
   for (const [index, part] of parts.entries()) {
     acc += `/${part}`;
+    // No page of its own: a Competition's staff come from the list on Etkinlikler
+    if (acc === '/events/competitions') continue;
     const tickets = acc.match(TICKETS);
     if (tickets) {
       crumbs.push({

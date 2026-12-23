@@ -5,6 +5,7 @@ import {
   panelHome,
   panelHomeBeforeAnswers,
   searchPages,
+  showsEvents,
 } from './sidebar-nav';
 import type { SidebarNavigationContext } from './sidebar-nav';
 import type { UserDto } from '@/types/api';
@@ -267,6 +268,13 @@ describe('panelHome', () => {
   it('opens the door for door staff and the events for a GECEKODU member', () => {
     expect(panelHome(person(['/UYELER/ARGE/WEBLAB']), { hasDoorAssignment: true })).toBe('/qr');
     expect(panelHome(person(['/UYELER/ORGANIZASYON/GECEKODU']))).toBe('/events');
+  });
+
+  it('opens the events for a member who is staff of a Competition, once core says so', () => {
+    const member = person(['/UYELER/ARGE/WEBLAB']);
+    expect(panelHome(member, { hasStaffedCompetition: true })).toBe('/events');
+    expect(panelHomeBeforeAnswers(member)).toBeUndefined();
+    expect(showsEvents(member)).toBe(false);
   });
 
   it('opens nothing for a member the panel gives no page', () => {

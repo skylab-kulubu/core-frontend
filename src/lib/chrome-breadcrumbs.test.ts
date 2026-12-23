@@ -134,6 +134,14 @@ describe('chromeDocumentTitle', () => {
     expect(chromeDocumentTitle(`${event}/door`, names)).toBe('Yıldız Hackathon · Kapı · SKY LAB');
   });
 
+  it('puts a staffed Competition right after Etkinlikler', () => {
+    const page = '/events/competitions/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    expect(chromeCrumbs(page, { [page]: 'Hafta 4' })).toEqual([
+      { href: '/events', label: 'Etkinlikler' },
+      { href: page, label: 'Hafta 4' },
+    ]);
+  });
+
   it('leaves out an id still waiting for its name', () => {
     expect(chromeDocumentTitle(`${event}/participants`)).toBe(
       'Etkinlikler · Katılımcılar · SKY LAB',

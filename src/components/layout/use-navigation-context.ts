@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { ticketsApi } from '@/lib/api/tickets';
-import type { SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
+import { competitionsApi } from '@/lib/api/competitions';
+import { showsEvents, type SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
 import { pendingRequestCount, showsAccessRequests } from '@/lib/access-requests';
 import { pendingReviewCount, showsAccessReviews } from '@/lib/access-reviews';
 import { showsManagementTerms } from '@/lib/management-terms';
@@ -15,12 +16,15 @@ import type { UserDto } from '@/types/api';
 
 /**
  * What the navigation needs beyond the user's groups: whether they staff any
- * door, which sites they may edit, and core's decisions for the menu links
+ * door or Competition, which sites they may edit, and core's decisions for the menu links
  * that follow no group rule.
  */
 export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // null until core's door list answers; a failed read is kept apart from an empty list
   const [doors, setDoors] = useState<{ ids: string[]; failed: boolean } | null>(null);
+  // Whether they are staff of a Competition: asked only for whom the menu has no Etkinlikler yet
+  const asksStaffed = !showsEvents(user);
+  const [staffed, setStaffed] = useState<{ any: boolean; failed: boolean } | null>(null);
   // core's editableSites, from the chrome's one capabilities read; a failed read
   // shows no site (the CMS decides edits anyway)
   const capabilities = useCapabilities();
@@ -57,8 +61,12 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
     capabilities.status === 'ready' && (capabilities.data.managedTeams?.length ?? 0) > 0;
   // İşlerim (and Ekibim for a member) only once core names a Team workspace of theirs
   const workspaceVisible = workspaceTeams(capabilities).length > 0;
-  const settled = doors !== null && capabilities.status !== 'loading';
-  const failed = doors?.failed === true || capabilities.status === 'failed';
+  const settled =
+    doors !== null && (!asksStaffed || staffed !== null) && capabilities.status !== 'loading';
+  const failed =
+    doors?.failed === true ||
+    (asksStaffed && staffed?.failed === true) ||
+    capabilities.status === 'failed';
 
   useEffect(() => {
     let cancelled = false;
@@ -77,10 +85,29 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
     };
   }, [user.groups, user.id]);
 
+  useEffect(() => {
+    if (!asksStaffed) return;
+    let cancelled = false;
+    competitionsApi
+      .mineStaff()
+      .then((rows) => {
+        if (!cancelled) setStaffed({ any: rows.length > 0, failed: false });
+      })
+      .catch(() => {
+        if (!cancelled)
+          setStaffed((shown) => (shown && !shown.failed ? shown : { any: false, failed: true }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [asksStaffed, user.id]);
+
+  const hasStaffedCompetition = asksStaffed && staffed?.any === true;
   const hasDoorAssignment = (doors?.ids.length ?? 0) > 0;
   return useMemo(
     () => ({
       hasDoorAssignment,
+      hasStaffedCompetition,
       appsVisible,
       managedTeamsVisible,
       workspaceVisible,
@@ -102,6 +129,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
     }),
     [
       hasDoorAssignment,
+      hasStaffedCompetition,
       appsVisible,
       managedTeamsVisible,
       workspaceVisible,

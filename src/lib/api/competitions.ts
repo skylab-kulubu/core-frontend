@@ -1,4 +1,5 @@
-import { coreFetch } from './core';
+import type { StatusChipKind } from '@/lib/status-chip';
+import { ProblemError, coreFetch } from './core';
 
 /** core-backend docs/competitions.md (ADR-0068): a Competition of one Event, scored from a ledger. */
 export type CompetitionStatus = 'draft' | 'open' | 'running' | 'closed' | 'cancelled';
@@ -29,8 +30,12 @@ export type Competition = {
   latestResult?: { version: number; publishedAt: string } | null;
   /** The places, scores or names are no longer the last published version's. */
   unpublishedChanges?: boolean;
-  /** What the reader may do, whatever the status is; `attachSeries` asks the Series it is in too. */
-  can?: { publish: boolean; attachSeries?: boolean };
+  /**
+   * What the reader may do, whatever the status is. `publish` is anyone's who manages it, its
+   * staff's too; `attachSeries` asks the Series it is in too. `assignStaff` and `archive` are the
+   * organizers' and absent from a core without staff.
+   */
+  can?: { publish: boolean; attachSeries?: boolean; assignStaff?: boolean; archive?: boolean };
   /** The Series its published result counts in; null in none, absent from a core without Series. */
   seriesId?: string | null;
   /** The scores the Series offers for its score cells. */
@@ -139,7 +144,33 @@ export type CompetitionEvent = {
   kind: string;
   at: string;
   actorName: string;
+  /** Whom it is about: who became staff, or no longer is. */
+  personName?: string;
   data: Record<string, unknown>;
+};
+
+/** Whether the right of a member of staff holds now; `unknown`: their membership could not be read. */
+export type StaffStatus = 'active' | 'expired' | 'not_member' | 'unknown';
+
+/** Who manages this one Competition without any right on its Event. */
+export type CompetitionStaff = {
+  userId: string;
+  name: string;
+  grantedAt: string;
+  grantedByName: string;
+  /** Absent for an Event without a date: the right has no end of its own. */
+  expiresAt?: string;
+  status: StaffStatus;
+};
+
+/** A Member an organizer may make staff; the e-mail is masked, to tell namesakes apart. */
+export type StaffCandidate = { userId: string; name: string; email?: string; staff: boolean };
+
+/** A Competition the reader is staff of; its Event is not theirs to open. */
+export type StaffedCompetition = {
+  competition: { id: string; name: string; status: CompetitionStatus };
+  event: { id: string; name: string; startDate?: string; endDate?: string };
+  grantedAt: string;
 };
 
 export type Leaderboard = {
@@ -354,6 +385,33 @@ export const competitionsApi = {
       `${competition(id)}/adjustments/${encodeURIComponent(adjustmentId)}/revoke`,
       { method: 'POST', body: JSON.stringify({ reason }) },
     ),
+  /** The longest assigned first; those whose right ended stay until taken back. */
+  staff: (id: string) =>
+    coreFetch<CompetitionStaff[]>(`${competition(id)}/staff`, { cache: 'no-store' }),
+  /** 409 `staff_assigned`, `staff_expired`; 400 `competition_invalid` (`staff_not_member`…). */
+  grantStaff: (id: string, userId: string) =>
+    coreFetch<CompetitionStaff>(`${competition(id)}/staff`, {
+      method: 'POST',
+      body: JSON.stringify({ userId }),
+    }),
+  /** 404 `staff_not_found`: no longer staff. */
+  revokeStaff: (id: string, userId: string) =>
+    coreFetch<void>(`${competition(id)}/staff/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+  /** Members by name, 3 to 64 characters; at most ten. */
+  staffCandidates: (id: string, query: string) =>
+    coreFetch<StaffCandidate[]>(
+      `${competition(id)}/staff-candidates?q=${encodeURIComponent(query.trim())}`,
+      { cache: 'no-store' },
+    ),
+  /**
+   * The Competitions the reader is staff of now, the Event that starts last first. None over a
+   * core without staff, which reads `mine-staff` as a Competition's id (400, 404).
+   */
+  mineStaff: () =>
+    coreFetch<StaffedCompetition[]>('/v1/competitions/mine-staff').catch((err: unknown) => {
+      if (err instanceof ProblemError && [400, 403, 404].includes(err.status)) return [];
+      throw err;
+    }),
   /** Who changed the competition, latest first; 404 from a core without it. */
   history: (id: string) => coreFetch<CompetitionEvent[]>(`${competition(id)}/history`),
   leaderboard: (id: string) => coreFetch<Leaderboard>(`${competition(id)}/leaderboard`),
@@ -385,6 +443,13 @@ export const competitionsApi = {
 /** Whether core publishes results: an older one sends none of their fields. */
 export const keepsResults = ({ publicResults }: Competition) => publicResults !== undefined;
 
+/** A Competition's own page, for its staff: the Event's pages are closed to them. */
+export const staffedCompetitionHref = (id: string) =>
+  `/events/competitions/${encodeURIComponent(id)}`;
+
+/** Whether core has staff: an older one does not say who assigns them. */
+export const knowsStaff = ({ can }: Competition) => can?.assignStaff !== undefined;
+
 /** Whether core takes teams: an older one sends no limits. */
 export const knowsTeams = ({ teamMin }: Competition) => teamMin !== undefined;
 
@@ -407,6 +472,14 @@ export function entrantWords(mode: string): EntrantWords {
 /** `can.publish` is the right alone; the status decides too (docs/competitions.md). */
 export const publishable = ({ can, status }: Competition) =>
   can?.publish === true && (status === 'running' || status === 'closed');
+
+export const COMPETITION_STATUS_KIND: Record<CompetitionStatus, StatusChipKind> = {
+  draft: 'draft',
+  open: 'upcoming',
+  running: 'live',
+  closed: 'ended',
+  cancelled: 'cancelled',
+};
 
 export const COMPETITION_STATUS_LABELS: Record<CompetitionStatus, string> = {
   draft: 'Taslak',
