@@ -2,6 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import http from 'node:http';
+import type { Refusal } from '../../src/test/competition-core';
+import { scoreCore } from '../../src/test/score-core';
 import {
   APP_ALL,
   close,
@@ -371,6 +373,83 @@ test.describe('Dış sonuç içe aktarma', () => {
     await expect(why).toBeInViewport({ ratio: 1 });
     await expect(again).toBeInViewport({ ratio: 1 });
   });
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`geri alınmış puan klavyeyle geri gelir, 375, ${theme}`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      const revoked = {
+        recordedAt: '2026-10-02T18:00:00Z',
+        revokedAt: '2026-10-02T18:30:00Z',
+        revokeReason: 'Yanlış satıra yazılmış; kâğıttaki sıralamayla karşılaştırılacak',
+      };
+      const ledger = scoreCore(
+        NAMES.map((displayName, at) => ({ entrantId: `n${at + 1}`, displayName })),
+        [
+          { id: 'x1', entrantId: 'n1', points: 1500, ...revoked },
+          { id: 'x2', entrantId: 'n2', points: 1400, ...revoked },
+        ],
+      );
+      await start(page, baseURL!, theme, {
+        reads: {
+          '/v1/competition-strategies': [
+            { key: 'manual', title: 'Elle puan', presets: [], configSchema: {} },
+            { key: 'problems', title: 'Sorular', presets: [], configSchema: {} },
+          ],
+          '/v1/competitions/c1/leaderboard': ledger.leaderboard,
+          '/v1/competitions/c1/entries': ledger.entries,
+        },
+      });
+      await page.route(
+        (url) => /\/v1\/competitions\/c1\/entries\/x\d\/restore$/.test(url.pathname),
+        (route) => {
+          const id = new URL(route.request().url()).pathname.split('/').at(-2)!;
+          try {
+            const json = ledger.restore(id, route.request().postDataJSON());
+            return route.fulfill({ status: 201, json });
+          } catch (err) {
+            const refusal = err as Refusal;
+            return route.fulfill({
+              status: refusal.status,
+              contentType: 'application/problem+json',
+              json: { type: 'about:blank', title: 'Refused', ...refusal },
+            });
+          }
+        },
+      );
+      await page.goto('/events/e1/competition');
+      await pick(page, 'Geçmiş');
+      const first = page.getByRole('button', { name: `${NAMES[0]}, 1.500 puan: geri getir` });
+      await expect(first).toBeVisible();
+      await sound(page);
+
+      await first.focus();
+      await page.keyboard.press('Enter');
+      const question = page.getByRole('alertdialog', { name: /1\.500 puan geri getirilsin mi\?$/ });
+      await question.getByLabel('Neden').focus();
+      await page.keyboard.type('Kâğıtla aynı');
+      await sound(page);
+      const send = question.getByRole('button', { name: 'Geri getir' });
+      await send.focus();
+      await page.keyboard.press('Enter');
+      await expect(question).toBeHidden();
+      await expect(first).toHaveCount(0);
+      await expect(page.getByLabel(`${NAMES[0]}: puan`)).toHaveValue('1500');
+
+      // Another organizer wrote one meanwhile: said, and left as it is
+      await page.getByRole('button', { name: `${NAMES[1]}, 1.400 puan: geri getir` }).focus();
+      await page.keyboard.press('Enter');
+      const second = page.getByRole('alertdialog', { name: /1\.400 puan geri getirilsin mi\?$/ });
+      await second.getByLabel('Neden').fill('Kâğıtla aynı');
+      ledger.score('n2', 1450);
+      await second.getByRole('button', { name: 'Geri getir' }).click();
+      await expect(second.getByRole('alert')).toContainText('Bu arada 1.450 puan yazılmış');
+      await expect(second.getByRole('alert')).toBeInViewport({ ratio: 1 });
+      await sound(page);
+      await page.keyboard.press('Escape');
+      await expect(second).toBeHidden();
+      await expect(page.getByLabel(`${NAMES[1]}: puan`)).toHaveValue('1450');
+    });
+  }
 
   test('yalnız okuyan sıralamayı e-postasız indirir', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 1280, height: 900 });

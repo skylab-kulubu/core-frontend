@@ -5,11 +5,15 @@ import { when } from '@/lib/competition-scoring';
 
 const DEFAULT_SITE_ORIGIN = 'https://yildizskylab.com';
 
+const siteOrigin = (env = '') => env.trim().replace(/\/+$/, '') || DEFAULT_SITE_ORIGIN;
+
 /** A competition's page on the club's site: its table while that is open, then its result. */
-export function publicTableHref(slug: string, env = process.env.NEXT_PUBLIC_SITE_URL): string {
-  const origin = (env ?? '').trim().replace(/\/+$/, '') || DEFAULT_SITE_ORIGIN;
-  return `${origin}/yarisma/${encodeURIComponent(slug)}`;
-}
+export const publicTableHref = (slug: string, env = process.env.NEXT_PUBLIC_SITE_URL) =>
+  `${siteOrigin(env)}/yarisma/${encodeURIComponent(slug)}`;
+
+/** A Series' page there: its table by period, as it opens, of the current one. */
+export const publicSeriesHref = (slug: string, env = process.env.NEXT_PUBLIC_SITE_URL) =>
+  `${siteOrigin(env)}/seri/${encodeURIComponent(slug)}`;
 
 const CHIPS: Record<TableView['state'], { kind: StatusChipKind; label: string }> = {
   hidden: { kind: 'neutral', label: 'Gizli' },

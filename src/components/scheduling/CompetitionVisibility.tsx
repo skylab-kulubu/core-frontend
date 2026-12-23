@@ -288,8 +288,11 @@ function VisibilityDrawer({
   );
 }
 
-/** Where the table anyone may see is: to send, and to put on a screen in place of this one. */
-function PublicPage({ href }: { href: string }) {
+/**
+ * Where the table anyone may see is, a Competition's or a Series': to send, and to put on a screen
+ * in place of this one.
+ */
+export function PublicPage({ href }: { href: string }) {
   const notify = useNotify();
   const [failed, setFailed] = useState(false);
   const copy = async () => {

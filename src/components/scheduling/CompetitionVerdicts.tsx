@@ -361,7 +361,7 @@ export function VerdictDrawer({
         const why = reason.current.trim();
         if (!why) throw new Error(REASON_REQUIRED);
         try {
-          if (revoked) await questionsApi.restoreVerdict(competition.id, entry.id, why);
+          if (revoked) await competitionsApi.restoreEntry(competition.id, entry.id, why);
           else await competitionsApi.revoke(competition.id, entry.id, why);
         } catch (err) {
           if (!unanswered(err)) await onQuestions();

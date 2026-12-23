@@ -106,11 +106,14 @@ const REFUSED: Record<string, string> = {
   verdict_time_required: 'Gönderimin zamanı yazılmamış.',
 };
 
+/** Every code with words of its own here: the test holds them against core's list. */
+export const REFUSED_CODES = [...Object.keys(REFUSED), 'unknown_item', 'revoked_before'];
+
 export function refusedText({ code, item }: RefusedResult, byQuestions: boolean): string {
   if (code === 'unknown_item') return `Aşamada bu soru yok${item ? ` (${item})` : ''}.`;
-  // A submission is restored where they are listed; a total has no such button
+  // Each is brought back where it is listed
   if (code === 'revoked_before')
-    return `Bu sonuç daha önce geri alınmış, aktarma onu geri getirmez. Geçerliyse ${byQuestions ? "Gönderimler'den geri getir." : 'puanı sıralamada elle yaz.'}`;
+    return `Bu sonuç daha önce geri alınmış, aktarma onu geri getirmez. Geçerliyse ${byQuestions ? "Gönderimler'den" : `Geçmiş'teki "Puan geçmişi"nden`} geri getir.`;
   return REFUSED[code] ?? 'Bu sonuç yazılamıyor.';
 }
 
@@ -118,6 +121,7 @@ const SKIPPED: Record<string, string> = {
   already_recorded: 'Zaten kayıtlı',
   not_contestant: 'Yarışma dışı gönderim (alıştırma, sanal katılım)',
 };
+export const SKIPPED_CODES = Object.keys(SKIPPED);
 export const skippedText = (code: string) => SKIPPED[code] ?? 'Atlandı';
 
 /** What the preview warns of; a code this panel does not know is still said to be there. */

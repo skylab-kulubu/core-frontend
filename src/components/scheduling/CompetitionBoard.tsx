@@ -78,6 +78,7 @@ import {
   methodOf,
   methodsOf,
   questionsApi,
+  restorableScores,
   stageOf,
   type Question,
   type Strategy,
@@ -117,8 +118,9 @@ import {
   PenaltyTime,
   QuestionCells,
   QuestionChips,
+  ReasonBox,
 } from '@/components/scheduling/CompetitionQuestions';
-import { ScoringDrawer } from '@/components/scheduling/CompetitionScoring';
+import { ScoringDrawer, unanswered } from '@/components/scheduling/CompetitionScoring';
 import {
   VerdictDrawer,
   verdictText,
@@ -197,6 +199,33 @@ function revokeProblem(err: unknown, row: LeaderboardRow): string {
     if (err.status === 409 && !err.code) return 'Bu puan zaten geri alınmış; tablo yenilendi.';
   }
   return coreProblemMessage(err, 'Puan geri alınamadı');
+}
+
+/** Why a revoked score was not brought back. */
+function restoreProblem(err: unknown, entry: CompetitionEntry, row: LeaderboardRow): string {
+  if (err instanceof Error && err.message === REASON_REQUIRED) return `${REASON_REQUIRED}.`;
+  if (unanswered(err))
+    return 'Yanıt gelmedi; puan geri getirilmiş olabilir. Puan geçmişinden denetle.';
+  if (err instanceof ProblemError) {
+    switch (err.code) {
+      case 'score_changed': {
+        const live = err.fields.current as CompetitionEntry | null | undefined;
+        // The one asked for, by a request whose answer was lost or by somebody else
+        if (live?.restoresId === entry.id) return 'Bu puan zaten geri getirilmiş; tablo yenilendi.';
+        const now = live ? `${formatPoints(live.points)} puan` : 'başka bir puan';
+        return `Bu arada ${now} yazılmış; geri getirilmedi. Geçerli olan ${formatPoints(entry.points)} ise puanı sıralamada düzelt.`;
+      }
+      case 'competition_conflict':
+        return 'Bu arada başka biri puanı değiştirdi; tablo yenilendi.';
+      case 'own_entrant':
+        return `${ownScore(row)} geri getiremezsin; başka bir yönetici getirir.`;
+      case 'unknown_entrant':
+        return `Bu ${isTeam(row) ? 'takım' : 'kişi'} artık yarışmada değil; puan geri getirilmedi.`;
+      case 'competition_status':
+        return 'Yarışma iptal edilmiş; puan geri getirilmez.';
+    }
+  }
+  return coreProblemMessage(err, 'Puan geri getirilemedi');
 }
 
 /** A question asked without its reason says so; anything else is core's reason. */
@@ -1038,10 +1067,46 @@ export function CompetitionBoard({
     });
   }
 
+  function askRestore(entry: CompetitionEntry, row: LeaderboardRow) {
+    if (!current) return;
+    reason.current = '';
+    confirm({
+      title: `${row.displayName}: ${formatPoints(entry.points)} puan geri getirilsin mi?`,
+      description: 'Sıralamada yeniden sayılır.',
+      content: (
+        <ReasonBox
+          onChange={(typed) => {
+            reason.current = typed;
+          }}
+        />
+      ),
+      actionLabel: 'Geri getir',
+      destructive: false,
+      failure: (err) => restoreProblem(err, entry, row),
+      // The row's button goes away with it
+      focusAfter: () => historyPlace.current,
+      onConfirm: async () => {
+        const why = reason.current.trim();
+        if (!why) throw new Error(REASON_REQUIRED);
+        try {
+          await competitionsApi.restoreEntry(current.id, entry.id, why);
+        } finally {
+          await refresh();
+          // The ranking may not have been read, and the history says whether it was written
+          if (boardOf.current === current.id) await loadEntries();
+        }
+        notify.success(`${row.displayName}: ${formatPoints(entry.points)} puan geri getirildi`);
+      },
+    });
+  }
+
   // Newest first; an import writes thousands at once
   const newestEntries = (entries ?? []).slice(-historyRows).reverse();
   const rows = board?.rows ?? [];
   const scored = rows.filter((row) => row.score !== null);
+  // Every core that scores questions brings a score back; none does in a Stage scored by them
+  const restores = editable && stage !== null && !byQuestions && knowsQuestions(methods);
+  const back = restorableScores(restores ? (entries ?? []) : []);
   // Penalties are written only over a core that tells the raw score: over an older one the cell
   // would correct the score with the penalty in it
   const adjustable = rows.some((row) => row.rawScore !== undefined);
@@ -1621,39 +1686,58 @@ export function CompetitionBoard({
                       const who = nameOf(entry.entrantId);
                       const verdict = isVerdict(entry);
                       const imported = importedNote(entry);
+                      // Who left the ranking takes no score
+                      const row = back.has(entry.id)
+                        ? rows.find((one) => one.entrantId === entry.entrantId)
+                        : undefined;
                       return (
-                        <li
-                          key={entry.id}
-                          className="flex flex-wrap items-center gap-x-3 py-2 text-sm"
-                        >
-                          <span
-                            className={cn(
-                              'text-foreground min-w-0 flex-1',
-                              verdict ? 'break-words' : 'truncate',
-                              entry.revokedAt && 'text-subtle-foreground line-through',
-                            )}
-                          >
-                            {who}:{' '}
-                            {verdict
-                              ? verdictText(entry, questions.found ?? [], countsSeconds(stage))
-                              : formatPoints(entry.points)}
-                          </span>
-                          <span className={cn('text-subtle-foreground shrink-0', TEXT_SECONDARY)}>
-                            {entry.revokedAt
-                              ? entry.revokeReason || 'Geri alındı'
-                              : new Date(entry.recordedAt).toLocaleString('tr-TR', {
-                                  day: 'numeric',
-                                  month: 'short',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                          </span>
-                          {imported ? (
-                            // On its own line, not struck through or cut off with the score
-                            <span className={cn('text-subtle-foreground w-full', TEXT_SECONDARY)}>
-                              {imported}
+                        <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
+                          <span className="min-w-0 flex-1 break-words">
+                            <span
+                              className={cn(
+                                'block',
+                                entry.revokedAt
+                                  ? 'text-subtle-foreground line-through'
+                                  : 'text-foreground',
+                              )}
+                            >
+                              {who}:{' '}
+                              {verdict
+                                ? verdictText(entry, questions.found ?? [], countsSeconds(stage))
+                                : formatPoints(entry.points)}
                             </span>
+                            {entry.revokedAt ? (
+                              <span className={cn('text-subtle-foreground block', TEXT_SECONDARY)}>
+                                Geri alındı{entry.revokeReason ? `: ${entry.revokeReason}` : ''}
+                              </span>
+                            ) : null}
+                            {imported ? (
+                              <span className={cn('text-subtle-foreground block', TEXT_SECONDARY)}>
+                                {imported}
+                              </span>
+                            ) : null}
+                          </span>
+                          {row ? (
+                            <Button
+                              className={cn('shrink-0', BUTTON_TEXT)}
+                              size="sm"
+                              variant="outline"
+                              aria-label={`${who}, ${formatPoints(entry.points)} puan: geri getir`}
+                              onClick={() => askRestore(entry, row)}
+                            >
+                              Geri getir
+                            </Button>
                           ) : null}
+                          {entry.revokedAt ? null : (
+                            <span className={cn('text-subtle-foreground shrink-0', TEXT_SECONDARY)}>
+                              {new Date(entry.recordedAt).toLocaleString('tr-TR', {
+                                day: 'numeric',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          )}
                         </li>
                       );
                     })}

@@ -243,6 +243,12 @@ test.describe('Seriler', () => {
           expect(box.x + box.width).toBeLessThanOrEqual(375);
         }
         await expect(page.getByLabel('Dönem ya da sezon')).toHaveValue('d:2026-guz');
+        const site = page.getByRole('region', { name: 'Sitedeki sayfa' });
+        await expect(site.getByText(/\/seri\/algoritma-geceleri$/)).toBeVisible();
+        await expect(site.getByRole('link', { name: 'Herkese açık sayfa' })).toHaveAttribute(
+          'href',
+          /\/seri\/algoritma-geceleri$/,
+        );
         await fits(page);
         expect(await problems(page)).toEqual([]);
       });
@@ -532,6 +538,17 @@ test.describe('Seriler', () => {
       await fits(page);
     });
   }
+
+  test('375: herkese kapalı seri sitede neden görünmediğini söyler', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await open(page, baseURL!, '/series/s1', {
+      reads: { '/v1/series/s1': series({ public: false }) },
+    });
+    const site = page.getByRole('region', { name: 'Sitedeki sayfa' });
+    await expect(site).toHaveText('Sitede görünmüyor: "Herkese açık" kapalı.');
+    await fits(page);
+    expect(await problems(page)).toEqual([]);
+  });
 
   test('özet satırı kırılınca "·" satır başında görünmez', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 320, height: 820 });
