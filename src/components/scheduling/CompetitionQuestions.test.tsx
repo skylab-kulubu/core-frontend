@@ -246,6 +246,22 @@ describe('a competition scored by its questions', () => {
       expect(await screen.findByRole('list', { name: 'Sorular' })).toBeInTheDocument();
     });
 
+    it('sends no time typed for a method then left', async () => {
+      const user = await show(
+        competition({ status: 'draft' }, { strategy: 'manual', config: {}, startsAt: undefined }),
+      );
+      const drawer = await openScoring(user);
+      const method = within(drawer).getByLabelText('Yöntem');
+      await user.selectOptions(method, 'Sorular: ICPC');
+      await user.type(within(drawer).getByLabelText('Başlangıç'), '23.12.2026 14:00');
+      await user.selectOptions(method, 'Elle puan');
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Puanlama' })).not.toBeInTheDocument(),
+      );
+      expect(questions.updateStage).not.toHaveBeenCalled();
+    });
+
     it('asks why once it runs, and says which questions stand in the way', async () => {
       const pointed = [question('A', 1, { config: { points: 100 } }), question('B', 2)];
       questions.list.mockResolvedValue(pointed);

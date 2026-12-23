@@ -317,14 +317,16 @@ export function ScoringDrawer({
   const method = methods.find(({ id }) => id === draft.methodId);
   const settings = method ? settingsOf(method.strategy.configSchema, method.config) : {};
   const questionsAsked = method?.strategy.itemSchema !== undefined;
+  // Typed for the questions, then hidden with them: not sent
+  const { startsAt, endsAt } = questionsAsked ? draft : saved;
   const asks = asksReason(competition, ledger);
   const switched = method !== undefined && method.strategy.key !== stage.strategy;
   const written = ledger?.some((entry) => !entry.revokedAt) ?? false;
   const dirty =
     draft.methodId !== saved.methodId ||
     !sameConfig(draft.values, saved.values) ||
-    draft.startsAt !== saved.startsAt ||
-    draft.endsAt !== saved.endsAt;
+    startsAt !== saved.startsAt ||
+    endsAt !== saved.endsAt;
 
   function pick(id: string) {
     const next = methods.find((one) => one.id === id);
@@ -395,8 +397,8 @@ export function ScoringDrawer({
             ...(switched || !sameConfig(answer.config, saved.values)
               ? { config: answer.config }
               : {}),
-            ...(draft.startsAt !== saved.startsAt ? { startsAt: date(draft.startsAt) } : {}),
-            ...(draft.endsAt !== saved.endsAt ? { endsAt: date(draft.endsAt) } : {}),
+            ...(startsAt !== saved.startsAt ? { startsAt: date(startsAt) } : {}),
+            ...(endsAt !== saved.endsAt ? { endsAt: date(endsAt) } : {}),
             ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}),
           }),
         );
@@ -446,13 +448,13 @@ export function ScoringDrawer({
           <div className="space-y-3">
             <DatePicker
               label="Başlangıç"
-              value={draft.startsAt}
-              onChange={(startsAt) => setDraft((typed) => ({ ...typed, startsAt }))}
+              value={startsAt}
+              onChange={(next) => setDraft((typed) => ({ ...typed, startsAt: next }))}
             />
             <DatePicker
               label="Bitiş"
-              value={draft.endsAt}
-              onChange={(endsAt) => setDraft((typed) => ({ ...typed, endsAt }))}
+              value={endsAt}
+              onChange={(next) => setDraft((typed) => ({ ...typed, endsAt: next }))}
             />
             <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
               Yalnız bu saatler arasındaki gönderimler yazılır.
