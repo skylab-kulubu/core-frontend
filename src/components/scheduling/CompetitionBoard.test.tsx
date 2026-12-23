@@ -20,6 +20,9 @@ jest.mock('@/lib/api/competitions', () => ({
     addEntrants: jest.fn(),
     score: jest.fn(),
     entries: jest.fn(),
+    entrants: jest.fn(),
+    adjustments: jest.fn(),
+    history: jest.fn(),
     leaderboard: jest.fn(),
   },
 }));
@@ -67,6 +70,8 @@ describe('CompetitionBoard', () => {
     window.history.replaceState(null, '', '/events/e1/competition');
     api.listByEvent.mockResolvedValue([competition]);
     api.leaderboard.mockResolvedValue(board);
+    api.entrants.mockResolvedValue([]);
+    api.history.mockResolvedValue([]);
     api.score.mockResolvedValue({ id: 'x2', entrantId: 'n2', points: 30, recordedAt: '' });
   });
 

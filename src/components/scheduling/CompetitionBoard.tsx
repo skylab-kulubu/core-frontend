@@ -14,14 +14,16 @@ import {
   ArchiveRestore,
   Ban,
   History,
+  ListOrdered,
   Pencil,
   Plus,
   RefreshCw,
+  Scale,
   Trophy,
   Undo2,
   UserPlus,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
@@ -40,8 +42,11 @@ import {
   MOVE_LABELS,
   competitionMoves,
   competitionsApi,
+  formatPoints,
   parsePoints,
+  rawScoreOf,
   takesEntrants,
+  tiedWith,
   type Competition,
   type CompetitionEntry,
   type CompetitionStatus,
@@ -50,6 +55,13 @@ import {
   type LeaderboardRow,
 } from '@/lib/api/competitions';
 import { coreProblemMessage } from '@/lib/core-problems';
+import {
+  AdjustmentDrawer,
+  CompetitionRecord,
+  ScoreAdjustment,
+  useEntrantNames,
+  type AdjustTarget,
+} from '@/components/scheduling/CompetitionAdjustments';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -79,9 +91,6 @@ function writeOpen(id: string | null) {
   else url.searchParams.delete(PARAM);
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
 }
-
-const formatPoints = (value: number | null) =>
-  value === null ? '—' : new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(value);
 
 /** core's reason for a refused write, with the codes the panel can say better. */
 function scoreProblem(err: unknown): string {
@@ -118,7 +127,10 @@ const askedProblem = (fallback: string) => (err: unknown) =>
     ? `${REASON_REQUIRED}.`
     : coreProblemMessage(err, fallback);
 
-/** One row's score cell: typed in place; changing a written score asks why. */
+/**
+ * One row's score cell: typed in place; changing a written score asks why. It shows and corrects
+ * the raw score: penalties and bonuses stay on top of it.
+ */
 function ScoreCell({
   row,
   editable,
@@ -129,19 +141,24 @@ function ScoreCell({
   /** Resolves once the write is done or given up; `revert` puts the saved score back. */
   onSave: (row: LeaderboardRow, points: number, revert: () => void) => Promise<void>;
 }) {
-  const saved = row.score === null ? '' : String(row.score);
+  const raw = rawScoreOf(row);
+  const saved = raw === null ? '' : String(raw);
+  const noteId = useId();
   const [draft, setDraft] = useState(saved);
   const [bad, setBad] = useState(false);
   // Enter and then leaving the cell is one write, not two: the second waits for none
   const saving = useRef(false);
   useEffect(() => {
-    setDraft(row.score === null ? '' : String(row.score));
+    setDraft(raw === null ? '' : String(raw));
     setBad(false);
-  }, [row.score]);
+  }, [raw]);
   if (!editable) {
     return (
-      <span className="text-foreground text-sm font-semibold tabular-nums">
-        {formatPoints(row.score)}
+      <span className="flex flex-col items-end">
+        <span className="text-foreground text-sm font-semibold tabular-nums">
+          {formatPoints(row.score)}
+        </span>
+        <ScoreAdjustment row={row} />
       </span>
     );
   }
@@ -163,22 +180,26 @@ function ScoreCell({
     });
   };
   return (
-    <Field
-      inputMode="decimal"
-      aria-label={`${row.displayName}: puan`}
-      aria-invalid={bad}
-      value={draft}
-      placeholder="Puan"
-      onChange={(change) => setDraft(change.target.value)}
-      onBlur={commit}
-      onKeyDown={(key) => {
-        if (key.key === 'Enter') {
-          key.preventDefault();
-          commit();
-        }
-      }}
-      className="h-9 w-24 text-right tabular-nums"
-    />
+    <span className="flex flex-col items-end">
+      <Field
+        inputMode="decimal"
+        aria-label={`${row.displayName}: puan`}
+        aria-invalid={bad}
+        aria-describedby={row.adjustments === undefined ? undefined : noteId}
+        value={draft}
+        placeholder="Puan"
+        onChange={(change) => setDraft(change.target.value)}
+        onBlur={commit}
+        onKeyDown={(key) => {
+          if (key.key === 'Enter') {
+            key.preventDefault();
+            commit();
+          }
+        }}
+        className="h-9 w-24 text-right tabular-nums"
+      />
+      <ScoreAdjustment row={row} id={noteId} editable />
+    </span>
   );
 }
 
@@ -510,6 +531,7 @@ export function CompetitionBoard({
   // The archived competitions, for who may restore them
   const [archived, setArchived] = useState<Competition[]>([]);
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const [adjusting, setAdjusting] = useState<AdjustTarget | null>(null);
   const [archivedError, setArchivedError] = useState<string | null>(null);
   const [archivedFailed, setArchivedFailed] = useState(false);
   const boardFocus = useRetryFocus();
@@ -581,6 +603,7 @@ export function CompetitionBoard({
     setEntries(null);
     setEntriesError(null);
     setHistory(false);
+    setAdjusting(null);
     // Leaving a cell for another competition writes its score: that failure goes along, once
     const left = boardOf.current;
     setWriteError((shown) => (shown && shown.of.id === left ? shown : null));
@@ -653,8 +676,11 @@ export function CompetitionBoard({
       settle = resolve;
     });
     confirm({
-      title: `${row.displayName}: puan ${formatPoints(row.score)} → ${formatPoints(points)}`,
-      description: 'Eski puan geçmişte kalır.',
+      title: `${row.displayName}: puan ${formatPoints(rawScoreOf(row))} → ${formatPoints(points)}`,
+      description:
+        row.adjustments === undefined
+          ? 'Eski puan geçmişte kalır.'
+          : 'Eski puan geçmişte kalır. Ceza ve ek puan yeni puanın üstüne işler.',
       content: (
         <label className="block space-y-1">
           <FieldLabel>Neden</FieldLabel>
@@ -750,8 +776,11 @@ export function CompetitionBoard({
     const entryId = row.entryId;
     reason.current = '';
     confirm({
-      title: `${row.displayName}: ${formatPoints(row.score)} puan geri alınsın mı?`,
-      description: 'Yerine puan yazılmaz; satır puan geçmişinde nedeniyle kalır.',
+      title: `${row.displayName}: ${formatPoints(rawScoreOf(row))} puan geri alınsın mı?`,
+      description:
+        row.adjustments === undefined
+          ? 'Yerine puan yazılmaz; satır puan geçmişinde nedeniyle kalır.'
+          : 'Yerine puan yazılmaz; satır puan geçmişinde nedeniyle kalır. Ceza ve ek puan da kalır, yeni puan yazılınca sayılır.',
       content: (
         <label className="block space-y-1">
           <FieldLabel>Neden</FieldLabel>
@@ -780,6 +809,10 @@ export function CompetitionBoard({
 
   const rows = board?.rows ?? [];
   const scored = rows.filter((row) => row.score !== null);
+  // Penalties are written only over a core that tells the raw score: over an older one the cell
+  // would correct the score with the penalty in it
+  const adjustable = rows.some((row) => row.rawScore !== undefined);
+  const nameOf = useEntrantNames(openId, rows, history || adjusting !== null);
   const leaders = scored
     .slice(0, 8)
     .map((row) => ({ key: row.entrantId, label: row.displayName, value: row.score ?? 0 }));
@@ -835,11 +868,29 @@ export function CompetitionBoard({
             width: '2.5rem',
             interactive: true,
             cell: (row: LeaderboardRow) =>
-              row.entryId ? (
+              row.entryId || adjustable ? (
                 <RowMenu rowName={row.displayName}>
-                  <MenuItem icon={Undo2} destructive onClick={() => askRevoke(row)}>
-                    Puanı geri al…
-                  </MenuItem>
+                  {adjustable ? (
+                    <MenuItem
+                      icon={Scale}
+                      onClick={() => setAdjusting({ of: 'points', entrantId: row.entrantId })}
+                    >
+                      Ceza ya da ek puan…
+                    </MenuItem>
+                  ) : null}
+                  {adjustable && tiedWith(rows, row).length ? (
+                    <MenuItem
+                      icon={ListOrdered}
+                      onClick={() => setAdjusting({ of: 'tie', entrantId: row.entrantId })}
+                    >
+                      Eşitlik kararı…
+                    </MenuItem>
+                  ) : null}
+                  {row.entryId ? (
+                    <MenuItem icon={Undo2} destructive onClick={() => askRevoke(row)}>
+                      Puanı geri al…
+                    </MenuItem>
+                  ) : null}
                 </RowMenu>
               ) : null,
           } satisfies DataListColumn<LeaderboardRow>,
@@ -1031,9 +1082,7 @@ export function CompetitionBoard({
                 ) : entries.length ? (
                   <ul className="divide-border-subtle divide-y">
                     {[...entries].reverse().map((entry) => {
-                      const who =
-                        rows.find((row) => row.entrantId === entry.entrantId)?.displayName ??
-                        'Katılımcı';
+                      const who = nameOf(entry.entrantId);
                       return (
                         <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
                           <span
@@ -1063,6 +1112,17 @@ export function CompetitionBoard({
                 )}
               </ObjectCard>
             </div>
+          ) : null}
+          {history ? (
+            <CompetitionRecord
+              key={`gecmis-${current.id}`}
+              competition={current}
+              board={board}
+              adjustable={board && !rows.length ? null : adjustable}
+              canRevoke={editable}
+              nameOf={nameOf}
+              onChanged={loadBoard}
+            />
           ) : null}
 
           <AddEntrants
@@ -1165,6 +1225,17 @@ export function CompetitionBoard({
           pick(created.id);
         }}
       />
+      {current && editable && (adjustable || adjusting) ? (
+        <AdjustmentDrawer
+          key={`duzeltme-${current.id}`}
+          competitionId={current.id}
+          target={adjusting}
+          rows={rows}
+          nameOf={nameOf}
+          onClose={() => setAdjusting(null)}
+          onChanged={loadBoard}
+        />
+      ) : null}
       {confirmDialog}
     </div>
   );

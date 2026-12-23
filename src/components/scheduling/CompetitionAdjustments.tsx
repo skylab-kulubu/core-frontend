@@ -1,0 +1,754 @@
+'use client';
+
+import { Button, FilterPills, cn, useToast } from '@skylab-kulubu/skylcn-ui';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { Drawer } from '@/components/chrome/Drawer';
+import { Field } from '@/components/chrome/Field';
+import { FieldLabel } from '@/components/chrome/FieldLabel';
+import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
+import { PageSkeleton } from '@/components/chrome/PageSkeleton';
+import { SaveButton } from '@/components/chrome/SaveButton';
+import { TextArea } from '@/components/chrome/TextArea';
+import { useRetryFocus } from '@/components/chrome/use-retry-focus';
+import { ProblemError } from '@/lib/api/core';
+import {
+  COMPETITION_STATUS_LABELS,
+  competitionsApi,
+  formatChange,
+  formatPoints,
+  parsePoints,
+  rawScoreOf,
+  tiedWith,
+  type Adjustment,
+  type AdjustmentInput,
+  type Competition,
+  type CompetitionEvent,
+  type CompetitionStatus,
+  type Entrant,
+  type Leaderboard,
+  type LeaderboardRow,
+} from '@/lib/api/competitions';
+import { coreProblemMessage } from '@/lib/core-problems';
+import { useConfirm } from '@/lib/ui/use-confirm';
+import { useNotify } from '@/lib/ui/use-notify';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+
+type NameOf = (entrantId: string) => string;
+
+const REASON_REQUIRED = 'Neden gerekli.';
+const REASON_MAX = 1000;
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString('tr-TR', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+/** core's reason for a refused correction, with the codes the panel can say better. */
+function adjustmentProblem(err: unknown, fallback: string): string {
+  if (err instanceof ProblemError) {
+    switch (err.code) {
+      case 'idempotency_conflict':
+        return 'Bu istek daha önce başka içerikle gönderilmiş; listeyi denetleyip yeniden dene.';
+      case 'entrant_status':
+        return 'Bu kişi yarışmadan çekilmiş ya da diskalifiye; düzeltme yazılamaz.';
+      case 'tie_changed':
+        return 'Eşit olanlar bu arada değişti; yeni listeyi denetleyip yeniden dene.';
+      case 'not_tied':
+        return 'Artık kimseyle eşit değil; karar yazılmadı.';
+      case 'own_entrant':
+        return 'Kendi sonucunu düzeltemezsin; başka bir yönetici düzeltir.';
+      case 'competition_conflict':
+        return 'Bu düzeltme bu arada geri alınmış; liste yenilendi.';
+      case 'invalid_points':
+        return POINTS_REQUIRED;
+    }
+  }
+  return coreProblemMessage(err, fallback);
+}
+
+const POINTS_REQUIRED = 'Puan sıfırdan büyük, en çok üç ondalıklı bir sayı olmalı.';
+
+/**
+ * The names of a competition's entrants: those of the ranking and, while `active`, those who left
+ * it (withdrawn, disqualified), whose rows are in the histories.
+ */
+export function useEntrantNames(
+  competitionId: string | null,
+  rows: LeaderboardRow[],
+  active: boolean,
+): NameOf {
+  const [entrants, setEntrants] = useState<Entrant[]>([]);
+  useEffect(() => {
+    if (!active || !competitionId) return;
+    let left = false;
+    competitionsApi
+      .entrants(competitionId)
+      .then((found) => {
+        if (!left) setEntrants(found);
+      })
+      // A history without a name says "Katılımcı"
+      .catch(() => undefined);
+    return () => {
+      left = true;
+    };
+  }, [competitionId, active]);
+  return (id) =>
+    rows.find((row) => row.entrantId === id)?.displayName ??
+    entrants.find((entrant) => entrant.id === id)?.displayName ??
+    'Katılımcı';
+}
+
+type Read<T> = {
+  found: T | null;
+  error: unknown;
+  /** `found` is core's latest answer: not one kept while it is read again, or could not be. */
+  fresh: boolean;
+  read: () => Promise<void>;
+  /** "Tekrar dene": the button goes away, so the keyboard goes on from `place`. */
+  retry: () => void;
+  place: RefObject<HTMLDivElement | null>;
+};
+
+/**
+ * A read shown on the page: anew whenever `turn` or `also` changes, an older answer that comes
+ * late left out.
+ */
+function useRead<T>(
+  load: () => Promise<T>,
+  active: boolean,
+  turn: unknown,
+  also?: unknown,
+): Read<T> {
+  const [found, setFound] = useState<T | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [fresh, setFresh] = useState(false);
+  const latest = useRef(0);
+  const read = useCallback(async () => {
+    const mine = ++latest.current;
+    setFresh(false);
+    try {
+      const answer = await load();
+      if (mine !== latest.current) return;
+      setFound(answer);
+      setFresh(true);
+      setError(null);
+    } catch (err) {
+      if (mine === latest.current) setError(err);
+    }
+  }, [load]);
+  useEffect(() => {
+    if (!active) return;
+    void read();
+    return () => {
+      latest.current += 1;
+    };
+  }, [active, read, turn, also]);
+  const { place, retry } = useRetryFocus();
+  return { found, error, fresh, read, retry: () => retry(read), place };
+}
+
+function useAdjustments(competitionId: string, active: boolean, turn: unknown) {
+  const load = useCallback(() => competitionsApi.adjustments(competitionId), [competitionId]);
+  return useRead<Adjustment[]>(load, active, turn);
+}
+
+/** A list that could not be read. */
+function ReadFailure({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
+        {message}
+      </p>
+      <Button className={BUTTON_TEXT} size="sm" variant="outline" onClick={onRetry}>
+        Tekrar dene
+      </Button>
+    </div>
+  );
+}
+
+/** Under a score: what penalties and bonuses do to it. Nothing without any. */
+export function ScoreAdjustment({
+  row,
+  id,
+  editable = false,
+}: {
+  row: LeaderboardRow;
+  id?: string;
+  /** The cell shows the raw score, so this says the total; else the other way round. */
+  editable?: boolean;
+}) {
+  if (row.adjustments === undefined) return null;
+  const change = formatChange(row.adjustments);
+  return (
+    <span
+      id={id}
+      className="text-secondary-foreground text-right text-xs/4 whitespace-normal tabular-nums"
+    >
+      {row.score === null ? (
+        <>
+          <span className="sr-only">Düzeltme </span>
+          {change} · puan yazılınca
+        </>
+      ) : editable ? (
+        <>
+          <span className="sr-only">Düzeltme </span>
+          {change} · toplam {formatPoints(row.score)}
+        </>
+      ) : (
+        <>
+          ham {formatPoints(rawScoreOf(row))} · <span className="sr-only">düzeltme </span>
+          {change}
+        </>
+      )}
+    </span>
+  );
+}
+
+function adjustmentLabel(row: Adjustment, nameOf: NameOf): string {
+  if (row.kind === 'penalty') return `Ceza ${formatChange(-(row.points ?? 0))}`;
+  if (row.kind === 'bonus') return `Ek puan ${formatChange(row.points ?? 0)}`;
+  const over = (row.aheadOf ?? []).map(nameOf).join(', ');
+  return over ? `Eşitlik kararı, önüne geçtiği: ${over}` : 'Eşitlik kararı';
+}
+
+function AdjustmentList({
+  items,
+  nameOf,
+  named,
+  onRevoke,
+}: {
+  items: Adjustment[];
+  nameOf: NameOf;
+  /** Says whose each is: not in a list of one person's. */
+  named: boolean;
+  /** Left out for who may only read. */
+  onRevoke?: (row: Adjustment) => void;
+}) {
+  return (
+    <ul className="divide-border-subtle divide-y">
+      {[...items].reverse().map((row) => {
+        const label = adjustmentLabel(row, nameOf);
+        const who = nameOf(row.entrantId);
+        return (
+          <li key={row.id} className="flex items-center gap-3 py-2 text-sm">
+            <div className="min-w-0 flex-1 break-words">
+              <p className={row.revokedAt ? 'text-subtle-foreground' : 'text-foreground'}>
+                <span className={cn(row.revokedAt && 'line-through')}>
+                  {named ? `${who}: ${label}` : label}
+                </span>
+              </p>
+              <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                {row.reason} · {when(row.recordedAt)}
+              </p>
+              {row.revokedAt ? (
+                <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                  Geri alındı{row.revokeReason ? `: ${row.revokeReason}` : ''}
+                </p>
+              ) : null}
+            </div>
+            {onRevoke && !row.revokedAt ? (
+              <Button
+                className={cn('shrink-0', BUTTON_TEXT)}
+                size="sm"
+                variant="outline"
+                aria-label={`${who}: ${label}, geri al`}
+                onClick={() => onRevoke(row)}
+              >
+                Geri al
+              </Button>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Asks why, then takes a correction back; render the dialog where the list is. */
+function useRevokeAdjustment({
+  competitionId,
+  nameOf,
+  onDone,
+  list,
+}: {
+  competitionId: string;
+  nameOf: NameOf;
+  onDone: () => Promise<unknown>;
+  /** The row's button goes away with it: the keyboard goes on from its list. */
+  list: RefObject<HTMLDivElement | null>;
+}): [(row: Adjustment) => void, ReactNode] {
+  const notify = useNotify();
+  const [confirm, dialog] = useConfirm();
+  const reason = useRef('');
+  const ask = (row: Adjustment) => {
+    reason.current = '';
+    const who = nameOf(row.entrantId);
+    const what =
+      row.kind === 'penalty' ? 'ceza' : row.kind === 'bonus' ? 'ek puan' : 'eşitlik kararı';
+    confirm({
+      title: `${who}: ${adjustmentLabel(row, nameOf)} geri alınsın mı?`,
+      description: 'Sıralama yeniden hesaplanır; satır geçmişte nedeniyle kalır.',
+      content: (
+        <label className="block space-y-1">
+          <FieldLabel>Neden</FieldLabel>
+          <Field
+            autoFocus
+            maxLength={REASON_MAX}
+            onChange={(change) => {
+              reason.current = change.target.value;
+            }}
+          />
+        </label>
+      ),
+      actionLabel: 'Geri al',
+      focusAfter: () => list.current,
+      failure: (err) =>
+        err instanceof Error && err.message === REASON_REQUIRED
+          ? REASON_REQUIRED
+          : adjustmentProblem(err, 'Düzeltme geri alınamadı'),
+      onConfirm: async () => {
+        const why = reason.current.trim();
+        if (!why) throw new Error(REASON_REQUIRED);
+        try {
+          await competitionsApi.revokeAdjustment(competitionId, row.id, why);
+        } finally {
+          await onDone();
+        }
+        notify.success(`${who}: ${what} geri alındı`);
+      },
+    });
+  };
+  return [ask, dialog];
+}
+
+/** Whose result is being corrected, and how: with points, or by deciding a tie. */
+export type AdjustTarget = { of: 'points' | 'tie'; entrantId: string };
+
+/**
+ * Writes a penalty, a bonus or a tiebreak of one entrant, above the corrections they already
+ * have. A correction sent again because its answer was lost goes with the same key, so core
+ * writes it once.
+ */
+export function AdjustmentDrawer({
+  competitionId,
+  target,
+  rows,
+  nameOf,
+  onClose,
+  onChanged,
+}: {
+  competitionId: string;
+  /** Null: closed. */
+  target: AdjustTarget | null;
+  rows: LeaderboardRow[];
+  nameOf: NameOf;
+  onClose: () => void;
+  /** Reads the ranking again. */
+  onChanged: () => Promise<unknown>;
+}) {
+  const notify = useNotify();
+  const { add } = useToast();
+  // What the drawer was opened for stays in it while it closes
+  const [shown, setShown] = useState<AdjustTarget | null>(target);
+  const [kind, setKind] = useState<'penalty' | 'bonus'>('penalty');
+  const [points, setPoints] = useState('');
+  const [reason, setReason] = useState('');
+  const [aheadOf, setAheadOf] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  // A second press in the same moment, before the button shows as disabled
+  const sending = useRef(false);
+  // One opening of the drawer: an answer that comes after it changes nothing in the next one
+  const opening = useRef(0);
+  // Each content's key while the drawer is open: a new opening shows what was written before
+  const keys = useRef(new Map<string, string>());
+  const outcomeId = useId();
+  useEffect(() => {
+    keys.current.clear();
+    return () => {
+      opening.current += 1;
+    };
+  }, [target]);
+  if (target && target !== shown) {
+    setShown(target);
+    setKind('penalty');
+    setPoints('');
+    setReason('');
+    setError(null);
+    const row = rows.find((one) => one.entrantId === target.entrantId);
+    setAheadOf(row ? tiedWith(rows, row).map((one) => one.entrantId) : []);
+  }
+  const {
+    found,
+    error: unread,
+    fresh,
+    read,
+    retry,
+    place,
+  } = useAdjustments(competitionId, target !== null, rows);
+  const onDone = async () => {
+    await onChanged();
+    await read();
+  };
+  const [askRevoke, revokeDialog] = useRevokeAdjustment({
+    competitionId,
+    nameOf,
+    onDone,
+    list: place,
+  });
+
+  const tie = shown?.of === 'tie';
+  const entrantId = shown?.entrantId ?? '';
+  const row = rows.find((one) => one.entrantId === entrantId);
+  const own = found?.filter((one) => one.entrantId === entrantId) ?? null;
+  const amount = parsePoints(points);
+  const change = amount !== null && amount > 0 ? (kind === 'penalty' ? -amount : amount) : null;
+
+  async function send() {
+    if (sending.current || !fresh) return;
+    if (!tie && change === null) {
+      setError(POINTS_REQUIRED);
+      return;
+    }
+    if (!reason.trim()) {
+      setError(REASON_REQUIRED);
+      return;
+    }
+    const body: AdjustmentInput = {
+      entrantId,
+      ...(tie
+        ? { kind: 'tiebreak' as const, aheadOf }
+        : { kind, points: Math.abs(change as number) }),
+      reason: reason.trim(),
+    };
+    // One key for one content: a changed amount or a changed tie is another correction
+    const content = JSON.stringify(body);
+    const key = keys.current.get(content) ?? crypto.randomUUID();
+    keys.current.set(content, key);
+    const turn = opening.current;
+    const here = () => turn === opening.current;
+    const who = nameOf(entrantId);
+    sending.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      await competitionsApi.adjust(competitionId, body, key);
+      keys.current.delete(content);
+      const what = tie
+        ? 'eşitlik kararı yazıldı'
+        : `${kind === 'penalty' ? 'ceza' : 'ek puan'} ${formatChange(change as number)}`;
+      notify.success(`${who}: ${what}`);
+      if (here()) onClose();
+      void onChanged();
+    } catch (err) {
+      const code = err instanceof ProblemError ? err.code : undefined;
+      if (code === 'idempotency_conflict') keys.current.delete(content);
+      // The lists first, then why: the answer may have been lost after core wrote it
+      await onDone();
+      const why = adjustmentProblem(err, 'Düzeltme yazılamadı');
+      if (!here()) {
+        // The drawer was left before the answer: a toast is the only place for it
+        add({
+          title: `${who}: düzeltme yazılamadı`,
+          description: why,
+          type: 'error',
+          priority: 'high',
+        });
+        return;
+      }
+      if (code === 'tie_changed') {
+        const now = (err as ProblemError).fields.aheadOf;
+        setAheadOf(Array.isArray(now) ? now.map(String) : []);
+      }
+      if (code === 'not_tied') setAheadOf([]);
+      setError(why);
+    } finally {
+      sending.current = false;
+      setSaving(false);
+    }
+  }
+
+  const name = nameOf(entrantId);
+  return (
+    <Drawer
+      open={target !== null}
+      onClose={onClose}
+      title={tie ? `${name}: eşitlik kararı` : `${name}: ceza ya da ek puan`}
+      dirty={!saving && Boolean(points.trim() || reason.trim())}
+    >
+      <section
+        ref={place}
+        tabIndex={-1}
+        aria-label="Yazılmış düzeltmeler"
+        className="space-y-1 outline-hidden"
+      >
+        <h3 className="text-foreground text-sm font-semibold">Yazılmış düzeltmeler</h3>
+        {unread ? (
+          <ReadFailure
+            message={coreProblemMessage(unread, 'Düzeltmeler yüklenemedi')}
+            onRetry={retry}
+          />
+        ) : null}
+        {own === null ? (
+          unread ? null : (
+            <PageSkeleton variant="list" />
+          )
+        ) : own.length ? (
+          <AdjustmentList items={own} nameOf={nameOf} named={false} onRevoke={askRevoke} />
+        ) : (
+          <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Yok</p>
+        )}
+      </section>
+      <form
+        className="space-y-3"
+        noValidate
+        onSubmit={(submit: FormEvent) => {
+          submit.preventDefault();
+          void send();
+        }}
+      >
+        {tie ? (
+          <TieList ids={aheadOf} name={name} nameOf={nameOf} />
+        ) : (
+          <>
+            <FilterPills
+              aria-label="Tür"
+              value={kind}
+              onValueChange={(value) => setKind(value as 'penalty' | 'bonus')}
+              options={[
+                { value: 'penalty', label: 'Ceza' },
+                { value: 'bonus', label: 'Ek puan' },
+              ]}
+            />
+            <label className="block space-y-1">
+              <FieldLabel>Puan</FieldLabel>
+              <Field
+                inputMode="decimal"
+                aria-describedby={outcomeId}
+                value={points}
+                onChange={(typed) => setPoints(typed.target.value)}
+                className="w-32 tabular-nums"
+              />
+            </label>
+            <p
+              id={outcomeId}
+              className={cn('text-secondary-foreground tabular-nums', TEXT_SECONDARY)}
+            >
+              {row ? <Outcome row={row} change={change} /> : null}
+            </p>
+          </>
+        )}
+        <label className="block space-y-1">
+          <FieldLabel>Neden</FieldLabel>
+          <TextArea
+            rows={3}
+            maxLength={REASON_MAX}
+            value={reason}
+            onChange={(typed) => setReason(typed.target.value)}
+          />
+        </label>
+        {error ? (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        ) : null}
+        <SaveButton disabled={saving || !fresh || (tie && !aheadOf.length)}>
+          {saving
+            ? 'Yazılıyor…'
+            : tie
+              ? 'Kararı yaz'
+              : kind === 'penalty'
+                ? 'Cezayı yaz'
+                : 'Ek puanı yaz'}
+        </SaveButton>
+      </form>
+      {revokeDialog}
+    </Drawer>
+  );
+}
+
+/** What the correction being typed does to the total. */
+function Outcome({ row, change }: { row: LeaderboardRow; change: number | null }) {
+  if (row.score === null) return <>Puanı yok; düzeltme, puanı yazılınca sayılır.</>;
+  const raw = rawScoreOf(row);
+  const now =
+    row.adjustments === undefined
+      ? `Toplam ${formatPoints(row.score)}`
+      : `Ham puan ${formatPoints(raw)}, düzeltme ${formatChange(row.adjustments)}, toplam ${formatPoints(row.score)}`;
+  return <>{change === null ? now : `${now} → ${formatPoints(row.score + change)}`}</>;
+}
+
+/** Whom the winner of a tie gets ahead of, seen before the decision is written. */
+function TieList({ ids, name, nameOf }: { ids: string[]; name: string; nameOf: NameOf }) {
+  if (!ids.length) {
+    return (
+      <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+        {name} kimseyle eşit değil; karar yazılmaz.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-1">
+      <p className="text-foreground text-sm">
+        {name} şu {ids.length} kişinin önüne geçer; puanlar değişmez:
+      </p>
+      <ul aria-label="Önüne geçeceği kişiler" className="list-disc pl-5 text-sm">
+        {ids.map((id) => (
+          <li key={id}>{nameOf(id)}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const ENTRANT_CHANGE: Record<string, string> = {
+  withdrawn: 'yarışmadan çekildi',
+  disqualified: 'diskalifiye edildi',
+  active: 'yeniden yarışmada',
+};
+const FIELD_LABELS: Record<string, string> = { name: 'ad', description: 'açıklama' };
+
+/** What a change of the competition was; a kind this panel does not know says no more than that. */
+function eventText({ kind, data }: CompetitionEvent, nameOf: NameOf): string {
+  switch (kind) {
+    case 'created':
+      return 'Yarışma oluşturuldu';
+    case 'copied_from':
+      return 'Yarışma, etkinlik kopyalanırken oluştu';
+    case 'updated': {
+      const fields = Array.isArray(data.fields)
+        ? data.fields.map((field) => FIELD_LABELS[String(field)]).filter(Boolean)
+        : [];
+      return fields.length ? `Düzenlendi: ${fields.join(', ')}` : 'Düzenlendi';
+    }
+    case 'status': {
+      const label = (value: unknown) =>
+        COMPETITION_STATUS_LABELS[value as CompetitionStatus] ?? String(value ?? '');
+      const change = `Durum: ${label(data.from)} → ${label(data.to)}`;
+      return data.withEvent === true ? `${change} (etkinlikle birlikte)` : change;
+    }
+    case 'archived':
+      return 'Arşivlendi';
+    case 'restored':
+      return 'Arşivden geri alındı';
+    case 'entrant_status':
+      return `${nameOf(String(data.entrantId))}: ${ENTRANT_CHANGE[String(data.to)] ?? 'durumu değişti'}`;
+    default:
+      return 'Yarışmada değişiklik';
+  }
+}
+
+/**
+ * The rest of a competition's record, below its score history: the corrections (penalties,
+ * bonuses, tiebreaks) and who changed the competition itself. What an older core does not keep
+ * is left out.
+ */
+export function CompetitionRecord({
+  competition,
+  board,
+  adjustable,
+  canRevoke,
+  nameOf,
+  onChanged,
+}: {
+  competition: Competition;
+  board: Leaderboard | null;
+  /** Whether core keeps corrections; null when the ranking is empty, so cannot tell. */
+  adjustable: boolean | null;
+  canRevoke: boolean;
+  nameOf: NameOf;
+  onChanged: () => Promise<unknown>;
+}) {
+  const id = competition.id;
+  const adjustments = useAdjustments(id, adjustable !== false, board);
+  const loadHistory = useCallback(() => competitionsApi.history(id), [id]);
+  const history = useRead<CompetitionEvent[]>(loadHistory, true, competition, board);
+  const [askRevoke, revokeDialog] = useRevokeAdjustment({
+    competitionId: id,
+    nameOf,
+    onDone: async () => {
+      await onChanged();
+      await adjustments.read();
+    },
+    list: adjustments.place,
+  });
+  const missing = (err: unknown) => err instanceof ProblemError && err.status === 404;
+  const without = missing(history.error);
+  // Everyone may have left the ranking: theirs still show, and nothing over a core without them
+  const corrected =
+    adjustable ??
+    (adjustments.error ? !missing(adjustments.error) : Boolean(adjustments.found?.length));
+
+  return (
+    <>
+      {corrected ? (
+        <div ref={adjustments.place} tabIndex={-1} className="outline-hidden">
+          <ObjectCard title="Ceza, ek puan ve eşitlik kararları">
+            {adjustments.error ? (
+              <ReadFailure
+                message={coreProblemMessage(adjustments.error, 'Düzeltmeler yüklenemedi')}
+                onRetry={adjustments.retry}
+              />
+            ) : adjustments.found === null ? (
+              <PageSkeleton variant="list" />
+            ) : adjustments.found.length ? (
+              <AdjustmentList
+                items={adjustments.found}
+                nameOf={nameOf}
+                named
+                onRevoke={canRevoke ? askRevoke : undefined}
+              />
+            ) : (
+              <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Yazılmadı</p>
+            )}
+          </ObjectCard>
+        </div>
+      ) : null}
+      {without ? null : (
+        <div ref={history.place} tabIndex={-1} className="outline-hidden">
+          <ObjectCard title="Yarışma geçmişi">
+            {history.error ? (
+              <ReadFailure
+                message={coreProblemMessage(history.error, 'Yarışma geçmişi yüklenemedi')}
+                onRetry={history.retry}
+              />
+            ) : history.found === null ? (
+              <PageSkeleton variant="list" />
+            ) : history.found.length ? (
+              <ul className="divide-border-subtle divide-y">
+                {history.found.map((event) => (
+                  <li key={event.id} className="py-2 text-sm break-words">
+                    <p className="text-foreground">{eventText(event, nameOf)}</p>
+                    {typeof event.data.reason === 'string' && event.data.reason ? (
+                      <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+                        Neden: {event.data.reason}
+                      </p>
+                    ) : null}
+                    <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                      {event.actorName} · {when(event.at)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Kayıt yok</p>
+            )}
+          </ObjectCard>
+        </div>
+      )}
+      {revokeDialog}
+    </>
+  );
+}
