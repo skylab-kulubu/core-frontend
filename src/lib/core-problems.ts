@@ -282,6 +282,9 @@ const CODE_MESSAGES: Record<string, string> = {
   reserved_name: 'Bu grup adı ayrılmış; başka bir ad seç.',
   // A Team core could not check because Keycloak's Groups could not be read (core owner teams)
   directory_unavailable: 'Ekip listesi okunamadı; biraz sonra tekrar dene.',
+  // Every Team side by side (core docs/team-workspace.md)
+  club_overview_timeout: 'Ekipler zamanında sayılamadı; biraz sonra tekrar dene.',
+  area_invalid: 'Bu alan artık yok; listeden yeniden seç.',
   name_taken: 'Bu ad başka bir grupta ya da kayıtta kullanılıyor; başka bir ad seç.',
   privileged_root: 'Bu grubun adı değiştirilemez: üyelerinin yönetim yetkisi değişirdi.',
   // Role rules (core rol-temizligi 06): access comes through Groups only

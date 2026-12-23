@@ -92,6 +92,15 @@ describe('Ekibim', () => {
     expect(identityApi.managedGroups).not.toHaveBeenCalled();
   });
 
+  it('leads whoever reads the whole club and is in no Team to the club’s board', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      managedTeams: [],
+      workspace: { mode: 'on', teams: [], clubOverview: true },
+    });
+    render(<MyTeamsPage />);
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/teams/overview'));
+  });
+
   it('lists a member’s Team workspaces with their role in each', async () => {
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({
       managedTeams: [{ id: 'g-web', path: '/UYELER/ARGE/WEBLAB', code: 'WEBLAB' }],

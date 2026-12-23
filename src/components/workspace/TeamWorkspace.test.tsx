@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { TeamWorkspaceLayout, useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
 import { capabilitiesApi } from '@/lib/api/capabilities';
+import { ProblemError } from '@/lib/api/core';
 import { workspacesApi } from '@/lib/api/workspaces';
 import { itemsWithoutIcon } from '@/test/menu-icons';
 
@@ -105,6 +106,52 @@ it('keeps a Leader on the Group’s pages, with Toplantılar and Görevler added
     'data-work',
     'Toplantılar,Görevler',
   );
+});
+
+describe('read from above (ADMIN, YK, DK)', () => {
+  function readsClub() {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      managedTeams: [],
+      workspace: { mode: 'on', teams: [], clubOverview: true },
+    });
+  }
+
+  it('opens the workspace of a Team the reader is not in, with the role core gives', async () => {
+    readsClub();
+    (workspacesApi.summary as jest.Mock).mockResolvedValue({
+      team: TEAM,
+      role: 'reader',
+      can: { read: true },
+      subTeams: [],
+      settings: { lateAfterMinutes: 10, absenceNoticeExcused: true },
+    });
+    render(
+      <TeamWorkspaceLayout>
+        <Probe />
+      </TeamWorkspaceLayout>,
+    );
+    expect(await screen.findByText('çalışma alanı: reader')).toBeInTheDocument();
+    expect(screen.queryByTestId('group-workspace')).not.toBeInTheDocument();
+  });
+
+  it('is the Group’s pages for a Team without a workspace, and says when it could not ask', async () => {
+    readsClub();
+    (workspacesApi.summary as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
+    const { unmount } = render(
+      <TeamWorkspaceLayout>
+        <Probe />
+      </TeamWorkspaceLayout>,
+    );
+    expect(await screen.findByTestId('group-workspace')).toHaveAttribute('data-work', '');
+    unmount();
+    (workspacesApi.summary as jest.Mock).mockRejectedValue(new ProblemError(503, 'x'));
+    render(
+      <TeamWorkspaceLayout>
+        <Probe />
+      </TeamWorkspaceLayout>,
+    );
+    expect(await screen.findByText('Ekip bilgisi yüklenemedi')).toBeInTheDocument();
+  });
 });
 
 it('is the Group’s pages as before while the switch is off', async () => {

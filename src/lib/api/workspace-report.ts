@@ -1,3 +1,4 @@
+import type { TeamAlert } from './club-overview';
 import { coreFetch, coreFetchResponse } from './core';
 import { dispositionName, saveBlob, type ExportFormat } from './exports';
 import type { AssignmentState, MarkStatus, TeamRef } from './workspaces';
@@ -87,6 +88,13 @@ export type TeamReport = {
   tasks: TaskTally & { open: number; items: ReportTask[] };
   meetings: ReportMeeting[];
   people: ReportPerson[];
+  /** The whole Team's, of now; null in a Sub-team's report, left out by a core before them. */
+  alerts?: TeamAlert[] | null;
+  /**
+   * The club's rates of the Season, without a Team's name; a rate is null while too few other
+   * Teams have one, the whole null in a Sub-team's report and over days.
+   */
+  clubAverage?: { attendance: number | null; onTime: number | null } | null;
 };
 
 /** GET /v1/workspaces/{groupId}/members/{userId}/progress. */

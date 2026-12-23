@@ -14,6 +14,7 @@ import { panelNeighbours } from '@/components/chrome/SidePanel';
 import { AttendanceMatrix } from '@/components/workspace/AttendanceMatrix';
 import { MemberCard } from '@/components/workspace/MemberCard';
 import { TeamReportDownload } from '@/components/workspace/TeamReportDownload';
+import { TeamStatusCard } from '@/components/workspace/TeamStatusCard';
 import type { TeamWorkspaceValue } from '@/components/workspace/TeamWorkspace';
 import { ProblemError } from '@/lib/api/core';
 import { seasonsApi, type Season } from '@/lib/api/seasons';
@@ -222,6 +223,13 @@ export function TeamBoard({
 
   return (
     <section aria-label="Ekip panosu" className="flex min-w-0 flex-col gap-4">
+      {whole ? (
+        <TeamStatusCard
+          teamId={teamId}
+          canWrite={summary?.can.manage === true}
+          alerts={report?.alerts ?? []}
+        />
+      ) : null}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {scopes.length > (whole ? 0 : 1) ? (
           <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1 sm:pb-0 [&_button]:whitespace-nowrap">
@@ -296,7 +304,10 @@ export function TeamBoard({
           <div className="grid min-w-0 gap-4 lg:grid-cols-3">
             <div className={cn('min-w-0', past ? 'lg:col-span-3' : 'lg:col-span-2')}>
               <ChartBoundary title="Haftalık devam">
-                <WeeklyAttendance weeks={report.attendance.weeks} />
+                <WeeklyAttendance
+                  weeks={report.attendance.weeks}
+                  average={report.clubAverage?.attendance ?? null}
+                />
               </ChartBoundary>
             </div>
             {/* Who needs a Leader now; a period that is over has nobody to call */}
@@ -336,11 +347,18 @@ function BoardSkeleton() {
   );
 }
 
+/** A figure's line with the club's average after it, when core gives one. */
+function withAverage(hint: string | null, average: number | null | undefined) {
+  const club = typeof average === 'number' ? `Kulüp ortalaması ${percentText(average)}` : null;
+  return [hint, club].filter(Boolean).join(' · ') || undefined;
+}
+
 /** The figures, each against what it is a part of or the weeks before. */
 function Figures({ report, teamId, past }: { report: TeamReport; teamId: string; past: boolean }) {
   const { members, attendance, tasks } = report;
   const change = changeText(attendance.change);
   const trend = weekPoints(attendance.weeks).map((point) => point.rate);
+  const average = report.clubAverage;
   const counted = tasks.onTime + tasks.late + tasks.missing;
   return (
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -354,17 +372,21 @@ function Figures({ report, teamId, past }: { report: TeamReport; teamId: string;
         value={percentText(attendance.rate)}
         delta={change?.text}
         deltaTone={change?.tone}
-        hint={trendText(attendance, past) ?? (past ? undefined : 'Son 4 haftada oran yok')}
+        hint={withAverage(
+          trendText(attendance, past) ?? (past ? null : 'Son 4 haftada oran yok'),
+          average?.attendance,
+        )}
         trend={trend.length > 1 ? trend : undefined}
       />
       <StatCard
         label="Zamanında teslim"
         value={percentText(tasks.rate)}
-        hint={
+        hint={withAverage(
           counted
             ? `${tasks.onTime} zamanında, ${tasks.late} geç, ${tasks.missing} eksik`
-            : 'Teslim yok'
-        }
+            : 'Teslim yok',
+          average?.onTime,
+        )}
       />
       <StatCard
         label="Açık görev"

@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import MyTeamPage from '@/app/(authorized)/(panel)/my-teams/[id]/page';
 import { useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
+import { teamStatusApi } from '@/lib/api/club-overview';
 import { ProblemError } from '@/lib/api/core';
 import { seasonsApi } from '@/lib/api/seasons';
 import { workspaceReportApi } from '@/lib/api/workspace-report';
 import { workspacesApi, type WorkspaceRole } from '@/lib/api/workspaces';
+import { statusUpdate } from '@/test/club-overview';
 import { progress, report } from '@/test/team-report';
 import { summaryFor, TEAM } from '@/test/team-tasks';
 
@@ -38,8 +40,10 @@ jest.mock('next/navigation', () => {
 });
 // The chart library draws nothing in jsdom; a stand-in says what each chart was given
 jest.mock('@/components/workspace/TeamReportCharts', () => ({
-  WeeklyAttendance: ({ weeks }: { weeks: unknown[] }) => (
-    <figure aria-label="Haftalık devam">{weeks.length} hafta</figure>
+  WeeklyAttendance: ({ weeks, average }: { weeks: unknown[]; average: number | null }) => (
+    <figure aria-label="Haftalık devam">
+      {weeks.length} hafta, ortalama {average ?? 'yok'}
+    </figure>
   ),
   TaskDeliveries: ({ items }: { items: unknown[] }) => (
     <figure aria-label="Görev teslimleri">{items.length} görev</figure>
@@ -58,6 +62,10 @@ jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' }
 jest.mock('@/lib/api/seasons', () => ({ seasonsApi: { list: jest.fn(), get: jest.fn() } }));
 jest.mock('@/lib/api/workspace-report', () => ({
   workspaceReportApi: { report: jest.fn(), progress: jest.fn(), download: jest.fn() },
+}));
+jest.mock('@/lib/api/club-overview', () => ({
+  ...jest.requireActual('@/lib/api/club-overview'),
+  teamStatusApi: { list: jest.fn(), write: jest.fn() },
 }));
 jest.mock('@/lib/api/workspaces', () => ({
   ...jest.requireActual('@/lib/api/workspaces'),
@@ -78,6 +86,7 @@ function workspace(role: WorkspaceRole | null) {
         summary: summaryFor(role),
         summaryFailed: false,
         groupPages: role === 'leader',
+        outside: false,
         reload: jest.fn(),
       }
     : null;
@@ -92,6 +101,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   act(() => window.history.replaceState(null, '', '/my-teams/airlab'));
   api.report.mockResolvedValue(report());
+  (teamStatusApi.list as jest.Mock).mockResolvedValue([statusUpdate()]);
   api.progress.mockResolvedValue(progress());
   (seasonsApi.list as jest.Mock).mockResolvedValue([
     { id: 's1', name: '2026-2027', active: true },
@@ -125,6 +135,46 @@ it('shows a Leader the figures, the charts and the Group’s facts under them', 
   expect(screen.getByTestId('group-overview')).toHaveAttribute('data-figures', 'false');
   expect(api.report).toHaveBeenCalledTimes(1);
   expect(api.report).toHaveBeenCalledWith('airlab', {});
+});
+
+it('puts the club’s average beside a Leader’s own figures when core gives one', async () => {
+  api.report.mockResolvedValue(report({ clubAverage: { attendance: 0.78, onTime: null } }));
+  workspace('leader');
+  render(<MyTeamPage />);
+  expect(
+    await screen.findByText('Son 4 hafta %91, önceki 4 hafta %85 · Kulüp ortalaması %78'),
+  ).toBeInTheDocument();
+  expect(screen.getByText('20 zamanında, 3 geç, 5 eksik')).toBeInTheDocument();
+  expect(await screen.findByText('3 hafta, ortalama 0.78')).toBeInTheDocument();
+});
+
+it('has the Team’s status on top, written by whom manages the whole Team', async () => {
+  workspace('leader');
+  const { unmount } = render(<MyTeamPage />);
+  expect(await screen.findByText('Vize haftası')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Durumu güncelle' })).toBeInTheDocument();
+  unmount();
+  workspace('reader');
+  const dk = render(<MyTeamPage />);
+  expect(await screen.findByText('Vize haftası')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Durumu güncelle' })).not.toBeInTheDocument();
+  dk.unmount();
+  // A Sub-team's Leader is not told how the whole Team stands
+  (teamStatusApi.list as jest.Mock).mockClear();
+  workspace('subteam_leader');
+  render(<MyTeamPage />);
+  expect(await screen.findByText('Son 28 günde 9 aktif')).toBeInTheDocument();
+  expect(teamStatusApi.list).not.toHaveBeenCalled();
+});
+
+it('shows whoever reads the Team from above its board, nothing of their own', async () => {
+  workspace('reader');
+  const value = (useTeamWorkspace as jest.Mock)();
+  (useTeamWorkspace as jest.Mock).mockReturnValue({ ...value, outside: true });
+  render(<MyTeamPage />);
+  expect(await screen.findByText('Son 28 günde 9 aktif')).toBeInTheDocument();
+  expect(screen.queryByText('Yoklama geçmişim')).not.toBeInTheDocument();
+  expect(workspacesApi.myWork).not.toHaveBeenCalled();
 });
 
 it('reads the matrix as a table: a status per person and meeting', async () => {

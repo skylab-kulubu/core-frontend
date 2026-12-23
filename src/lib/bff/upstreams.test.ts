@@ -22,6 +22,9 @@ describe('upstreamFor: core', () => {
       '/v1/workspaces/t1/report',
       '/v1/workspaces/t1/members/u1/progress',
       '/v1/workspaces/t1/exports/attendance.xlsx',
+      '/v1/workspaces/t1/status-updates',
+      '/v1/club/workspaces',
+      '/v1/club/workspaces.csv',
     ]) {
       expect(upstreamFor('GET', `/api/bff/core${path}`, '?season=s1&scope=cv', CORE)).toEqual({
         api: 'core',
