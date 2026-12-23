@@ -139,6 +139,8 @@ test.describe('Ödüller', () => {
   let core: http.Server;
   let awards: Award[];
   let issued: object;
+  /** Whether the published version gives its first two an Award. */
+  let awarded: boolean;
 
   async function open(
     page: Page,
@@ -147,6 +149,7 @@ test.describe('Ödüller', () => {
   ) {
     awards = [FIRST, LONG, JURY];
     issued = certificates();
+    awarded = true;
     core = standInCore({
       '/v1/users/me/capabilities': {
         can: APP_ALL,
@@ -196,6 +199,22 @@ test.describe('Ödüller', () => {
           entrants: 3,
         },
       ],
+      '/v1/competitions/c1/results/1': () => ({
+        competitionId: 'c1',
+        version: 1,
+        publishedAt: '2026-10-02T19:00:00Z',
+        publishedByName: 'Yasemin Kurul',
+        entrants: 3,
+        rows: PEOPLE.slice(0, 3).map(([entrantId, displayName, rank, score]) => ({
+          rank,
+          entrantId,
+          displayName,
+          nameState: 'shown',
+          score,
+          rawScore: score,
+          awards: awarded && rank === 1 ? [{ id: 'a1', title: 'Birincilik' }] : [],
+        })),
+      }),
       '/v1/competitions/c1/results/preview': {
         basedOn: 'ozet-1',
         version: 2,
@@ -413,6 +432,7 @@ test.describe('Ödüller', () => {
         ]);
         await press(page, 'Sertifikaları ver…');
         const question = page.getByRole('alertdialog');
+        await expect(question).toContainText('Sonraki sürümlerde yeniden sorulmaz');
         await expect(question).toContainText('İlan edilmemiş değişiklikler sertifikaya girmez.');
         await sound(page);
         await press(page, 'Sertifikaları ver');
@@ -430,6 +450,16 @@ test.describe('Ödüller', () => {
       });
     });
   }
+
+  test('ödülsüz ilanda sertifika istenmez, nedeni yazar', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await open(page, baseURL!);
+    awarded = false;
+    await page.reload();
+    await expect(page.getByText('İlan edilen sonuçta ödül yok.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sertifikaları ver…' })).toHaveCount(0);
+    await sound(page);
+  });
 
   for (const width of [768, 1024, 1280]) {
     test(`taşma yok, ${width}`, async ({ page, baseURL }) => {

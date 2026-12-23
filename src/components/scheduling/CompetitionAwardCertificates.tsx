@@ -13,7 +13,7 @@ import {
   type AwardCertificates,
   type AwardIssue,
 } from '@/lib/api/competition-awards';
-import type { Competition } from '@/lib/api/competitions';
+import { competitionsApi, type Competition } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { saveBlob } from '@/lib/qr-png';
@@ -93,6 +93,16 @@ export function CompetitionAwardCertificates({
   const latest = found?.latestVersion;
   const issued = found?.issuedVersion;
   const behind = latest !== undefined && issued !== undefined && issued < latest;
+  // The version to ask core for, where this may be asked at all
+  const version =
+    found?.canIssue && competition.status !== 'cancelled' ? found.latestVersion : undefined;
+  const loadResult = useCallback(() => competitionsApi.result(id, version ?? 0), [id, version]);
+  const result = useRead(loadResult, version !== undefined, version);
+  /** Whether that version gives an Award to anyone; null until it is read. */
+  const gives =
+    result.found && result.found.version === version
+      ? result.found.rows.some((row) => row.awards?.length)
+      : null;
   const unfinished = waiting > 0 || behind;
   useEffect(() => {
     if (!unfinished) return;
@@ -114,7 +124,7 @@ export function CompetitionAwardCertificates({
       </div>
     ) : null;
   }
-  const { certificates, awards, canIssue, mailOn } = found;
+  const { certificates, awards, mailOn } = found;
   if (!certificates.length && !awards.length) return null;
   const active = certificates.filter((one) => !one.revokedAt);
   const again = issued !== undefined;
@@ -127,7 +137,7 @@ export function CompetitionAwardCertificates({
       description: [
         again
           ? 'Eksik ve üretilemeyen sertifikalar yeniden sıraya alınır, gidemeyen postalar yeniden gönderilir.'
-          : 'Her ödül için alana, takımda her üyeye bir sertifika üretilir ve e-postayla gönderilir. Yeni sürüm ilan edilince değişenler kendiliğinden yenilenir.',
+          : 'Her ödül için alana, takımda her üyeye bir sertifika üretilir ve e-postayla gönderilir. Sonraki sürümlerde yeniden sorulmaz: yeni ödül alanın sertifikası ve e-postası kendiliğinden gider, ödülü kalmayanınki iptal edilir, değişen yenilenir.',
         competition.unpublishedChanges ? 'İlan edilmemiş değişiklikler sertifikaya girmez.' : '',
       ]
         .filter(Boolean)
@@ -179,12 +189,12 @@ export function CompetitionAwardCertificates({
       <ObjectCard
         title="Derece sertifikaları"
         action={
-          canIssue && latest !== undefined && competition.status !== 'cancelled' ? (
+          version !== undefined && gives ? (
             <Button
               className={BUTTON_TEXT}
               size="sm"
               variant={again ? 'outline' : 'primary'}
-              onClick={() => askIssue(latest)}
+              onClick={() => askIssue(version)}
             >
               {again ? 'Eksikleri ver…' : 'Sertifikaları ver…'}
             </Button>
@@ -197,7 +207,17 @@ export function CompetitionAwardCertificates({
             onRetry={retry}
           />
         ) : null}
-        <div className={cn('text-secondary-foreground space-y-1', TEXT_SECONDARY)}>
+        {result.error && gives === null ? (
+          <ReadFailure
+            message={coreProblemMessage(result.error, 'İlan edilen sonuç yüklenemedi')}
+            onRetry={result.retry}
+          />
+        ) : null}
+        <div
+          ref={result.place}
+          tabIndex={-1}
+          className={cn('text-secondary-foreground space-y-1 outline-hidden', TEXT_SECONDARY)}
+        >
           <p>
             {latest === undefined
               ? 'Sonuç ilan edilince verilir.'
@@ -207,6 +227,9 @@ export function CompetitionAwardCertificates({
                   ? `Sürüm ${latest} ilan edildi; sertifikalar henüz sürüm ${issued} sonucuna göre.`
                   : `Sürüm ${issued} sonucuna göre.`}
           </p>
+          {gives === false ? (
+            <p>İlan edilen sonuçta ödül yok. Ödülleri tanımlayıp yeni sürüm ilan et.</p>
+          ) : null}
           {again ? (
             <p className="tabular-nums">
               {[

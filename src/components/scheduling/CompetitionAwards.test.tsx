@@ -167,6 +167,16 @@ const issue = (values: Partial<AwardIssue> = {}): AwardIssue => ({
   ...values,
 });
 
+const resultRow = (id: keyof typeof PEOPLE, rank: number, titles: string[]): ResultRow => ({
+  rank,
+  entrantId: id,
+  displayName: PEOPLE[id],
+  nameState: 'shown',
+  score: 50,
+  rawScore: 50,
+  awards: titles.map((title) => ({ id: title, title })),
+});
+
 const refused = (status: number, code?: string, fields: Record<string, unknown> = {}) =>
   new ProblemError(status, 'Refused', { code, fields });
 
@@ -504,15 +514,6 @@ describe('giving an award by hand', () => {
 });
 
 describe('awards in the published result', () => {
-  const resultRow = (id: keyof typeof PEOPLE, rank: number, titles: string[]): ResultRow => ({
-    rank,
-    entrantId: id,
-    displayName: PEOPLE[id],
-    nameState: 'shown',
-    score: 50,
-    rawScore: 50,
-    awards: titles.map((title) => ({ id: title, title })),
-  });
   const preview: ResultPreview = {
     basedOn: 'x',
     version: 1,
@@ -605,8 +606,20 @@ describe('the certificates of the awards', () => {
   });
   const card = async () =>
     (await screen.findByText('Derece sertifikaları')).closest('div[tabindex]') as HTMLElement;
+  /** A published version whose first place got `titles`. */
+  const version = (number: number, titles: string[]): Result => ({
+    competitionId: 'c1',
+    version: number,
+    publishedAt: '2026-12-20T10:00:00Z',
+    publishedByName: 'Ayşe',
+    entrants: 2,
+    rows: [resultRow('n1', 1, titles), resultRow('n2', 2, [])],
+  });
 
-  beforeEach(() => shown(PUBLISHED));
+  beforeEach(() => {
+    shown(PUBLISHED);
+    competitions.result.mockImplementation(async (_, number) => version(number, ['Birincilik']));
+  });
 
   it.each([
     ['a core without them', refused(404)],
@@ -648,6 +661,37 @@ describe('the certificates of the awards', () => {
     expect(screen.queryByRole('button', { name: 'Sertifikaları ver…' })).not.toBeInTheDocument();
   });
 
+  it('offers none while the last version gives no award, issued before or not', async () => {
+    const reason = 'İlan edilen sonuçta ödül yok. Ödülleri tanımlayıp yeni sürüm ilan et.';
+    competitions.result.mockImplementation(async (_, number) =>
+      version(number, number === 1 ? ['Birincilik'] : []),
+    );
+    api.certificates.mockResolvedValue(state());
+    const { unmount } = show();
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(competitions.result).toHaveBeenCalledWith('c1', 2);
+    expect(await card()).toHaveTextContent('Henüz verilmedi.');
+    expect(screen.queryByRole('button', { name: 'Sertifikaları ver…' })).not.toBeInTheDocument();
+    unmount();
+    api.certificates.mockResolvedValue(state({ issuedVersion: 2 }));
+    show();
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Eksikleri ver…' })).not.toBeInTheDocument();
+  });
+
+  it('offers none until the last version could be read', async () => {
+    competitions.result.mockRejectedValueOnce(new Error('lost'));
+    api.certificates.mockResolvedValue(state());
+    const { user } = show();
+    const failure = await screen.findByText('İlan edilen sonuç yüklenemedi');
+    expect(screen.queryByRole('button', { name: 'Sertifikaları ver…' })).not.toBeInTheDocument();
+    await user.click(
+      within(failure.parentElement as HTMLElement).getByRole('button', { name: 'Tekrar dene' }),
+    );
+    expect(await screen.findByRole('button', { name: 'Sertifikaları ver…' })).toBeInTheDocument();
+    expect(failure).not.toBeInTheDocument();
+  });
+
   it('issues those of the last version and says who has none', async () => {
     api.certificates.mockResolvedValue(state({ mailOn: false }));
     api.issueCertificates.mockImplementation(async () => {
@@ -664,10 +708,13 @@ describe('the certificates of the awards', () => {
     expect(await card()).toHaveTextContent(
       'Derece sertifikası postası kapalı; açılınca bekleyenler gönderilir.',
     );
-    await user.click(screen.getByRole('button', { name: 'Sertifikaları ver…' }));
+    await user.click(await screen.findByRole('button', { name: 'Sertifikaları ver…' }));
     const question = await screen.findByRole('alertdialog', {
       name: 'Sürüm 2 için derece sertifikaları verilsin mi?',
     });
+    expect(question).toHaveTextContent(
+      'Sonraki sürümlerde yeniden sorulmaz: yeni ödül alanın sertifikası ve e-postası kendiliğinden gider',
+    );
     await user.click(within(question).getByRole('button', { name: 'Sertifikaları ver' }));
     await waitFor(() => expect(api.issueCertificates).toHaveBeenCalledWith('c1', 2));
     expect(await screen.findByText('2 sertifika sıraya alındı')).toBeInTheDocument();
@@ -677,7 +724,7 @@ describe('the certificates of the awards', () => {
     );
     expect(notes).toHaveTextContent('1 sertifika elle iptal edildiği için yeniden verilmedi.');
     expect(await card()).toHaveTextContent('0 geçerli · 2 hazırlanıyor');
-    expect(screen.getByRole('button', { name: 'Eksikleri ver…' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Eksikleri ver…' })).toBeInTheDocument();
   });
 
   it('says why core refused, and reads the version again', async () => {
