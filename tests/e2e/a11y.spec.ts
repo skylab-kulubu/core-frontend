@@ -256,7 +256,6 @@ for (const theme of ['dark', 'light'] as const) {
       canDecide: true,
       ...more,
     });
-    // The stand-in refuses every write (404): the chosen one stays with its reason
     const core = sharedStandIn({
       '/v1/users/me': {},
       '/v1/users/me/shell': { products: [] },
@@ -289,6 +288,14 @@ for (const theme of ['dark', 'light'] as const) {
         last: 'Yönetici',
         groups: ['/ADMIN'],
       });
+      // Refused, and still waiting: the chosen one stays with its reason
+      await page.route('**/v1/access-requests/r1/approve', (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 409, title: 'Conflict', code: 'group_limit' }),
+        }),
+      );
       await page.goto('/my-teams/requests');
       await expect(
         page.getByRole('heading', { level: 1, name: 'Katılma talepleri' }),

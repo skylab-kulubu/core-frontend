@@ -141,6 +141,42 @@ describe('Katılma talepleri', () => {
   });
 
   it.each([
+    [409, 'access_request_closed', 'Bu talep sonuçlanmış.'],
+    [410, 'access_request_void', 'Bu talep artık geçerli değil.'],
+    [404, undefined, 'Talep artık yok.'],
+  ])('drops a request that is over meanwhile (%i %s)', async (status, code, text) => {
+    const user = userEvent.setup();
+    decide.mockRejectedValue(new ProblemError(status, 'x', { code }));
+    open([request('a', 'Ada K'), request('b', 'Bora K')]);
+    await user.click(await screen.findByRole('button', { name: /^Onayla: Ada K/ }));
+    const ask = await screen.findByRole('alertdialog');
+    await user.click(within(ask).getByRole('button', { name: 'Onayla' }));
+    expect(await screen.findByText(`Ada K: ${text}`)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.queryByText('Ada K')).not.toBeInTheDocument();
+    expect(screen.getByText('Bora K')).toBeInTheDocument();
+    expect(mockCorrect).toHaveBeenLastCalledWith(1);
+  });
+
+  it('keeps the reason on a row decided from its own button', async () => {
+    const user = userEvent.setup();
+    decide.mockRejectedValue(new ProblemError(409, 'Conflict', { code: 'group_limit' }));
+    open([request('a', 'Ada K'), request('b', 'Bora K')]);
+    await user.click(await screen.findByRole('button', { name: /^Onayla: Ada K/ }));
+    const ask = await screen.findByRole('alertdialog');
+    await user.click(within(ask).getByRole('button', { name: 'Onayla' }));
+    await within(ask).findByRole('alert');
+    await user.click(within(ask).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    const reason = 'Kişi çok sayıda grupta; bu ekleme yapılamaz.';
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    // Another row's choice does not take it away
+    await choose(user, 'Bora K');
+    await choose(user, 'Bora K');
+    expect(screen.getByText(reason)).toBeInTheDocument();
+  });
+
+  it.each([
     ['a Leader’s approvals one at a time', LEADER, 'Onayla', 1],
     ['a writer’s approvals at most four at once', WRITER, 'Onayla', 4],
     ['a Leader’s denials at most four at once', LEADER, 'Reddet', 4],

@@ -21,6 +21,7 @@ import {
   decisionProblem,
   decisionQuestion,
   requestDay,
+  requestIsOver,
   requesterName,
   requestName,
   requestTimeLeft,
@@ -73,13 +74,14 @@ export function AccessRequestList() {
   const [failed, setFailed] = useState<string | null>(null);
   const [off, setOff] = useState(false);
   const [today, setToday] = useState(() => todayInTurkey());
-  // Why core kept the ones still chosen after a decision
+  // Why core did not take the last decision on a row that still waits
   const [kept, setKept] = useState<ReadonlyMap<string, string>>(new Map());
   const [running, setRunning] = useState(false);
   const commands = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     setRows(null);
+    setKept(new Map());
     setFailed(null);
     try {
       setRows((await accessRequestsApi.pending()) ?? []);
@@ -121,19 +123,22 @@ export function AccessRequestList() {
   );
   const paged = paginateRows(shown, params.page, params.size);
   const selection = useRowSelection(`${params.q}|${paged.page}|${params.size}`);
-  // A reason belongs to the choice it was given for: chosen again later, the row starts clean
+  // A chosen row's reason goes with the choice; one decided from its own buttons keeps it
   const { selected } = selection;
+  const chosenBefore = useRef(selected);
   useEffect(() => {
-    setKept((current) =>
-      [...current.keys()].every((id) => selected.has(id))
-        ? current
-        : new Map([...current].filter(([id]) => selected.has(id))),
-    );
+    const before = chosenBefore.current;
+    chosenBefore.current = selected;
+    setKept((current) => {
+      const stay = [...current].filter(([id]) => selected.has(id) || !before.has(id));
+      return stay.length === current.size ? current : new Map(stay);
+    });
   }, [selected]);
 
   /**
-   * Asks, then sends the decisions, a few at once. The ones core refuses stay chosen, named in
-   * the question and with the reason on their row, and the question goes on with them.
+   * Asks, then sends the decisions, a few at once. The ones core refuses stay, named in the
+   * question and with the reason on their row, and the question goes on with them. A request that
+   * is over meanwhile leaves the list, and a toast says so.
    */
   function ask(asked: readonly AccessRequest[], decision: AccessDecision) {
     if (!asked.length) return;
@@ -158,13 +163,30 @@ export function AccessRequestList() {
             (id) => accessRequestsApi.decide(id, decision),
             answered,
           );
-          left = left.filter((row) => refused.has(row.id));
           const reasons = new Map([...refused].map(([id, error]) => [id, decisionProblem(error)]));
-          setKept(reasons);
-          selection.drop(done);
+          const over = left.filter((row) => requestIsOver(refused.get(row.id)));
+          const gone = [...done, ...over.map((row) => row.id)];
+          left = left.filter((row) => !gone.includes(row.id));
+          setKept(
+            (current) =>
+              new Map([
+                ...[...current].filter(([id]) => !gone.includes(id)),
+                ...left.map((row) => [row.id, reasons.get(row.id)!] as const),
+              ]),
+          );
+          selection.drop(gone);
+          setRows((current) => current?.filter((row) => !gone.includes(row.id)) ?? null);
           if (done.length) {
-            setRows((current) => current?.filter((row) => !done.includes(row.id)) ?? null);
             notify.success(done.length === 1 ? words.one : `${done.length} ${words.many}`);
+          }
+          if (over.length) {
+            toast({
+              title: refusedByReason(
+                over.map((row) => ({ id: row.id, name: requesterName(row) })),
+                reasons,
+              ),
+              type: 'info',
+            });
           }
           if (left.length) {
             throw new DecisionsRefused(
@@ -228,7 +250,7 @@ export function AccessRequestList() {
                   {row.justification}
                 </span>
               ) : null}
-              {selection.selected.has(row.id) && kept.has(row.id) ? (
+              {kept.has(row.id) ? (
                 <span className="text-destructive block text-[13px] break-words">
                   {kept.get(row.id)}
                 </span>

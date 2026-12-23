@@ -91,10 +91,20 @@ export function accessRequestsOff(error: unknown): boolean {
   return error instanceof ProblemError && error.status === 404;
 }
 
-/** Why a request still waits, in Turkish. */
+/** Whether a refusal says the request waits no more: decided, void or gone meanwhile. */
+export function requestIsOver(error: unknown): boolean {
+  return (
+    error instanceof ProblemError &&
+    (error.status === 404 ||
+      error.code === 'access_request_closed' ||
+      error.code === 'access_request_void')
+  );
+}
+
+/** Why core did not take a decision, in Turkish. */
 export function decisionProblem(error: unknown): string {
   return teamStructureMessage(error, 'Karar kaydedilemedi.', {
     403: 'Bu ekibin taleplerine karar veremezsin.',
-    404: 'Talep bulunamadı; listeyi yenile.',
+    404: 'Talep artık yok.',
   });
 }
