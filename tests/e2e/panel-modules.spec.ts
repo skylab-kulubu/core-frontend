@@ -163,6 +163,17 @@ test.describe('Modül', () => {
     expect(asked.every((path) => path.startsWith('/_mf/notify/sha-1b2c3d4/'))).toBe(true);
   });
 
+  test('ekrana sığan liste kendi içinde kayar, sayfa kaymaz', async ({ page }) => {
+    await page.goto('/notify/log');
+    const rows = page.getByRole('region', { name: 'Kayıtlar' });
+    await expect(rows).toBeVisible();
+    const box = (await rows.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    await rows.evaluate((list) => list.scrollTo(0, list.scrollHeight));
+    await expect(page.getByText('Son kayıt')).toBeInViewport();
+    await expect(heading(page, 'Posta takibi')).toBeInViewport();
+  });
+
   test('derin adres yeniden yüklenince, geri ve ileri gidince aynı sayfa', async ({ page }) => {
     const answer = await page.goto('/notify/sends/1');
     expect(answer?.status()).toBe(200);

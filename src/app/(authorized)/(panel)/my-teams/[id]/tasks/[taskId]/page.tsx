@@ -2,6 +2,7 @@
 
 import { DataListTitle, MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
 import { Archive, ArchiveRestore, CalendarClock, Pencil, RefreshCw, Send } from 'lucide-react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
@@ -41,6 +42,7 @@ import {
   taskStateChip,
   taskStateLabel,
 } from '@/lib/team-tasks';
+import { minutesHref } from '@/lib/team-minutes';
 import { dateLabel, lineName, scopeLabel, shortWhen, timeOf } from '@/lib/team-workspace';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -413,6 +415,17 @@ export default function TaskPage() {
             <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>{stateWords}</p>
           ) : null}
           <TaskText text={task.description} />
+          {task.sourceMeeting ? (
+            <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>
+              Toplantı:{' '}
+              <Link
+                href={minutesHref(teamId, task.sourceMeeting.id)}
+                className="text-skylab-300 hover:underline"
+              >
+                {task.sourceMeeting.title} · {dateLabel(task.sourceMeeting.startsAt)}
+              </Link>
+            </p>
+          ) : null}
           {readsTable && task.status === 'published' && counts?.total ? (
             <TaskBar counts={counts} legend />
           ) : null}

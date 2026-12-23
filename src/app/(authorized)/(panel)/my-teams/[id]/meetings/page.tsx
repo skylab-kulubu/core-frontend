@@ -7,15 +7,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { ListBody, RowMenu, useListFitsScreen } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
+import { Select } from '@/components/chrome/Select';
 import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { MeetingDrawer, SeriesDrawer } from '@/components/workspace/MeetingForms';
+import { MinutesList, useFoundMinutes } from '@/components/workspace/MinutesList';
 import {
   LeaveForTeamPage,
   WorkspaceSummaryNotice,
   useTeamWorkspace,
 } from '@/components/workspace/TeamWorkspace';
+import { seasonsApi, type Season } from '@/lib/api/seasons';
 import { workspacesApi, type Meeting, type MeetingSeries } from '@/lib/api/workspaces';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
@@ -37,7 +40,7 @@ import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
-type View = 'upcoming' | 'past' | 'series';
+type View = 'upcoming' | 'past' | 'series' | 'minutes';
 
 type Lists = { meetings: Meeting[]; series: MeetingSeries[] };
 
@@ -48,7 +51,7 @@ function isUpcoming(meeting: Meeting, now: number): boolean {
 
 /**
  * Toplantılar: the Team's meetings to come and held (its weekly series' and the ones on their
- * own), and its series. A manager adds a meeting or a series, cancels one date or takes it
+ * own), its series, and its minutes, searched in core. A manager adds a meeting or a series, cancels one date or takes it
  * back; a member sees their own attendance on the meetings held.
  */
 export default function MeetingsPage() {
@@ -61,6 +64,8 @@ export default function MeetingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>('upcoming');
   const [query, setQuery] = useState('');
+  const [season, setSeason] = useState('');
+  const [seasons, setSeasons] = useState<Season[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [meetingDrawer, setMeetingDrawer] = useState(false);
   const [seriesDrawer, setSeriesDrawer] = useState<{ series: MeetingSeries | null } | null>(null);
@@ -86,6 +91,21 @@ export default function MeetingsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Read once whatever the view, so a core without minutes shows no Tutanaklar
+  const found = useFoundMinutes(
+    teamId,
+    view === 'minutes' ? query : '',
+    view === 'minutes' ? season : '',
+  );
+  useEffect(() => {
+    if (!found.has) return;
+    // Without the Seasons the minutes are searched in all of them
+    seasonsApi
+      .list()
+      .then((rows) => setSeasons(rows ?? []))
+      .catch(() => undefined);
+  }, [found.has]);
 
   const split = useMemo(() => {
     const meetings = lists?.meetings ?? [];
@@ -304,23 +324,48 @@ export default function MeetingsPage() {
             />
           </>
         ) : null}
-        <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+        <Command
+          icon={RefreshCw}
+          label="Yenile"
+          onClick={() => {
+            void load();
+            found.reload();
+          }}
+        />
       </CommandBar>
 
       <ListToolbar<View>
         query={query}
         onQuery={setQuery}
-        placeholder="Toplantı ara"
-        searchLabel="Toplantı ara"
+        placeholder={view === 'minutes' ? 'Tutanaklarda ara' : 'Toplantı ara'}
+        searchLabel={view === 'minutes' ? 'Tutanaklarda ara' : 'Toplantı ara'}
+        commitDelay={view === 'minutes' ? 250 : 0}
         views={[
           { value: 'upcoming', label: 'Yaklaşan', count: split.upcoming.length },
           { value: 'past', label: 'Geçmiş', count: split.past.length },
           { value: 'series', label: 'Seriler', count: split.series.length },
+          ...(found.has ? [{ value: 'minutes' as const, label: 'Tutanaklar' }] : []),
         ]}
         view={view}
         onView={setView}
         viewsLabel="Toplantılar"
-      />
+      >
+        {view === 'minutes' && seasons.length > 1 ? (
+          <Select
+            aria-label="Dönem"
+            className="w-44"
+            value={season}
+            onChange={(event) => setSeason(event.target.value)}
+          >
+            <option value="">Bütün dönemler</option>
+            {seasons.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </Select>
+        ) : null}
+      </ListToolbar>
 
       {actionError ? (
         <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
@@ -329,7 +374,17 @@ export default function MeetingsPage() {
       ) : null}
 
       <ListBody label="Toplantılar">
-        {error ? (
+        {view === 'minutes' ? (
+          <MinutesList
+            teamId={teamId}
+            found={found}
+            filtered={Boolean(q || season)}
+            onClear={() => {
+              setQuery('');
+              setSeason('');
+            }}
+          />
+        ) : error ? (
           <EmptyState kind="failed" title={error} onRetry={() => void load()} />
         ) : !lists ? (
           <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>Yükleniyor…</p>

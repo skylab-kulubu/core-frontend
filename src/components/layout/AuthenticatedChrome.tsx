@@ -69,14 +69,16 @@ function ChromeTrail({ pathname }: { pathname: string }) {
 
 /**
  * The top bar's row, as in the Azure portal and Entra: the trail on the left and, from md,
- * the search box in the middle. The account sits after it (AppShellActions). On phones the
- * row is the trail alone; the search is a magnifier beside the account.
+ * the search box: beside the trail, and in the middle once the row is wide enough for both; the
+ * trail keeps the width a long one needs there, so no step goes as the window grows. The account
+ * sits after it (AppShellActions). On phones the row is the trail alone; the search is a
+ * magnifier beside the account.
  *
  * skylcn-ui's AppShell header takes one node; a centred search slot belongs there.
  */
 function TopBar({ pathname }: { pathname: string }) {
   return (
-    <div className="grid min-w-0 items-center gap-3 md:grid-cols-[minmax(0,1fr)_minmax(14rem,26rem)_minmax(0,1fr)]">
+    <div className="grid min-w-0 items-center gap-3 md:grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)] 2xl:grid-cols-[minmax(24rem,1fr)_minmax(14rem,26rem)_minmax(0,1fr)]">
       <div className="@container min-w-0">
         <ChromeTrail pathname={pathname} />
       </div>

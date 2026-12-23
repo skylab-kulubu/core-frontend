@@ -181,6 +181,12 @@ describe('coreProblemMessage for a bare 413', () => {
       'Dosya çok büyük: sunucu tek seferde en fazla 20 MB kabul ediyor.',
     );
   });
+
+  it('says the same once core codes it', () => {
+    expect(coreProblemMessage(problem(413, 'body_too_large', { max: 51 * 1024 * 1024 }))).toBe(
+      'Dosya çok büyük: sunucu tek seferde en fazla 20 MB kabul ediyor.',
+    );
+  });
 });
 
 describe('coreProblemMessage for a coded 413', () => {
@@ -544,9 +550,10 @@ describe('coreProblemMessage with what core says to fix', () => {
     [
       'invalid_query',
       400,
-      { param: 'lifecycle' },
-      'Seçim geçersiz; sayfayı yenileyip tekrar dene.',
+      { param: 'season' },
+      'Seçim geçersiz (sezon); sayfayı yenileyip tekrar dene.',
     ],
+    ['invalid_query', 400, { param: 'include' }, 'Seçim geçersiz; sayfayı yenileyip tekrar dene.'],
     [
       'invalid_body',
       400,
@@ -563,6 +570,15 @@ describe('coreProblemMessage with what core says to fix', () => {
     ['cancel_reason_too_long', 400, { max: 500 }, 'İptal açıklaması en çok 500 karakter olabilir.'],
     ['field_required', 400, { field: 'location' }, 'Konum gerekli.'],
     ['field_required', 400, { field: 'ownerTeam' }, 'Sahip ekip gerekli.'],
+    ['field_required', 400, { field: 'posterId' }, 'Video kapağı gerekli.'],
+    ['workspace_invalid', 400, { field: 'dueAt' }, 'Son tarih geçersiz; düzeltip tekrar dene.'],
+    [
+      'workspace_invalid',
+      400,
+      { field: 'version' },
+      'Gönderilen bilgiler geçersiz; alanları denetle.',
+    ],
+    ['workspace_invalid', 400, {}, 'Değişen bir şey yok.'],
     ['field_required', 400, { field: 'newField' }, 'Zorunlu bir alan boş; alanları denetle.'],
     [
       'field_not_nullable',
@@ -741,7 +757,8 @@ const DOCUMENTED: Record<number, string> = {
     competition_invalid reason_required invalid_points missing_field unknown_entrant unknown_stage
     guest_fields_required door_query_required door_target_invalid session_not_in_event
     request_key_too_long ticket_query_required user_id_invalid email_invalid phone_invalid
-    grade_invalid university_too_long department_too_long`,
+    grade_invalid university_too_long department_too_long
+    event_invalid ticket_request_invalid certificate_invalid workspace_invalid`,
   403: 'own_competitor own_entrant event_closed session_closed',
   409: `
     competitor_exists account_not_active event_archived event_not_published event_cancelled
@@ -965,5 +982,46 @@ describe('owner team refusals', () => {
         'x',
       ),
     ).toBe('Ekip listesi okunamadı; biraz sonra tekrar dene.');
+  });
+});
+
+describe('a Team’s own texts and logo', () => {
+  const refusal = (status: number, code: string, fields: Record<string, unknown> = {}) =>
+    coreProblemMessage(new ProblemError(status, 'Refused', { code, fields }), 'x');
+
+  it('names the field and its limit', () => {
+    expect(
+      refusal(400, 'team_profile_invalid', {
+        field: 'descriptionEn',
+        reason: 'too_long',
+        max: 255,
+      }),
+    ).toBe('Açıklama (İngilizce) en çok 255 karakter olabilir.');
+    expect(
+      refusal(400, 'team_profile_invalid', {
+        field: 'displayNameTr',
+        reason: 'invalid_characters',
+      }),
+    ).toBe('Görünen ad (Türkçe): satır sonu, < ve > gibi karakterler kullanılamaz.');
+  });
+
+  it('names an attribute of the whole-map save, one without a field by its key', () => {
+    expect(
+      refusal(400, 'group_attribute_too_long', { attribute: 'description_tr', max: 255 }),
+    ).toBe('Açıklama (Türkçe) en çok 255 karakter olabilir.');
+    expect(refusal(400, 'group_attribute_too_long', { attribute: 'slack_channel', max: 255 })).toBe(
+      'slack_channel en çok 255 karakter olabilir.',
+    );
+  });
+
+  it('words a logo core does not take', () => {
+    expect(refusal(422, 'media_not_square', { mediaId: 'm1', role: 'team_logo' })).toBe(
+      'Logo kare olmalı.',
+    );
+    expect(
+      refusal(422, 'media_purpose_mismatch', { purpose: 'event_cover', role: 'team_logo' }),
+    ).toBe(
+      'Bu dosya Etkinlik kapağı için yüklenmiş; ekip logosu olarak kullanılamaz. Dosyayı bu alan için yeniden yükle.',
+    );
   });
 });

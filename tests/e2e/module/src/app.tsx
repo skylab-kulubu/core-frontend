@@ -4,7 +4,7 @@ import {
   useModuleTitle,
   type PanelModuleApp,
 } from '@skylab-kulubu/panel-modul';
-import { Button } from '@skylab-kulubu/skylcn-ui';
+import { AppShellFill, Button } from '@skylab-kulubu/skylcn-ui';
 import * as React from 'react';
 import { useEffect, useState, type ReactNode } from 'react';
 import './app.css';
@@ -70,6 +70,25 @@ function Sends() {
   );
 }
 
+/** A list that fits the window: its rows move, the page does not. */
+function Log() {
+  useModuleTitle('Posta takibi');
+  return (
+    <AppShellFill>
+      <h1 className="text-2xl font-semibold">Posta takibi</h1>
+      <div
+        role="region"
+        aria-label="Kayıtlar"
+        tabIndex={0}
+        style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto' }}
+      >
+        <div style={{ height: '300vh' }} />
+        <p>Son kayıt</p>
+      </div>
+    </AppShellFill>
+  );
+}
+
 function Broken(): ReactNode {
   throw new Error('example module: broken while drawing');
 }
@@ -92,6 +111,7 @@ const App: PanelModuleApp = ({ path }) => {
   }
   if (page === 'sends') return <Sends />;
   if (page === 'people') return <Page title="Kişiler">Liste boş</Page>;
+  if (page === 'log') return <Log />;
   if (page === 'broken') return <Broken />;
   if (page === 'breaks-when-left') return <BreaksWhenLeft />;
   return <Page title="Sayfa yok">Notify’da böyle bir sayfa yok.</Page>;

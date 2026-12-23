@@ -5,6 +5,7 @@ import { ProblemError } from '@/lib/api/core';
 import { eventsApi, type CoreEvent } from '@/lib/api/events';
 import { eventMediaApi } from '@/lib/api/uploads';
 
+jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 jest.mock('@/lib/api/events', () => ({ eventsApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/uploads', () => ({
   ...jest.requireActual('@/lib/api/uploads'),
