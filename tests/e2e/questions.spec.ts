@@ -389,7 +389,7 @@ test.describe('Soru bazlı yarışma', () => {
       await expect(question).toBeHidden();
       await page.getByRole('button', { name: 'Gönderim yaz', exact: true }).click();
       const drawer = page.getByRole('dialog', { name: 'Gönderimler' });
-      await drawer.getByLabel('Soru', { exact: true }).selectOption('qA');
+      await drawer.getByRole('combobox', { name: 'Soru' }).selectOption('qA');
       await drawer.getByRole('button', { name: 'Kısmi ya da 0' }).click();
       await expect(drawer.getByLabel('5. alt görev / 30')).toBeVisible();
       await sound(page);
