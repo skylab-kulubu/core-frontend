@@ -279,7 +279,7 @@ for (const theme of ['dark', 'light'] as const) {
       show();
       return [204, undefined];
     };
-    await question.getByRole('button', { name: 'Sabitle' }).press('Enter');
+    await question.getByRole('button', { name: 'Sabitle', exact: true }).press('Enter');
     await expect(page.getByText('ARTLAB: 1/3 sabit haber')).toBeVisible();
     await expect(page.getByText('Sabit · 30 Ara 2026')).toBeVisible();
     await expect(menu).toBeFocused();
