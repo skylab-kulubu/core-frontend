@@ -612,6 +612,7 @@ describe('who sees what', () => {
 
   it.each([
     ['may not print an Award', () => PLAIN_ONE, 'Şablon seçilmedi'],
+    ['is not told', () => ({ ...PLAIN_ONE, kinds: [] }), 'Şablon seçilmedi'],
     ['prints an Award', () => GOLD_ONE, 'Altın çerçeve · etkinliğin şablonu'],
   ])('says what the Awards take where the Event’s own template %s', async (_, own, line) => {
     show(

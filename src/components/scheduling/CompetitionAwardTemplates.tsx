@@ -67,11 +67,14 @@ export function inheritedLine({
 }: Pick<Awaited<ReturnType<typeof readTemplateChoices>>, 'resolution' | 'templates'>) {
   if (!resolution) return 'Varsayılan şablon';
   const { template, version, source } = resolution;
-  // The layout is only told to who may read the template
-  const layout = (version as Partial<typeof version>).layout;
-  const prints =
-    layout?.elements.some((one) => one.kind === 'awardTitle') ??
-    (lacksAward(template.id, templates) ? false : undefined);
+  // Who may not read the template is told an empty layout
+  const elements = (version.layout as { elements?: Array<{ kind: string }> | null } | undefined)
+    ?.elements;
+  const prints = elements?.length
+    ? elements.some((one) => one.kind === 'awardTitle')
+    : lacksAward(template.id, templates)
+      ? false
+      : undefined;
   if (prints) return templateLine(template.name, source);
   if (source === 'clubDefault' || (source === 'ownerTeam' && prints === false))
     return 'Varsayılan şablon';

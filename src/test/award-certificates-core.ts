@@ -134,7 +134,8 @@ export function awardCertificatesCore({
     const template = templates.find((one) => one.id === id);
     if (!template) return null;
     const { kinds, ...rest } = template;
-    const layout = { elements: kinds.map((kind) => ({ kind })) };
+    // As core leaves it for who may not read the template: empty
+    const layout = { elements: kinds.length ? kinds.map((kind) => ({ kind })) : null };
     return { template: rest, version: { version: 1, layout }, source: 'event' };
   };
 
