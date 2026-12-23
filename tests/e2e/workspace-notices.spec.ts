@@ -174,6 +174,11 @@ test.describe('Ekip notları', () => {
       await page.getByRole('button', { name: 'Not ekle' }).click();
       await expect(page.getByRole('dialog', { name: 'Not ekle', exact: true })).toBeVisible();
       expect(await violations(page, '[role=dialog]')).toEqual([]);
+      // Too long: the text stays and the count says so
+      await page.getByRole('textbox', { name: 'Not', exact: true }).fill('a'.repeat(1200));
+      await expect(page.getByText('1200/1000')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Ekle', exact: true })).toBeDisabled();
+      expect(await violations(page, '[role=dialog]')).toEqual([]);
     });
   }
 

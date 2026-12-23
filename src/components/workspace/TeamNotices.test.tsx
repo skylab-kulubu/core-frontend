@@ -129,8 +129,7 @@ it('adds one, pinned for a week, and offers the mail', async () => {
   await user.click(screen.getByRole('button', { name: 'Not ekle' }));
   const drawer = await screen.findByRole('dialog', { name: 'Not ekle' });
   const field = within(drawer).getByRole('textbox', { name: 'Not' });
-  expect(field).toHaveAccessibleDescription('Sağlık bilgisi yazma.');
-  expect(field).toHaveAttribute('maxlength', '1000');
+  expect(field).toHaveAccessibleDescription('Sağlık bilgisi yazma. 0/1000');
   await user.click(within(drawer).getByRole('button', { name: 'Ekle' }));
   expect(await within(drawer).findByRole('alert')).toHaveTextContent('Notu yaz.');
   expect(api.create).not.toHaveBeenCalled();
@@ -257,4 +256,93 @@ it('keeps the older ones behind a button, and asks again after a failure', async
   expect(screen.queryByText('Not 3')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Hepsini göster (5)' }));
   expect(screen.getByText('Not 4')).toBeInTheDocument();
+});
+
+/** Archives the one notice shown, and gives the toast's Geri al. */
+async function archiveIt(
+  user: ReturnType<typeof userEvent.setup>,
+): Promise<() => Promise<unknown>> {
+  await user.click(await screen.findByRole('button', { name: /eylemler$/ }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Arşivle' }));
+  const dialog = await screen.findByRole('alertdialog', { name: 'Not arşivlensin mi?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Arşivle' }));
+  await waitFor(() => expect(mockUndoable).toHaveBeenCalled());
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  return mockUndoable.mock.calls[0][1];
+}
+
+/** core's two lists, as its writes leave them. */
+function twoLists(startArchived: boolean) {
+  let archived = startArchived;
+  api.list.mockImplementation(async (_team, wants = false) =>
+    wants === archived
+      ? [asCore('leader', { archivedAt: archived ? '2026-12-02T09:00:00Z' : null })]
+      : [],
+  );
+  return (value: boolean) => {
+    archived = value;
+  };
+}
+
+it('shows Arşiv as it is after Geri al is pressed from there', async () => {
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  const set = twoLists(false);
+  api.archive.mockImplementation(async () => set(true));
+  api.update.mockImplementation(async () => {
+    set(false);
+    return notice();
+  });
+  show('leader');
+  const undo = await archiveIt(user);
+  await user.click(screen.getByRole('button', { name: 'Arşiv' }));
+  await screen.findByRole('list', { name: 'Arşivdeki notlar' });
+  await act(async () => void (await undo()));
+  expect(await screen.findByText('Arşiv boş')).toBeInTheDocument();
+  expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
+});
+
+it('shows Notlar when the reader goes back before a restore ends', async () => {
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  const set = twoLists(true);
+  let answer = () => {};
+  api.update.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answer = () => {
+          set(false);
+          resolve(notice());
+        };
+      }),
+  );
+  show('leader');
+  await user.click(await screen.findByRole('button', { name: 'Arşiv' }));
+  await user.click(await screen.findByRole('button', { name: /eylemler$/ }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Arşivden çıkar' }));
+  await user.click(screen.getByRole('button', { name: 'Notlara dön' }));
+  expect(await screen.findByText('Not yok')).toBeInTheDocument();
+  await act(async () => answer());
+  expect(await screen.findByRole('list', { name: 'Notlar' })).toBeInTheDocument();
+  expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
+});
+
+it('keeps a text that is too long whole, and does not send it', async () => {
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  api.create.mockResolvedValue(notice());
+  show('leader');
+  await user.click(await screen.findByRole('button', { name: 'Not ekle' }));
+  const drawer = await screen.findByRole('dialog', { name: 'Not ekle' });
+  const field = within(drawer).getByRole('textbox', { name: 'Not' });
+  const add = within(drawer).getByRole('button', { name: 'Ekle' });
+  await user.click(field);
+  // An emoji counts as one, as in core
+  await user.paste(`😀${'a'.repeat(1000)}`);
+  expect(field).toHaveValue(`😀${'a'.repeat(1000)}`);
+  expect(within(drawer).getByText('1001/1000')).toBeInTheDocument();
+  expect(field).toBeInvalid();
+  expect(add).toBeDisabled();
+  await user.type(field, '{Backspace}');
+  expect(within(drawer).getByText('1000/1000')).toBeInTheDocument();
+  expect(field).toBeValid();
+  await user.click(add);
+  await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
 });

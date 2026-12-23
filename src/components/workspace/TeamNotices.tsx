@@ -21,6 +21,7 @@ import {
   mailsTeam,
   noticeBody,
   noticeForm,
+  noticeLength,
   noticeName,
   noticeProblemMessage,
   noticesShown,
@@ -63,6 +64,8 @@ export function TeamNotices({ workspace }: { workspace: TeamWorkspaceValue }) {
   const [confirm, confirmDialog] = useConfirm();
   const notify = useNotify();
   const round = useRef(0);
+  // Notlar or Arşiv as it is now: a write (and its Geri al) may end after the reader changed it
+  const latest = useRef<() => Promise<void>>(async () => {});
 
   const offered =
     capabilities.status === 'failed' ||
@@ -83,6 +86,9 @@ export function TeamNotices({ workspace }: { workspace: TeamWorkspaceValue }) {
       } else setError(noticeProblemMessage(cause, 'Notlar yüklenemedi'));
     }
   }, [teamId, archive]);
+  useEffect(() => {
+    latest.current = load;
+  }, [load]);
 
   useEffect(() => {
     if (offered) void load();
@@ -110,7 +116,7 @@ export function TeamNotices({ workspace }: { workspace: TeamWorkspaceValue }) {
       if (value) await noticesApi.archive(teamId, notice.id);
       else await noticesApi.update(teamId, notice.id, { archived: false });
     } finally {
-      await load();
+      await latest.current();
     }
   }
 
@@ -264,9 +270,9 @@ export function TeamNotices({ workspace }: { workspace: TeamWorkspaceValue }) {
                 window.open(teamMailHref(), '_blank', 'noopener,noreferrer'),
               );
             } else notify.success('Not eklendi');
-            void load();
+            void latest.current();
           }}
-          onFailed={() => void load()}
+          onFailed={() => void latest.current()}
         />
       ) : null}
       {confirmDialog}
@@ -302,6 +308,7 @@ function NoticeDrawer({
       action={notice ? 'Kaydet' : 'Ekle'}
       failure={notice ? 'Kaydedilemedi' : 'Eklenemedi'}
       problem={noticeProblemMessage}
+      blocked={(form) => noticeLength(form.body) > NOTICE_MAX}
       initial={() => noticeForm(notice, initialScope(summary, notice?.scope))}
       onSend={async (form, start) => {
         if (!summary.can.manage && !form.scope.length) return 'Kimler için olduğunu seç.';
@@ -330,8 +337,8 @@ function NoticeDrawer({
           <LongField
             label="Not"
             rows={6}
-            maxLength={NOTICE_MAX}
             hint="Sağlık bilgisi yazma."
+            count={{ used: noticeLength(form.body), max: NOTICE_MAX }}
             value={form.body}
             onChange={(body) => setForm({ ...form, body })}
           />

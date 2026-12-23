@@ -10,6 +10,9 @@ import { taskProblemMessage } from '@/lib/team-tasks';
 
 export const NOTICE_MAX = 1000;
 
+/** Its length as core counts it: what is sent, by characters (an emoji is one). */
+export const noticeLength = (text: string) => [...text.trim()].length;
+
 /** How many are shown before "Hepsini göster"; the pinned ones always are. */
 export const NOTICES_SHOWN = 3;
 
