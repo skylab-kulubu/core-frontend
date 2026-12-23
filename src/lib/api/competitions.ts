@@ -90,6 +90,8 @@ export type CompetitionEntry = {
   /** The question and what became of the submission to it; absent on a score. */
   itemId?: string;
   verdict?: string;
+  /** What a rejected one got from each part of the question, by the IOI rules. */
+  subtasks?: number[];
   /** The contest's time of it. */
   occurredAt?: string;
   /** The revoked row it brought back. */
@@ -122,6 +124,8 @@ export type LeaderboardRow = {
 export type QuestionScore = {
   /** The minutes the solved questions and their rejected submissions cost; ICPC's rules alone. */
   penaltyTime?: number;
+  /** The same in seconds, by the AtCoder rules alone. */
+  penaltySeconds?: number;
   /** On each question, in their order. */
   items?: Array<{
     itemId: string;
@@ -130,8 +134,12 @@ export type QuestionScore = {
     /** The accepted submission and the rejected ones before it, or every rejected one. */
     attempts: number;
     points: number;
+    /** The best of each part, by the IOI rules; there every submission counts in `attempts`. */
+    subtasks?: number[];
     /** Whole minutes from the Stage's start to the accepted one. */
     minute?: number;
+    /** A solved one's share of the row's `penaltyTime`, in minutes. */
+    penaltyTime?: number;
     acceptedAt?: string;
   }>;
 };

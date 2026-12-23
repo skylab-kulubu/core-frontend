@@ -104,6 +104,8 @@ const STRATEGIES = [
           compileErrorPenalty: false,
           tieChain: ['penalty_time', 'last_accepted'],
         },
+        itemSchema: { type: 'object', properties: {} },
+        needsStart: true,
       },
     ],
     configSchema: {
@@ -161,7 +163,7 @@ const row = (rank: number | null, entrantId: string, displayName: string, solved
           solved: at < solved,
           attempts: at < solved ? 2 : at < 9 ? 11 : 0,
           points: at < solved ? 1 : 0,
-          ...(at < solved ? { minute: 40 + at * 10 } : {}),
+          ...(at < solved ? { minute: 40 + at * 10, penaltyTime: 60 + at * 10 } : {}),
         })),
       }),
 });
@@ -185,7 +187,12 @@ test.describe('Soru bazlı yarışma', () => {
     if (core?.listening) await close(core);
   });
 
-  async function start(page: Page, baseURL: string, theme: 'dark' | 'light') {
+  async function start(
+    page: Page,
+    baseURL: string,
+    theme: 'dark' | 'light',
+    reads: Parameters<typeof standInCore>[0] = {},
+  ) {
     entries = [];
     core = standInCore(
       {
@@ -210,6 +217,7 @@ test.describe('Soru bazlı yarışma', () => {
         '/v1/competitions/c1/entries': () => entries,
         '/v1/competitions/c1/stages/st1/items': QUESTIONS,
         '/v1/competition-strategies': STRATEGIES,
+        ...reads,
       },
       [],
     );
@@ -294,6 +302,155 @@ test.describe('Soru bazlı yarışma', () => {
       expect(sent[0].key).toBeTruthy();
       expect(sent[0].body).toMatchObject({ entrantId: 'n2', itemId: 'qD', verdict: 'rejected' });
       expect(Date.parse(String(sent[0].body.occurredAt))).not.toBeNaN();
+    });
+  }
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`alt görevli kural telefonda okunur, ${theme}`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      const ioi = { preset: 'ioi' };
+      const competition = {
+        ...COMPETITION,
+        stages: [{ ...COMPETITION.stages[0], config: ioi }],
+      };
+      const parts = [10, 12.5, 20, 27.5, 30];
+      const { penaltyTime: _none, items: _items, ...first } = ROWS[0] as Record<string, unknown>;
+      await start(page, baseURL!, theme, {
+        '/v1/competition-strategies': [
+          STRATEGIES[0],
+          {
+            ...STRATEGIES[1],
+            presets: [
+              {
+                key: 'ioi',
+                title: 'IOI (alt görevli)',
+                config: ioi,
+                itemSchema: { type: 'object', properties: { subtasks: { type: 'array' } } },
+                needsStart: false,
+              },
+              {
+                key: 'fixed',
+                title: 'Sabit puan',
+                config: { preset: 'fixed' },
+                itemSchema: { type: 'object', properties: { points: { type: 'number' } } },
+                needsStart: false,
+              },
+            ],
+            configSchema: {
+              type: 'object',
+              properties: {
+                preset: {
+                  title: 'Puanlama kuralı',
+                  oneOf: [
+                    { const: 'ioi', title: 'IOI (alt görevli)' },
+                    { const: 'fixed', title: 'Sabit puan' },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+        '/v1/events/e1/competitions': (query: URLSearchParams) =>
+          query.get('lifecycle') ? [] : [competition],
+        '/v1/competitions/c1': competition,
+        '/v1/competitions/c1/stages/st1/items': [
+          { ...QUESTIONS[0], config: { subtasks: parts } },
+          QUESTIONS[1],
+        ],
+        '/v1/competitions/c1/leaderboard': {
+          competitionId: 'c1',
+          stageId: 'st1',
+          strategy: 'problems',
+          rows: [
+            {
+              ...first,
+              score: 142.5,
+              rawScore: 142.5,
+              items: [
+                {
+                  itemId: 'qA',
+                  key: 'A',
+                  solved: false,
+                  attempts: 3,
+                  points: 42.5,
+                  subtasks: [10, 12.5, 20, 0, 0],
+                },
+                { itemId: 'qB', key: 'B', solved: true, attempts: 1, points: 100, subtasks: [100] },
+              ],
+            },
+          ],
+        },
+        '/v1/competitions/c1/entries': [
+          {
+            id: 'v1',
+            competitionId: 'c1',
+            stageId: 'st1',
+            entrantId: 'n1',
+            itemId: 'qA',
+            verdict: 'rejected',
+            subtasks: [10, 12.5, 20, 0, 0],
+            points: null,
+            occurredAt: '2026-10-02T16:00:00Z',
+            recordedAt: '2026-10-02T16:01:00Z',
+          },
+        ],
+      });
+      await page.goto('/events/e1/competition');
+      await expect(
+        page.getByText('A: 42,5 puan (10 + 12,5 + 20 + 0 + 0), 3 deneme').first(),
+      ).toBeAttached();
+      await sound(page);
+      await page.getByRole('button', { name: 'A sorusu: eylemler' }).click();
+      await page.getByRole('menuitem', { name: 'Düzenle' }).click();
+      const question = page.getByRole('dialog', { name: 'A sorusu' });
+      await expect(question.getByText(/Yeni alt görevi sona ekle/)).toBeVisible();
+      await sound(page);
+      await question.getByLabel('Alt görevlerin puanları').fill('10 15 12,5 20 27,5 30');
+      await question.getByLabel('Neden').fill('Eksik alt görev');
+      await question.getByRole('button', { name: 'Kaydet' }).click();
+      const ask = page.getByRole('alertdialog', { name: 'Alt görev listesi değişsin mi?' });
+      await expect(ask).toBeVisible();
+      await sound(page);
+      await ask.getByRole('button', { name: 'Vazgeç' }).click();
+      await question
+        .getByLabel('Alt görevlerin puanları')
+        .fill(parts.join(' ').replaceAll('.', ','));
+      await question.getByRole('button', { name: 'Kaydet' }).click();
+      await expect(question).toBeHidden();
+
+      await page.route(
+        (url) => url.pathname.endsWith('/v1/competitions/c1/stages/st1'),
+        (route) =>
+          route.fulfill({
+            status: 400,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({
+              title: 'Bad Request',
+              status: 400,
+              code: 'competition_invalid',
+              reason: 'item_config_invalid',
+              fields: ['items.A.config.subtasks'],
+            }),
+          }),
+      );
+      await page.getByRole('button', { name: 'Puanlama', exact: true }).click();
+      const scoring = page.getByRole('dialog', { name: 'Puanlama' });
+      await scoring.getByLabel('Yöntem').selectOption({ label: 'Sorular: Sabit puan' });
+      await scoring.getByLabel('Neden').fill('Kural kitapçığı');
+      await scoring.getByRole('button', { name: 'Kaydet', exact: true }).click();
+      await expect(scoring.getByRole('button', { name: 'Puanları sil ve kaydet' })).toBeVisible();
+      await expect(scoring.getByText(/A 10 \+ 12,5 \+ 20 \+ 27,5 \+ 30\./)).toBeVisible();
+      await sound(page);
+      await scoring.getByLabel('Yöntem').selectOption({ label: 'Sorular: IOI (alt görevli)' });
+      await scoring.getByRole('button', { name: 'Kaydet', exact: true }).click();
+      await expect(scoring).toBeHidden();
+
+      await page.getByRole('button', { name: 'Gönderim yaz', exact: true }).click();
+      const drawer = page.getByRole('dialog', { name: 'Gönderimler' });
+      await drawer.getByRole('combobox', { name: 'Soru' }).selectOption('qA');
+      await drawer.getByRole('button', { name: 'Kısmi ya da 0' }).click();
+      await expect(drawer.getByLabel('5. alt görev / 30')).toBeVisible();
+      await sound(page);
     });
   }
 

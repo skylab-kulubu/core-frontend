@@ -680,6 +680,8 @@ const COMPETITION_REASONS: Record<string, string> = {
   too_many_items: 'Bir yarışmada kaldırılanlarla birlikte en çok 100 soru olabilir.',
   unknown_item: 'Bu soru kaldırılmış; listeden yeniden seç.',
   verdict_invalid: 'Gönderimin sonucunu seç.',
+  verdict_subtasks_invalid:
+    'Alt görev puanlarını denetle: her biri en çok o alt görevin puanı kadar olur. Hepsi tamsa Tam puan seç.',
   verdict_outside_stage: 'Gönderim zamanı yarışmanın başlangıcı ile bitişi arasında olmalı.',
   verdict_in_future: 'Gönderim zamanı gelecekte; tarihi ve saati denetle.',
   verdict_time_required: 'Gönderimin yapıldığı zamanı yaz.',

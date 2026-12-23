@@ -10,7 +10,7 @@ import {
   type Leaderboard,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
-import { MANUAL, PROBLEMS } from '@/test/competition-strategies';
+import { ALL_RULES, MANUAL, PROBLEMS } from '@/test/competition-strategies';
 
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: async () => ({}) } }));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', groups: [] } }) }));
@@ -107,7 +107,11 @@ const ROWS: Leaderboard['rows'] = [
     rawScore: 1,
     entryId: null,
     penaltyTime: 67,
-    items: [result('A', true, 2, 47), result('B', false, 3), result('C', false, 0)],
+    items: [
+      { ...result('A', true, 2, 47), penaltyTime: 67 },
+      result('B', false, 3),
+      result('C', false, 0),
+    ],
   },
   {
     rank: null,
@@ -281,12 +285,60 @@ describe('a competition scored by its questions', () => {
       await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
       await waitFor(() =>
         expect(within(drawer).getByRole('alert')).toHaveTextContent(
-          'Bu kuralda soruya puan verilmez. Önce puanını sil: A.',
+          'Bu kural, soruların şimdiki puanlarını almıyor.',
         ),
       );
       expect(questions.updateStage.mock.calls[0][2]).toMatchObject({ reason: 'Kural yanlıştı' });
       expect(questions.updateStage.mock.calls[0][2]).not.toHaveProperty('strategy');
       expect(questions.updateStage.mock.calls[0][2]).not.toHaveProperty('startsAt');
+      expect(questions.update).not.toHaveBeenCalled();
+
+      // Said what goes, and gone only when that is what is asked for: with the rule, at once
+      expect(within(drawer).getByText(/şu puanlar silinir: A 100\./)).toHaveTextContent(
+        'Sonra her soru 1 sayılır.',
+      );
+      questions.updateStage.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      questions.updateStage.mockResolvedValue(competition());
+      await user.click(within(drawer).getByRole('button', { name: 'Puanları sil ve kaydet' }));
+      await waitFor(() =>
+        expect(within(drawer).getByRole('alert')).toHaveTextContent(
+          'Yanıt gelmedi; puanlar silinmiş ve kural değişmiş olabilir.',
+        ),
+      );
+      expect(questions.updateStage.mock.lastCall?.[2]).toMatchObject({
+        config: { preset: 'icpc' },
+        clearItemConfigs: true,
+        reason: 'Kural yanlıştı',
+      });
+      expect(questions.update).not.toHaveBeenCalled();
+      await user.click(within(drawer).getByRole('button', { name: 'Puanları sil ve kaydet' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Puanlama' })).not.toBeInTheDocument(),
+      );
+    });
+
+    it('names the points left from before when it was scored by hand meanwhile', async () => {
+      questions.list.mockResolvedValue([question('A', 1, { config: { points: 100 } })]);
+      questions.updateStage.mockRejectedValue(
+        refused(400, 'competition_invalid', { reason: 'item_config_invalid' }),
+      );
+      const user = await show(competition({ status: 'draft' }, { strategy: 'manual', config: {} }));
+      const drawer = await openScoring(user);
+      await user.selectOptions(within(drawer).getByLabelText('Yöntem'), 'Sorular: ICPC');
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      expect(await within(drawer).findByText(/şu puanlar silinir: A 100\./)).toBeInTheDocument();
+      expect(within(drawer).getByRole('button', { name: 'Puanları sil ve kaydet' })).toBeEnabled();
+    });
+
+    it('asks for the start before it is sent, by a rule that counts from it', async () => {
+      const user = await show(
+        competition({ status: 'draft' }, { strategy: 'manual', config: {}, startsAt: undefined }),
+      );
+      const drawer = await openScoring(user);
+      await user.selectOptions(within(drawer).getByLabelText('Yöntem'), 'Sorular: ICPC');
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent('başlangıç zamanını yaz');
+      expect(questions.updateStage).not.toHaveBeenCalled();
     });
   });
 
@@ -450,7 +502,7 @@ describe('a competition scored by its questions', () => {
       await user.click(await screen.findByRole('button', { name: 'Kaldırılan sorular (1)' }));
       await user.click(screen.getByRole('button', { name: 'X sorusu: geri getir' }));
       const ask = await screen.findByRole('alertdialog');
-      expect(ask).toHaveTextContent('100 puanı silinir');
+      expect(ask).toHaveTextContent('Eski puanı (100) bu kurala uymuyor; silinir.');
       await user.type(within(ask).getByLabelText('Neden'), 'Düzeldi');
       await user.click(within(ask).getByRole('button', { name: 'Geri getir' }));
       await waitFor(() =>
@@ -674,6 +726,217 @@ describe('a competition scored by its questions', () => {
       await user.click(within(ask).getByRole('button', { name: 'Geri al' }));
       await waitFor(() => expect(api.revoke).toHaveBeenCalledWith('c1', 'v3', 'Çift'));
     });
+  });
+
+  describe('by the IOI rules', () => {
+    const IOI = { config: { preset: 'ioi' }, startsAt: undefined, endsAt: undefined };
+    const partial = verdict('v1', { verdict: 'rejected', subtasks: [10, 0, 0] });
+    const PARTS = [question('A', 1, { config: { subtasks: [10, 30, 60] } }), question('B', 2)];
+    beforeEach(() => {
+      questions.strategies.mockResolvedValue([MANUAL, ALL_RULES]);
+      questions.list.mockResolvedValue(PARTS);
+      api.leaderboard.mockResolvedValue(
+        board([
+          {
+            ...ROWS[0],
+            score: 40,
+            penaltyTime: undefined,
+            items: [
+              { ...result('A', false, 2), points: 40, subtasks: [10, 30, 0] },
+              { ...result('B', true, 1), points: 100, subtasks: [100] },
+            ],
+          },
+          ROWS[1],
+        ]),
+      );
+    });
+
+    it('shows what each part gave', async () => {
+      await show(competition({}, IOI));
+      expect(
+        (await screen.findAllByText('A: 40 puan (10 + 30 + 0), 2 deneme')).length,
+      ).toBeGreaterThan(0);
+      expect(screen.getAllByText('B: tam puan, 100 puan, 1 deneme').length).toBeGreaterThan(0);
+      expect(screen.getByText('10 + 30 + 60')).toBeInTheDocument();
+    });
+
+    it('takes a question’s parts, more at the end without asking', async () => {
+      questions.entries.mockResolvedValue([partial]);
+      questions.update.mockResolvedValue(PARTS[0]);
+      const user = await show(competition({ status: 'open' }, IOI));
+      await openMenu(user, 'A sorusu', 'Düzenle');
+      const drawer = await screen.findByRole('dialog', { name: 'A sorusu' });
+      const parts = within(drawer).getByLabelText('Alt görevlerin puanları');
+      expect(parts).toHaveValue('10 30 60');
+      await waitFor(() =>
+        expect(parts).toHaveAccessibleDescription(/Yeni alt görevi sona ekle, sırayı değiştirme\./),
+      );
+      await user.clear(parts);
+      await user.type(parts, '10 x 60');
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent(/boşlukla ayır: 10 30 60/);
+      await user.clear(parts);
+      await user.type(parts, '10, 30, 60, 12,5');
+      expect(within(drawer).getByText('4 alt görev, toplam 112,5 puan.')).toBeInTheDocument();
+      await user.type(within(drawer).getByLabelText('Neden'), 'Unutulmuş');
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() =>
+        expect(questions.update).toHaveBeenCalledWith('c1', 'st1', 'qA', {
+          config: { subtasks: [10, 30, 60, 12.5] },
+          reason: 'Unutulmuş',
+        }),
+      );
+    });
+
+    it('asks before a part is put in between once something was written', async () => {
+      questions.entries.mockResolvedValue([partial]);
+      questions.update.mockResolvedValue(PARTS[0]);
+      const user = await show(competition({ status: 'open' }, IOI));
+      await openMenu(user, 'A sorusu', 'Düzenle');
+      const drawer = await screen.findByRole('dialog', { name: 'A sorusu' });
+      const parts = within(drawer).getByLabelText('Alt görevlerin puanları');
+      await user.clear(parts);
+      await user.type(parts, '10 20 30 60');
+      await user.type(within(drawer).getByLabelText('Neden'), 'Eksikti');
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      const ask = await screen.findByRole('alertdialog', {
+        name: 'Alt görev listesi değişsin mi?',
+      });
+      expect(ask).toHaveTextContent('Eski liste: 10 + 30 + 60. Yeni liste: 10 + 20 + 30 + 60.');
+      expect(questions.update).not.toHaveBeenCalled();
+      await user.click(within(ask).getByRole('button', { name: 'Yine de kaydet' }));
+      await waitFor(() =>
+        expect(questions.update).toHaveBeenCalledWith('c1', 'st1', 'qA', {
+          config: { subtasks: [10, 20, 30, 60] },
+          reason: 'Eksikti',
+        }),
+      );
+    });
+
+    it('asks when points alone are put right too: who had them all keeps the old ones', async () => {
+      questions.entries.mockResolvedValue([partial]);
+      const user = await show(competition({ status: 'open' }, IOI));
+      await openMenu(user, 'A sorusu', 'Düzenle');
+      const drawer = await screen.findByRole('dialog', { name: 'A sorusu' });
+      const parts = within(drawer).getByLabelText('Alt görevlerin puanları');
+      await user.clear(parts);
+      await user.type(parts, '20 40 40');
+      expect(within(drawer).getByText(/sırayı değiştirme/)).toBeInTheDocument();
+      await user.type(within(drawer).getByLabelText('Neden'), 'Yanlış yazıldı');
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      expect(
+        await screen.findByRole('alertdialog', { name: 'Alt görev listesi değişsin mi?' }),
+      ).toHaveTextContent(
+        'Yazılmış puanlar aynen kalır; alt görevi tam yapan da eski puanında kalır.',
+      );
+      expect(questions.update).not.toHaveBeenCalled();
+    });
+
+    it('does not warn where no part has points yet', async () => {
+      questions.entries.mockResolvedValue([
+        verdict('v1'),
+        verdict('v2', { itemId: 'qB', verdict: 'rejected', subtasks: [50] }),
+        { ...partial, id: 'v3', revokedAt: '2026-12-23T15:00:00' },
+      ]);
+      const user = await show(competition({ status: 'open' }, IOI));
+      await waitFor(() => expect(questions.entries).toHaveBeenCalled());
+      await openMenu(user, 'A sorusu', 'Düzenle');
+      const drawer = await screen.findByRole('dialog', { name: 'A sorusu' });
+      expect(within(drawer).queryByText(/sırayı değiştirme/)).not.toBeInTheDocument();
+    });
+
+    it('writes what a submission got from each part', async () => {
+      questions.entries.mockResolvedValue([
+        verdict('v1', { verdict: 'rejected', subtasks: [10, 12.5, 0] }),
+      ]);
+      questions.addVerdict.mockResolvedValue(verdict('v2'));
+      const user = await show(competition({}, IOI));
+      const drawer = await openVerdicts(user);
+      expect(
+        await within(drawer).findByText('A · 22,5 puan (10 + 12,5 + 0) · 23 Ara 14:47'),
+      ).toBeInTheDocument();
+      await user.selectOptions(within(drawer).getByLabelText('Katılımcı'), 'Ada Lovelace');
+      await user.selectOptions(within(drawer).getByLabelText('Soru'), 'A');
+      await user.click(within(drawer).getByRole('button', { name: 'Kısmi ya da 0' }));
+      const send = within(drawer).getByRole('button', { name: 'Gönderimi yaz' });
+      const second = within(drawer).getByLabelText('2. alt görev / 30');
+      await user.type(second, '31');
+      await user.click(send);
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+        '2. alt görev: 0 ile 30 arasında bir sayı yaz.',
+      );
+      await user.clear(second);
+      await user.type(second, '30');
+      await user.type(within(drawer).getByLabelText('1. alt görev / 10'), '10');
+      const third = within(drawer).getByLabelText('3. alt görev / 60');
+      await user.type(third, '60');
+      await user.click(send);
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+        'Hepsi tamsa sonuç "Tam puan" olmalı.',
+      );
+      await user.clear(third);
+      await user.click(send);
+      await waitFor(() =>
+        expect(questions.addVerdict).toHaveBeenCalledWith(
+          'c1',
+          'st1',
+          expect.objectContaining({ itemId: 'qA', verdict: 'rejected', subtasks: [10, 30, 0] }),
+          expect.any(String),
+        ),
+      );
+      // A full one carries no parts
+      await waitFor(() => expect(within(drawer).getByLabelText('Soru')).toHaveValue(''));
+      await user.selectOptions(within(drawer).getByLabelText('Soru'), 'B');
+      await user.click(within(drawer).getByRole('button', { name: 'Tam puan' }));
+      await user.click(send);
+      await waitFor(() => expect(questions.addVerdict).toHaveBeenCalledTimes(2));
+      expect(questions.addVerdict.mock.calls[1][2]).not.toHaveProperty('subtasks');
+    });
+  });
+
+  it('by the AtCoder rules takes a typed time to the second', async () => {
+    questions.strategies.mockResolvedValue([MANUAL, ALL_RULES]);
+    questions.entries.mockResolvedValue([verdict('v1', { occurredAt: '2026-12-23T14:47:09' })]);
+    questions.addVerdict.mockResolvedValue(verdict('v2'));
+    const user = await show(competition({ status: 'closed' }, { config: { preset: 'atcoder' } }));
+    const drawer = await openVerdicts(user);
+    expect(await within(drawer).findByText('A · Kabul · 23 Ara 14:47:09')).toBeInTheDocument();
+    await user.selectOptions(within(drawer).getByLabelText('Katılımcı'), 'Ada Lovelace');
+    await user.selectOptions(within(drawer).getByLabelText('Soru'), 'A · Köprüler');
+    await user.click(within(drawer).getByRole('button', { name: 'Kabul' }));
+    await user.type(within(drawer).getByLabelText('Gönderim zamanı'), '23.12.2026 14:47');
+    const second = within(drawer).getByLabelText('Saniye');
+    await user.type(second, '75');
+    await user.click(within(drawer).getByRole('button', { name: 'Gönderimi yaz' }));
+    expect(await within(drawer).findByRole('alert')).toHaveTextContent('Saniye 0 ile 59');
+    await user.clear(second);
+    await user.type(second, '33');
+    await user.click(within(drawer).getByRole('button', { name: 'Gönderimi yaz' }));
+    await waitFor(() => expect(questions.addVerdict).toHaveBeenCalled());
+    expect(questions.addVerdict.mock.calls[0][2].occurredAt).toBe(
+      new Date('2026-12-23T14:47:33').toISOString(),
+    );
+  });
+
+  it('by the AtCoder rules shows the seconds, and no penalty of a question', async () => {
+    questions.strategies.mockResolvedValue([MANUAL, ALL_RULES]);
+    questions.list.mockResolvedValue([question('A', 1, { config: { points: 300 } })]);
+    api.leaderboard.mockResolvedValue(
+      board([
+        {
+          ...ROWS[0],
+          penaltyTime: undefined,
+          penaltySeconds: 963,
+          items: [{ ...result('A', true, 2, 11), points: 300 }],
+        },
+        ROWS[1],
+      ]),
+    );
+    await show(competition({}, { config: { preset: 'atcoder' } }));
+    expect(await screen.findByText('ceza süresi 16:03')).toBeInTheDocument();
+    expect(
+      screen.getAllByText('A: çözüldü, 2 deneme, 11. dakika, 300 puan').length,
+    ).toBeGreaterThan(0);
   });
 
   it('has its submissions and the changes of its scoring in the history', async () => {

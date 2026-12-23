@@ -71,19 +71,22 @@ import {
 } from '@/lib/api/competitions';
 import {
   asksQuestions,
+  countsSeconds,
   isVerdict,
   knowsQuestions,
+  methodOf,
+  methodsOf,
   questionsApi,
   stageOf,
   type Question,
   type Strategy,
 } from '@/lib/api/competition-questions';
 import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
-import { penaltyMinutesOf } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   AdjustmentDrawer,
   CompetitionRecord,
+  ReadFailure,
   ScoreAdjustment,
   namesOf,
   useRead,
@@ -774,7 +777,13 @@ export function CompetitionBoard({
     () => questionsApi.list(openId ?? '', stageId ?? ''),
     [openId, stageId],
   );
-  const questions = useReadOf<Question[]>(stageId, loadQuestions, byQuestions, stage?.strategy);
+  const questions = useReadOf<Question[]>(
+    stageId,
+    loadQuestions,
+    // Scored by hand it may still have some from before: a rule may not take them as they are
+    byQuestions || scoring,
+    stage?.strategy,
+  );
   const loadLedger = useCallback(() => questionsApi.entries(openId ?? ''), [openId]);
   const ledger = useReadOf<CompetitionEntry[]>(
     openId,
@@ -782,9 +791,11 @@ export function CompetitionBoard({
     editable && (byQuestions || scoring),
     board,
   );
-  const penaltyMinutes = penaltyMinutesOf(stage, methods);
   const judges =
-    editable && byQuestions && Boolean(questions.found?.some((one) => !one.archivedAt));
+    editable &&
+    byQuestions &&
+    knowsQuestions(methods) &&
+    Boolean(questions.found?.some((one) => !one.archivedAt));
 
   async function save(row: LeaderboardRow, points: number, revert: () => void) {
     if (!current) return;
@@ -1028,13 +1039,7 @@ export function CompetitionBoard({
             <span className="block leading-[18px] break-words">{row.displayName}</span>
             {isTeam(row) ? <MemberNames members={row.members} /> : null}
             {hiddenNote(entrantOf(row.entrantId))}
-            {byQuestions ? (
-              <QuestionChips
-                items={row.items}
-                penaltyMinutes={penaltyMinutes}
-                className="md:hidden"
-              />
-            ) : null}
+            {byQuestions ? <QuestionChips items={row.items} className="md:hidden" /> : null}
           </span>
           {row.rank === 1 ? (
             <Trophy className="text-warning size-4 shrink-0 max-sm:hidden" aria-hidden />
@@ -1049,9 +1054,7 @@ export function CompetitionBoard({
             from: 'md',
             width: 'minmax(0,2fr)',
             header: 'Sorular',
-            cell: (row: LeaderboardRow) => (
-              <QuestionCells items={row.items} penaltyMinutes={penaltyMinutes} />
-            ),
+            cell: (row: LeaderboardRow) => <QuestionCells items={row.items} />,
           } satisfies DataListColumn<LeaderboardRow>,
         ]
       : []),
@@ -1065,7 +1068,7 @@ export function CompetitionBoard({
         byQuestions ? (
           <span className="flex flex-col items-end">
             <ScoreCell row={row} editable={false} onSave={save} />
-            <PenaltyTime penaltyTime={row.penaltyTime} />
+            <PenaltyTime penaltyTime={row.penaltyTime} penaltySeconds={row.penaltySeconds} />
           </span>
         ) : (
           <ScoreCell
@@ -1385,6 +1388,12 @@ export function CompetitionBoard({
             </p>
           ) : null}
 
+          {byQuestions && strategies.error && !methods.length ? (
+            <ReadFailure
+              message={coreProblemMessage(strategies.error, 'Puanlama kuralları yüklenemedi')}
+              onRetry={strategies.retry}
+            />
+          ) : null}
           {stage && byQuestions ? (
             <CompetitionQuestions
               key={`sorular-${current.id}`}
@@ -1513,7 +1522,7 @@ export function CompetitionBoard({
                           >
                             {who}:{' '}
                             {verdict
-                              ? verdictText(entry, questions.found ?? [])
+                              ? verdictText(entry, questions.found ?? [], countsSeconds(stage))
                               : formatPoints(entry.points)}
                           </span>
                           <span className={cn('text-subtle-foreground shrink-0', TEXT_SECONDARY)}>
@@ -1576,8 +1585,9 @@ export function CompetitionBoard({
               onSaved={(next) => {
                 replaceCompetition(next);
                 void refresh();
+                void questions.read();
               }}
-              onRefused={() => Promise.all([refresh(), byQuestions ? questions.read() : null])}
+              onRefused={() => Promise.all([refresh(), questions.read()])}
             />
           ) : null}
           {editable && stage && byQuestions ? (
@@ -1585,6 +1595,7 @@ export function CompetitionBoard({
               key={`gonderim-${current.id}`}
               competition={current}
               stage={stage}
+              method={methodOf(methodsOf(methods), stage)}
               questions={questions.found ?? []}
               ledger={ledger}
               rows={rows}

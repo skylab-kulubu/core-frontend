@@ -3,6 +3,7 @@
 import { Button, FilterPills, cn } from '@skylab-kulubu/skylcn-ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
@@ -22,21 +23,28 @@ import {
   questionTitle,
   questionsApi,
   restorable,
+  subtasksOf,
+  sumOf,
+  countsSeconds,
+  type Method,
   type Question,
   type Stage,
   type Verdict,
   type VerdictEntry,
+  worthOf,
 } from '@/lib/api/competition-questions';
 import {
   competitionsApi,
+  formatPoints,
   isTeam,
+  parsePoints,
   type Competition,
   type CompetitionEntry,
   type EntrantWords,
   type LeaderboardRow,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
-import { when } from '@/lib/competition-scoring';
+import { partsText, when } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toRfc3339 } from '@/lib/datetime-local';
 import { useConfirm } from '@/lib/ui/use-confirm';
@@ -50,10 +58,13 @@ export type VerdictTarget = { entrantId: string };
 const LATEST = 5;
 
 /** "A · Kabul · 23 Ara 14:05", for the lists of what was written. */
-export function verdictText(entry: VerdictEntry, questions: Question[]): string {
+export function verdictText(entry: VerdictEntry, questions: Question[], seconds: boolean): string {
   const key = questions.find((one) => one.id === entry.itemId)?.key;
-  const verdict = VERDICT_LABELS[entry.verdict] ?? entry.verdict;
-  return [key ?? 'Bir soru', verdict, when(entry.occurredAt)].join(' · ');
+  const parts = entry.subtasks ?? [];
+  const verdict = parts.length
+    ? `${formatPoints(sumOf(parts))} puan${parts.length > 1 ? ` (${partsText(parts)})` : ''}`
+    : (VERDICT_LABELS[entry.verdict] ?? entry.verdict);
+  return [key ?? 'Bir soru', verdict, when(entry.occurredAt, seconds)].join(' · ');
 }
 
 /** Why a verdict was not written, revoked or brought back. */
@@ -92,14 +103,42 @@ function windowText({ startsAt, endsAt }: Stage): string | null {
   return endsAt ? `${when(endsAt)} ve öncesi olmalı.` : null;
 }
 
+/** The same three where a rejected submission may have got a part of the points. */
+const PART_LABELS: Record<Verdict, string> = {
+  accepted: 'Tam puan',
+  rejected: 'Kısmi ya da 0',
+  compile_error: VERDICT_LABELS.compile_error,
+};
+
+/** What a submission got from each part, as core takes it, or what is wrong with it. */
+function readParts(typed: string[], full: number[]): { points: number[] } | { problem: string } {
+  const points = full.map((_, at) => (typed[at]?.trim() ? parsePoints(typed[at]) : 0));
+  const wrong = points.findIndex((one, at) => one === null || one < 0 || one > full[at]);
+  if (wrong >= 0)
+    return {
+      problem: `${full.length > 1 ? `${wrong + 1}. alt görev` : 'Puan'}: 0 ile ${formatPoints(full[wrong])} arasında bir sayı yaz.`,
+    };
+  if (points.every((one, at) => one === full[at]))
+    return { problem: `Hepsi tamsa sonuç "${PART_LABELS.accepted}" olmalı.` };
+  return { points: points as number[] };
+}
+
 type Draft = {
   entrantId: string;
   itemId: string;
   verdict: Verdict | '';
+  /** What was typed for each part of the question. */
+  parts: string[];
   /** `now`, or the time typed. */
   moment: 'now' | 'typed';
   at: string;
+  /** The seconds of it, where they count. */
+  second: string;
 };
+
+/** A typed time as core takes it, its seconds where they count. */
+const timeOf = (at: string, second: string) =>
+  new Date(Date.parse(toRfc3339(at)!) + Number(second) * 1000).toISOString();
 
 const contentOf = (draft: Draft) => JSON.stringify(draft);
 
@@ -118,6 +157,7 @@ type Pending = {
 export function VerdictDrawer({
   competition,
   stage,
+  method,
   questions,
   ledger,
   rows,
@@ -130,6 +170,8 @@ export function VerdictDrawer({
 }: {
   competition: Competition;
   stage: Stage;
+  /** How the Stage is scored. */
+  method: Method | undefined;
   /** The archived ones too: their submissions are kept. */
   questions: Question[];
   ledger: Read<CompetitionEntry[]>;
@@ -152,18 +194,23 @@ export function VerdictDrawer({
     entrantId: '',
     itemId: '',
     verdict: '',
+    parts: [],
     moment: 'typed',
     at: '',
+    second: '',
   });
   const nowTaken = takesNow(competition, stage);
+  const seconds = countsSeconds(stage);
   if (target && target !== shown) {
     setShown(target);
     setDraft({
       entrantId: target.entrantId,
       itemId: '',
       verdict: '',
+      parts: [],
       moment: nowTaken ? 'now' : 'typed',
       at: '',
+      second: '',
     });
   }
   const { saving, error, setError, save } = useDrawerSave(target);
@@ -189,10 +236,14 @@ export function VerdictDrawer({
     setError(null);
     setDraft((typed) => ({ ...typed, ...change }));
   };
-  // The moment passed while the drawer was open
-  const moment = nowTaken || again ? draft.moment : 'typed';
   // One that was taken out in the meantime is not picked any more
   const picked = live.find((one) => one.id === draft.itemId);
+  const inParts = worthOf(method) === 'subtasks';
+  const labels = inParts ? PART_LABELS : VERDICT_LABELS;
+  // The parts to give points to
+  const full = inParts && picked && draft.verdict === 'rejected' ? subtasksOf(picked) : null;
+  // The moment passed while the drawer was open
+  const moment = nowTaken || again ? draft.moment : 'typed';
   const teamOf = (entrantId: string) => {
     const row = rows.find((one) => one.entrantId === entrantId);
     return row !== undefined && isTeam(row);
@@ -209,11 +260,19 @@ export function VerdictDrawer({
           ? 'Sonucu seç.'
           : moment === 'typed' && !toRfc3339(at)
             ? 'Gönderimin yapıldığı zamanı yaz.'
-            : null;
+            : moment === 'typed' && seconds && !/^[0-5]?\d?$/.test(draft.second.trim())
+              ? 'Saniye 0 ile 59 arasında olmalı.'
+              : null;
     if (missing || !verdict) {
       setError(missing);
       return;
     }
+    const parts = full ? readParts(draft.parts, full) : null;
+    if (parts && 'problem' in parts) {
+      setError(parts.problem);
+      return;
+    }
+    const subtasks = parts?.points;
     const request: Pending = again ?? {
       content: contentOf(draft),
       key: crypto.randomUUID(),
@@ -221,7 +280,8 @@ export function VerdictDrawer({
         entrantId,
         itemId,
         verdict,
-        occurredAt: moment === 'now' ? new Date().toISOString() : toRfc3339(at)!,
+        ...(subtasks ? { subtasks } : {}),
+        occurredAt: moment === 'now' ? new Date().toISOString() : timeOf(at, draft.second),
       },
     };
     const sentAt = edits.current;
@@ -239,9 +299,10 @@ export function VerdictDrawer({
         } finally {
           await onChanged();
         }
-        notify.success(
-          `${who}: ${picked?.key ?? ''}, ${VERDICT_LABELS[verdict].toLocaleLowerCase('tr-TR')}`,
-        );
+        const got = subtasks
+          ? `${formatPoints(sumOf(subtasks))} puan`
+          : labels[verdict].toLocaleLowerCase('tr-TR');
+        notify.success(`${who}: ${picked?.key ?? ''}, ${got}`);
       },
       {
         failed: `${who}: gönderim yazılamadı`,
@@ -249,14 +310,14 @@ export function VerdictDrawer({
           unanswered(err)
             ? `Yanıt gelmedi; gönderim yazılmış olabilir. ${
                 sentAt === edits.current
-                  ? `"Tekrar dene" aynı gönderimi (${when(request.body.occurredAt)}) yollar, ikinci satır yazmaz.`
+                  ? `"Tekrar dene" aynı gönderimi (${when(request.body.occurredAt, seconds)}) yollar, ikinci satır yazmaz.`
                   : 'Yazılmış gönderimlerden denetle.'
               }`
             : verdictProblem(err, 'Gönderim yazılamadı', teamOf(entrantId)),
       },
     );
     if (!done) return;
-    setDraft((typed) => ({ ...typed, itemId: '', verdict: '' }));
+    setDraft((typed) => ({ ...typed, itemId: '', verdict: '', parts: [] }));
     question.current?.querySelector('select')?.focus();
   }
 
@@ -275,7 +336,7 @@ export function VerdictDrawer({
     reason.current = '';
     confirm({
       title: `${nameOf(entry.entrantId)}: gönderim ${revoked ? 'geri getirilsin mi' : 'geri alınsın mı'}?`,
-      description: `${verdictText(entry, questions)}. ${
+      description: `${verdictText(entry, questions, seconds)}. ${
         revoked ? 'Kendi zamanıyla yeniden sayılır.' : 'Artık sayılmaz; nedeniyle geçmişte kalır.'
       }`,
       content: (
@@ -341,7 +402,7 @@ export function VerdictDrawer({
             <FieldLabel>Soru</FieldLabel>
             <Select
               value={picked?.id ?? ''}
-              onChange={(change) => type({ itemId: change.target.value })}
+              onChange={(change) => type({ itemId: change.target.value, parts: [] })}
             >
               <option value="">{live.length ? 'Seç' : 'Henüz soru yok'}</option>
               {live.map((one) => (
@@ -358,9 +419,38 @@ export function VerdictDrawer({
             aria-label="Sonuç"
             value={draft.verdict}
             onValueChange={(verdict) => type({ verdict: verdict as Verdict })}
-            options={Object.entries(VERDICT_LABELS).map(([value, label]) => ({ value, label }))}
+            options={Object.entries(labels).map(([value, label]) => ({ value, label }))}
           />
         </div>
+        {full ? (
+          <fieldset className="space-y-1">
+            <legend>
+              <FieldLabel>Aldığı puan</FieldLabel>
+            </legend>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2">
+              {full.map((most, at) => (
+                <label key={at} className="flex flex-col items-start gap-1">
+                  <span className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+                    {full.length > 1 ? `${at + 1}. alt görev` : 'Puan'} / {formatPoints(most)}
+                  </span>
+                  <Field
+                    className="w-full tabular-nums"
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={draft.parts[at] ?? ''}
+                    onChange={(typed) =>
+                      type({
+                        parts: full.map((_, one) =>
+                          one === at ? typed.target.value : (draft.parts[one] ?? ''),
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
         <div className="space-y-2">
           {nowTaken || again ? (
             <div className="space-y-1">
@@ -383,6 +473,19 @@ export function VerdictDrawer({
                 value={draft.at}
                 onChange={(at) => type({ at })}
               />
+              {seconds ? (
+                <label className="flex flex-col items-start gap-1">
+                  <FieldLabel>Saniye</FieldLabel>
+                  <Field
+                    className="w-20 tabular-nums"
+                    inputMode="numeric"
+                    maxLength={2}
+                    placeholder="0"
+                    value={draft.second}
+                    onChange={(typed) => type({ second: typed.target.value })}
+                  />
+                </label>
+              ) : null}
               {hours ? (
                 <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>{hours}</p>
               ) : null}
@@ -420,7 +523,7 @@ export function VerdictDrawer({
         ) : listed.length ? (
           <ul className="divide-border-subtle divide-y">
             {listed.map((entry) => {
-              const text = verdictText(entry, questions);
+              const text = verdictText(entry, questions, seconds);
               const who = nameOf(entry.entrantId);
               const can = entry.revokedAt ? back.has(entry.id) : true;
               return (

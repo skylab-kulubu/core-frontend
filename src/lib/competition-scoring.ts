@@ -8,13 +8,28 @@ import type {
 import { formatPoints, type CompetitionEvent } from '@/lib/api/competitions';
 
 /** A moment of a competition: "23 Ara 14:05". */
-export const when = (iso: string) =>
+export const when = (iso: string, seconds = false) =>
   new Date(iso).toLocaleString('tr-TR', {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    ...(seconds ? { second: '2-digit' } : {}),
   });
+
+/** The points of a question's parts: "10 + 30 + 60". */
+export const partsText = (points: number[]) => points.map(formatPoints).join(' + ');
+
+/** A question's own points: "100", or those of its parts. */
+export const worthText = ({ points, subtasks }: Question['config']) =>
+  subtasks ? partsText(subtasks) : formatPoints(points ?? null);
+
+/** A penalty time in seconds as a clock: "16:03", "1:02:07". */
+export function clockText(seconds: number): string {
+  const two = (value: number) => String(value).padStart(2, '0');
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+  return `${hours ? `${hours}:${two(minutes)}` : minutes}:${two(seconds % 60)}`;
+}
 
 /** What the history needs to say a change of the scoring in words. */
 export type ScoringWords = { strategies: Strategy[]; questions: Question[] };
@@ -98,6 +113,12 @@ export function scoringLines(
       case 'items.archived':
         return [to === true ? `${who} kaldırıldı` : `${who} geri getirildi`];
       case 'items.config': {
+        const [before, after] = [asConfig(from).subtasks, asConfig(to).subtasks];
+        if (Array.isArray(before) || Array.isArray(after)) {
+          const parts = (value: unknown) =>
+            Array.isArray(value) ? partsText(value.map(Number)) : 'yok';
+          return [`${who}: alt görevler ${parts(before)} → ${parts(after)}`];
+        }
         // A question without points of its own is worth 1
         const points = (value: unknown) => {
           const own = asConfig(value).points;
@@ -148,12 +169,4 @@ export function scoringSummary(stage: Stage, strategies: Strategy[]): string {
           ? `${when(endsAt)} biter`
           : 'Yarışma saati yok';
   return [preset?.title, time].filter(Boolean).join(' · ');
-}
-
-/** What a rejected submission costs by the Stage's rule, in minutes; null without a penalty. */
-export function penaltyMinutesOf(stage: Stage | null, strategies: Strategy[]): number | null {
-  const strategy = strategies.find((one) => one.key === stage?.strategy);
-  const preset = strategy?.presets.find((one) => one.config.preset === stage?.config?.preset);
-  const value = stage?.config?.penaltyMinutes ?? preset?.config.penaltyMinutes;
-  return typeof value === 'number' ? value : null;
 }
