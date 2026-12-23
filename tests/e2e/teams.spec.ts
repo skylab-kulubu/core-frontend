@@ -325,7 +325,7 @@ test.describe('Takımlar', () => {
         await list.fill(bad);
         await press(page, 'Önizle');
         await expect(drawer.getByRole('list', { name: 'Hatalı satırlar' })).toContainText(
-          'Satır 3: Bu etkinlikte geçerli bileti yok',
+          'Satır 3: Bu e-postayla geçerli bilet bulunamadı',
         );
         await expect(drawer.getByRole('button', { name: /takımı ekle$/ })).toHaveCount(0);
         await sound(page);

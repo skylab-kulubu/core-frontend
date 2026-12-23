@@ -451,7 +451,7 @@ describe('the teams of a competition', () => {
     }
     await user.click(save(drawer));
     expect(within(drawer).getByRole('alert')).toHaveTextContent(
-      'Takımda en az bir kişi kalmalı. Takımı çıkarmak için yarışmadan çek.',
+      'Takımda en az bir kişi kalmalı. Son üyeyi çıkarmak için önce takımı yarışmadan çek.',
     );
     expect(api.changeTeam).not.toHaveBeenCalled();
     await user.click(within(drawer).getByRole('button', { name: 'Grace Hopper: kalsın' }));
@@ -494,6 +494,39 @@ describe('the teams of a competition', () => {
     await user.click(save(drawer));
     expect(api.changeTeam).toHaveBeenCalledWith('c1', 'n2', { teamName: 'Kaplanlar 2' });
     expect(api.candidates).not.toHaveBeenCalled();
+  });
+
+  it('lets the last member of a withdrawn team go', async () => {
+    api.changeTeam.mockResolvedValue({ ...KAPLANLAR, members: [] });
+    show();
+    const { user, drawer } = await editTeam('Kaplanlar');
+    await user.click(within(drawer).getByRole('button', { name: 'Linus Torvalds: çıkar' }));
+    await user.click(save(drawer));
+    expect(api.changeTeam).toHaveBeenCalledWith('c1', 'n2', { removeTicketIds: ['t3'] });
+    await waitFor(() => expect(drawer).not.toBeInTheDocument());
+  });
+
+  it('corrects the name of a withdrawn team without members, and says why it stays out', async () => {
+    shown(competition(), [KEDILER, { ...KAPLANLAR, members: [] }]);
+    api.changeTeam.mockResolvedValue({ ...KAPLANLAR, members: [] });
+    show();
+    const { user, drawer } = await editTeam('Kaplanlar');
+    await user.type(within(drawer).getByLabelText('Takım adı'), ' 2');
+    await user.click(save(drawer));
+    expect(api.changeTeam).toHaveBeenCalledWith('c1', 'n2', { teamName: 'Kaplanlar 2' });
+    await waitFor(() => expect(drawer).not.toBeInTheDocument());
+
+    api.moveEntrant.mockRejectedValue(
+      refused(400, 'competition_invalid', { reason: 'team_empty' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Kaplanlar: eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Yeniden al…' }));
+    const ask = await screen.findByRole('alertdialog');
+    await user.type(within(ask).getByLabelText('Neden'), 'Döndüler');
+    await user.click(within(ask).getByRole('button', { name: 'Yeniden al' }));
+    expect(await within(ask).findByRole('alert')).toHaveTextContent(
+      'Takımda kimse yok; önce üye ekle.',
+    );
   });
 
   it('says whose ticket keeps a team out', async () => {
@@ -563,7 +596,7 @@ describe('teams of a list', () => {
     const { user, drawer } = await preview();
     expect(api.importTeams).toHaveBeenCalledWith('c1', LIST, { dryRun: true });
     expect(within(drawer).getByRole('list', { name: 'Hatalı satırlar' })).toHaveTextContent(
-      'Satır 3: Bu etkinlikte geçerli bileti yokAslanlar;yok@example.com',
+      'Satır 3: Bu e-postayla geçerli bilet bulunamadıAslanlar;yok@example.com',
     );
     expect(drawer).toHaveTextContent('Hatasız 1 takım, 1 kişi');
     expect(within(drawer).queryByRole('button', { name: /ekle$/ })).not.toBeInTheDocument();

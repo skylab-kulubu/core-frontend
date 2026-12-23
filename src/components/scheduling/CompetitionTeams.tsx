@@ -271,11 +271,12 @@ export function TeamDrawer({
       setError(NAME_REQUIRED);
       return;
     }
-    if (count === 0) {
+    // The last member of a team that is withdrawn may leave it, for another one
+    if (count === 0 && team?.status !== 'withdrawn') {
       setError(
         fresh
           ? MEMBER_REQUIRED
-          : 'Takımda en az bir kişi kalmalı. Takımı çıkarmak için yarışmadan çek.',
+          : 'Takımda en az bir kişi kalmalı. Son üyeyi çıkarmak için önce takımı yarışmadan çek.',
       );
       return;
     }

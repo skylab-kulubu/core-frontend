@@ -6,7 +6,7 @@ const ROW_PROBLEMS: Record<string, string> = {
   team_name_too_long: 'Takım adı 100 karakterden uzun',
   team_name_invalid: 'Takım adında geçersiz bir karakter var',
   team_name_taken: 'Bu adda bir takım zaten var',
-  ticket_invalid: 'Bu etkinlikte geçerli bileti yok',
+  ticket_invalid: 'Bu e-postayla geçerli bilet bulunamadı',
   email_ambiguous:
     'Bu e-postayla birden çok bilet var; satırı sil, kişiyi sonra takımı düzenleyerek ekle',
   ticket_taken: 'Zaten yarışmada',

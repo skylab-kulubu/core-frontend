@@ -206,8 +206,9 @@ export function TeamImportDrawer({
       ) : (
         <>
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-            Her satır bir üye: takımın adı ve üyenin biletindeki e-posta. Aynı adı taşıyan satırlar
-            tek takım olur. En çok 1000 satır.
+            Her satır bir üye: takımın adı ve üyenin e-postası. Hesabı olanın kendi ya da okul
+            adresi, misafirin kayıtta yazdığı adres geçer. Aynı adı taşıyan satırlar tek takım olur.
+            En çok 1000 satır.
           </p>
           <Button
             className={cn('self-start', BUTTON_TEXT)}

@@ -643,7 +643,7 @@ const COMPETITION_REASONS: Record<string, string> = {
   team_name_required: 'Takımın adını yaz.',
   team_name_too_long: 'Takım adı en çok 100 karakter olabilir.',
   team_name_invalid: 'Takım adında geçersiz bir karakter var; adı yeniden yaz.',
-  team_empty: 'Takımda en az bir kişi kalmalı. Takımı çıkarmak için yarışmadan çek.',
+  team_empty: 'Takımda en az bir kişi kalmalı. Son üyeyi çıkarmak için önce takımı yarışmadan çek.',
   entrant_not_team: 'Bu katılımcı takım değil; sayfayı yenile.',
   ticket_not_member: 'Çıkarılacak kişi artık bu takımda değil; sayfayı yenile.',
   import_columns_missing:

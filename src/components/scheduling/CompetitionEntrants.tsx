@@ -83,6 +83,10 @@ function moveProblem(err: unknown, fallback: string, team: boolean): string {
         return team
           ? 'Takımda bileti iptal edilmiş biri var; önce onu takımdan çıkar.'
           : 'Bu kişinin bileti iptal edilmiş; yarışmaya yeniden alınamaz.';
+      case 'competition_invalid':
+        // Its last member left while it was withdrawn
+        if (err.fields.reason === 'team_empty') return 'Takımda kimse yok; önce üye ekle.';
+        break;
       case 'own_entrant':
         return `Kendi ${team ? 'takımının durumunu' : 'durumunu'} değiştiremezsin; başka bir yönetici değiştirir.`;
     }
