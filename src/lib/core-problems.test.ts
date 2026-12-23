@@ -550,9 +550,10 @@ describe('coreProblemMessage with what core says to fix', () => {
     [
       'invalid_query',
       400,
-      { param: 'lifecycle' },
-      'Seçim geçersiz; sayfayı yenileyip tekrar dene.',
+      { param: 'season' },
+      'Seçim geçersiz (sezon); sayfayı yenileyip tekrar dene.',
     ],
+    ['invalid_query', 400, { param: 'include' }, 'Seçim geçersiz; sayfayı yenileyip tekrar dene.'],
     [
       'invalid_body',
       400,
@@ -569,6 +570,15 @@ describe('coreProblemMessage with what core says to fix', () => {
     ['cancel_reason_too_long', 400, { max: 500 }, 'İptal açıklaması en çok 500 karakter olabilir.'],
     ['field_required', 400, { field: 'location' }, 'Konum gerekli.'],
     ['field_required', 400, { field: 'ownerTeam' }, 'Sahip ekip gerekli.'],
+    ['field_required', 400, { field: 'posterId' }, 'Video kapağı gerekli.'],
+    ['workspace_invalid', 400, { field: 'dueAt' }, 'Son tarih geçersiz; düzeltip tekrar dene.'],
+    [
+      'workspace_invalid',
+      400,
+      { field: 'version' },
+      'Gönderilen bilgiler geçersiz; alanları denetle.',
+    ],
+    ['workspace_invalid', 400, {}, 'Değişen bir şey yok.'],
     ['field_required', 400, { field: 'newField' }, 'Zorunlu bir alan boş; alanları denetle.'],
     [
       'field_not_nullable',
@@ -747,7 +757,8 @@ const DOCUMENTED: Record<number, string> = {
     competition_invalid reason_required invalid_points missing_field unknown_entrant unknown_stage
     guest_fields_required door_query_required door_target_invalid session_not_in_event
     request_key_too_long ticket_query_required user_id_invalid email_invalid phone_invalid
-    grade_invalid university_too_long department_too_long`,
+    grade_invalid university_too_long department_too_long
+    event_invalid ticket_request_invalid certificate_invalid workspace_invalid`,
   403: 'own_competitor own_entrant event_closed session_closed',
   409: `
     competitor_exists account_not_active event_archived event_not_published event_cancelled

@@ -85,26 +85,31 @@ export function earliestNewEnd(today: string): string {
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
 }
 
+const END_AFTER_TODAY = 'Bitiş bugünden sonraki bir gün olmalı.';
+
 /** Turkish sentences for the term routes' codes (core docs/management-membership-terms.md). */
 const TERM_CODE_MESSAGES: Record<string, string> = {
   self_extension: 'Kendi görevini uzatamaz, kendine devredemezsin.',
   term_not_expired: 'Süresi dolmamış görev buradan çıkarılmaz; grubun üye listesinden çıkar.',
   term_too_long:
     'Bitiş çok ileri: en geç bir sonraki sezonun sonu, sezon tanımlı değilse bugünden bir yıl sonrası.',
+  ends_at_invalid: END_AFTER_TODAY,
+  term_invalid: 'Bu kişiye devredilemez; görev zaten onda olabilir. Listeyi yenile.',
   audit_unavailable: 'Denetim kaydı yazılamadı; değişiklik yapılmadı. Biraz sonra tekrar dene.',
 };
 
 /**
  * A failed term route in Turkish: its own codes first, then the panel's
- * problem text. `400` is an end that is not after today; `404` a term that
- * ended meanwhile (or the terms turned off).
+ * problem text. A `400` without a code is an older core's end that is not
+ * after today; `404` a term that ended meanwhile (or the terms turned off).
  */
 export function termProblemMessage(error: unknown, fallback: string): string {
   if (error instanceof ProblemError && error.code && TERM_CODE_MESSAGES[error.code]) {
     return TERM_CODE_MESSAGES[error.code];
   }
+  const bare = !(error instanceof ProblemError && error.code);
   return coreProblemMessage(error, fallback, {
-    400: 'Bitiş bugünden sonraki bir gün olmalı.',
+    ...(bare && { 400: END_AFTER_TODAY }),
     404: 'Görev bulunamadı: bitmiş ya da kaldırılmış olabilir. Listeyi yenile.',
   });
 }
