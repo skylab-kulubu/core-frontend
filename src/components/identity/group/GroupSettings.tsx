@@ -39,7 +39,7 @@ import { useNotify } from '@/lib/ui/use-notify';
 
 /** What all members may do once the Team's Competitions are theirs too (core docs/competitions.md "Who"). */
 const MEMBERS_MANAGE_COMPETITIONS =
-  'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler ve puan girer. Arşivleyemez.';
+  'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler, puan girer ve sonucu ilan eder. Arşivleyemez, yarışmacının adını gizleyemez.';
 
 /** What all members may do once the Team's News are theirs to write too (core docs/news-workflow.md "Who"). */
 const MEMBERS_WRITE_NEWS =

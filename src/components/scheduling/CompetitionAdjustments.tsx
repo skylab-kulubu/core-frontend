@@ -36,6 +36,7 @@ import {
   type Entrant,
   type Leaderboard,
   type LeaderboardRow,
+  type ScoreParts,
 } from '@/lib/api/competitions';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
@@ -55,11 +56,15 @@ export const when = (iso: string) =>
     minute: '2-digit',
   });
 
-/** Under a reason: it stays with the record, so it holds nothing about a person's health. */
-export function ReasonNote({ id }: { id: string }) {
+/**
+ * Under a reason: it stays with the record, so it holds nothing about a person's health, nor the
+ * name it was given to hide.
+ */
+export function ReasonNote({ id, nameless = false }: { id: string; nameless?: boolean }) {
   return (
     <p id={id} className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-      Sağlık bilgisi yazma. Neden geçmişte kalır, silinmez.
+      {nameless ? 'Kişi adı ya da sağlık bilgisi yazma.' : 'Sağlık bilgisi yazma.'} Neden geçmişte
+      kalır, silinmez.
     </p>
   );
 }
@@ -177,7 +182,7 @@ export function ScoreAdjustment({
   id,
   editable = false,
 }: {
-  row: LeaderboardRow;
+  row: ScoreParts;
   id?: string;
   /** The cell shows the raw score, so this says the total; else the other way round. */
   editable?: boolean;
@@ -616,7 +621,11 @@ const ENTRANT_CHANGE: Record<string, string> = {
   disqualified: 'diskalifiye edildi',
   active: 'yeniden yarışmada',
 };
-const FIELD_LABELS: Record<string, string> = { name: 'ad', description: 'açıklama' };
+const FIELD_LABELS: Record<string, string> = {
+  name: 'ad',
+  description: 'açıklama',
+  publicResults: 'herkese açık ayarı',
+};
 
 /** What a change of the competition was; a kind this panel does not know says no more than that. */
 function eventText({ kind, data }: CompetitionEvent, nameOf: NameOf): string {
@@ -643,6 +652,10 @@ function eventText({ kind, data }: CompetitionEvent, nameOf: NameOf): string {
       return 'Arşivden geri alındı';
     case 'entrant_status':
       return `${nameOf(String(data.entrantId))}: ${ENTRANT_CHANGE[String(data.to)] ?? 'durumu değişti'}`;
+    case 'published':
+      return `Sonuç ilan edildi (sürüm ${String(data.version)})`;
+    case 'name_hidden':
+      return `${nameOf(String(data.entrantId))}: adı ilan edilen sonuçta gizlendi`;
     default:
       return 'Yarışmada değişiklik';
   }

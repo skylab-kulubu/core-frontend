@@ -508,6 +508,8 @@ describe('coreProblemMessage for any core refusal', () => {
     ['competition_status', 409, 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.'],
     ['competition_conflict', 409, 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.'],
     ['score_changed', 409, 'Bu arada başka biri puanı değiştirdi; sayfayı yenile.'],
+    ['result_changed', 409, 'Sonuç bu arada değişti; önizlemeyi yenileyip yeniden dene.'],
+    ['nothing_to_publish', 409, 'İlan edilecek değişiklik yok.'],
     ['ticket_taken', 409, 'Seçilenlerden biri zaten katılımcı; sayfayı yenileyip yeniden seç.'],
     ['own_entrant', 403, 'Kendi puanını yazamazsın; başka bir yönetici yazar.'],
     ['own_competitor', 403, 'Kendi puanını yazamazsın; başka bir yönetici yazar.'],
@@ -746,6 +748,7 @@ const DOCUMENTED: Record<number, string> = {
   409: `
     competitor_exists account_not_active event_archived event_not_published event_cancelled
     competition_conflict competition_status ticket_taken score_changed
+    result_changed nothing_to_publish
     already_checked_in ambiguous_match ticket_cancelled ticket_waitlisted event_full
     ticket_notification_off ticket_holder_erased ticket_checked_in ticket_in_competition
     event_ended registration_closed`,
