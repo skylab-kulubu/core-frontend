@@ -331,9 +331,30 @@ export const MOVE_LABELS: Record<CompetitionMove, string> = {
   reopen: 'Yeniden aç',
 };
 
-/** Points as core takes them: a number with at most three decimals; null for anything else. */
+/**
+ * "1.250" is one thousand two hundred and fifty as the panel writes it, and one and a quarter as
+ * some keyboards do: it is neither until the reader says which. "0.250" can only be a decimal.
+ */
+const EITHER = /^-?[1-9]\d{0,2}\.\d{3}$/;
+
+/** What a points box says of a text `parsePoints` does not take. */
+export function pointsProblem(raw: string): string {
+  const text = raw.trim();
+  return EITHER.test(text)
+    ? `Binlikse ${text.replace('.', '')}, ondalıksa ${text.replace('.', ',')} yaz.`
+    : 'En çok üç ondalıklı bir sayı yaz.';
+}
+
+/**
+ * Points as core takes them: a number with at most three decimals, after a comma or a dot. Dots
+ * group the thousands where they can mean nothing else ("1.250,5", "1.250.000"). null for anything
+ * else, a text that may be read two ways too (`pointsProblem`).
+ */
 export function parsePoints(raw: string): number | null {
-  const text = raw.trim().replace(',', '.');
+  const typed = raw.trim();
+  if (EITHER.test(typed)) return null;
+  const grouped = /^-?[1-9]\d{0,2}(\.\d{3})+(,\d{1,3})?$/.test(typed);
+  const text = (grouped ? typed.replaceAll('.', '') : typed).replace(',', '.');
   if (!/^-?\d{1,10}(\.\d{1,3})?$/.test(text)) return null;
   const value = Number(text);
   return Number.isFinite(value) && Math.abs(value) <= 1_000_000_000 ? value : null;
@@ -341,6 +362,10 @@ export function parsePoints(raw: string): number | null {
 
 export const formatPoints = (value: number | null) =>
   value === null ? '—' : new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(value);
+
+/** Points as a box is typed in: the comma, no dots between the thousands (`parsePoints`). */
+export const pointsText = (value: number | null) =>
+  value === null ? '' : String(value).replace('.', ',');
 
 /** A change of the score with its sign: "−10", "+5". */
 export const formatChange = (value: number) =>

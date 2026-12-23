@@ -26,6 +26,7 @@ import {
   formatChange,
   formatPoints,
   parsePoints,
+  pointsProblem,
   rawScoreOf,
   tiedWith,
   type Adjustment,
@@ -418,7 +419,7 @@ export function AdjustmentDrawer({
   async function send() {
     if (sending.current || !fresh) return;
     if (!tie && change === null) {
-      setError(POINTS_REQUIRED);
+      setError(points.trim() && amount === null ? pointsProblem(points) : POINTS_REQUIRED);
       return;
     }
     if (!reason.trim()) {

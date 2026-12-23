@@ -306,6 +306,20 @@ test.describe('Yarışma sonucu (telefon, klavye, axe)', () => {
       expect(await overflow(page)).toBeLessThanOrEqual(0);
       expect(await problems(page)).toEqual([]);
 
+      // Why a score is not taken fits under its box
+      const other = page.getByLabel('Bora Örnek: puan');
+      await other.fill('1.250');
+      await other.press('Enter');
+      const why = page.getByText('Binlikse 1250, ondalıksa 1,250 yaz.');
+      await expect(why).toBeVisible();
+      const whyBox = (await why.boundingBox())!;
+      expect(whyBox.x + whyBox.width).toBeLessThanOrEqual(375);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      expect(await problems(page)).toEqual([]);
+      await other.fill('40,5');
+      await other.press('Enter');
+      await expect(why).toBeHidden();
+
       const command = page.getByRole('button', { name: 'Yeniden ilan et…' });
       await command.focus();
       await page.keyboard.press('Enter');
@@ -344,7 +358,7 @@ test.describe('Yarışma sonucu (telefon, klavye, axe)', () => {
     });
   }
 
-  test('geniş ekranda sütunlar aynı, ceza çekmecesinde etiket kutunun üstünde', async ({
+  test('geniş ekranda ad kesilmez, puan virgüllü, ceza çekmecesinde etiket kutunun üstünde', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -352,7 +366,25 @@ test.describe('Yarışma sonucu (telefon, klavye, axe)', () => {
     await page.goto('/events/e1/competition');
     await expect(page.getByLabel(`${NAME}: puan`)).toBeVisible();
     const [rank, , score, menu] = await tracks(page);
-    expect([rank, score, menu]).toEqual(['48px', '120px', '40px']);
+    expect([rank, score, menu]).toEqual(['36px', '112px', '40px']);
+    // The whole name on two lines at most, broken between its words, in the table and by the bars
+    for (const name of [
+      page.getByRole('row').getByText(NAME, { exact: true }),
+      page.locator('[data-slot="bar-list"]').getByText(NAME, { exact: true }),
+    ]) {
+      const read = await name.evaluate((box) => {
+        const range = document.createRange();
+        range.selectNodeContents(box);
+        return {
+          lines: new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size,
+          cut: [box, box.parentElement!].some((el) => el.scrollWidth > el.clientWidth),
+        };
+      });
+      expect(read.lines).toBeLessThanOrEqual(2);
+      expect(read.cut).toBe(false);
+    }
+    await expect(page.getByLabel('Bora Örnek: puan')).toHaveValue('40,5');
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
     await page.getByRole('button', { name: `${NAME}: eylemler` }).click();
     await page.getByRole('menuitem', { name: 'Ceza ya da ek puan…' }).click();
     const drawer = page.getByRole('dialog', { name: new RegExp(NAME) });

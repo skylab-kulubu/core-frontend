@@ -172,6 +172,10 @@ describe('corrections of a competition', () => {
       );
       await user.click(within(drawer).getByRole('button', { name: 'Cezayı yaz' }));
       expect(await within(drawer).findByRole('alert')).toHaveTextContent('Puan sıfırdan büyük');
+      await user.type(within(drawer).getByLabelText('Puan'), '1.250');
+      await user.click(within(drawer).getByRole('button', { name: 'Cezayı yaz' }));
+      expect(await within(drawer).findByText(/^Binlikse 1250/)).toBeInTheDocument();
+      await user.clear(within(drawer).getByLabelText('Puan'));
       await user.type(within(drawer).getByLabelText('Puan'), '2,5');
       expect(within(drawer).getByLabelText('Puan')).toHaveAccessibleDescription(
         'Ham puan 60, düzeltme −10, toplam 50 → 47,5',
