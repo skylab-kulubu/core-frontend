@@ -25,7 +25,8 @@ concurrency:
 
 jobs:
   # The types of the whole tree, the tests' too: Jest strips types without looking at them, and
-  # `next build` checks only what the pages reach. Beside Jest, so the check takes no longer.
+  # `next build` leaves out the errors of *.test and *.spec files. Beside Jest, so the check takes
+  # no longer.
   types:
     runs-on: ubuntu-latest
     timeout-minutes: 10
