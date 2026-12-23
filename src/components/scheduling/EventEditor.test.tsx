@@ -317,6 +317,10 @@ describe('EventEditor capacity and waiting list', () => {
     expect(recorded).toBeChecked();
   });
 
+  afterEach(() => {
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new Error('unread'));
+  });
+
   it('offers the day’s summary on a new event only where core knows it', async () => {
     const user = userEvent.setup();
     const onValue = jest.fn();
@@ -325,7 +329,8 @@ describe('EventEditor capacity and waiting list', () => {
     expect(screen.queryByText('Gün sonu özeti')).not.toBeInTheDocument();
     unmount();
 
-    (capabilitiesApi.get as jest.Mock).mockResolvedValueOnce({
+    // Each switch reads them
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
       features: {
         attendanceWelcomeMail: true,
         attendanceRecordedMail: true,
