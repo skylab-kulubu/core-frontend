@@ -132,11 +132,6 @@ export const competitionsApi = {
     coreFetch<Competition[]>(
       `/v1/events/${encodeURIComponent(eventId)}/competitions${lifecycle ? `?lifecycle=${lifecycle}` : ''}`,
     ),
-  create: (eventId: string, body: { name: string; description?: string }) =>
-    coreFetch<Competition>(`/v1/events/${encodeURIComponent(eventId)}/competitions`, {
-      method: 'POST',
-      body: JSON.stringify({ ...body, entrantMode: 'individual' }),
-    }),
   /**
    * A draft in the Event from a Competition of any Event the caller manages, its stages with it.
    * The same `id`, source and Event again answers the copy it made. 404: the source is archived
@@ -159,6 +154,11 @@ export const competitionsApi = {
       return err instanceof ProblemError && err.status === 405;
     }
   },
+  create: (eventId: string, body: { name: string; description?: string }) =>
+    coreFetch<Competition>(`/v1/events/${encodeURIComponent(eventId)}/competitions`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, entrantMode: 'individual' }),
+    }),
   update: (id: string, body: { name?: string; description?: string }) =>
     coreFetch<Competition>(competition(id), { method: 'PATCH', body: JSON.stringify(body) }),
   move: (id: string, to: CompetitionMove) =>
