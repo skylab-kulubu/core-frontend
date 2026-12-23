@@ -507,7 +507,8 @@ describe('corrections of a competition', () => {
         data,
       });
       api.history.mockResolvedValue([
-        event('h5', 'series_attached', { seriesId: 's1' }),
+        // A kind of a newer core
+        event('h5', 'a_kind_not_known_yet', { of: 's1' }),
         event('h4', 'entrant_status', {
           entrantId: 'n9',
           from: 'active',

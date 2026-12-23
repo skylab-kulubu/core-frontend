@@ -186,6 +186,20 @@ export function SeriesTable({ series, turn }: { series: Series; turn: number }) 
               { key: 'rounds', label: 'Yarışma', value: board.competitions.length },
             ]}
           />
+          {board.outsidePeriods ? (
+            <p className={cn('text-warning', TEXT_SECONDARY)}>
+              {board.outsidePeriods} yarışma hiçbir döneme girmiyor: etkinliğinin tarihi yok ya da
+              tarihi dönemlerin dışında.
+              {series.can.manage ? (
+                <>
+                  {' '}
+                  <Link href={seriesHref(series.id, 'donemler')} className="underline">
+                    Dönemleri düzenle
+                  </Link>
+                </>
+              ) : null}
+            </p>
+          ) : null}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <ObjectCard title="Sıralama">
               {board.rows.length ? (

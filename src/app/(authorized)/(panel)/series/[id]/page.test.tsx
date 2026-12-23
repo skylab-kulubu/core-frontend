@@ -124,6 +124,26 @@ describe('Its table', () => {
     expect(screen.queryByText('Ada Lovelace')).toBeNull();
   });
 
+  it('says how many Competitions no period takes, and leads who may to the periods', async () => {
+    api.leaderboard.mockResolvedValue(seriesTable({ outsidePeriods: 2 }));
+    const { unmount } = render(<SeriesPage />);
+    expect(await screen.findByText(/2 yarışma hiçbir döneme girmiyor/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Dönemleri düzenle' })).toHaveAttribute(
+      'href',
+      '/series/s1?bolum=donemler',
+    );
+    unmount();
+    api.get.mockResolvedValue(seriesFixture({ can: MEMBER }));
+    const member = render(<SeriesPage />);
+    expect(await screen.findByText(/2 yarışma hiçbir döneme girmiyor/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Dönemleri düzenle' })).toBeNull();
+    member.unmount();
+    api.leaderboard.mockResolvedValue(seriesTable({ outsidePeriods: 0 }));
+    render(<SeriesPage />);
+    await screen.findByText('Ada Lovelace');
+    expect(screen.queryByText(/hiçbir döneme girmiyor/)).toBeNull();
+  });
+
   it('says a period that is gone and goes back to the current one', async () => {
     mockSearch = 'donem=eski';
     api.leaderboard.mockRejectedValue(refusal(404, 'period_not_found'));

@@ -401,10 +401,17 @@ describe('Haberler ve duyurular', () => {
     );
   });
 
-  it('puts it after Etkinlikler in the day’s work, not under Kulüp yönetimi', () => {
+  it('puts it with the events in the day’s work, not under Kulüp yönetimi', () => {
     expect(shape(person(['/UYELER/YK']), { ...CORE_PRIVILEGED })[0]).toEqual([
       null,
-      ['Özet', 'Etkinlikler', 'Haberler ve duyurular', 'Sertifika şablonları', 'Kısa link'],
+      [
+        'Özet',
+        'Etkinlikler',
+        'Seriler',
+        'Haberler ve duyurular',
+        'Sertifika şablonları',
+        'Kısa link',
+      ],
     ]);
   });
 });

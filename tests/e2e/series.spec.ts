@@ -83,6 +83,7 @@ const TABLE = {
       publicResults: false,
     },
   ],
+  outsidePeriods: 1,
 };
 const EVENT = {
   id: 'e1',

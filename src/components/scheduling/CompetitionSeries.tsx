@@ -148,15 +148,13 @@ export function useCompetitionSeries({
       />
     ) : inOne && read.found ? (
       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-        {current && !current.archivedAt ? (
+        {current ? (
           <>
             Seri:{' '}
-            <Link href={seriesHref(current.id)} className="text-skylab-300 hover:underline">
+            <Link href={seriesHref(current.id)} className="underline">
               {current.name}
             </Link>
           </>
-        ) : current ? (
-          `Seri: ${current.name} (arşivde)`
         ) : (
           'Başka bir ekibin serisine bağlı'
         )}

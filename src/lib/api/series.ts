@@ -72,6 +72,11 @@ export type SeriesLeaderboard = {
   rows: SeriesRow[];
   /** The earliest first. */
   competitions: SeriesRound[];
+  /**
+   * How many of the Series' counted Competitions no period takes (an Event without a start, or one
+   * between two periods), the same whichever table is asked; 0 for a Series without periods.
+   */
+  outsidePeriods?: number;
 };
 
 /** Neither: the current period, or the last one begun; every Competition while none has. */
