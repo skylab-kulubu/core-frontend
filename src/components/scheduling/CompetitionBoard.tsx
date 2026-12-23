@@ -1026,7 +1026,7 @@ export function CompetitionBoard({
             {byQuestions ? (
               <QuestionChips
                 items={row.items}
-                penaltyMinutes={penaltyMinutes}
+                penaltyMinutes={row.penaltyTime === undefined ? null : penaltyMinutes}
                 className="md:hidden"
               />
             ) : null}
@@ -1045,7 +1045,11 @@ export function CompetitionBoard({
             width: 'minmax(0,2fr)',
             header: 'Sorular',
             cell: (row: LeaderboardRow) => (
-              <QuestionCells items={row.items} penaltyMinutes={penaltyMinutes} />
+              <QuestionCells
+                items={row.items}
+                // Only where the questions' own minutes add up to it
+                penaltyMinutes={row.penaltyTime === undefined ? null : penaltyMinutes}
+              />
             ),
           } satisfies DataListColumn<LeaderboardRow>,
         ]
@@ -1060,7 +1064,7 @@ export function CompetitionBoard({
         byQuestions ? (
           <span className="flex flex-col items-end">
             <ScoreCell row={row} editable={false} onSave={save} />
-            <PenaltyTime penaltyTime={row.penaltyTime} />
+            <PenaltyTime penaltyTime={row.penaltyTime} penaltySeconds={row.penaltySeconds} />
           </span>
         ) : (
           <ScoreCell
@@ -1556,6 +1560,7 @@ export function CompetitionBoard({
               strategies={methods}
               questions={questions.found}
               ledger={ledger.found}
+              onQuestions={questions.read}
               open={scoring}
               onClose={() => setScoring(false)}
               onSaved={(next) => {

@@ -110,7 +110,7 @@ const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
         <span className="text-foreground text-sm font-semibold tabular-nums">
           {formatPoints(row.score)}
         </span>
-        <PenaltyTime penaltyTime={row.penaltyTime} />
+        <PenaltyTime penaltyTime={row.penaltyTime} penaltySeconds={row.penaltySeconds} />
         <ScoreAdjustment row={row} />
       </span>
     ),

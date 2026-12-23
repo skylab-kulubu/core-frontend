@@ -1,6 +1,6 @@
 'use client';
 
-import { cn, useToast } from '@skylab-kulubu/skylcn-ui';
+import { Button, cn, useToast } from '@skylab-kulubu/skylcn-ui';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
@@ -17,6 +17,7 @@ import {
   methodsOf,
   questionsApi,
   settingsOf,
+  worthOf,
   type Method,
   type Question,
   type Setting,
@@ -33,11 +34,11 @@ import {
   type CompetitionEvent,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
-import { when } from '@/lib/competition-scoring';
+import { partsText, when } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { useNotify } from '@/lib/ui/use-notify';
-import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 export const REASON_REQUIRED = 'Neden gerekli.';
 export const REASON_MAX = 1000;
@@ -280,6 +281,19 @@ function draftOf(stage: Stage, method: Method | undefined): Draft {
   };
 }
 
+const reasonOf = (err: unknown) => (err instanceof ProblemError ? err.fields.reason : undefined);
+
+/** "A 100", "B 10 + 30" */
+const worthLine = ({ key, config }: Question) =>
+  `${key} ${config.subtasks ? partsText(config.subtasks) : formatPoints(config.points ?? null)}`;
+
+/** What questions without points are worth by a method, and where to write them. */
+const AFTER_CLEARING = {
+  points: 'Sonra her soru 1 puan olur; yeni puanları Sorular bölümünden yaz.',
+  subtasks: 'Sonra her soru 100 puan olur; alt görevleri Sorular bölümünden yaz.',
+  none: 'Sonra her soru 1 sayılır.',
+};
+
 /** How the competition is scored: the method, its settings and the contest's time. */
 export function ScoringDrawer({
   competition,
@@ -287,6 +301,7 @@ export function ScoringDrawer({
   strategies,
   questions,
   ledger,
+  onQuestions,
   open,
   onClose,
   onSaved,
@@ -298,6 +313,8 @@ export function ScoringDrawer({
   questions: Question[] | null;
   /** What is written to it so far; null while it is not read. */
   ledger: CompetitionEntry[] | null;
+  /** Reads the questions again. */
+  onQuestions: () => Promise<unknown>;
   open: boolean;
   onClose: () => void;
   onSaved: (competition: Competition) => void;
@@ -307,10 +324,15 @@ export function ScoringDrawer({
   const now = methodOf(methods, stage);
   const [draft, setDraft] = useState(() => draftOf(stage, now));
   // What the drawer was opened on: what was typed stays when the competition is read again
+  // The method core refused because the questions have points it does not take
+  const [refused, setRefused] = useState<string | null>(null);
   const [was, setWas] = useState(false);
   if (open !== was) {
     setWas(open);
-    if (open) setDraft(draftOf(stage, now));
+    if (open) {
+      setDraft(draftOf(stage, now));
+      setRefused(null);
+    }
   }
   const { saving, error, setError, save } = useDrawerSave(open);
   const saved = draftOf(stage, now);
@@ -319,6 +341,10 @@ export function ScoringDrawer({
   const questionsAsked = method?.strategy.itemSchema !== undefined;
   // Typed for the questions, then hidden with them: not sent
   const { startsAt, endsAt } = questionsAsked ? draft : saved;
+  // By one method all questions have the same settings, and every method takes one without any
+  const pointed =
+    questions?.filter((one) => !one.archivedAt && Object.keys(one.config).length) ?? [];
+  const clears = refused !== null && refused === draft.methodId && pointed.length > 0;
   const asks = asksReason(competition, ledger);
   const switched = method !== undefined && method.strategy.key !== stage.strategy;
   const written = ledger?.some((entry) => !entry.revokedAt) ?? false;
@@ -353,16 +379,8 @@ export function ScoringDrawer({
 
   function why(err: unknown): string {
     const fields = err instanceof ProblemError ? err.fields.fields : undefined;
-    const reason = err instanceof ProblemError ? err.fields.reason : undefined;
-    if (reason === 'item_config_invalid') {
-      const pointed = questions?.filter((one) => !one.archivedAt && one.config.points);
-      // "items.A.config.points"
-      const named = Array.isArray(fields)
-        ? fields.map((path) => String(path).split('.')[1]).filter(Boolean)
-        : [];
-      const keys = pointed?.length ? pointed.map((one) => one.key) : named;
-      return `Bu kuralda soruya puan verilmez. Önce puanını sil: ${keys.join(', ')}.`;
-    }
+    const reason = reasonOf(err);
+    if (reason === 'item_config_invalid') return 'Bu kural, soruların şimdiki puanlarını almıyor.';
     if (reason === 'stage_config_invalid' && Array.isArray(fields)) {
       const names = fields
         .map((path) => settings[String(path).replace(/^config\./, '')]?.title)
@@ -372,8 +390,8 @@ export function ScoringDrawer({
     return scoringProblem(err, 'Puanlama kaydedilemedi');
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  /** Saves the scoring; `clear` first takes the points off the questions that have some. */
+  async function submit(clear: boolean) {
     if (!method) return;
     if (!dirty) {
       onClose();
@@ -384,27 +402,51 @@ export function ScoringDrawer({
       setError(answer.problem);
       return;
     }
-    if (asks && !draft.reason.trim()) {
+    const reason = draft.reason.trim();
+    if (asks && !reason) {
       setError(REASON_REQUIRED);
       return;
     }
     const date = (typed: string) => toRfc3339(typed) ?? null;
+    const cleared: string[] = [];
     const done = await save(
       async () => {
-        onSaved(
-          await questionsApi.updateStage(competition.id, stage.id, {
-            ...(switched ? { strategy: method.strategy.key } : {}),
-            ...(switched || !sameConfig(answer.config, saved.values)
-              ? { config: answer.config }
-              : {}),
-            ...(startsAt !== saved.startsAt ? { startsAt: date(startsAt) } : {}),
-            ...(endsAt !== saved.endsAt ? { endsAt: date(endsAt) } : {}),
-            ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}),
-          }),
-        );
+        try {
+          if (clear)
+            for (const { id, key } of pointed) {
+              await questionsApi.update(competition.id, stage.id, id, {
+                config: {},
+                ...(reason ? { reason } : {}),
+              });
+              cleared.push(key);
+            }
+          onSaved(
+            await questionsApi.updateStage(competition.id, stage.id, {
+              ...(switched ? { strategy: method.strategy.key } : {}),
+              ...(switched || !sameConfig(answer.config, saved.values)
+                ? { config: answer.config }
+                : {}),
+              ...(startsAt !== saved.startsAt ? { startsAt: date(startsAt) } : {}),
+              ...(endsAt !== saved.endsAt ? { endsAt: date(endsAt) } : {}),
+              ...(reason ? { reason } : {}),
+            }),
+          );
+        } catch (err) {
+          if (reasonOf(err) === 'item_config_invalid') setRefused(method.id);
+          throw err;
+        } finally {
+          // Somebody may have given one points in the meantime
+          if (clear || pointed.length) await onQuestions();
+        }
         notify.success('Puanlama kaydedildi');
       },
-      { failed: `${competition.name}: puanlama kaydedilemedi`, why },
+      {
+        failed: `${competition.name}: puanlama kaydedilemedi`,
+        why: (err) =>
+          cleared.length
+            ? `Puanı silinen: ${cleared.join(', ')}. Kural değişmedi: ${why(err)}`
+            : why(err),
+      },
     );
     if (done) onClose();
   }
@@ -416,7 +458,14 @@ export function ScoringDrawer({
       title="Puanlama"
       dirty={!saving && (dirty || Boolean(draft.reason.trim()))}
     >
-      <form className="space-y-4" noValidate onSubmit={(event) => void submit(event)}>
+      <form
+        className="space-y-4"
+        noValidate
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          void submit(false);
+        }}
+      >
         <label className="block space-y-1">
           <FieldLabel>Yöntem</FieldLabel>
           <Select value={draft.methodId} onChange={(change) => pick(change.target.value)}>
@@ -459,6 +508,7 @@ export function ScoringDrawer({
             <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
               Yalnız bu saatler arasındaki gönderimler yazılır.
               {'penaltyMinutes' in settings ? ' Ceza süresi başlangıçtan sayılır.' : ''}
+              {'durationMinutes' in settings ? ' Sorunun puanı başlangıçtan sonra düşer.' : ''}
             </p>
           </div>
         ) : null}
@@ -472,6 +522,24 @@ export function ScoringDrawer({
           <p role="alert" className="text-destructive text-sm">
             {error}
           </p>
+        ) : null}
+        {clears && method ? (
+          <div className="border-destructive/40 space-y-2 rounded-md border p-3">
+            <p className="text-foreground text-sm break-words">
+              Kuralı değiştirmek için şu puanlar silinir: {pointed.map(worthLine).join(', ')}.{' '}
+              {AFTER_CLEARING[worthOf(method.config) ?? 'none']} Silinenler Geçmiş’te kalır.
+            </p>
+            <Button
+              type="button"
+              className={BUTTON_TEXT}
+              size="sm"
+              variant="destructive"
+              disabled={saving}
+              onClick={() => void submit(true)}
+            >
+              Puanları sil ve kaydet
+            </Button>
+          </div>
         ) : null}
         <SaveButton disabled={saving || !method}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</SaveButton>
       </form>

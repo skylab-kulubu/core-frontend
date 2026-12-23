@@ -3,6 +3,7 @@ import {
   knowsQuestions,
   methodOf,
   methodsOf,
+  movesParts,
   questionPenalty,
   restorable,
   settingsOf,
@@ -10,8 +11,8 @@ import {
   type SettingsSchema,
   type Strategy,
 } from '@/lib/api/competition-questions';
-import { MANUAL, PROBLEMS } from '@/test/competition-strategies';
-import { penaltyMinutesOf, scoringLines } from '@/lib/competition-scoring';
+import { ALL_RULES, MANUAL, PROBLEMS } from '@/test/competition-strategies';
+import { clockText, penaltyMinutesOf, scoringLines } from '@/lib/competition-scoring';
 
 const D: Question = { id: 'q4', position: 4, key: 'D', name: 'Köprüler', config: { points: 1000 } };
 const words = { strategies: [MANUAL, PROBLEMS], questions: [D] };
@@ -70,6 +71,44 @@ describe('the methods core offers', () => {
   });
 });
 
+describe('the settings of core’s rule sets', () => {
+  const named = (preset: string) =>
+    Object.keys(settingsOf(ALL_RULES.configSchema, { preset })).slice(1);
+  it('are the ones each takes', () => {
+    expect(named('fixed')).toEqual(['tieChain']);
+    expect(named('icpc')).toEqual(['penaltyMinutes', 'compileErrorPenalty', 'tieChain']);
+    expect(named('atcoder')).toEqual(named('icpc'));
+    expect(named('decay')).toEqual([
+      'attemptPenalty',
+      'minimumPercent',
+      'durationMinutes',
+      'compileErrorPenalty',
+      'tieChain',
+    ]);
+    expect(named('ioi')).toEqual([]);
+    const decay = settingsOf(ALL_RULES.configSchema, { preset: 'decay' });
+    expect(choicesOf(decay.tieChain).map((one) => one.const)).toEqual(['last_accepted', 'shared']);
+  });
+});
+
+describe('a question’s parts', () => {
+  it.each([
+    [[10, 30], [10, 30, 60], false],
+    [[10, 30], [10, 40], false],
+    [[10, 30, 60], [10, 30], false],
+    [[10, 30], [10, 20, 30], true],
+    [[10, 30], [30, 10], true],
+    [[10, 20, 30], [10, 30], true],
+    [[100], [10, 30, 60], true],
+  ])('%j to %j moves what was written: %s', (from, to, moves) => {
+    expect(movesParts(from, to)).toBe(moves);
+  });
+});
+
+it('a penalty time in seconds reads as a clock', () => {
+  expect([0, 63, 963, 3727].map(clockText)).toEqual(['0:00', '1:03', '16:03', '1:02:07']);
+});
+
 describe('what a question cost', () => {
   const solved = { itemId: 'q', key: 'A', solved: true, attempts: 3, points: 1, minute: 47 };
   it('is its minute and its rejected submissions, by the stage’s own setting', () => {
@@ -118,6 +157,16 @@ describe('a change of the scoring in the history', () => {
     ]);
     expect(lines(['items.config'], change({}, { points: 2.5 }), 'q4')).toEqual([
       'D sorusu: puan 1 → 2,5',
+    ]);
+  });
+
+  it('says a question’s parts before and after', () => {
+    const change = (from: object, to: object) => [{ field: 'items.config', from, to }];
+    expect(
+      lines(['items.config'], change({ subtasks: [10, 30] }, { subtasks: [10, 30, 60] }), 'q4'),
+    ).toEqual(['D sorusu: alt görevler 10 + 30 → 10 + 30 + 60']);
+    expect(lines(['items.config'], change({ subtasks: [10, 30] }, {}), 'q4')).toEqual([
+      'D sorusu: alt görevler 10 + 30 → yok',
     ]);
   });
 

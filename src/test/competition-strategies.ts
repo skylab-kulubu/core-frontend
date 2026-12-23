@@ -82,3 +82,112 @@ export const PROBLEMS: Strategy = {
   },
   itemSchema: { properties: { points: { title: 'Puan', type: 'number', default: 1 } } },
 };
+
+const TIES = [
+  { const: 'penalty_time', title: 'Ceza süresi daha az olan önde' },
+  { const: 'last_accepted', title: 'Son kabulü daha erken olan önde' },
+  { const: 'shared', title: 'Eşitler aynı dereceyi paylaşır' },
+];
+const RULES: { key: string; title: string; config: Record<string, unknown>; ties?: string[] }[] = [
+  {
+    key: 'fixed',
+    title: 'Sabit puan',
+    config: { preset: 'fixed', tieChain: ['last_accepted'] },
+    ties: ['last_accepted', 'shared'],
+  },
+  {
+    key: 'icpc',
+    title: 'ICPC',
+    config: {
+      preset: 'icpc',
+      penaltyMinutes: 20,
+      compileErrorPenalty: false,
+      tieChain: ['penalty_time', 'last_accepted'],
+    },
+    ties: ['penalty_time', 'last_accepted', 'shared'],
+  },
+  {
+    key: 'atcoder',
+    title: 'AtCoder',
+    config: {
+      preset: 'atcoder',
+      penaltyMinutes: 5,
+      compileErrorPenalty: false,
+      tieChain: ['penalty_time'],
+    },
+    ties: ['penalty_time', 'last_accepted', 'shared'],
+  },
+  {
+    key: 'decay',
+    title: 'Azalan puan (Codeforces)',
+    config: {
+      preset: 'decay',
+      attemptPenalty: 50,
+      minimumPercent: 30,
+      durationMinutes: 120,
+      compileErrorPenalty: false,
+      tieChain: ['shared'],
+    },
+    ties: ['last_accepted', 'shared'],
+  },
+  { key: 'ioi', title: 'IOI (alt görevli)', config: { preset: 'ioi' } },
+];
+const SETTINGS = {
+  penaltyMinutes: {
+    title: 'Reddedilen deneme başına ceza (dakika)',
+    type: 'integer',
+    minimum: 0,
+    maximum: 1000,
+  },
+  attemptPenalty: {
+    title: 'Reddedilen deneme başına düşen puan',
+    type: 'number',
+    minimum: 0,
+    maximum: 1_000_000_000,
+  },
+  minimumPercent: {
+    title: 'En az kalan puan (yüzde)',
+    type: 'integer',
+    minimum: 0,
+    maximum: 100,
+  },
+  durationMinutes: {
+    title: 'Yarışmanın süresi (dakika)',
+    type: 'integer',
+    minimum: 1,
+    maximum: 20160,
+  },
+  compileErrorPenalty: { title: 'Derleme hatası ret sayılsın', type: 'boolean' },
+  tieChain: { title: 'Eşitlik', type: 'array', items: { oneOf: TIES } },
+};
+
+/** `PROBLEMS` from a core with every rule set: each says by itself which settings it takes. */
+export const ALL_RULES: Strategy = {
+  ...PROBLEMS,
+  presets: RULES.map(({ key, title, config }) => ({ key, title, config })),
+  configSchema: {
+    properties: {
+      preset: {
+        title: 'Puanlama kuralı',
+        oneOf: RULES.map(({ key, title }) => ({ const: key, title })),
+      },
+      ...SETTINGS,
+    },
+    allOf: RULES.map(({ key, config, ties }) => ({
+      if: { properties: { preset: { const: key } } },
+      then: {
+        properties: Object.fromEntries(
+          Object.keys(SETTINGS).map((name) => [
+            name,
+            name in config
+              ? {
+                  default: config[name],
+                  ...(name === 'tieChain' ? { items: { enum: ties } } : {}),
+                }
+              : false,
+          ]),
+        ),
+      },
+    })),
+  },
+};

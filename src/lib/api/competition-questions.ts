@@ -47,7 +47,8 @@ export type Question = {
   /** What the table calls it: "A". */
   key: string;
   name: string;
-  config: { points?: number } & StageConfig;
+  /** Its points, or by the IOI rules those of its parts; empty where it has none of its own. */
+  config: { points?: number; subtasks?: number[] } & StageConfig;
   /** Taken out of the scoring; its verdicts are kept. */
   archivedAt?: string;
 };
@@ -115,7 +116,14 @@ export const questionsApi = {
   addVerdict: (
     id: string,
     stageId: string,
-    body: { entrantId: string; itemId: string; verdict: Verdict; occurredAt: string },
+    body: {
+      entrantId: string;
+      itemId: string;
+      verdict: Verdict;
+      /** What a rejected one got from each part, by the IOI rules; without it nothing. */
+      subtasks?: number[];
+      occurredAt: string;
+    },
     key: string,
   ) =>
     coreFetch<CompetitionEntry>(`${stage(id, stageId)}/verdicts`, {
@@ -206,10 +214,28 @@ export const choicesOf = ({ items }: Setting) =>
   (items?.oneOf ?? []).filter((choice) => !items?.enum || items.enum.includes(choice.const));
 
 /**
- * Whether a question has points of its own. core does not say it by preset: by the ICPC rules each
- * is worth 1 and points are refused.
+ * What a question is worth by a rule: points of its own, those of its parts, or nothing to say
+ * (by the ICPC rules each is worth 1). core does not say it by preset.
  */
-export const takesPoints = (config: StageConfig | undefined) => presetOf(config) !== 'icpc';
+export const worthOf = (config: StageConfig | undefined): 'points' | 'subtasks' | null =>
+  presetOf(config) === 'icpc' ? null : presetOf(config) === 'ioi' ? 'subtasks' : 'points';
+
+/** A question's parts by the IOI rules: one of 100 points where none are written. */
+export const subtasksOf = ({ config }: Pick<Question, 'config'>): number[] =>
+  config.subtasks?.length ? config.subtasks : [100];
+
+/**
+ * Whether what was written for a question's parts, read by their place in the list, would be read
+ * for another part of a new list: one put in between, taken out or moved. More at the end moves
+ * none, and neither do the points of a single part.
+ */
+export function movesParts(from: number[], to: number[]): boolean {
+  const changed = from.filter((points, at) => at < to.length && points !== to[at]).length;
+  return from.length === to.length ? changed > 1 : changed > 0;
+}
+
+export const sumOf = (points: number[]) =>
+  Math.round(points.reduce((sum, one) => sum + one, 0) * 1000) / 1000;
 
 /** "A · Köprüler", or the key alone. */
 export const questionTitle = ({ key, name }: Pick<Question, 'key' | 'name'>) =>
@@ -241,7 +267,7 @@ export function restorable(entries: CompetitionEntry[]): ReadonlySet<string> {
   return new Set([...last.values()].filter((entry) => entry.revokedAt).map((entry) => entry.id));
 }
 
-/** The minutes a solved question cost by a rule with a penalty; null under any other. */
+/** The minutes a solved question cost by a rule that adds them up; null under any other. */
 export function questionPenalty(
   { solved, attempts, minute }: QuestionResult,
   penaltyMinutes: number | null,
