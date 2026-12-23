@@ -769,6 +769,10 @@ export function CompetitionBoard({
   const manages = canManage || current?.can?.publish === true;
   const archives = !onlyId && (current?.can?.archive ?? canArchive);
   const editable = manages && current !== null && current.status !== 'cancelled';
+  // Nothing else to do here: a menu would hide the two commands there are
+  const readsOnly = !manages && !archives && !series.items.length;
+  const historyLabel = history ? 'Geçmişi gizle' : 'Geçmiş';
+  const toggleHistory = () => setHistory((shown) => !shown);
 
   // How it is scored: a core without `can`, or that scores by hand alone, has nothing to ask
   const stage = current?.can ? stageOf(current) : null;
@@ -810,8 +814,8 @@ export function CompetitionBoard({
 
   const busy = refreshing !== null && refreshing === openId;
   /**
-   * "Yenile": what is on the page read again from core, shown on the closed menu while it runs;
-   * pressed again meanwhile, it asks for nothing more.
+   * "Yenile": what is on the page read again from core, shown on its button or the closed menu
+   * while it runs; pressed again meanwhile, it asks for nothing more.
    */
   async function readAgain() {
     if (!openId || busy) return;
@@ -1304,80 +1308,88 @@ export function CompetitionBoard({
                     />
                   ))
                 : null}
-              <CommandMenu
-                busy={busy ? 'Yenileniyor…' : undefined}
-                items={[
-                  ...(manages && takesEntrants(current.status) && takesTeams
-                    ? [
-                        <MenuItem key="import" icon={ListPlus} onClick={() => setImporting(true)}>
-                          Listeden takım ekle…
-                        </MenuItem>,
-                      ]
-                    : []),
-                  <MenuItem key="refresh" icon={RefreshCw} onClick={() => void readAgain()}>
-                    Yenile
-                  </MenuItem>,
-                  <MenuItem
-                    key="history"
-                    icon={History}
-                    onClick={() => setHistory((shown) => !shown)}
-                  >
-                    {history ? 'Geçmişi gizle' : 'Geçmiş'}
-                  </MenuItem>,
-                  ...(manages
-                    ? [
-                        <MenuItem key="edit" icon={Pencil} onClick={() => setForm('edit')}>
-                          Düzenle
-                        </MenuItem>,
-                      ]
-                    : []),
-                  ...(editable && stage && knowsQuestions(methods)
-                    ? [
-                        <MenuItem
-                          key="scoring"
-                          icon={SlidersHorizontal}
-                          onClick={() => setScoring(true)}
-                        >
-                          Puanlama…
-                        </MenuItem>,
-                      ]
-                    : []),
-                  ...(canManage
-                    ? [
-                        <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
-                          Yarışma ekle
-                        </MenuItem>,
-                        series.open ? (
-                          <MenuItem key="new-in-series" icon={Layers} onClick={series.open}>
-                            Seriye bağlı yarışma aç…
-                          </MenuItem>
-                        ) : null,
-                      ]
-                    : []),
-                  ...(copying.offered
-                    ? [
-                        <MenuItem key="copy" icon={Copy} onClick={copying.ask}>
-                          Yarışma kopyala…
-                        </MenuItem>,
-                      ]
-                    : []),
-                  ...series.items,
-                  ...(manages && current.status !== 'cancelled'
-                    ? [
-                        <MenuItem key="cancel" icon={Ban} onClick={askCancel}>
-                          İptal et…
-                        </MenuItem>,
-                      ]
-                    : []),
-                  ...(archives
-                    ? [
-                        <MenuItem key="archive" icon={Archive} onClick={askArchive}>
-                          Arşivle…
-                        </MenuItem>,
-                      ]
-                    : []),
-                ]}
-              />
+              {readsOnly ? (
+                <>
+                  <Command
+                    icon={RefreshCw}
+                    label="Yenile"
+                    busy={busy}
+                    onClick={() => void readAgain()}
+                  />
+                  <Command icon={History} label={historyLabel} onClick={toggleHistory} />
+                </>
+              ) : (
+                <CommandMenu
+                  busy={busy ? 'Yenileniyor…' : undefined}
+                  items={[
+                    ...(manages && takesEntrants(current.status) && takesTeams
+                      ? [
+                          <MenuItem key="import" icon={ListPlus} onClick={() => setImporting(true)}>
+                            Listeden takım ekle…
+                          </MenuItem>,
+                        ]
+                      : []),
+                    <MenuItem key="refresh" icon={RefreshCw} onClick={() => void readAgain()}>
+                      Yenile
+                    </MenuItem>,
+                    <MenuItem key="history" icon={History} onClick={toggleHistory}>
+                      {historyLabel}
+                    </MenuItem>,
+                    ...(manages
+                      ? [
+                          <MenuItem key="edit" icon={Pencil} onClick={() => setForm('edit')}>
+                            Düzenle
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...(editable && stage && knowsQuestions(methods)
+                      ? [
+                          <MenuItem
+                            key="scoring"
+                            icon={SlidersHorizontal}
+                            onClick={() => setScoring(true)}
+                          >
+                            Puanlama…
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...(canManage
+                      ? [
+                          <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
+                            Yarışma ekle
+                          </MenuItem>,
+                          series.open ? (
+                            <MenuItem key="new-in-series" icon={Layers} onClick={series.open}>
+                              Seriye bağlı yarışma aç…
+                            </MenuItem>
+                          ) : null,
+                        ]
+                      : []),
+                    ...(copying.offered
+                      ? [
+                          <MenuItem key="copy" icon={Copy} onClick={copying.ask}>
+                            Yarışma kopyala…
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...series.items,
+                    ...(manages && current.status !== 'cancelled'
+                      ? [
+                          <MenuItem key="cancel" icon={Ban} onClick={askCancel}>
+                            İptal et…
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...(archives
+                      ? [
+                          <MenuItem key="archive" icon={Archive} onClick={askArchive}>
+                            Arşivle…
+                          </MenuItem>,
+                        ]
+                      : []),
+                  ]}
+                />
+              )}
             </CommandBar>
             <p role="status" className="sr-only">
               {busy ? 'Yenileniyor…' : ''}

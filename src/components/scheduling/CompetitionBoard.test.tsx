@@ -102,7 +102,7 @@ describe('CompetitionBoard', () => {
   it('shows and hides the history, and reads again, from the menu', async () => {
     const user = userEvent.setup();
     api.entries.mockResolvedValue([]);
-    render(<CompetitionBoard eventId="e1" canManage={false} />);
+    render(<CompetitionBoard eventId="e1" canManage />);
     await screen.findByText('Grace Hopper');
     const more = screen.getByRole('button', { name: 'Diğer eylemler' });
     await pickCommand(user, 'Geçmiş');
@@ -120,6 +120,44 @@ describe('CompetitionBoard', () => {
     expect(more).not.toHaveAttribute('aria-busy');
     expect(screen.queryByText('Yenileniyor…')).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['who only reads', false, undefined, true],
+    ['its staff', false, { publish: true, assignStaff: false, archive: false }, false],
+    ['who manages the Event', true, undefined, false],
+  ])(
+    'keeps "Yenile" and "Geçmiş" in the menu, unless there is nothing else: %s',
+    async (...given) => {
+      const [, canManage, can, written] = given;
+      api.staff.mockResolvedValue([]);
+      api.entries.mockResolvedValue([]);
+      api.listByEvent.mockResolvedValue([{ ...competition, can }]);
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage={canManage} />);
+      const bar = within(await screen.findByRole('group', { name: 'Yarışma komutları' }));
+      const names = () => bar.getAllByRole('button').map((one) => one.textContent);
+      if (!written) {
+        expect(names()).toContain('Diğer');
+        expect(names()).not.toContain('Yenile');
+        await user.click(bar.getByRole('button', { name: 'Diğer eylemler' }));
+        const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+        expect(items.slice(0, 2)).toEqual(['Yenile', 'Geçmiş']);
+        return;
+      }
+      expect(names()).toEqual(['Yenile', 'Geçmiş']);
+      await user.click(bar.getByRole('button', { name: 'Geçmiş' }));
+      expect(await screen.findByText('Puan geçmişi')).toBeInTheDocument();
+      expect(bar.getByRole('button', { name: 'Geçmişi gizle' })).toHaveFocus();
+      let answer: (found: typeof board) => void = () => undefined;
+      api.leaderboard.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      const again = bar.getByRole('button', { name: 'Yenile' });
+      await user.click(again);
+      expect(again).toHaveAttribute('aria-busy', 'true');
+      expect(screen.getByText('Yenileniyor…')).toBeInTheDocument();
+      await act(async () => answer(board));
+      expect(again).not.toHaveAttribute('aria-busy');
+    },
+  );
 
   it('offers a copy where core copies competitions, beside adding one and in the menu', async () => {
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({ features: { competitionCopy: true } });

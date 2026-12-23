@@ -572,8 +572,8 @@ describe('corrections of a competition', () => {
     const user = userEvent.setup();
     render(<CompetitionBoard eventId="e1" canManage={false} />);
     expect(await screen.findByText(/^ham 60/)).toHaveTextContent('ham 60 · düzeltme −10');
-    expect(screen.queryByRole('button', { name: /: eylemler$/ })).not.toBeInTheDocument();
-    await pickCommand(user, 'Geçmiş');
+    expect(screen.queryByRole('button', { name: /eylemler$/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Geçmiş' }));
     expect(await screen.findByText('Ada Lovelace: Ceza −10')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /geri al$/ })).not.toBeInTheDocument();
   });

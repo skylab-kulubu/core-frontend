@@ -269,9 +269,7 @@ describe('A Competition and its Series', () => {
     series.list.mockResolvedValue([seriesFixture({ can: { manage: false, attach: false } })]);
     board({ canManage: false });
     expect(await screen.findByRole('link', { name: 'AGC' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
-    const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
-    expect(items).toEqual(['Yenile', 'Geçmiş']);
+    expect(screen.queryByRole('button', { name: 'Diğer eylemler' })).toBeNull();
   });
 
   it('changes nothing of a cancelled Competition', async () => {

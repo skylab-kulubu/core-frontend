@@ -39,6 +39,7 @@ export function Command({
   disabled,
   primary,
   title,
+  busy,
 }: {
   icon: LucideIcon;
   label: string;
@@ -47,6 +48,8 @@ export function Command({
   disabled?: boolean;
   primary?: boolean;
   title?: string;
+  /** What it does is running: its icon turns. */
+  busy?: boolean;
 }) {
   return (
     <Button
@@ -55,10 +58,11 @@ export function Command({
       className={cn(BUTTON_TEXT, 'shrink-0')}
       disabled={disabled}
       title={title}
+      aria-busy={busy || undefined}
       onClick={onClick}
       render={href ? <Link href={href} /> : undefined}
     >
-      <Icon aria-hidden />
+      <Icon aria-hidden className={busy ? 'motion-safe:animate-spin' : undefined} />
       {label}
     </Button>
   );
