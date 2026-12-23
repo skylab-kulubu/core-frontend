@@ -83,6 +83,8 @@ let core: Core;
 let asked: string[];
 /** What becomes of the next answer to a write: core did it, but the page hears nothing. */
 let lose: number;
+/** Keeps the answers to writes back until it is settled. */
+let held: Promise<void> | undefined;
 /** Reads that do not come through. */
 let unread: RegExp | null;
 
@@ -92,6 +94,7 @@ beforeEach(() => {
   clearCoreReads();
   asked = [];
   lose = 0;
+  held = undefined;
   unread = null;
   global.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url).replace(/^.*?(\/v1\/)/, '$1');
@@ -103,6 +106,7 @@ beforeEach(() => {
       path,
       init?.body ? JSON.parse(String(init.body)) : undefined,
     ) ?? { status: 404, body: { status: 404, title: 'Not Found' } };
+    if (method !== 'GET') await held;
     if (method !== 'GET' && lose > 0) {
       lose -= 1;
       throw new TypeError('Failed to fetch');
@@ -240,7 +244,10 @@ describe('asking for the certificates', () => {
     const { user } = show();
     await press(user, 'Üret ve gönder…');
     lose = 1;
+    let letGo = () => {};
+    held = new Promise((settled) => (letGo = settled));
     await user.dblClick(within(await question()).getByRole('button', { name: 'Üret ve gönder' }));
+    letGo();
     expect(await within(await question()).findByRole('alert')).toHaveTextContent(
       'Yeniden denersen kimseye ikinci kez gönderilmez.',
     );
