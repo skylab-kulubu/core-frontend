@@ -237,11 +237,13 @@ export function TeamDrawer({
   const members = team?.members ?? [];
   // Whom another organizer took out meanwhile are not to be taken out again
   const out = members.filter((one) => leaving.has(one.ticketId));
-  const count = members.length - out.length + picked.size;
+  // And whom a lost answer did add are members now
+  const added = [...picked].filter(([id]) => !members.some((one) => one.ticketId === id));
+  const count = members.length - out.length + added.length;
   const size = sizeNote(count, competition);
   const newName = name.trim().replace(/\s+/g, ' ');
   const renamed = newName !== (team?.displayName ?? '');
-  const changed = renamed || picked.size > 0 || out.length > 0;
+  const changed = renamed || added.length > 0 || out.length > 0;
 
   /** Leaves out whom core no longer takes, and says who and why; null when it could not be read. */
   async function leaveOutTaken(): Promise<string | null> {
@@ -249,7 +251,7 @@ export function TeamDrawer({
     if (!all) return null;
     const known = new Map(all.map((row) => [row.ticketId, row]));
     const names = (gone: (ticketId: string) => boolean) =>
-      [...picked].flatMap(([id, who]) => (gone(id) ? [who] : []));
+      added.flatMap(([id, who]) => (gone(id) ? [who] : []));
     const taken = names((id) => known.get(id)?.entrant === true);
     const without = names((id) => !known.has(id));
     if (!taken.length && !without.length) return null;
@@ -279,7 +281,7 @@ export function TeamDrawer({
     }
     const turn = opening.current;
     const here = () => turn === opening.current;
-    const tickets = [...picked.keys()];
+    const tickets = added.map(([id]) => id);
     sending.current = true;
     setSaving(true);
     setError(null);
@@ -358,7 +360,7 @@ export function TeamDrawer({
         >
           {[`${count} kişi`, size].filter(Boolean).join(', ')}
         </p>
-        {members.length || picked.size ? (
+        {members.length || added.length ? (
           <ul className="divide-border-subtle divide-y">
             {members.map((one) => (
               <MemberRow
@@ -373,7 +375,7 @@ export function TeamDrawer({
                 }}
               />
             ))}
-            {[...picked].map(([id, who]) => (
+            {added.map(([id, who]) => (
               <MemberRow
                 key={id}
                 name={who}

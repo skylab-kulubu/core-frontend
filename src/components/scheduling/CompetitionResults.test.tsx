@@ -73,7 +73,11 @@ const board = {
   stageId: 'st1',
   strategy: 'manual',
   rows: [
-    ...[ADA, LINUS, GRACE].map((one) => ({ ...one, entryId: `x-${one.entrantId}` })),
+    ...[ADA, LINUS, GRACE].map((one) => ({
+      ...one,
+      members: [],
+      entryId: `x-${one.entrantId}`,
+    })),
     {
       entrantId: 'n4',
       displayName: 'Dennis Ritchie',
