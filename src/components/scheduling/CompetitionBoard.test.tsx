@@ -165,6 +165,40 @@ describe('CompetitionBoard', () => {
     );
   });
 
+  it('shows a decimal with its comma, and writes no correction for the same score', async () => {
+    api.leaderboard.mockResolvedValue({
+      ...board,
+      rows: board.rows.map((row, index) => (index === 0 ? { ...row, score: 40.5 } : row)),
+    });
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    const cell = await screen.findByLabelText('Ada Lovelace: puan');
+    expect(cell).toHaveValue('40,5');
+    await user.clear(cell);
+    await user.type(cell, '40.50{Enter}');
+    expect(cell).toHaveValue('40,5');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.score).not.toHaveBeenCalled();
+  });
+
+  it('asks whether 1.250 is a thousand or a decimal, and writes neither meanwhile', async () => {
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    const cell = await screen.findByLabelText('Grace Hopper: puan');
+    await user.type(cell, '1.250{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Binlikse 1250, ondalıksa 1,250 yaz.',
+    );
+    expect(cell).toBeInvalid();
+    expect(cell).toHaveAccessibleDescription(/Binlikse 1250/);
+    expect(api.score).not.toHaveBeenCalled();
+    await user.clear(cell);
+    await user.type(cell, '1250{Enter}');
+    await waitFor(() =>
+      expect(api.score).toHaveBeenCalledWith('c1', { entrantId: 'n2', points: 1250 }),
+    );
+  });
+
   it('asks why before correcting a written score and names the score it replaces', async () => {
     const user = userEvent.setup();
     render(<CompetitionBoard eventId="e1" canManage />);
