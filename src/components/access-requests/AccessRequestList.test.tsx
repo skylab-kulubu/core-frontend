@@ -243,6 +243,16 @@ describe('Katılma talepleri', () => {
     expect(await screen.findByText('Ada K')).toBeInTheDocument();
   });
 
+  it('finds a whole address behind its mask and keeps it out of the browser’s address', async () => {
+    const user = userEvent.setup();
+    open([request('a', 'Ada K'), request('b', 'Bora K')]);
+    await screen.findByText('Ada K');
+    await user.type(screen.getByRole('searchbox', { name: 'Talep ara' }), 'biri@example.com');
+    await waitFor(() => expect(screen.queryByText('Ada K')).not.toBeInTheDocument());
+    expect(screen.getByText('Bora K')).toBeInTheDocument();
+    expect(window.location.href).not.toMatch(/biri|%40|@/);
+  });
+
   it('opens on the Team a link names', async () => {
     search = 'q=AIRLAB';
     open([request('a', 'Ada K'), request('b', 'Bora K', { groupId: 'g2', teamName: 'AIRLAB' })]);

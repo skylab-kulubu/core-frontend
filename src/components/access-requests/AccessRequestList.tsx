@@ -34,9 +34,11 @@ import {
 import { ASKED_AT_ONCE, askEach, refusedByReason } from '@/lib/ask-each';
 import { useCapabilities, useCorrectPendingAccessRequests } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { matchesQuery, paginateRows } from '@/lib/list-query';
+import { paginateRows } from '@/lib/list-query';
+import { matchesMasked } from '@/lib/masked-address';
 import { todayInTurkey } from '@/lib/subject-requests';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { useAddressFreeParams } from '@/lib/ui/use-address-free-params';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useListParams } from '@/lib/ui/use-list-params';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -69,7 +71,7 @@ export function AccessRequestList() {
   const notify = useNotify();
   const { add: toast } = useToast();
   const [confirm, confirmDialog] = useConfirm();
-  const [params, setParams] = useListParams();
+  const [params, setParams] = useAddressFreeParams(useListParams());
   const [rows, setRows] = useState<AccessRequest[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [off, setOff] = useState(false);
@@ -117,7 +119,7 @@ export function AccessRequestList() {
   const shown = useMemo(
     () =>
       (rows ?? []).filter((row) =>
-        matchesQuery(params.q, row.requester.name, row.requester.email, row.teamName),
+        matchesMasked(params.q, row.requester.email, row.requester.name, row.teamName),
       ),
     [rows, params.q],
   );
