@@ -458,6 +458,46 @@ describe('Erişim gözden geçirme', () => {
       }
     });
 
+    it('does not go on under a second question with the answer to the first', async () => {
+      jest.useFakeTimers();
+      try {
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        openMine(['Ada', 'Bora']);
+        let respond: (receipt: Awaited<ReturnType<typeof api.apply>>) => void = () => {};
+        api.apply.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              respond = resolve;
+            }),
+        );
+        const first = await ask(user);
+        await act(async () => {
+          jest.advanceTimersByTime(CONFIRM_STALL_MS);
+        });
+        await user.click(within(first).getByRole('button', { name: 'Vazgeç' }));
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+        await user.click(screen.getByRole('button', { name: 'Çıksın kararlarımı uygula' }));
+        await screen.findByRole('alertdialog');
+        await act(async () => respond({ removed: 1, gone: 0, notApplied: [], remaining: 1 }));
+        await act(async () => {
+          jest.advanceTimersByTime(1_000);
+        });
+        expect(api.apply).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('says how many core left without an answer', async () => {
+      const user = userEvent.setup();
+      openMine(['Ada', 'Bora', 'Cem']);
+      api.apply.mockResolvedValueOnce({ removed: 1, gone: 0, notApplied: [], remaining: 0 });
+      const dialog = await ask(user);
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('2 karar uygulanmadı.');
+      expect(api.apply).toHaveBeenCalledTimes(1);
+    });
+
     it('is there for a DK member who leads a Team', async () => {
       open([review({ pending: 0, counts: { ...NONE, remove: 1 } })], PEOPLE, {
         ...READER,
@@ -479,7 +519,7 @@ describe('Erişim gözden geçirme', () => {
     api.close.mockResolvedValue(review({ status: 'closing' }));
     await user.click(screen.getByRole('button', { name: 'Dönemi kapat' }));
     const ask = await screen.findByRole('alertdialog');
-    expect(ask).toHaveTextContent('80 “Çıksın” kararı uygulanır, 25 kişi yanıtsız. Geri açılamaz.');
+    expect(ask).toHaveTextContent('80 “Çıksın” kararı uygulanır, 25 yanıtsız. Geri açılamaz.');
     expect(api.close).not.toHaveBeenCalled();
     await user.click(within(ask).getByRole('button', { name: 'Dönemi kapat' }));
     expect(await screen.findByText('Dönem kapatıldı')).toBeInTheDocument();

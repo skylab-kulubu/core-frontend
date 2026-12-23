@@ -229,13 +229,13 @@ export function AccessReviews() {
   }, [reviewId, shownKey, readShown]);
 
   // Closing the question or the page ends a removal at the request that is out
-  const stopped = useRef(false);
-  useEffect(() => {
-    stopped.current = false;
-    return () => {
-      stopped.current = true;
-    };
-  }, []);
+  const removal = useRef({ stopped: false });
+  useEffect(
+    () => () => {
+      removal.current.stopped = true;
+    },
+    [],
+  );
 
   async function refresh() {
     await Promise.all([load(), readShown()]);
@@ -368,7 +368,9 @@ export function AccessReviews() {
     }
     const one = mine.length === 1 ? mine[0]! : null;
     let left = mine.length;
-    stopped.current = false;
+    // Each question has its own: a late answer to a closed one does not go on under the next
+    const question = { stopped: false };
+    removal.current = question;
     confirm({
       title: one
         ? `${itemName(one)}: ${targetName(one)} erişimi şimdi kaldırılsın mı?`
@@ -381,7 +383,7 @@ export function AccessReviews() {
         .join(' '),
       actionLabel: 'Kaldır',
       onCancel: () => {
-        stopped.current = true;
+        question.stopped = true;
       },
       onConfirm: async (answered) => {
         let removed = 0;
@@ -397,15 +399,14 @@ export function AccessReviews() {
             for (const { itemId, outcome } of receipt.notApplied ?? []) {
               reasons.set(itemId, outcomeText(outcome) ?? 'Kaldırılamadı.');
             }
-            const before = remaining;
-            // Each one has its answer: what core still counts are the refused ones
-            remaining = left > reasons.size ? receipt.remaining : 0;
-            if (!remaining || stopped.current) break;
+            // Once each one has its answer, what core still counts are the refused ones
+            if (!receipt.remaining || left <= reasons.size || question.stopped) break;
             // core slows a Leader's changes down, or comes only to ones it refused
-            if (remaining >= before) {
+            if (receipt.remaining >= remaining) {
               slowed = true;
               break;
             }
+            remaining = receipt.remaining;
           }
         } finally {
           if (removed) {
@@ -417,13 +418,14 @@ export function AccessReviews() {
           mine.map((item) => ({ id: item.id, name: reviewedName(item) })),
           reasons,
         );
-        if (why || remaining) {
+        const untried = Math.max(0, left - reasons.size);
+        if (why || untried) {
           const rest = slowed
             ? 'Kalanlar için biraz sonra tekrar dene.'
-            : remaining
-              ? `${remaining} karar uygulanmadı.`
+            : untried
+              ? `${untried} karar uygulanmadı.`
               : '';
-          throw new RemovalsLeft([why, rest].filter(Boolean).join(' '), remaining > 0);
+          throw new RemovalsLeft([why, rest].filter(Boolean).join(' '), untried > 0);
         }
       },
       failure: (error) =>
@@ -463,7 +465,7 @@ export function AccessReviews() {
                 removals
                   ? `${removals} “Çıksın” kararı uygulanır`
                   : 'Uygulanacak “Çıksın” kararı yok',
-                undecided ? `${undecided} kişi yanıtsız` : '',
+                undecided ? `${undecided} yanıtsız` : '',
               ]
                 .filter(Boolean)
                 .join(', ')}.`,
