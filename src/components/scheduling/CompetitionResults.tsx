@@ -10,6 +10,7 @@ import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
+import { Select } from '@/components/chrome/Select';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { Switch } from '@/components/chrome/Switch';
 import { TextArea } from '@/components/chrome/TextArea';
@@ -23,9 +24,13 @@ import {
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
+  entrantWords,
   formatPoints,
+  isTeam,
   publishable,
   type Competition,
+  type CompetitionMember,
+  type EntrantWords,
   type Result,
   type ResultPreview,
   type ResultRow,
@@ -36,7 +41,13 @@ import type { ConfirmRequest } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
-type Who = { id: string; displayName: string };
+type Who = {
+  id: string;
+  displayName: string;
+  kind?: string;
+  members?: CompetitionMember[];
+  nameHidden?: boolean;
+};
 
 const PUBLISH_REASON_REQUIRED = 'Gerekçe gerekli.';
 const REASON_REQUIRED = 'Neden gerekli.';
@@ -45,9 +56,25 @@ const REASON_MAX = 1000;
 const NAMED = 5;
 
 /** No answer, or none of core's own refusals: the write may have landed. */
-const unanswered = (err: unknown) => !(err instanceof ProblemError) || err.status >= 500;
+export const unanswered = (err: unknown) => !(err instanceof ProblemError) || err.status >= 500;
 
-const COLUMNS: DataListColumn<ResultRow>[] = [
+/** Under a team's name: who is in it, each name whole. */
+export function MemberNames({
+  members = [],
+}: {
+  members?: Array<{ ticketId: string; displayName: string; nameHidden?: boolean }>;
+}) {
+  return members.length ? (
+    <span className="text-secondary-foreground block text-xs/4 break-words">
+      <span className="sr-only">Üyeler: </span>
+      {members
+        .map((one) => `${one.displayName}${one.nameHidden ? ' (ilanda gizli)' : ''}`)
+        .join(', ')}
+    </span>
+  ) : null;
+}
+
+const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
   {
     id: 'rank',
     width: '2rem',
@@ -61,15 +88,13 @@ const COLUMNS: DataListColumn<ResultRow>[] = [
   {
     id: 'name',
     width: 'minmax(0,1fr)',
-    header: 'Katılımcı',
+    header: words.title,
     cell: (row) => (
-      <span
-        className={cn(
-          'min-w-0 text-sm break-words',
-          row.nameState === 'shown' ? 'text-foreground' : 'text-subtle-foreground',
-        )}
-      >
-        {row.displayName}
+      <span className="min-w-0 text-sm break-words">
+        <span className={row.nameState === 'shown' ? 'text-foreground' : 'text-subtle-foreground'}>
+          {row.displayName}
+        </span>
+        <MemberNames members={row.members} />
       </span>
     ),
   },
@@ -89,11 +114,19 @@ const COLUMNS: DataListColumn<ResultRow>[] = [
   },
 ];
 
-function ResultTable({ rows, label }: { rows: ResultRow[]; label: string }) {
+function ResultTable({
+  rows,
+  label,
+  words,
+}: {
+  rows: ResultRow[];
+  label: string;
+  words: EntrantWords;
+}) {
   return (
     <DataList
       aria-label={label}
-      columns={COLUMNS}
+      columns={columnsOf(words)}
       rows={rows}
       getRowId={(row: ResultRow) => row.entrantId}
     />
@@ -120,27 +153,38 @@ function publishProblem(err: unknown): string {
 
 /** What the organizer should know of the result before it is published. */
 function previewNotes(preview: ResultPreview, competition: Competition, nameOf: NameOf): string[] {
+  const { one } = entrantWords(competition.entrantMode);
   const people = (code: string) => {
     const ids = preview.warnings.find((warning) => warning.code === code)?.entrantIds ?? [];
     const names = ids.slice(0, NAMED).map(nameOf).join(', ');
     const rest = ids.length - NAMED;
     return ids.length
-      ? { count: ids.length, names: rest > 0 ? `${names} ve ${rest} kişi daha` : names }
+      ? { count: ids.length, names: rest > 0 ? `${names} ve ${rest} ${one} daha` : names }
       : null;
   };
   if (preview.nothingToPublish)
     return [
       preview.version > 1
-        ? 'Son ilandan beri sıra, puan ve adlar değişmedi.'
+        ? competition.entrantMode === 'individual'
+          ? 'Son ilandan beri sıra, puan ve adlar değişmedi.'
+          : 'Son ilandan beri sıra, puan, adlar ve takım üyeleri değişmedi.'
         : 'Puanı olan kimse yok; ilan edilecek sonuç oluşmadı.',
     ];
   const unscored = people('unscored_entrants');
   const shared = people('shared_ranks');
+  const small = people('team_too_small');
+  const large = people('team_too_large');
   return [
     competition.status === 'running' ? 'İlan edilince yarışma kapanır.' : '',
     preview.rows.length ? '' : 'Sıralamada kimse yok; boş sonuç ilan edilir.',
-    unscored ? `Puanı olmayan ${unscored.count} kişi sonuca girmez: ${unscored.names}.` : '',
-    shared ? `${shared.count} kişi derecesini paylaşıyor: ${shared.names}.` : '',
+    unscored ? `Puanı olmayan ${unscored.count} ${one} sonuca girmez: ${unscored.names}.` : '',
+    shared ? `${shared.count} ${one} derecesini paylaşıyor: ${shared.names}.` : '',
+    small
+      ? `Üyesi ${competition.teamMin} kişiden az olan ${small.count} takım var: ${small.names}.`
+      : '',
+    large
+      ? `Üyesi ${competition.teamMax} kişiden çok olan ${large.count} takım var: ${large.names}.`
+      : '',
   ].filter(Boolean);
 }
 
@@ -234,6 +278,7 @@ export function PublishDrawer({
   }
 
   const notes = preview ? previewNotes(preview, competition, nameOf) : [];
+  const words = entrantWords(competition.entrantMode);
   return (
     <Drawer
       open={open}
@@ -299,7 +344,7 @@ export function PublishDrawer({
             <PageSkeleton variant="list" />
           )
         ) : preview.rows.length ? (
-          <ResultTable rows={preview.rows} label="Önizleme" />
+          <ResultTable rows={preview.rows} label="Önizleme" words={words} />
         ) : null}
       </section>
     </Drawer>
@@ -309,10 +354,12 @@ export function PublishDrawer({
 /** One published version as it was, read-only. */
 function VersionDrawer({
   competitionId,
+  words,
   version,
   onClose,
 }: {
   competitionId: string;
+  words: EntrantWords;
   /** Null: closed. */
   version: ResultVersion | null;
   onClose: () => void;
@@ -329,14 +376,14 @@ function VersionDrawer({
   const result = found?.version === number ? found : null;
   return (
     <Drawer open={version !== null} onClose={onClose} title={`Sürüm ${number}`}>
-      {shown ? <VersionLine version={shown} /> : null}
+      {shown ? <VersionLine version={shown} words={words} /> : null}
       <div ref={place} tabIndex={-1} className="space-y-2 outline-hidden">
         {error ? (
           <ReadFailure message={coreProblemMessage(error, 'Sonuç yüklenemedi')} onRetry={retry} />
         ) : result === null ? (
           <PageSkeleton variant="list" />
         ) : result.rows.length ? (
-          <ResultTable rows={result.rows} label={`Sürüm ${number}`} />
+          <ResultTable rows={result.rows} label={`Sürüm ${number}`} words={words} />
         ) : (
           <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Bu sürümde kimse yok</p>
         )}
@@ -346,11 +393,11 @@ function VersionDrawer({
 }
 
 /** Who published a version, when and why. */
-function VersionLine({ version }: { version: ResultVersion }) {
+function VersionLine({ version, words }: { version: ResultVersion; words: EntrantWords }) {
   return (
     <div className={cn('text-subtle-foreground break-words', TEXT_SECONDARY)}>
       <p>
-        {version.publishedByName} · {when(version.publishedAt)} · {version.entrants} kişi
+        {version.publishedByName} · {when(version.publishedAt)} · {version.entrants} {words.one}
       </p>
       {version.reason ? (
         <p className="text-secondary-foreground">Gerekçe: {version.reason}</p>
@@ -374,6 +421,7 @@ export function CompetitionResults({
 }) {
   const notify = useNotify();
   const id = competition.id;
+  const words = entrantWords(competition.entrantMode);
   const latest = competition.latestResult?.version ?? 0;
   const load = useCallback(() => competitionsApi.results(id), [id]);
   const versions = useRead<ResultVersion[]>(load, latest > 0, latest);
@@ -423,7 +471,7 @@ export function CompetitionResults({
                     Sürüm {version.version}
                     {index === 0 ? <StatusChip kind="active" label="Güncel" /> : null}
                   </p>
-                  <VersionLine version={version} />
+                  <VersionLine version={version} words={words} />
                 </div>
                 <Button
                   className={cn('shrink-0', BUTTON_TEXT)}
@@ -456,7 +504,12 @@ export function CompetitionResults({
           </p>
         ) : null}
       </ObjectCard>
-      <VersionDrawer competitionId={id} version={open} onClose={() => setOpen(null)} />
+      <VersionDrawer
+        competitionId={id}
+        words={words}
+        version={open}
+        onClose={() => setOpen(null)}
+      />
     </div>
   );
 }
@@ -467,14 +520,95 @@ function hideProblem(err: unknown): string {
   return coreProblemMessage(err, 'Ad gizlenemedi');
 }
 
-/** Asks why, then takes a person's name out of every published version, those to come too. */
+type HideableName = { ticketId?: string; displayName: string; label: string };
+
+/** The names of a team its published results may still show: its own, and its members'. */
+function shownNames({ displayName, nameHidden, members = [] }: Who): HideableName[] {
+  return [
+    ...(nameHidden ? [] : [{ displayName, label: `${displayName} (takım adı)` }]),
+    ...members
+      .filter((one) => !one.nameHidden)
+      .map((one) => ({
+        ticketId: one.ticketId,
+        displayName: one.displayName,
+        label: one.displayName,
+      })),
+  ];
+}
+
+/** Whether any of the names may still be hidden. */
+export const hasShownName = (who: Who) =>
+  isTeam(who) ? shownNames(who).length > 0 : !who.nameHidden;
+
+/**
+ * Whose name of a team is hidden. Who left the team is offered too while the last published
+ * version shows them: they are nowhere else on the page.
+ */
+function TeamNamePick({
+  competitionId,
+  version,
+  team,
+  onPick,
+}: {
+  competitionId: string;
+  /** The last published one; 0 before one. */
+  version: number;
+  team: Who;
+  onPick: (name: HideableName) => void;
+}) {
+  const load = useCallback(
+    () => competitionsApi.result(competitionId, version),
+    [competitionId, version],
+  );
+  const { found, error, retry, place } = useRead<Result>(load, version > 0, version);
+  const [picked, setPicked] = useState(() => shownNames(team)[0]?.ticketId ?? '');
+  const left = (found?.rows.find((row) => row.entrantId === team.id)?.members ?? []).filter(
+    (one) =>
+      one.nameState === 'shown' && !team.members?.some((now) => now.ticketId === one.ticketId),
+  );
+  const names = [
+    ...shownNames(team),
+    ...left.map((one) => ({ ...one, label: `${one.displayName} (takımdan çıktı)` })),
+  ];
+  return (
+    <div ref={place} tabIndex={-1} className="space-y-1 outline-hidden">
+      <label className="block space-y-1">
+        <FieldLabel>Gizlenecek ad</FieldLabel>
+        <Select
+          value={picked}
+          onChange={(change) => {
+            setPicked(change.target.value);
+            onPick(names.find((one) => (one.ticketId ?? '') === change.target.value) ?? names[0]);
+          }}
+        >
+          {names.map((one) => (
+            <option key={one.ticketId ?? ''} value={one.ticketId ?? ''}>
+              {one.label}
+            </option>
+          ))}
+        </Select>
+      </label>
+      {error ? (
+        <ReadFailure
+          message={coreProblemMessage(error, 'Takımdan çıkanlar yüklenemedi')}
+          onRetry={retry}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** Asks why, then takes a name out of every published version, those to come too. */
 export function useHideName({
   competitionId,
+  version = 0,
   confirm,
   onDone,
   place,
 }: {
   competitionId: string | null;
+  /** The last published version; 0 before one. */
+  version?: number;
   confirm: (request: ConfirmRequest) => void;
   /** Reads the ranking and the entrants again. */
   onDone: () => Promise<unknown>;
@@ -487,12 +621,28 @@ export function useHideName({
   return (who: Who) => {
     if (!competitionId) return;
     reason.current = '';
+    const team = isTeam(who);
+    let name: HideableName = team
+      ? shownNames(who)[0]
+      : { displayName: who.displayName, label: who.displayName };
     confirm({
-      title: `${who.displayName}: adı ilan edilen sonuçta gizlensin mi?`,
+      title: team
+        ? `${who.displayName}: hangi ad ilan edilen sonuçta gizlensin?`
+        : `${who.displayName}: adı ilan edilen sonuçta gizlensin mi?`,
       description:
         'Ad, ilan edilmiş ve edilecek bütün sonuçlardan kaldırılır; geri alınmaz. Sıralama tablosunda görünmeye devam eder.',
       content: (
         <div className="space-y-1">
+          {team ? (
+            <TeamNamePick
+              competitionId={competitionId}
+              version={version}
+              team={who}
+              onPick={(picked) => {
+                name = picked;
+              }}
+            />
+          ) : null}
           <label className="block space-y-1">
             <FieldLabel>Neden</FieldLabel>
             <Field
@@ -514,21 +664,21 @@ export function useHideName({
         const why = reason.current.trim();
         if (!why) throw new Error(REASON_REQUIRED);
         try {
-          await competitionsApi.hideName(competitionId, who.id, why);
+          await competitionsApi.hideName(competitionId, who.id, why, name.ticketId);
         } finally {
           await onDone();
         }
-        notify.success(`${who.displayName}: adı gizlendi`);
+        notify.success(`${name.displayName}: adı gizlendi`);
       },
     });
   };
 }
 
-/** The way to hide a person's name, for their row's menu. */
+/** The way to hide a name, for the person's or the team's row menu. */
 export function hideItem(who: Who, onHide: (who: Who) => void) {
   return (
     <MenuItem key="hide" icon={EyeOff} destructive onClick={() => onHide(who)}>
-      Adını gizle…
+      {isTeam(who) ? 'Ad gizle…' : 'Adını gizle…'}
     </MenuItem>
   );
 }

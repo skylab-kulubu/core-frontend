@@ -517,6 +517,10 @@ describe('coreProblemMessage for any core refusal', () => {
     ['result_changed', 409, 'Sonuç bu arada değişti; önizlemeyi yenileyip yeniden dene.'],
     ['nothing_to_publish', 409, 'İlan edilecek değişiklik yok.'],
     ['ticket_taken', 409, 'Seçilenlerden biri zaten katılımcı; sayfayı yenileyip yeniden seç.'],
+    ['entrant_mode', 409, 'Yarışmanın katılım biçimi buna izin vermiyor; sayfayı yenile.'],
+    ['entrants_exist', 409, 'Yarışmaya katılımcı eklenmiş; katılım biçimi artık değişmez.'],
+    ['team_name_taken', 409, 'Bu yarışmada aynı adda bir takım var; başka bir ad yaz.'],
+    ['team_import_refused', 400, 'Listede hatalı satırlar var; hiçbir takım eklenmedi.'],
     ['own_entrant', 403, 'Kendi puanını yazamazsın; başka bir yönetici yazar.'],
     ['own_competitor', 403, 'Kendi puanını yazamazsın; başka bir yönetici yazar.'],
     ['reason_required', 400, 'Neden gerekli.'],
@@ -687,6 +691,33 @@ describe('coreProblemMessage with what core says to fix', () => {
       { reason: 'entrant_mode_invalid' },
       'Katılım biçimi geçersiz; sayfayı yenileyip tekrar dene.',
     ],
+    ...(
+      [
+        [
+          'team_size_invalid',
+          'Üye sayılarını 1 ile 100 arasında yaz; en azı en çoğundan büyük olamaz.',
+        ],
+        ['entrant_kind_invalid', 'Katılımcı türü geçersiz; sayfayı yenileyip tekrar dene.'],
+        ['team_name_required', 'Takımın adını yaz.'],
+        ['team_name_too_long', 'Takım adı en çok 100 karakter olabilir.'],
+        ['team_name_invalid', 'Takım adında geçersiz bir karakter var; adı yeniden yaz.'],
+        [
+          'team_empty',
+          'Takımda en az bir kişi kalmalı. Son üyeyi çıkarmak için önce takımı yarışmadan çek.',
+        ],
+        ['entrant_not_team', 'Bu katılımcı takım değil; sayfayı yenile.'],
+        ['ticket_not_member', 'Çıkarılacak kişi artık bu takımda değil; sayfayı yenile.'],
+        [
+          'import_columns_missing',
+          'Listede takım ve e-posta sütunu bulunamadı. İlk satıra "Takım;E-posta" yaz.',
+        ],
+      ] as const
+    ).map(([reason, message]): [string, number, Record<string, unknown>, string] => [
+      'competition_invalid',
+      400,
+      { reason },
+      message,
+    ]),
     ['competition_invalid', 400, { reason: 'ticket_list_empty' }, 'Önce kişi seç.'],
     [
       'competition_invalid',
@@ -756,7 +787,7 @@ const DOCUMENTED: Record<number, string> = {
     ticket_id_required ticket_invalid attendance_rule_required resend_scope_invalid
     template_from_invalid template_id_required template_binding_invalid binding_scope_invalid
     binding_scope_key_invalid
-    competition_invalid reason_required invalid_points missing_field unknown_entrant unknown_stage
+    competition_invalid team_import_refused reason_required invalid_points missing_field unknown_entrant unknown_stage
     guest_fields_required door_query_required door_target_invalid session_not_in_event
     request_key_too_long ticket_query_required user_id_invalid email_invalid phone_invalid
     grade_invalid university_too_long department_too_long
@@ -765,6 +796,7 @@ const DOCUMENTED: Record<number, string> = {
   409: `
     competitor_exists account_not_active event_archived event_not_published event_cancelled
     competition_conflict competition_status ticket_taken score_changed
+    entrant_mode entrants_exist team_name_taken
     result_changed nothing_to_publish series_owner_mismatch series_changed
     already_checked_in ambiguous_match ticket_cancelled ticket_waitlisted event_full
     ticket_notification_off ticket_holder_erased ticket_checked_in ticket_in_competition

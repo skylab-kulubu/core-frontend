@@ -17,6 +17,7 @@ import {
   History,
   Layers,
   ListOrdered,
+  ListPlus,
   Megaphone,
   Pencil,
   Plus,
@@ -25,6 +26,7 @@ import {
   Trophy,
   Undo2,
   UserPlus,
+  Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
@@ -45,8 +47,11 @@ import {
   MOVE_LABELS,
   competitionMoves,
   competitionsApi,
+  entrantWords,
   formatPoints,
+  isTeam,
   keepsResults,
+  knowsTeams,
   parsePoints,
   pointsProblem,
   pointsText,
@@ -57,7 +62,7 @@ import {
   type Competition,
   type CompetitionEntry,
   type CompetitionStatus,
-  type EntrantCandidate,
+  type EntrantSettings,
   type Leaderboard,
   type LeaderboardRow,
 } from '@/lib/api/competitions';
@@ -70,6 +75,7 @@ import {
   namesOf,
   type AdjustTarget,
 } from '@/components/scheduling/CompetitionAdjustments';
+import { CandidateList, useCandidates } from '@/components/scheduling/CompetitionCandidates';
 import {
   EntrantsOut,
   outItems,
@@ -79,11 +85,23 @@ import {
 import {
   CompetitionResults,
   HiddenNameNote,
+  MemberNames,
   PublishDrawer,
+  hasShownName,
   hideItem,
   useHideName,
 } from '@/components/scheduling/CompetitionResults';
 import { useCompetitionSeries, type SeriesEvent } from '@/components/scheduling/CompetitionSeries';
+import { TeamImportDrawer } from '@/components/scheduling/CompetitionTeamImport';
+import {
+  EntrantSettingsFields,
+  TeamDrawer,
+  entrantSettingsChange,
+  entrantSettingsOf,
+  entrantsLine,
+  teamMenuItem,
+  type TeamTarget,
+} from '@/components/scheduling/CompetitionTeams';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -114,10 +132,13 @@ function writeOpen(id: string | null) {
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
 }
 
+/** "Kendi puanını", or the reader's team's. */
+const ownScore = (row: LeaderboardRow) => (isTeam(row) ? 'Kendi takımının' : 'Kendi') + ' puanını';
+
 /** core's reason for a refused write, with the codes the panel can say better. */
-function scoreProblem(err: unknown): string {
+function scoreProblem(err: unknown, row: LeaderboardRow): string {
   if (err instanceof ProblemError) {
-    if (err.code === 'own_entrant') return 'Kendi puanını yazamazsın; başka bir yönetici yazar.';
+    if (err.code === 'own_entrant') return `${ownScore(row)} yazamazsın; başka bir yönetici yazar.`;
     if (err.code === 'invalid_points') return 'Puan en çok üç ondalıklı bir sayı olmalı.';
     if (err.code === 'competition_status') return 'Yarışmanın durumu buna izin vermiyor.';
     if (err.code === 'score_changed' || err.code === 'competition_conflict')
@@ -130,10 +151,11 @@ function scoreProblem(err: unknown): string {
 const REASON_REQUIRED = 'Neden gerekli';
 
 /** Why a revocation was refused, with the codes the panel can say better. */
-function revokeProblem(err: unknown): string {
+function revokeProblem(err: unknown, row: LeaderboardRow): string {
   if (err instanceof Error && err.message === REASON_REQUIRED) return `${REASON_REQUIRED}.`;
   if (err instanceof ProblemError) {
-    if (err.code === 'own_entrant') return 'Kendi puanını geri alamazsın; başka bir yönetici alır.';
+    if (err.code === 'own_entrant')
+      return `${ownScore(row)} geri alamazsın; başka bir yönetici alır.`;
     if (err.code === 'competition_status') return 'Yarışmanın durumu buna izin vermiyor.';
     if (err.code === 'competition_conflict')
       return 'Bu puan bu arada değişti ya da geri alındı; tablo yenilendi.';
@@ -271,59 +293,20 @@ function AddEntrants({
   /** A save that failed after its drawer was closed: said on the page. */
   onLateFailure: (message: string) => void;
 }) {
-  const [query, setQuery] = useState('');
-  // null until the list is first read: nothing is known of it, so no "0"
-  const [rows, setRows] = useState<EntrantCandidate[] | null>(null);
+  const candidates = useCandidates(competition.id, open);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const [onlyIn, setOnlyIn] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // About the list, not the save: gone once the list is read again
-  const [listError, setListError] = useState<string | null>(null);
   // Someone picked was an entrant already: said until the reader picks again, whatever they
   // search meanwhile
   const [taken, setTaken] = useState(false);
   const [saving, setSaving] = useState(false);
-  // The search whose answer the list shows; an older one that comes late is left out
-  const search = useRef(0);
   // One opening of the drawer: a save that outlives it changes nothing in the next one
   const opening = useRef(0);
-  const { place, retry } = useRetryFocus();
-
-  const read = useCallback(async () => {
-    const turn = ++search.current;
-    try {
-      const found = await competitionsApi.candidates(competition.id, query);
-      if (turn === search.current) {
-        setRows(found);
-        setListError(null);
-      }
-    } catch (err) {
-      if (turn === search.current) {
-        setListError(coreProblemMessage(err, 'Kayıtlar yüklenemedi'));
-      }
-    }
-  }, [competition.id, query]);
-  // The search as it is now, for a save that ends after the reader typed on
-  const latestRead = useRef(read);
-  useEffect(() => {
-    latestRead.current = read;
-  }, [read]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handle = window.setTimeout(() => void read(), 250);
-    return () => {
-      search.current += 1;
-      window.clearTimeout(handle);
-    };
-  }, [open, read]);
 
   useEffect(() => {
     // Anew at each opening and closing
     setPicked(new Set());
-    setQuery('');
     setError(null);
-    setListError(null);
     setTaken(false);
     setSaving(false);
     return () => {
@@ -331,8 +314,8 @@ function AddEntrants({
     };
   }, [open]);
 
-  const free = rows?.filter((row) => !row.entrant);
-  const shown = free?.filter((row) => !onlyIn || row.checkedIn) ?? [];
+  // About the list, not the save: gone once the list is read again
+  const listError = candidates.error;
   const listNote = listError
     ? taken
       ? 'Seçilenlerden biri zaten katılımcı; liste yenilenemedi.'
@@ -359,7 +342,7 @@ function AddEntrants({
       if (here() && err instanceof ProblemError && err.code === 'ticket_taken') {
         // Someone picked was added meanwhile: the list anew, nothing picked
         setPicked(new Set());
-        await latestRead.current();
+        await candidates.readAgain();
         if (here()) {
           setTaken(true);
           return;
@@ -384,115 +367,86 @@ function AddEntrants({
         </SaveButton>
       }
     >
-      <div ref={place} tabIndex={-1} className="space-y-3 outline-hidden">
-        <Field
-          type="search"
-          aria-label="Kayıt ara"
-          placeholder="Ad"
-          value={query}
-          onChange={(change) => setQuery(change.target.value)}
-        />
-        <div className="flex items-center justify-between gap-2">
-          <FilterPills
-            aria-label="Kimler"
-            value={onlyIn ? 'in' : 'all'}
-            onValueChange={(value) => setOnlyIn(value === 'in')}
-            options={[
-              {
-                value: 'in',
-                label: 'Kapıdan girenler',
-                count: free?.filter((row) => row.checkedIn).length,
-              },
-              { value: 'all', label: 'Tümü', count: free?.length },
-            ]}
-          />
-          {shown.length ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => pick(new Set(shown.map((row) => row.ticketId)))}
-            >
-              Hepsini seç
-            </Button>
-          ) : null}
-        </div>
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
+      <div ref={candidates.place} tabIndex={-1} className="space-y-3 outline-hidden">
+        {competition.entrantMode === 'both' ? (
+          <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+            Tek başına eklenen kişi bu yarışmada sonradan takıma alınamaz.
           </p>
         ) : null}
-        {listNote ? (
-          <div className="flex flex-wrap items-center gap-2">
+        <CandidateList
+          candidates={candidates}
+          picked={picked}
+          onPick={(row, on) => {
+            const next = new Set(picked);
+            if (on) next.add(row.ticketId);
+            else next.delete(row.ticketId);
+            pick(next);
+          }}
+          onPickAll={(shown) => pick(new Set(shown.map((row) => row.ticketId)))}
+        >
+          {error ? (
             <p role="alert" className="text-destructive text-sm">
-              {listNote}
+              {error}
             </p>
-            {listError ? (
-              <RetryButton
-                onClick={() => {
-                  setTaken(false);
-                  retry(read);
-                }}
-              />
-            ) : null}
-          </div>
-        ) : null}
-        {shown.length ? (
-          <ul className="border-border-subtle divide-border-subtle divide-y rounded-lg border">
-            {shown.map((row) => (
-              <li key={row.ticketId}>
-                <label className="hover:bg-accent flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2">
-                  <input
-                    type="checkbox"
-                    className="accent-skylab-400 size-4"
-                    checked={picked.has(row.ticketId)}
-                    onChange={() => {
-                      const next = new Set(picked);
-                      if (!next.delete(row.ticketId)) next.add(row.ticketId);
-                      pick(next);
-                    }}
-                  />
-                  <span className="text-foreground min-w-0 flex-1 truncate text-sm">
-                    {row.displayName}
-                  </span>
-                  {row.ticketType === 'GUEST' ? <StatusChip kind="guest" /> : null}
-                  {row.checkedIn ? <StatusChip kind="checked-in" /> : null}
-                </label>
-              </li>
-            ))}
-          </ul>
-        ) : listError || !rows ? null : (
-          <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-            {onlyIn ? 'Kapıdan giren, eklenmemiş kayıt yok' : 'Eklenmemiş kayıt yok'}
-          </p>
-        )}
+          ) : null}
+          {listNote ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="alert" className="text-destructive text-sm">
+                {listNote}
+              </p>
+              {listError ? (
+                <RetryButton
+                  onClick={() => {
+                    setTaken(false);
+                    candidates.retry();
+                  }}
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </CandidateList>
       </div>
     </Drawer>
   );
 }
 
-/** Name and description of a new or existing competition. */
+/** Name and description of a new or existing competition, and who enters it. */
 function CompetitionForm({
   open,
   initial,
+  entrants,
   onClose,
   onSave,
 }: {
   open: boolean;
   initial?: Competition | null;
+  /** Who may enter: asked, shown because there are entrants, or left out. */
+  entrants: 'asked' | 'fixed' | null;
   onClose: () => void;
-  onSave: (body: { name: string; description: string }) => Promise<void>;
+  onSave: (body: { name: string; description: string } & EntrantSettings) => Promise<void>;
 }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [settings, setSettings] = useState(entrantSettingsOf());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    setName(initial?.name ?? '');
-    setDescription(initial?.description ?? '');
-    setError(null);
-  }, [open, initial]);
-  const dirty = name !== (initial?.name ?? '') || description !== (initial?.description ?? '');
+  // What was typed stays when the competition is read again after a refusal
+  const [was, setWas] = useState(false);
+  if (open !== was) {
+    setWas(open);
+    if (open) {
+      setName(initial?.name ?? '');
+      setDescription(initial?.description ?? '');
+      setSettings(entrantSettingsOf(initial));
+      setError(null);
+    }
+  }
+  const saved = entrantSettingsOf(initial);
+  const draft = entrants === 'fixed' ? { ...settings, mode: saved.mode } : settings;
+  const dirty =
+    name !== (initial?.name ?? '') ||
+    description !== (initial?.description ?? '') ||
+    (entrants !== null && JSON.stringify(draft) !== JSON.stringify(saved));
   return (
     <Drawer
       open={open}
@@ -509,9 +463,15 @@ function CompetitionForm({
             setError('Ad gerekli');
             return;
           }
+          const change = entrants === null ? {} : entrantSettingsChange(draft, saved);
+          if (!change) {
+            setError('Üye sayılarını 1 ile 100 arasında yaz; en azı en çoğundan büyük olamaz.');
+            return;
+          }
           setSaving(true);
+          setError(null);
           try {
-            await onSave({ name: name.trim(), description: description.trim() });
+            await onSave({ name: name.trim(), description: description.trim(), ...change });
             onClose();
           } catch (err) {
             setError(coreProblemMessage(err, 'Yarışma kaydedilemedi'));
@@ -533,6 +493,13 @@ function CompetitionForm({
             onChange={(change) => setDescription(change.target.value)}
           />
         </label>
+        {entrants === null ? null : (
+          <EntrantSettingsFields
+            draft={draft}
+            onChange={setSettings}
+            fixed={entrants === 'fixed'}
+          />
+        )}
         {error ? (
           <p role="alert" className="text-destructive text-sm">
             {error}
@@ -577,6 +544,8 @@ export function CompetitionBoard({
   // A write that failed, with its competition: another may be on screen by the time it is known
   const [writeError, setWriteError] = useState<{ of: Competition; message: string } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [team, setTeam] = useState<TeamTarget | null>(null);
+  const [importing, setImporting] = useState(false);
   const [form, setForm] = useState<'new' | 'edit' | null>(null);
   const [history, setHistory] = useState(false);
   // The archived competitions, for who may restore them
@@ -660,6 +629,8 @@ export function CompetitionBoard({
     setHistory(false);
     setAdjusting(null);
     setPublishing(false);
+    setTeam(null);
+    setImporting(false);
     // Leaving a cell for another competition writes its score: that failure goes along, once
     const left = boardOf.current;
     setWriteError((shown) => (shown && shown.of.id === left ? shown : null));
@@ -761,7 +732,7 @@ export function CompetitionBoard({
         });
         notify.success(`${row.displayName}: ${formatPoints(points)} puan`);
       } catch (err) {
-        setWriteError({ of: current, message: `${row.displayName}: ${scoreProblem(err)}` });
+        setWriteError({ of: current, message: `${row.displayName}: ${scoreProblem(err, row)}` });
       } finally {
         await refresh();
       }
@@ -895,7 +866,7 @@ export function CompetitionBoard({
         </label>
       ),
       actionLabel: 'Puanı geri al',
-      failure: revokeProblem,
+      failure: (err) => revokeProblem(err, row),
       onConfirm: async () => {
         if (!reason.current.trim()) throw new Error(REASON_REQUIRED);
         try {
@@ -926,15 +897,24 @@ export function CompetitionBoard({
   });
   const askHide = useHideName({
     competitionId: openId,
+    version: current?.latestResult?.version,
     confirm,
     onDone: () => Promise.all([refresh(), entrants.read()]),
     place: (id) => rowOf(id) ?? boardFocus.place.current,
   });
   // The organizers' alone, in every status: an objection does not wait for the competition
   const canHide = canArchive && withResults;
-  const nameHidden = (id: string) => entrants.all.some((one) => one.id === id && one.nameHidden);
-  const hideItemOf = (who: { id: string; displayName: string }) =>
-    canHide && !nameHidden(who.id) ? hideItem(who, askHide) : null;
+  const entrantOf = (id: string) => entrants.all.find((one) => one.id === id);
+  const nameHidden = (id: string) => entrantOf(id)?.nameHidden === true;
+  const hideItemOf = (who: Parameters<typeof askHide>[0]) =>
+    canHide && hasShownName(who) ? hideItem(who, askHide) : null;
+  const words = entrantWords(current?.entrantMode ?? 'individual');
+  const takesPeople = current?.entrantMode !== 'team';
+  const takesTeams = current !== null && current.entrantMode !== 'individual';
+  // A core without teams answers no limits; asked before there is a competition to tell it by,
+  // where the Series it came after are there
+  const known = competitions?.[0] ?? archived[0];
+  const teamsOffered = known ? knowsTeams(known) : seriesEvent !== null;
   const leaders = scored.slice(0, 8).map((row) => ({
     key: row.entrantId,
     // BarList cuts its labels at one line; these are read whole, as in the table
@@ -970,12 +950,13 @@ export function CompetitionBoard({
     {
       id: 'name',
       width: 'minmax(0,1fr)',
-      header: 'Katılımcı',
+      header: words.title,
       cell: (row) => (
         <span className="text-foreground flex min-w-0 items-center gap-2 text-sm">
           <span className="min-w-0">
             {/* Read whole, on as many lines as it takes */}
             <span className="block leading-[18px] break-words">{row.displayName}</span>
+            {isTeam(row) ? <MemberNames members={row.members} /> : null}
             {nameHidden(row.entrantId) ? <HiddenNameNote /> : null}
           </span>
           {row.rank === 1 ? (
@@ -1006,13 +987,20 @@ export function CompetitionBoard({
             width: { base: '2.25rem', sm: '2.5rem' },
             interactive: true,
             cell: (row: LeaderboardRow) => {
-              const who = { id: row.entrantId, displayName: row.displayName };
+              const who = entrantOf(row.entrantId) ?? {
+                id: row.entrantId,
+                displayName: row.displayName,
+                kind: row.kind,
+                members: row.members,
+              };
+              const edits = editable && isTeam(row);
               const corrects = editable && adjustable;
               const hide = hideItemOf(who);
-              if (!corrects && !(editable && row.entryId) && !hide) return null;
+              if (!corrects && !(editable && row.entryId) && !edits && !hide) return null;
               return (
                 <span data-entrant={row.entrantId}>
                   <RowMenu rowName={row.displayName}>
+                    {edits ? teamMenuItem(row.entrantId, setTeam) : null}
                     {corrects ? (
                       <MenuItem
                         icon={Scale}
@@ -1108,12 +1096,19 @@ export function CompetitionBoard({
             {current.unpublishedChanges ? (
               // Also when a person changed the name on their own profile
               <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-                Sıra, puan ya da adlar değişti.
+                {takesTeams
+                  ? 'Sıra, puan, adlar ya da takım üyeleri değişti.'
+                  : 'Sıra, puan ya da adlar değişti.'}
               </p>
             ) : null}
             {current.description ? (
               <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
                 {current.description}
+              </p>
+            ) : null}
+            {takesTeams ? (
+              <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+                {entrantsLine(current)}
               </p>
             ) : null}
             {series.line}
@@ -1122,12 +1117,31 @@ export function CompetitionBoard({
             ) : null}
             <CommandBar label="Yarışma komutları">
               {canManage && takesEntrants(current.status) ? (
-                <Command
-                  primary
-                  icon={UserPlus}
-                  label="Katılımcı ekle"
-                  onClick={() => setAdding(true)}
-                />
+                <>
+                  {takesPeople ? (
+                    <Command
+                      primary
+                      icon={UserPlus}
+                      label="Katılımcı ekle"
+                      onClick={() => setAdding(true)}
+                    />
+                  ) : null}
+                  {takesTeams ? (
+                    <>
+                      <Command
+                        primary={!takesPeople}
+                        icon={Users}
+                        label="Takım ekle"
+                        onClick={() => setTeam({ entrantId: null })}
+                      />
+                      <Command
+                        icon={ListPlus}
+                        label="Listeden takım ekle…"
+                        onClick={() => setImporting(true)}
+                      />
+                    </>
+                  ) : null}
+                </>
               ) : null}
               {publishable(current) ? (
                 <Command
@@ -1206,7 +1220,7 @@ export function CompetitionBoard({
           {boardUnread ? null : (
             <SummaryStrip
               items={[
-                { key: 'entrants', label: 'Katılımcı', value: rows.length },
+                { key: 'entrants', label: words.title, value: rows.length },
                 { key: 'scored', label: 'Puanlanan', value: scored.length },
                 {
                   key: 'top',
@@ -1234,38 +1248,43 @@ export function CompetitionBoard({
           ) : null}
 
           {boardUnread ? null : (
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-              <ObjectCard title="Sıralama">
-                {rows.length ? (
-                  <DataList
-                    // The name takes the room on a phone
-                    className="max-sm:[&_[role=row]]:gap-2 max-sm:[&_[role=row]]:px-0"
-                    columns={columns}
-                    rows={rows}
-                    getRowId={(row) => row.entrantId}
-                    loading={!board}
-                  />
-                ) : board ? (
-                  <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                    {entrants.out.length ? 'Sıralamada kimse yok' : 'Henüz katılımcı yok'}
-                  </p>
-                ) : (
-                  <PageSkeleton variant="list" />
-                )}
-              </ObjectCard>
-              <ObjectCard title="İlk sıradakiler">
-                {leaders.length ? (
-                  <BarList
-                    highlightTop
-                    max={Math.max(...leaders.map((row) => row.value), 1)}
-                    items={leaders.map((row) => ({ ...row, value: row.value }))}
-                  />
-                ) : (
-                  <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                    Puan yazılınca burada görünür
-                  </p>
-                )}
-              </ObjectCard>
+            // Side by side only where a name still has room: the event's own menu is beside them
+            <div className="@container">
+              <div className="grid gap-4 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                <ObjectCard title="Sıralama">
+                  {rows.length ? (
+                    <DataList
+                      // The name takes the room on a phone
+                      className="max-sm:[&_[role=row]]:gap-2 max-sm:[&_[role=row]]:px-0"
+                      columns={columns}
+                      rows={rows}
+                      getRowId={(row) => row.entrantId}
+                      loading={!board}
+                    />
+                  ) : board ? (
+                    <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                      {entrants.out.length
+                        ? 'Sıralamada kimse yok'
+                        : `Henüz ${words.title.toLocaleLowerCase('tr-TR')} yok`}
+                    </p>
+                  ) : (
+                    <PageSkeleton variant="list" />
+                  )}
+                </ObjectCard>
+                <ObjectCard title="İlk sıradakiler">
+                  {leaders.length ? (
+                    <BarList
+                      highlightTop
+                      max={Math.max(...leaders.map((row) => row.value), 1)}
+                      items={leaders.map((row) => ({ ...row, value: row.value }))}
+                    />
+                  ) : (
+                    <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                      Puan yazılınca burada görünür
+                    </p>
+                  )}
+                </ObjectCard>
+              </div>
             </div>
           )}
 
@@ -1276,6 +1295,7 @@ export function CompetitionBoard({
               editable={editable}
               onMove={askMove}
               hiddenNote={<HiddenNameNote />}
+              teamItem={(one) => (isTeam(one) ? teamMenuItem(one.id, setTeam) : null)}
               hideItem={hideItemOf}
             />
           ) : null}
@@ -1343,6 +1363,8 @@ export function CompetitionBoard({
               canRevoke={editable}
               nameOf={nameOf}
               seriesNameOf={series.nameOf}
+              entrants={entrants.all}
+              canReadTickets={canManage}
               onChanged={refresh}
             />
           ) : null}
@@ -1358,6 +1380,27 @@ export function CompetitionBoard({
               void refresh();
             }}
           />
+          {editable && takesTeams ? (
+            <>
+              <TeamDrawer
+                key={`takim-${current.id}`}
+                competition={current}
+                target={team}
+                entrants={entrants.all}
+                onClose={() => setTeam(null)}
+                onChanged={() => Promise.all([refresh(), entrants.read()])}
+                onLateFailure={(message) => setWriteError({ of: current, message })}
+              />
+              <TeamImportDrawer
+                key={`liste-${current.id}`}
+                competition={current}
+                open={importing}
+                onClose={() => setImporting(false)}
+                onChanged={() => Promise.all([refresh(), entrants.read()])}
+                onLateFailure={(message) => setWriteError({ of: current, message })}
+              />
+            </>
+          ) : null}
         </>
       ) : competitions.length === 0 ? null : (
         <CommandBar label="Yarışma komutları">{add}</CommandBar>
@@ -1437,10 +1480,27 @@ export function CompetitionBoard({
       <CompetitionForm
         open={form !== null}
         initial={form === 'edit' ? current : null}
+        entrants={
+          !teamsOffered
+            ? null
+            : form !== 'edit' || !current
+              ? 'asked'
+              : current.status !== 'draft' && current.status !== 'open'
+                ? null
+                : entrants.all.length
+                  ? 'fixed'
+                  : 'asked'
+        }
         onClose={() => setForm(null)}
         onSave={async (body) => {
           if (form === 'edit' && current) {
-            replaceCompetition(await competitionsApi.update(current.id, body));
+            try {
+              replaceCompetition(await competitionsApi.update(current.id, body));
+            } catch (err) {
+              // Started, or given its first entrant, meanwhile
+              if (err instanceof ProblemError && err.status === 409) void refresh();
+              throw err;
+            }
             return;
           }
           const created = await competitionsApi.create(eventId, body);
@@ -1454,6 +1514,7 @@ export function CompetitionBoard({
           competitionId={current.id}
           target={adjusting}
           rows={rows}
+          words={words}
           nameOf={nameOf}
           onClose={() => setAdjusting(null)}
           onChanged={refresh}

@@ -34,7 +34,7 @@ const quoted = (series: Series) => `"${series.name}"`;
  * result stays as it is.
  */
 export function attachEffect(
-  { latestResult }: Competition,
+  { entrantMode, latestResult }: Competition,
   to: Series,
   from: Series | undefined,
   event: SeriesEvent,
@@ -50,6 +50,10 @@ export function attachEffect(
     latestResult && !event.startDate
       ? 'Etkinliğin tarihi olmadığı için hiçbir döneme girmez.'
       : null,
+    // core matches people from one Competition to the next, not teams
+    entrantMode === 'individual'
+      ? null
+      : 'Takımlar her yarışmada ayrı satır olur; puanları toplanmaz.',
     'Yarışmanın puanları ve ilan edilen sonucu değişmez.',
   ]
     .filter(Boolean)

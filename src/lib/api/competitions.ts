@@ -9,7 +9,14 @@ export type Competition = {
   ownerTeam: string;
   name: string;
   description: string;
+  /** Who enters: `individual`, `team` or `both`. */
   entrantMode: string;
+  /**
+   * How many members a team should have, null without a limit. They stop nothing; the result
+   * preview warns. Absent from a core without teams.
+   */
+  teamMin?: number | null;
+  teamMax?: number | null;
   status: CompetitionStatus;
   cancelReason?: string;
   stages: Array<{ id: string; position: number; strategy: string }>;
@@ -30,12 +37,21 @@ export type Competition = {
   scorePresets?: number[];
 };
 
-export type CompetitionMember = { ticketId: string; ticketType: string; displayName: string };
+export type CompetitionMember = {
+  ticketId: string;
+  ticketType: string;
+  displayName: string;
+  /** Of a team: the published results do not show this member's name, for good. */
+  nameHidden?: boolean;
+};
 
 export type Entrant = {
   id: string;
   competitionId: string;
+  /** `team`, or a person. */
+  kind?: string;
   status: string;
+  /** The person's name, or the team's. */
   displayName: string;
   members: CompetitionMember[];
   createdAt: string;
@@ -64,7 +80,10 @@ export type LeaderboardRow = {
   /** Null for an Entrant without a score, listed after the ranked ones. */
   rank: number | null;
   entrantId: string;
+  /** `team`, or a person; absent from a core without teams. */
+  kind?: string;
   displayName: string;
+  members?: CompetitionMember[];
   /** With the penalties and bonuses in it. */
   score: number | null;
   /** The score without them: what the score cell shows and corrects. Absent from an older core. */
@@ -130,6 +149,9 @@ export type Leaderboard = {
   rows: LeaderboardRow[];
 };
 
+/** Who was in a team at a publication; the name goes as the row's own does. */
+export type ResultMember = { ticketId: string; displayName: string; nameState: string };
+
 /** An Entrant's place in a published version, or in the one a publication would write now. */
 export type ResultRow = {
   rank: number;
@@ -138,6 +160,8 @@ export type ResultRow = {
   displayName: string;
   /** `shown`, `erased` (the account is deleted) or `hidden` (`hideName`). */
   nameState: string;
+  /** A team's; absent for a person. */
+  members?: ResultMember[];
   score: number;
   rawScore: number;
   adjustments?: number;
@@ -165,7 +189,10 @@ export type ResultPreview = {
   version: number;
   nothingToPublish: boolean;
   rows: ResultRow[];
-  /** `unscored_entrants` (left out) and `shared_ranks`; neither stops a publication. */
+  /**
+   * `unscored_entrants` (left out), `shared_ranks`, and the teams outside the limits
+   * (`team_too_small`, `team_too_large`); none stops a publication.
+   */
   warnings: Array<{ code: string; entrantIds: string[] }>;
 };
 
@@ -177,6 +204,22 @@ export type EntrantCandidate = {
   /** Already an Entrant of this Competition. */
   entrant: boolean;
 };
+
+/** What a list of teams makes, or would make: its teams, and the rows that refuse it. */
+export type TeamImport = {
+  dryRun: boolean;
+  teams: Array<{
+    teamName: string;
+    /** `line`: the row of the list that names them, the column names' being 1. */
+    members: Array<{ line: number; ticketId: string; displayName: string }>;
+  }>;
+  errors: TeamImportError[];
+};
+
+export type TeamImportError = { line: number; code: string };
+
+/** What may be said of a Competition's Entrants when it is made or edited; a limit of 0 is none. */
+export type EntrantSettings = { entrantMode?: string; teamMin?: number; teamMax?: number };
 
 const competition = (id: string) => `/v1/competitions/${encodeURIComponent(id)}`;
 
@@ -199,15 +242,18 @@ export const competitionsApi = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  create: (eventId: string, body: { name: string; description?: string }) =>
+  create: (eventId: string, body: { name: string; description?: string } & EntrantSettings) =>
     coreFetch<Competition>(`/v1/events/${encodeURIComponent(eventId)}/competitions`, {
       method: 'POST',
-      body: JSON.stringify({ ...body, entrantMode: 'individual' }),
+      body: JSON.stringify({ entrantMode: 'individual', ...body }),
     }),
   /** As it is now, past the read cache: a score just written may have changed `unpublishedChanges`. */
   get: (id: string) => coreFetch<Competition>(competition(id), { cache: 'no-store' }),
-  update: (id: string, body: { name?: string; description?: string; publicResults?: boolean }) =>
-    coreFetch<Competition>(competition(id), { method: 'PATCH', body: JSON.stringify(body) }),
+  /** `entrantMode` only without Entrants (409 `entrants_exist`), all three until it starts. */
+  update: (
+    id: string,
+    body: { name?: string; description?: string; publicResults?: boolean } & EntrantSettings,
+  ) => coreFetch<Competition>(competition(id), { method: 'PATCH', body: JSON.stringify(body) }),
   move: (id: string, to: CompetitionMove) =>
     coreFetch<Competition>(`${competition(id)}/${to}`, { method: 'POST' }),
   /** Into the Series, out of the one it was in; null takes it out. */
@@ -236,6 +282,36 @@ export const competitionsApi = {
     coreFetch<Entrant[]>(`${competition(id)}/entrants`, {
       method: 'POST',
       body: JSON.stringify({ ticketIds }),
+    }),
+  /** One team of all the tickets. 409 `team_name_taken`, `ticket_taken`, `entrant_mode`. */
+  addTeam: (id: string, teamName: string, ticketIds: string[]) =>
+    coreFetch<Entrant[]>(`${competition(id)}/entrants`, {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'team', teamName, ticketIds }),
+    }),
+  /** Renames a team and moves its members, all or none; nobody their own team (403 `own_entrant`). */
+  changeTeam: (
+    id: string,
+    entrantId: string,
+    body: {
+      teamName?: string;
+      addTicketIds?: string[];
+      removeTicketIds?: string[];
+      reason?: string;
+    },
+  ) =>
+    coreFetch<Entrant>(`${competition(id)}/entrants/${encodeURIComponent(entrantId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  /**
+   * The teams of a list, a CSV file's text or pasted rows; `dryRun` writes nothing. One bad row
+   * refuses it all: 400 `team_import_refused` with `errors`. core keeps nothing of the list.
+   */
+  importTeams: (id: string, text: string, { dryRun }: { dryRun: boolean }) =>
+    coreFetch<TeamImport>(`${competition(id)}/entrants/import${dryRun ? '?dryRun=true' : ''}`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
     }),
   /**
    * A score: the first one without `replacesId`; a correction names the live Entry it replaces
@@ -295,16 +371,38 @@ export const competitionsApi = {
     coreFetch<ResultVersion[]>(`${competition(id)}/results`, { cache: 'no-store' }),
   result: (id: string, version: number) =>
     coreFetch<Result>(`${competition(id)}/results/${version}`, { cache: 'no-store' }),
-  /** Takes the name out of every version, those to come too; for good. Sent again it is 204. */
-  hideName: (id: string, entrantId: string, reason: string) =>
+  /**
+   * Takes the name out of every version, those to come too; for good. Sent again it is 204. With
+   * `ticketId` one member's of a team, whose own name stays.
+   */
+  hideName: (id: string, entrantId: string, reason: string, ticketId?: string) =>
     coreFetch<void>(`${competition(id)}/results/names/${encodeURIComponent(entrantId)}/hide`, {
       method: 'POST',
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, ticketId }),
     }),
 };
 
 /** Whether core publishes results: an older one sends none of their fields. */
 export const keepsResults = ({ publicResults }: Competition) => publicResults !== undefined;
+
+/** Whether core takes teams: an older one sends no limits. */
+export const knowsTeams = ({ teamMin }: Competition) => teamMin !== undefined;
+
+export const isTeam = ({ kind }: { kind?: string }) => kind === 'team';
+
+/** What the Entrants of a Competition are called, by its `entrantMode`. */
+export type EntrantWords = { title: string; one: string; of: string; many: string };
+
+export function entrantWords(mode: string): EntrantWords {
+  switch (mode) {
+    case 'team':
+      return { title: 'Takım', one: 'takım', of: 'takımın', many: 'takımlar' };
+    case 'both':
+      return { title: 'Katılımcı', one: 'katılımcı', of: 'katılımcının', many: 'katılımcılar' };
+    default:
+      return { title: 'Katılımcı', one: 'kişi', of: 'kişinin', many: 'kişiler' };
+  }
+}
 
 /** `can.publish` is the right alone; the status decides too (docs/competitions.md). */
 export const publishable = ({ can, status }: Competition) =>

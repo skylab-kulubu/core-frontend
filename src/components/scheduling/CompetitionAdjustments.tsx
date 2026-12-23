@@ -23,8 +23,10 @@ import { ProblemError } from '@/lib/api/core';
 import {
   COMPETITION_STATUS_LABELS,
   competitionsApi,
+  entrantWords,
   formatChange,
   formatPoints,
+  isTeam,
   parsePoints,
   pointsProblem,
   rawScoreOf,
@@ -35,6 +37,8 @@ import {
   type CompetitionEvent,
   type CompetitionStatus,
   type Entrant,
+  type EntrantCandidate,
+  type EntrantWords,
   type Leaderboard,
   type LeaderboardRow,
   type ScoreParts,
@@ -71,19 +75,19 @@ export function ReasonNote({ id, nameless = false }: { id: string; nameless?: bo
 }
 
 /** core's reason for a refused correction, with the codes the panel can say better. */
-function adjustmentProblem(err: unknown, fallback: string): string {
+function adjustmentProblem(err: unknown, fallback: string, team = false): string {
   if (err instanceof ProblemError) {
     switch (err.code) {
       case 'idempotency_conflict':
         return 'Bu istek daha önce başka içerikle gönderilmiş; listeyi denetleyip yeniden dene.';
       case 'entrant_status':
-        return 'Bu kişi yarışmadan çekilmiş ya da diskalifiye; düzeltme yazılamaz.';
+        return `Bu ${team ? 'takım' : 'kişi'} yarışmadan çekilmiş ya da diskalifiye; düzeltme yazılamaz.`;
       case 'tie_changed':
         return 'Eşit olanlar bu arada değişti; yeni listeyi denetleyip yeniden dene.';
       case 'not_tied':
         return 'Artık kimseyle eşit değil; karar yazılmadı.';
       case 'own_entrant':
-        return 'Kendi sonucunu düzeltemezsin; başka bir yönetici düzeltir.';
+        return `Kendi ${team ? 'takımının sonucunu' : 'sonucunu'} düzeltemezsin; başka bir yönetici düzeltir.`;
       case 'competition_conflict':
         return 'Bu düzeltme bu arada geri alınmış; liste yenilendi.';
       case 'invalid_points':
@@ -344,6 +348,7 @@ export function AdjustmentDrawer({
   competitionId,
   target,
   rows,
+  words = entrantWords('individual'),
   nameOf,
   onClose,
   onChanged,
@@ -352,6 +357,8 @@ export function AdjustmentDrawer({
   /** Null: closed. */
   target: AdjustTarget | null;
   rows: LeaderboardRow[];
+  /** What its entrants are called. */
+  words?: EntrantWords;
   nameOf: NameOf;
   onClose: () => void;
   /** Reads the ranking again. */
@@ -457,7 +464,7 @@ export function AdjustmentDrawer({
       if (code === 'idempotency_conflict') keys.current.delete(content);
       // The lists first, then why: the answer may have been lost after core wrote it
       await onDone();
-      const why = adjustmentProblem(err, 'Düzeltme yazılamadı');
+      const why = adjustmentProblem(err, 'Düzeltme yazılamadı', row !== undefined && isTeam(row));
       if (!here()) {
         // The drawer was left before the answer: a toast is the only place for it
         add({
@@ -520,7 +527,7 @@ export function AdjustmentDrawer({
         }}
       >
         {tie ? (
-          <TieList ids={aheadOf} name={name} nameOf={nameOf} />
+          <TieList ids={aheadOf} name={name} nameOf={nameOf} words={words} />
         ) : (
           <>
             <FilterPills
@@ -596,7 +603,17 @@ function Outcome({ row, change }: { row: LeaderboardRow; change: number | null }
 }
 
 /** Whom the winner of a tie gets ahead of, seen before the decision is written. */
-function TieList({ ids, name, nameOf }: { ids: string[]; name: string; nameOf: NameOf }) {
+function TieList({
+  ids,
+  name,
+  nameOf,
+  words,
+}: {
+  ids: string[];
+  name: string;
+  nameOf: NameOf;
+  words: EntrantWords;
+}) {
   if (!ids.length) {
     return (
       <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
@@ -607,9 +624,9 @@ function TieList({ ids, name, nameOf }: { ids: string[]; name: string; nameOf: N
   return (
     <div className="space-y-1">
       <p className="text-foreground text-sm">
-        {name} şu {ids.length} kişinin önüne geçer; puanlar değişmez:
+        {name} şu {ids.length} {words.of} önüne geçer; puanlar değişmez:
       </p>
-      <ul aria-label="Önüne geçeceği kişiler" className="list-disc pl-5 text-sm">
+      <ul aria-label={`Önüne geçeceği ${words.many}`} className="list-disc pl-5 text-sm">
         {ids.map((id) => (
           <li key={id}>{nameOf(id)}</li>
         ))}
@@ -627,6 +644,9 @@ const FIELD_LABELS: Record<string, string> = {
   name: 'ad',
   description: 'açıklama',
   publicResults: 'herkese açık ayarı',
+  entrantMode: 'katılım biçimi',
+  teamMin: 'en az üye',
+  teamMax: 'en çok üye',
 };
 
 /** What a change of the competition was; a kind this panel does not know says no more than that. */
@@ -634,6 +654,7 @@ function eventText(
   { kind, data }: CompetitionEvent,
   nameOf: NameOf,
   seriesNameOf: (id: unknown) => string | undefined,
+  memberNameOf: (ticketId: unknown) => string | undefined,
 ): string {
   switch (kind) {
     case 'created':
@@ -660,8 +681,20 @@ function eventText(
       return `${nameOf(String(data.entrantId))}: ${ENTRANT_CHANGE[String(data.to)] ?? 'durumu değişti'}`;
     case 'published':
       return `Sonuç ilan edildi (sürüm ${String(data.version)})`;
-    case 'name_hidden':
-      return `${nameOf(String(data.entrantId))}: adı ilan edilen sonuçta gizlendi`;
+    case 'member_joined':
+    case 'member_left': {
+      const who = memberNameOf(data.ticketId) ?? 'bir üye';
+      return `${nameOf(String(data.entrantId))}: ${who} ${kind === 'member_joined' ? 'takıma girdi' : 'takımdan çıktı'}`;
+    }
+    case 'entrant_renamed':
+      return `${nameOf(String(data.entrantId))}: takımın adı değişti`;
+    case 'name_hidden': {
+      const team = nameOf(String(data.entrantId));
+      const who = data.ticketId ? memberNameOf(data.ticketId) : undefined;
+      return data.ticketId && !who
+        ? `${team}: bir üyenin adı ilan edilen sonuçta gizlendi`
+        : `${[team, who].filter(Boolean).join(', ')}: adı ilan edilen sonuçta gizlendi`;
+    }
     case 'series_attached':
     case 'series_detached': {
       const series = seriesNameOf(data.seriesId);
@@ -686,6 +719,8 @@ export function CompetitionRecord({
   canRevoke,
   nameOf,
   seriesNameOf = () => undefined,
+  entrants = [],
+  canReadTickets = false,
   onChanged,
 }: {
   competition: Competition;
@@ -696,12 +731,28 @@ export function CompetitionRecord({
   nameOf: NameOf;
   /** The name of a Series the reader may read. */
   seriesNameOf?: (id: unknown) => string | undefined;
+  /** Whose members are named where the history says who joined or left. */
+  entrants?: Entrant[];
+  /** Whether the reader adds entrants, so may read the names of the event's registrations. */
+  canReadTickets?: boolean;
   onChanged: () => Promise<unknown>;
 }) {
   const id = competition.id;
   const adjustments = useAdjustments(id, adjustable !== false, board);
   const loadHistory = useCallback(() => competitionsApi.history(id), [id]);
   const history = useRead<CompetitionEvent[]>(loadHistory, true, competition, board);
+  const members = new Map(
+    entrants.flatMap((one) => one.members.map((who) => [who.ticketId, who.displayName] as const)),
+  );
+  // Who left a team is in none now: their name is on their registration
+  const strangers = history.found?.some(
+    ({ data }) => typeof data.ticketId === 'string' && !members.has(data.ticketId),
+  );
+  const loadPeople = useCallback(() => competitionsApi.candidates(id), [id]);
+  const people = useRead<EntrantCandidate[]>(loadPeople, canReadTickets && strangers === true, id);
+  const memberNameOf = (ticketId: unknown) =>
+    members.get(String(ticketId)) ??
+    people.found?.find((one) => one.ticketId === ticketId)?.displayName;
   const [askRevoke, revokeDialog] = useRevokeAdjustment({
     competitionId: id,
     nameOf,
@@ -757,7 +808,9 @@ export function CompetitionRecord({
               <ul className="divide-border-subtle divide-y">
                 {history.found.map((event) => (
                   <li key={event.id} className="py-2 text-sm break-words">
-                    <p className="text-foreground">{eventText(event, nameOf, seriesNameOf)}</p>
+                    <p className="text-foreground">
+                      {eventText(event, nameOf, seriesNameOf, memberNameOf)}
+                    </p>
                     {typeof event.data.reason === 'string' && event.data.reason ? (
                       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
                         Neden: {event.data.reason}

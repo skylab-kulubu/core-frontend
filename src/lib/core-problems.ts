@@ -247,6 +247,10 @@ const CODE_MESSAGES: Record<string, string> = {
   result_changed: 'Sonuç bu arada değişti; önizlemeyi yenileyip yeniden dene.',
   nothing_to_publish: 'İlan edilecek değişiklik yok.',
   ticket_taken: 'Seçilenlerden biri zaten katılımcı; sayfayı yenileyip yeniden seç.',
+  entrant_mode: 'Yarışmanın katılım biçimi buna izin vermiyor; sayfayı yenile.',
+  entrants_exist: 'Yarışmaya katılımcı eklenmiş; katılım biçimi artık değişmez.',
+  team_name_taken: 'Bu yarışmada aynı adda bir takım var; başka bir ad yaz.',
+  team_import_refused: 'Listede hatalı satırlar var; hiçbir takım eklenmedi.',
   // Series: the standing tables of a Team's Competitions
   series_owner_mismatch:
     'Bu etkinlik serinin ekibinin ya da alt ekiplerinin değil; başka bir seri seç.',
@@ -637,6 +641,16 @@ const COMPETITION_REASONS: Record<string, string> = {
   reason_too_long: 'Neden en çok 1000 karakter olabilir.',
   team_mode_unavailable: 'Takımlı yarışma henüz açılamıyor; bireysel yarışma oluştur.',
   entrant_mode_invalid: 'Katılım biçimi geçersiz; sayfayı yenileyip tekrar dene.',
+  team_size_invalid: 'Üye sayılarını 1 ile 100 arasında yaz; en azı en çoğundan büyük olamaz.',
+  entrant_kind_invalid: 'Katılımcı türü geçersiz; sayfayı yenileyip tekrar dene.',
+  team_name_required: 'Takımın adını yaz.',
+  team_name_too_long: 'Takım adı en çok 100 karakter olabilir.',
+  team_name_invalid: 'Takım adında geçersiz bir karakter var; adı yeniden yaz.',
+  team_empty: 'Takımda en az bir kişi kalmalı. Son üyeyi çıkarmak için önce takımı yarışmadan çek.',
+  entrant_not_team: 'Bu katılımcı takım değil; sayfayı yenile.',
+  ticket_not_member: 'Çıkarılacak kişi artık bu takımda değil; sayfayı yenile.',
+  import_columns_missing:
+    'Listede takım ve e-posta sütunu bulunamadı. İlk satıra "Takım;E-posta" yaz.',
   ticket_list_empty: 'Önce kişi seç.',
   too_many_tickets: 'Tek seferde en çok 500 kişi eklenir; bölerek ekle.',
   ticket_id_required: 'Seçim geçersiz; sayfayı yenileyip kişileri yeniden seç.',
