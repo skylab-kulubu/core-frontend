@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { reloadPage } from '@/lib/reload-page';
 
@@ -13,12 +13,17 @@ const chunk = (path: string) =>
 
 describe('ErrorBoundary', () => {
   let log: jest.SpyInstance;
+  const realFetch = global.fetch;
   beforeEach(() => {
     window.sessionStorage.clear();
+    global.fetch = jest.fn().mockResolvedValue({ ok: true });
     jest.mocked(reloadPage).mockClear();
     log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   });
-  afterEach(() => log.mockRestore());
+  afterEach(() => {
+    global.fetch = realFetch;
+    log.mockRestore();
+  });
 
   const draw = (error: Error) =>
     render(
@@ -27,10 +32,16 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>,
     );
 
-  it('loads a page of an older version again once, then shows the error', () => {
+  it('loads a page of an older version again once, then says the error', async () => {
+    const said = jest.fn();
+    window.addEventListener('frontend-error', said);
     draw(chunk('/_next/static/chunks/0a1b.js')).unmount();
-    expect(reloadPage).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+    expect(said).not.toHaveBeenCalled();
     draw(chunk('/_next/static/chunks/0a1b.js'));
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    window.removeEventListener('frontend-error', said);
     expect(reloadPage).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Beklenmeyen bir hata oluştu')).toBeInTheDocument();
   });

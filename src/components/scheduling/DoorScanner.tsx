@@ -1,9 +1,11 @@
 'use client';
 
 import { Button } from '@skylab-kulubu/skylcn-ui';
-import { X } from 'lucide-react';
+import { RotateCw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { reloadPage } from '@/lib/reload-page';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
+import { isVersionSkew, reloadSafely } from '@/lib/version-skew';
 
 type Detector = { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> };
 type DetectorClass = new (options: { formats: string[] }) => Detector;
@@ -77,6 +79,48 @@ function cameraFailure(error: unknown): string {
   return 'Kamera açılamadı. Kodu elle yaz.';
 }
 
+const RELOAD_HELD = {
+  server: 'Sunucuya ulaşılamadı. Biraz sonra yeniden dene.',
+  work: 'Bekleyen geri alma tamamlanmadı. Sonucuna bakıp yeniden dene.',
+} as const;
+
+/**
+ * The reader's file went with a release after this page was opened. The door never reloads by
+ * itself: the desk keeps the chosen session, what is typed and an entry being written only in the
+ * page (nothing is stored to go on from), so the person picks the moment.
+ */
+function ReloadDoor() {
+  const [busy, setBusy] = useState(false);
+  const [held, setHeld] = useState<string | null>(null);
+  async function reload() {
+    setBusy(true);
+    setHeld(null);
+    const why = await reloadSafely(reloadPage);
+    if (why) setHeld(RELOAD_HELD[why]);
+    setBusy(false);
+  }
+  return (
+    <>
+      <Button
+        type="button"
+        variant="primary"
+        size="lg"
+        className={`${BUTTON_TEXT} w-full`}
+        pending={busy}
+        onClick={() => void reload()}
+      >
+        <RotateCw aria-hidden />
+        Sayfayı yenile
+      </Button>
+      {held ? (
+        <p role="alert" className="text-destructive text-sm">
+          {held}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * The back camera, reading QR codes until closed; each new code goes to `onScan` once. The
  * camera is let go as soon as the panel closes or the page is left.
@@ -90,6 +134,7 @@ export function DoorScanner({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [outdated, setOutdated] = useState(false);
   const scan = useRef(onScan);
   scan.current = onScan;
 
@@ -121,9 +166,9 @@ export function DoorScanner({
       (opened) => {
         if (stopped) opened.close();
         else reader = opened;
-        return true;
+        return null;
       },
-      () => false,
+      (error: unknown) => ({ error }),
     );
 
     navigator.mediaDevices
@@ -138,9 +183,17 @@ export function DoorScanner({
           video.current.srcObject = media;
           await video.current.play().catch(() => undefined);
         }
-        if (!(await loading)) {
+        const missing = await loading;
+        if (missing) {
           media.getTracks().forEach((track) => track.stop());
-          if (!stopped) setFailed('Kod okuyucu yüklenemedi. Kodu elle yaz.');
+          if (stopped) return;
+          const old = isVersionSkew(missing.error);
+          setOutdated(old);
+          setFailed(
+            old
+              ? 'Kod okuyucu yüklenemedi. Sayfayı yenile ya da kodu elle yaz.'
+              : 'Kod okuyucu yüklenemedi. Kodu elle yaz.',
+          );
           return;
         }
         void tick();
@@ -178,6 +231,7 @@ export function DoorScanner({
           {failed}
         </p>
       ) : null}
+      {outdated ? <ReloadDoor /> : null}
       <Button variant="outline" size="lg" className={`${BUTTON_TEXT} w-full`} onClick={onClose}>
         <X aria-hidden />
         Kamerayı kapat

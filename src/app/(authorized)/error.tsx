@@ -16,7 +16,11 @@ export default function AuthorizedError({ error, reset }: { error: Error; reset:
   const router = useRouter();
   useEffect(() => {
     console.error(error);
-    recoverFromVersionSkew(error, reloadPage);
+    let here = true;
+    void recoverFromVersionSkew(error, reloadPage, () => here);
+    return () => {
+      here = false;
+    };
   }, [error]);
   return (
     <RouteErrorState
