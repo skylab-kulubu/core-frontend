@@ -145,6 +145,13 @@ const CODE_MESSAGES: Record<string, string> = {
   skypass_qr_expired: 'SkyPass kodunun süresi dolmuş; karttaki yeni kodu okut.',
   skypass_wallet_code_used: 'Bu SkyPass kodu kullanılmış; bir dakika içinde çıkan yeni kodu okut.',
   audit_unavailable: 'İşlem kaydı açılamadı; hiçbir şey gönderilmedi. Biraz sonra tekrar dene.',
+  // Inviting to a Team by e-mail (core docs/team-invitations.md)
+  invitation_target: 'Bu gruba e-postayla davet gönderilmez; kişiyi Üye ekle ile ekle.',
+  invitation_email: 'Bu adrese davet gönderilmez; kişinin kendi adresini yaz.',
+  invitation_team_full: 'Ekipte bekleyen davet sınırı dolu (50).',
+  invitation_closed: 'Bu davet bitmiş.',
+  invitation_rate: 'Davet sınırı dolu; daha sonra tekrar dene.',
+  invitation_unavailable: 'Davetler şu an okunamıyor. Biraz sonra tekrar dene.',
   // Kapıda kayıt (the door's walk-in): the three fields, a full event, too many at once
   guest_fields_required: 'Ad, soyad ve e-posta gerekli.',
   event_full: 'Kontenjan dolu.',

@@ -25,6 +25,15 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/api/management-memberships', () => ({
   managementMembershipsApi: { list: jest.fn(() => Promise.resolve([])) },
 }));
+// core's switch is off here; the invitations have GroupMembers.invitations.test.tsx
+jest.mock('@/lib/api/team-invitations', () => ({
+  teamInvitationsApi: {
+    list: jest.fn(() => {
+      const { ProblemError: Refusal } = jest.requireActual('@/lib/api/core');
+      return Promise.reject(new Refusal(404, 'Not Found'));
+    }),
+  },
+}));
 
 const SECTIONS = {
   overview: GroupOverview,

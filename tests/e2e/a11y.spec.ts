@@ -160,6 +160,99 @@ test.describe('Erişilebilirlik (axe, WCAG 2.2 AA)', () => {
   }
 });
 
+for (const theme of ['dark', 'light'] as const) {
+  test(`davetler: 375 genişlikte klavyeyle davet (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
+    page,
+    baseURL,
+  }) => {
+    const until = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+    const invitation = (id: string, more: object) => ({
+      id,
+      email: 'a***@std.yildiz.edu.tr',
+      status: 'pending',
+      inviterName: 'Abdurrahman Karahasanoğlu',
+      createdAt: new Date().toISOString(),
+      expiresAt: until,
+      mail: 'sent',
+      canResend: true,
+      ...more,
+    });
+    // The stand-in finds nobody and refuses every write (404)
+    const core = sharedStandIn({
+      '/v1/users/me': {},
+      '/v1/users/me/shell': { products: [] },
+      '/v1/users/me/capabilities': {
+        can: APP_ALL,
+        otherTeams: { can: TEAM_ALL },
+        noOwnerTeam: { can: TEAM_ALL },
+        managedTeams: [],
+      },
+      '/v1/groups/g1': { id: 'g1', name: 'WEBLAB', path: '/UYELER/ARGE/WEBLAB' },
+      '/v1/groups/g1/invitations': [
+        invitation('i1', {}),
+        invitation('i2', { mail: 'not_sent', canResend: false }),
+        invitation('i3', { email: undefined, status: 'accepted' }),
+      ],
+      '/v1/team-audit-records': { items: [], next: null },
+    });
+    await listen(core, PORT);
+    const axe = async (within: string) => {
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(WCAG_22_AA)
+        .include(within)
+        .analyze();
+      return violations.flatMap((v) =>
+        v.nodes.map((node) => `${v.id}: ${node.html.slice(0, 200)}`),
+      );
+    };
+    try {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await prefer(page, theme);
+      await signIn(page, baseURL!, {
+        id: 'aaaaaaaa-0000-4000-8000-000000000001',
+        first: 'Deneme',
+        last: 'Yönetici',
+        groups: ['/ADMIN'],
+      });
+      await page.goto('/groups/g1/members?view=invitations');
+      await expect(page.getByText('Kabul edildi')).toBeVisible();
+      await expect(page.getByText('Posta gönderilemedi')).toBeVisible();
+      await settle(page);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(0);
+      expect(await axe('main')).toEqual([]);
+
+      // Nobody has the address: the picker gives way to the invitation, the address typed there
+      await page.goto('/groups/g1/members');
+      await expect(page.getByText('Davetler')).toBeVisible();
+      const add = page.getByRole('main').getByRole('button', { name: 'Üye ekle' }).last();
+      await add.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByPlaceholder('Ad veya tam e-posta')).toBeFocused();
+      await page.keyboard.type('yeni@example.com');
+      const invite = page.getByRole('dialog').getByRole('button', { name: 'E-postayla davet et' });
+      await invite.focus();
+      await page.keyboard.press('Enter');
+      const field = page.getByRole('textbox', { name: 'E-posta' });
+      await expect(field).toHaveValue('yeni@example.com');
+      await expect(field).toBeFocused();
+      await expect(page.getByPlaceholder('Ad veya tam e-posta')).toHaveCount(0);
+      await expect(field).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+      await settle(page);
+      expect(await axe('[role=dialog]')).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(add).toBeFocused();
+    } finally {
+      await close(core);
+    }
+  });
+}
+
 test('üyeler: 375 genişlikte klavyeyle toplu çıkarma; kalanlar nedeniyle seçili', async ({
   page,
   baseURL,
