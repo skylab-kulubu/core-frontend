@@ -1,5 +1,6 @@
 'use client';
 
+import { useToast } from '@skylab-kulubu/skylcn-ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
@@ -17,6 +18,7 @@ export function InviteDrawer({
   groupId,
   open,
   address,
+  isWaiting,
   onClose,
   onSent,
   finalFocus,
@@ -25,11 +27,14 @@ export function InviteDrawer({
   open: boolean;
   /** The address already typed in the candidate search, else ''. */
   address: string;
+  /** Whether the Team's list already shows this invitation waiting. */
+  isWaiting: (id: string) => boolean;
   onClose: () => void;
   onSent: () => void;
   finalFocus: () => HTMLElement | null;
 }) {
   const notify = useNotify();
+  const { add: toast } = useToast();
   const [email, setEmail] = useState(address);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,12 +55,15 @@ export function InviteDrawer({
     setSending(true);
     setError(null);
     try {
-      await teamInvitationsApi.create(groupId, email.trim());
-      notify.success('Davet gönderildi');
+      const { id } = await teamInvitationsApi.create(groupId, email.trim());
+      if (isWaiting(id)) toast({ title: 'Bu adresin daveti zaten bekliyor.', type: 'info' });
+      else notify.success('Davet gönderildi');
       onClose();
       onSent();
     } catch (err) {
-      setError(invitationProblem(err, 'Davet gönderilemedi'));
+      setError(
+        invitationProblem(err, 'Davet gönderilemedi', 'Bu ekibe şu an davet gönderilemiyor.'),
+      );
     } finally {
       setSending(false);
     }

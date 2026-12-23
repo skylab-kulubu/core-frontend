@@ -91,6 +91,48 @@ describe('E-postayla davet et', () => {
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   });
 
+  it('says an address already invited waits, not that a mail went', async () => {
+    const user = userEvent.setup();
+    list.mockResolvedValue([waiting('a')]);
+    create.mockResolvedValue({ id: 'a', status: 'pending', expiresAt: '2027-01-03T20:59:59Z' });
+    render(<GroupMembers />);
+    await toInvite(user, 'ada@example.com');
+    await user.click(screen.getByRole('button', { name: 'Davet gönder' }));
+    expect(await screen.findByText('Bu adresin daveti zaten bekliyor.')).toBeInTheDocument();
+    expect(screen.queryByText('Davet gönderildi')).not.toBeInTheDocument();
+  });
+
+  it('goes back to the people already chosen', async () => {
+    const user = userEvent.setup();
+    candidates.mockImplementation(async (_group: string, query: string) =>
+      query.startsWith('ada')
+        ? [
+            {
+              id: 'ada',
+              firstName: 'Ada',
+              lastName: 'K',
+              email: 'a***@example.com',
+              alreadyMember: false,
+              warnings: [],
+            },
+          ]
+        : [],
+    );
+    render(<GroupMembers />);
+    await screen.findByText('Davetler');
+    await user.click(screen.getByRole('button', { name: 'Üye ekle' }));
+    const box = screen.getByPlaceholderText('Ad veya tam e-posta');
+    await user.type(box, 'ada');
+    await user.click(await screen.findByRole('checkbox', { name: /Ada K/ }));
+    await user.clear(box);
+    await user.type(box, 'yeni@example.com');
+    await user.click(await screen.findByRole('button', { name: 'E-postayla davet et' }));
+    await screen.findByRole('textbox', { name: 'E-posta' });
+    await user.keyboard('{Escape}');
+    expect(await screen.findByText('1 kişi seçildi')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ada K seçimini kaldır' })).toBeInTheDocument();
+  });
+
   it('offers it when nobody matches a name, with the address still to be typed', async () => {
     const user = userEvent.setup();
     render(<GroupMembers />);
@@ -106,6 +148,7 @@ describe('E-postayla davet et', () => {
     [409, 'invitation_team_full', 'Ekipte bekleyen davet sınırı dolu (50).'],
     [400, 'invitation_target', 'Bu gruba e-postayla davet gönderilmez'],
     [400, 'invitation_email', 'Bu adrese davet gönderilmez'],
+    [404, undefined, 'Bu ekibe şu an davet gönderilemiyor.'],
   ])('says in the form why core refused it (%i %s)', async (status, code, text) => {
     const user = userEvent.setup();
     create.mockRejectedValue(new ProblemError(status, 'x', { code }));
@@ -125,6 +168,14 @@ describe('E-postayla davet et', () => {
     await user.type(screen.getByPlaceholderText('Ad veya tam e-posta'), 'yeni@example.com');
     expect(await screen.findByText(/Kişinin önce my\.yildizskylab\.com/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'E-postayla davet et' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Davetler')).not.toBeInTheDocument();
+  });
+
+  it('offers no invitation on a failure that does not say core takes them', async () => {
+    list.mockRejectedValue(new ProblemError(502, 'Bad Gateway'));
+    render(<GroupMembers />);
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await act(async () => {});
     expect(screen.queryByText('Davetler')).not.toBeInTheDocument();
   });
 
@@ -214,6 +265,32 @@ describe('Davetler', () => {
       }
     }
     expect(revoke.mock.calls).toEqual([['a'], ['b']]);
+  });
+
+  it('finds a whole address behind its mask and keeps it out of the browser’s address', async () => {
+    const user = userEvent.setup();
+    list.mockResolvedValue([waiting('a'), waiting('b'), waiting('c')]);
+    render(<GroupMembers />);
+    await screen.findByText('b***@example.com');
+    await user.type(screen.getByRole('searchbox', { name: 'Davet ara' }), 'Bora@example.com');
+    await waitFor(() => expect(screen.queryByText('a***@example.com')).not.toBeInTheDocument());
+    expect(screen.getByText('b***@example.com')).toBeInTheDocument();
+    expect(window.location.href).not.toMatch(/Bora|%40|@/);
+  });
+
+  it('keeps a refusal in sight when the list is refused too', async () => {
+    const user = userEvent.setup();
+    const forbidden = new ProblemError(403, 'Forbidden', { code: 'forbidden' });
+    list.mockResolvedValueOnce([waiting('a')]).mockRejectedValue(forbidden);
+    resend.mockRejectedValue(forbidden);
+    render(<GroupMembers />);
+    await user.click(await screen.findByRole('button', { name: 'a***@example.com: eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Yeniden gönder' }));
+    const ask = await screen.findByRole('alertdialog');
+    await user.click(within(ask).getByRole('button', { name: 'Yeniden gönder' }));
+    expect(await within(ask).findByRole('alert')).toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('alertdialog')).toBe(ask);
   });
 
   it('offers another try when core cannot read them', async () => {

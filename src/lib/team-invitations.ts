@@ -40,16 +40,23 @@ export function looksLikeAddress(text: string): boolean {
 }
 
 /**
- * Whether core takes no invitation of this Group from the reader: the switch is off (404), it is
- * no Team (400), or they may not change its members, as on a protected Team (403).
+ * Whether a first read that failed is one of core's invitations at all. Anything else may come
+ * from a core whose switch is off (404), a Group that is no Team (400) or one whose members the
+ * reader may not change (403), or say nothing about it (a bare 5xx): no command is drawn on it.
  */
-export function invitationsOff(error: unknown): boolean {
-  return error instanceof ProblemError && [400, 403, 404].includes(error.status);
+export function invitationsOn(error: unknown): boolean {
+  return (
+    error instanceof ProblemError &&
+    error.status >= 500 &&
+    (error.code?.startsWith('invitation_') ?? false)
+  );
 }
 
-/** Why an invitation was not sent, sent again or taken back, in Turkish. */
-export function invitationProblem(error: unknown, fallback: string): string {
-  return teamStructureMessage(error, fallback, {
-    404: 'Davet bulunamadı; listeyi yenile.',
-  });
+/** Why the waiting invitation was not sent again or taken back, in Turkish. */
+export function invitationProblem(
+  error: unknown,
+  fallback: string,
+  notFound = 'Davet bulunamadı; listeyi yenile.',
+): string {
+  return teamStructureMessage(error, fallback, { 404: notFound });
 }

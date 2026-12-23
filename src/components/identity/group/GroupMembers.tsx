@@ -190,7 +190,7 @@ export function GroupMembers() {
   const [selectedMembers, setSelectedMembers] = useState<PickerOption[]>([]);
   const [addingMembers, setAddingMembers] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
-  const [inviting, setInviting] = useState({ open: false, address: '' });
+  const [inviting, setInviting] = useState({ open: false, address: '', back: false });
   const memberSubmit = useRef(false);
   const [addedMembers, setAddedMembers] = useState<{ groupId: string; ids: Set<string> }>({
     groupId: id,
@@ -480,10 +480,20 @@ export function GroupMembers() {
     setMemberOpen(true);
   }
 
-  /** The invitation takes the place of the picker, with the address typed there. */
+  /**
+   * The invitation takes the place of the picker, with the address typed there; the picker comes
+   * back after it when people were already chosen in it.
+   */
   function openInvite(address = '') {
+    setInviting({ open: true, address, back: memberOpen && selectedMembers.length > 0 });
     setMemberOpen(false);
-    setInviting({ open: true, address });
+  }
+
+  function closeInvite() {
+    setInviting((current) => ({ ...current, open: false }));
+    if (!inviting.back) return;
+    setMemberQuery('');
+    setMemberOpen(true);
   }
 
   const typedAddress = looksLikeAddress(memberQuery);
@@ -788,9 +798,16 @@ export function GroupMembers() {
         groupId={id}
         open={inviting.open}
         address={inviting.address}
-        onClose={() => setInviting((current) => ({ ...current, open: false }))}
+        isWaiting={(sent) =>
+          invitations.status === 'ready' &&
+          invitations.rows.some((row) => row.id === sent && row.status === 'pending')
+        }
+        onClose={closeInvite}
         onSent={() => void reloadInvitations()}
-        finalFocus={() => commands.current?.querySelector('button') ?? null}
+        // Back in the picker, focus goes to its search
+        finalFocus={() =>
+          inviting.back ? null : (commands.current?.querySelector('button') ?? null)
+        }
       />
     </div>
   );
