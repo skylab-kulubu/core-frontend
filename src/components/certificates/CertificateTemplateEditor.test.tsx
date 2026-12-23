@@ -11,6 +11,7 @@ import { capabilitiesApi } from '@/lib/api/capabilities';
 import { problemFromResponse, ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
 import { backgroundNaturalSize } from '@/lib/background-size';
+import { openPdf } from '@/lib/open-pdf';
 // The same golden table as certificate-placement.test.ts (core-backend's copy)
 import golden from '@/lib/__fixtures__/background-placement.json';
 
@@ -36,6 +37,11 @@ let mockCurrentUser = {
   roles: [] as string[],
   groups: ['/ADMIN'],
 };
+
+jest.mock('@/lib/open-pdf', () => ({
+  ...jest.requireActual('@/lib/open-pdf'),
+  openPdf: jest.fn(),
+}));
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mockReplace }),
@@ -689,8 +695,8 @@ describe('CertificateTemplateEditor', () => {
       id,
       draftLayout: body.layout,
     }));
-    (certificatesApi.previewTemplate as jest.Mock).mockResolvedValue(new Blob(['%PDF']));
-    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+    const sample = new Blob(['%PDF']);
+    (certificatesApi.previewTemplate as jest.Mock).mockResolvedValue(sample);
     withPdfBackground();
     render(<CertificateTemplateEditor templateId="tpl-pdf" />);
 
@@ -702,7 +708,7 @@ describe('CertificateTemplateEditor', () => {
     expect(screen.queryByText('PDF önizlemesi şu an üretilemiyor.')).toBeNull();
     expect(screen.queryByTitle('PDF arka plan önizlemesi')).toBeNull();
     expect(screen.getByLabelText('Yerleşim')).toHaveValue('fitHeight');
-    open.mockRestore();
+    expect(openPdf).toHaveBeenCalledWith(sample, 'ornek-sertifika-pdf-sablon.pdf');
   });
 
   it('says why core cannot read an encrypted PDF', async () => {

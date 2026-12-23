@@ -42,6 +42,7 @@ import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { matchesQuery, paginateRows } from '@/lib/list-query';
+import { openPdf, samplePdfName } from '@/lib/open-pdf';
 import { pickerMatch } from '@/lib/picker';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import {
@@ -139,6 +140,7 @@ function ticketLabel(ticket: Ticket) {
 
 export function EventCertificatesPanel({
   eventId,
+  eventName,
   ownerTeam,
   attendanceRule,
   attendanceRatio,
@@ -164,6 +166,7 @@ export function EventCertificatesPanel({
   /** "Listeyi indir" beside the attendance list's heading (CertificateListDownload). */
   exportAction?: ReactNode;
   eventId: string;
+  eventName: string;
   ownerTeam: string;
   attendanceRule: string;
   attendanceRatio?: number;
@@ -316,9 +319,7 @@ export function EventCertificatesPanel({
   async function preview() {
     try {
       const blob = await certificatesApi.previewEvent(eventId);
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      openPdf(blob, samplePdfName('sertifika', eventName));
     } catch (cause) {
       setError(coreProblemMessage(cause, 'Önizleme üretilemedi'));
     }
@@ -978,6 +979,7 @@ export function EventCertificatesPanel({
             {templateView ? (
               <EventTemplateRow
                 eventId={eventId}
+                eventName={eventName}
                 view={templateView}
                 canEdit={canEditEvent}
                 canPick={canPick}

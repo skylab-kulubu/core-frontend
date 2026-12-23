@@ -52,6 +52,7 @@ import { type PublicTeam } from '@/lib/api/teams';
 import { ownerTeamsOrSitesList, teamOptionLabels } from '@/lib/team-options';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { publicMediaUrl } from '@/lib/event-media';
+import { openPdf, samplePdfName } from '@/lib/open-pdf';
 import { useAuth } from '@/context/AuthContext';
 import {
   canEditCertificateTemplateForTeam,
@@ -1226,9 +1227,7 @@ export function CertificateTemplateEditor({
     setBusy(true);
     try {
       const blob = await certificatesApi.previewTemplate(id);
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      openPdf(blob, samplePdfName('sertifika', draft.name));
     } catch (cause) {
       setError(coreProblemMessage(cause, 'Önizleme üretilemedi'));
     } finally {

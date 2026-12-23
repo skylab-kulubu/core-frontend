@@ -7,8 +7,14 @@ import {
 } from '@/components/certificates/EventCertificatesPanel';
 import { certificatesApi, type CertificateBatch } from '@/lib/api/certificates';
 import { ProblemError } from '@/lib/api/core';
+import { openPdf } from '@/lib/open-pdf';
 
 const mockPush = jest.fn();
+jest.mock('@/lib/open-pdf', () => ({
+  ...jest.requireActual('@/lib/open-pdf'),
+  openPdf: jest.fn(),
+}));
+
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
 
 jest.mock('@/lib/api/certificates', () => ({
@@ -85,6 +91,7 @@ function renderPanel(canIssue = true) {
   render(
     <EventCertificatesPanel
       eventId="e1"
+      eventName="GeceKodu"
       ownerTeam="GECEKODU"
       attendanceRule="once"
       finalizeOpen
@@ -110,6 +117,7 @@ describe('EventCertificatesPanel finalization', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="once"
         finalizeOpen={finalizeOpen}
@@ -279,6 +287,7 @@ describe('EventCertificatesPanel issued certificates', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="once"
         finalizeOpen
@@ -386,6 +395,7 @@ describe('EventCertificatesPanel issued certificates', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="once"
         finalizeOpen
@@ -441,6 +451,7 @@ describe('EventCertificatesPanel rule card', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="count"
         finalizeOpen
@@ -550,6 +561,7 @@ describe('EventCertificatesPanel attendance list', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="count"
         finalizeOpen={props.finalizeOpen ?? true}
@@ -780,6 +792,7 @@ describe('EventCertificatesPanel certificate mail', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="once"
         finalizeOpen
@@ -911,6 +924,20 @@ describe('EventCertificatesPanel certificate mail', () => {
 });
 
 describe('EventCertificatesPanel without the figures', () => {
+  it('opens the sample from the bar while the template is still being read', async () => {
+    jest.clearAllMocks();
+    const pdf = new Blob(['%PDF']);
+    api.summary.mockResolvedValue(summary(0));
+    api.templates.mockResolvedValue([]);
+    api.listIssued.mockResolvedValue([]);
+    api.listBatches.mockResolvedValue([]);
+    api.eventTemplate.mockReturnValueOnce(new Promise(() => {}));
+    api.previewEvent.mockResolvedValue(pdf);
+    renderPanel();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Örnek PDF' }));
+    await waitFor(() => expect(openPdf).toHaveBeenCalledWith(pdf, 'ornek-sertifika-gecekodu.pdf'));
+  });
+
   it('shows the rule and the template when core refuses the figures (403)', async () => {
     jest.clearAllMocks();
     api.summary.mockRejectedValue(new ProblemError(403, 'Forbidden'));
@@ -919,6 +946,7 @@ describe('EventCertificatesPanel without the figures', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="once"
         finalizeOpen
