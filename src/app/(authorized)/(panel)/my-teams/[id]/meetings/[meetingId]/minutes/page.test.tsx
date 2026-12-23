@@ -500,6 +500,11 @@ describe('a reader', () => {
     expect(sheet).toHaveTextContent('YönetenAda Ateş');
     expect(sheet).toHaveTextContent('Katılımcı3 kişi');
     expect(sheet).toHaveTextContent('KonularCNN ödevi');
+    // One size on the whole sheet, the topics and notes too
+    expect(sheet.querySelector('[class*="text-[13px]"]')).toBeNull();
+    expect(within(sheet).getByRole('heading', { name: 'Konular' }).nextElementSibling).toHaveClass(
+      'text-[11pt]/[1.45]',
+    );
   });
 
   it('is told the minutes are not published', async () => {
