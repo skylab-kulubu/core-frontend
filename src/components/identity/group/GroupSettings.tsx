@@ -37,9 +37,14 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 
-/** What all members may do once the Team's Competitions are theirs too (core docs/competitions.md "Who"). */
-const MEMBERS_MANAGE_COMPETITIONS =
-  'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler, puan girer ve sonucu ilan eder. Arşivleyemez, yarışmacının adını gizleyemez.';
+/**
+ * What all members may do once the Team's Competitions are theirs too (core docs/competitions.md
+ * "Who"); publishing a result only over a core that publishes one.
+ */
+const membersManageCompetitions = (publishes: boolean) =>
+  publishes
+    ? 'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler, puan girer ve sonucu ilan eder. Arşivleyemez, yarışmacının adını gizleyemez.'
+    : 'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler ve puan girer. Arşivleyemez.';
 
 /** What all members may do once the Team's News are theirs to write too (core docs/news-workflow.md "Who"). */
 const MEMBERS_WRITE_NEWS =
@@ -128,6 +133,11 @@ export function GroupSettings() {
   const capabilities = useCapabilities();
   // Haber yazabilenler only while core's News workflow is on: core takes it only then
   const newsOn = capabilities.status === 'ready' && capabilities.data.news?.mode === 'on';
+  // core sends the key, yes or no, once it publishes Competition results
+  const competitionText = membersManageCompetitions(
+    capabilities.status === 'ready' &&
+      'competition.publish' in (capabilities.data.otherTeams?.can ?? {}),
+  );
 
   useEffect(() => {
     setForm(saved);
@@ -207,7 +217,7 @@ export function GroupSettings() {
               ? `${group.name} ekibinin haberlerini tüm üyeler yazsın mı?`
               : `${group.name} ekibinin yarışmalarını tüm üyeler yönetsin mi?`,
         description: [
-          widensCompetition ? MEMBERS_MANAGE_COMPETITIONS : null,
+          widensCompetition ? competitionText : null,
           widensNews ? MEMBERS_WRITE_NEWS : null,
         ]
           .filter(Boolean)
@@ -308,7 +318,7 @@ export function GroupSettings() {
               }
             >
               <Radio value="leaders" label="Liderler ve koordinatörler (varsayılan)" />
-              <Radio value="members" label="Tüm üyeler" description={MEMBERS_MANAGE_COMPETITIONS} />
+              <Radio value="members" label="Tüm üyeler" description={competitionText} />
             </RadioGroup>
           </div>
         </SettingsSection>

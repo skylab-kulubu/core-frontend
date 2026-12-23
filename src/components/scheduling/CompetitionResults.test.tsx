@@ -424,6 +424,8 @@ describe('publishing a competition’s result', () => {
     expect(toggle).toBeChecked();
     await who.click(toggle);
     expect(api.update).toHaveBeenCalledWith('c1', { publicResults: false });
+    // No public page yet: it says the setting is kept, not that anyone sees the result
+    expect(await screen.findByText('Ayar kaydedildi')).toBeInTheDocument();
     await waitFor(() => expect(toggle).not.toBeChecked());
     expect(toggle).toHaveFocus();
     api.update.mockRejectedValue(refused(504));
@@ -460,7 +462,7 @@ describe('publishing a competition’s result', () => {
       show();
       const dialog = await ask(who, 'Ada Lovelace');
       expect(dialog).toHaveTextContent(
-        'Bu kişinin adı bütün sürümlerde kaldırılır, geri alınmaz. Sırası ve puanı durur.',
+        'Ad, ilan edilmiş ve edilecek bütün sonuçlardan kaldırılır; geri alınmaz. Sıralama tablosunda siz görmeye devam edersiniz.',
       );
       expect(within(dialog).getByLabelText('Neden')).toHaveAccessibleDescription(
         'Kişi adı ya da sağlık bilgisi yazma. Neden geçmişte kalır, silinmez.',

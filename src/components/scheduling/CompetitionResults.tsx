@@ -389,7 +389,7 @@ export function CompetitionResults({
     setError(null);
     try {
       onSaved(await competitionsApi.update(id, { publicResults: next }));
-      notify.success(next ? 'Sonuç herkese açıldı' : 'Sonuç herkese kapatıldı');
+      notify.success('Ayar kaydedildi');
     } catch (err) {
       await onStale();
       setError(
@@ -443,7 +443,7 @@ export function CompetitionResults({
             checked={isPublic}
             onChange={(next) => void setPublic(next)}
             label="Herkese açık"
-            hint="Son ilan edilen sonuç herkese açık sayfalarda gösterilebilir."
+            hint="Herkese açık sayfa açılınca son ilan edilen sonuç orada görünür. Yarışmacı kendi sonucunu her durumda görür."
           />
         ) : (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
@@ -490,7 +490,7 @@ export function useHideName({
     confirm({
       title: `${who.displayName}: adı ilan edilen sonuçta gizlensin mi?`,
       description:
-        'Bu kişinin adı bütün sürümlerde kaldırılır, geri alınmaz. Sırası ve puanı durur.',
+        'Ad, ilan edilmiş ve edilecek bütün sonuçlardan kaldırılır; geri alınmaz. Sıralama tablosunda siz görmeye devam edersiniz.',
       content: (
         <div className="space-y-1">
           <label className="block space-y-1">
