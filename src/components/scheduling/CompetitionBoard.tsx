@@ -125,6 +125,7 @@ import {
 } from '@/components/scheduling/CompetitionVerdicts';
 import { useCompetitionSeries, type SeriesEvent } from '@/components/scheduling/CompetitionSeries';
 import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
+import { TableVisibilityBar } from '@/components/scheduling/CompetitionVisibility';
 import { TeamImportDrawer } from '@/components/scheduling/CompetitionTeamImport';
 import {
   EntrantSettingsFields,
@@ -1456,6 +1457,16 @@ export function CompetitionBoard({
                 )}
               >
                 <ObjectCard title="Sıralama">
+                  <TableVisibilityBar
+                    key={`tablo-${current.id}`}
+                    competition={current}
+                    board={board}
+                    onSaved={(next) => {
+                      replaceCompetition(next);
+                      void refresh();
+                    }}
+                    onRefused={refresh}
+                  />
                   {rows.length ? (
                     <DataList
                       // The name takes the room on a phone

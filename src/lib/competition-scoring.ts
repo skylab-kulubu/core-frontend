@@ -5,7 +5,12 @@ import type {
   StageConfig,
   Strategy,
 } from '@/lib/api/competition-questions';
-import { formatPoints, type CompetitionEvent } from '@/lib/api/competitions';
+import {
+  VISIBILITY_LABELS,
+  formatPoints,
+  type CompetitionEvent,
+  type TableVisibility,
+} from '@/lib/api/competitions';
 
 /** A moment of a competition: "23 Ara 14:05". */
 export const when = (iso: string, seconds = false) =>
@@ -83,14 +88,15 @@ function configLines(strategy: Strategy | undefined, from: StageConfig, to: Stag
   return lines.length ? lines : general;
 }
 
-/** The field names of a change of the scoring, which `scoringLines` says. */
+/** The field names of a change of the Stage, which `scoringLines` says. */
 export const isScoringField = (field: string) =>
-  ['strategy', 'config', 'startsAt', 'endsAt', 'items'].includes(field) ||
+  ['strategy', 'config', 'startsAt', 'endsAt', 'visibility', 'freezeAt', 'items'].includes(field) ||
   field.startsWith('items.');
 
 /**
- * A change of how a competition is scored, one line each, from the lifecycle record's `fields`
- * and `changes`: "D sorusu: puan 100 → 1000". What has no value there is named alone.
+ * A change of how a competition is scored, or of who sees its table, one line each, from the
+ * lifecycle record's `fields` and `changes`: "D sorusu: puan 100 → 1000". What has no value there
+ * is named alone.
  */
 export function scoringLines(
   data: CompetitionEvent['data'],
@@ -104,6 +110,7 @@ export function scoringLines(
   const who = question ? `${question.key} sorusu` : 'Bir soru';
   const strategyOf = (key: unknown) => strategies.find((one) => one.key === key);
   const moment = (value: unknown) => (typeof value === 'string' ? when(value) : 'yok');
+  const seenBy = (value: unknown) => VISIBILITY_LABELS[value as TableVisibility] ?? 'bilinmiyor';
   const strategy = changes.get('strategy');
   return fields.filter(isScoringField).flatMap((field) => {
     const { from, to } = changes.get(field) ?? { from: undefined, to: undefined };
@@ -149,6 +156,10 @@ export function scoringLines(
         return [`Başlangıç: ${moment(from)} → ${moment(to)}`];
       case 'endsAt':
         return [`Bitiş: ${moment(from)} → ${moment(to)}`];
+      case 'visibility':
+        return [`Tabloyu gören: ${seenBy(from)} → ${seenBy(to)}`];
+      case 'freezeAt':
+        return [`Tablonun donma anı: ${moment(from)} → ${moment(to)}`];
       default:
         return ITEM_CHANGES[field] ? [`${who}: ${ITEM_CHANGES[field]}`] : [];
     }

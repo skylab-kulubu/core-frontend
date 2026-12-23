@@ -35,9 +35,16 @@ type DrawerProps = {
   className?: string;
 };
 
-/** A side panel from the right with a title; skylcn-ui's Drawer, swiped or Esc to close. */
 const FIELD = 'input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
+/** Where a panel with a form starts: its first field; of choices, the one that is made. */
+function firstField(body: HTMLElement | null) {
+  const field = body?.querySelector<HTMLInputElement>(FIELD);
+  if (field?.type !== 'radio') return field;
+  return body?.querySelector<HTMLElement>(`input[name="${field.name}"]:checked`) ?? field;
+}
+
+/** A side panel from the right with a title; skylcn-ui's Drawer, swiped or Esc to close. */
 export function Drawer({
   open,
   onClose,
@@ -65,10 +72,9 @@ export function Drawer({
   }
   return (
     <Panel open={open} onOpenChange={(next) => (next ? undefined : requestClose())}>
-      {/* A panel with a form starts in its first field, as before */}
       <DrawerContent
         className={className}
-        initialFocus={() => body.current?.querySelector<HTMLElement>(FIELD) ?? true}
+        initialFocus={() => firstField(body.current) ?? true}
         finalFocus={finalFocus ? () => finalFocus() ?? true : undefined}
       >
         <DrawerHeader className={actions ? 'flex-row items-center gap-2' : undefined}>

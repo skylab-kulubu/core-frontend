@@ -1,0 +1,409 @@
+'use client';
+
+import { Button, Notice, buttonVariants, cn } from '@skylab-kulubu/skylcn-ui';
+import { Copy, ExternalLink } from 'lucide-react';
+import { useId, useState, type FormEvent } from 'react';
+import { Drawer } from '@/components/chrome/Drawer';
+import { SaveButton } from '@/components/chrome/SaveButton';
+import { StatusChip } from '@/components/chrome/StatusChip';
+import { DatePicker } from '@/components/forms/DatePicker';
+import {
+  REASON_REQUIRED,
+  ReasonField,
+  scoringProblem,
+  unanswered,
+  useDrawerSave,
+} from '@/components/scheduling/CompetitionScoring';
+import { questionsApi, stageOf, type Stage } from '@/lib/api/competition-questions';
+import {
+  VISIBILITY_LABELS,
+  type Competition,
+  type Leaderboard,
+  type TableView,
+  type TableVisibility,
+} from '@/lib/api/competitions';
+import { ProblemError } from '@/lib/api/core';
+import { when } from '@/lib/competition-scoring';
+import { publicTableHref, tableStanding } from '@/lib/competition-table';
+import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
+import { useConfirm } from '@/lib/ui/use-confirm';
+import { useNotify } from '@/lib/ui/use-notify';
+import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+
+const HINTS: Record<TableVisibility, string> = {
+  hidden: 'Yalnız düzenleyenler görür.',
+  live: 'Yazılan puan hemen görünür.',
+  frozen: 'O andan sonra yazılanlar ilana kadar görünmez.',
+  participants: 'Hesabıyla giriş yapan yarışmacı canlı görür.',
+};
+const VISIBILITIES = Object.keys(VISIBILITY_LABELS) as TableVisibility[];
+
+type Choice = { visibility: TableVisibility; freezeAt: string };
+
+/** What the Stage has now, its moment as the date field writes it. */
+const choiceOf = ({ visibility = 'hidden', freezeAt }: Stage): Choice => ({
+  visibility,
+  freezeAt: toDatetimeLocal(freezeAt),
+});
+
+const sameChoice = (a: Choice, b: Choice) =>
+  a.visibility === b.visibility && (a.visibility !== 'frozen' || a.freezeAt === b.freezeAt);
+
+/** "Herkes, bir ana kadar (23 Ara 17:30)". */
+const choiceText = ({ visibility, freezeAt }: Choice) =>
+  `${VISIBILITY_LABELS[visibility]}${visibility === 'frozen' && freezeAt ? ` (${when(freezeAt)})` : ''}`;
+
+/** When the table may freeze: within the contest's time, where it has one. */
+function freezeWindow({ startsAt, endsAt }: Stage): string | null {
+  if (startsAt && endsAt) return `${when(startsAt)} ile ${when(endsAt)} arasında olmalı.`;
+  if (startsAt) return `${when(startsAt)} ya da sonrası olmalı.`;
+  return endsAt ? `${when(endsAt)} ya da öncesi olmalı.` : null;
+}
+
+const outsideWindow = ({ startsAt, endsAt }: Stage, freezeAt: string) => {
+  const at = Date.parse(freezeAt);
+  return (
+    (startsAt !== undefined && at < Date.parse(startsAt)) ||
+    (endsAt !== undefined && at > Date.parse(endsAt))
+  );
+};
+
+/** Whether the change shows what a freeze that has passed keeps back. */
+function reveals({ status, latestResult }: Competition, from: Choice, to: Choice): boolean {
+  if (from.visibility !== 'frozen' || Date.parse(from.freezeAt) > Date.now()) return false;
+  if ((status !== 'running' && status !== 'closed') || latestResult) return false;
+  return to.visibility === 'frozen'
+    ? Date.parse(to.freezeAt) > Date.parse(from.freezeAt)
+    : to.visibility !== 'hidden';
+}
+
+function why(err: unknown): string {
+  if (unanswered(err)) return 'Yanıt gelmedi; ayar değişmiş olabilir. Yeniden kaydedebilirsin.';
+  if (err instanceof ProblemError) {
+    if (err.code === 'competition_status') return 'Yarışma iptal edilmiş; bu ayar değişmez.';
+    if (err.code === 'stage_changed')
+      return 'Yarışmanın ayarları bu arada değişti. Güncel hâline bakıp yeniden kaydet.';
+  }
+  return scoringProblem(err, 'Ayar kaydedilemedi');
+}
+
+/** Who sees the table until the result is published, and when it stops moving for them. */
+function VisibilityDrawer({
+  competition,
+  stage,
+  open,
+  onClose,
+  onSaved,
+  onRefused,
+}: {
+  competition: Competition;
+  stage: Stage;
+  open: boolean;
+  onClose: () => void;
+  onSaved: (competition: Competition) => void;
+  /** Reads the competition again: it changed under the drawer, or may have. */
+  onRefused: () => Promise<unknown>;
+}) {
+  const notify = useNotify();
+  const [confirm, confirmDialog] = useConfirm();
+  const group = useId();
+  const saved = choiceOf(stage);
+  const [draft, setDraft] = useState(saved);
+  // What the draft was made on
+  const [base, setBase] = useState(saved);
+  // Somebody else has saved another choice since: said beside the one made here
+  const [clash, setClash] = useState(false);
+  const [reason, setReason] = useState('');
+  // core wants a reason this page did not know of yet
+  const [asked, setAsked] = useState(false);
+  const [was, setWas] = useState(false);
+  if (open !== was) {
+    setWas(open);
+    if (open) {
+      setDraft(saved);
+      setBase(saved);
+      setClash(false);
+      setReason('');
+      setAsked(false);
+    }
+  } else if (open && !sameChoice(base, saved)) {
+    if (sameChoice(draft, base)) setDraft(saved);
+    else setClash(true);
+    setBase(saved);
+  }
+  const { saving, error, setError, save } = useDrawerSave(open);
+  const dirty = !sameChoice(draft, saved);
+  const asks = asked || competition.status === 'running' || competition.status === 'closed';
+  const freezes = draft.visibility === 'frozen';
+  const limits = freezeWindow(stage);
+
+  async function write() {
+    const done = await save(
+      async () => {
+        try {
+          onSaved(
+            await questionsApi.updateStage(competition.id, stage.id, {
+              visibility: draft.visibility,
+              ...(freezes
+                ? {
+                    // The field has no seconds: a moment left as it was goes back whole
+                    freezeAt:
+                      draft.freezeAt === saved.freezeAt
+                        ? stage.freezeAt
+                        : toRfc3339(draft.freezeAt),
+                  }
+                : {}),
+              basedOn: stage.updatedAt,
+              ...(reason.trim() ? { reason: reason.trim() } : {}),
+            }),
+          );
+        } catch (err) {
+          if (err instanceof ProblemError && err.code === 'reason_required') setAsked(true);
+          await onRefused();
+          throw err;
+        }
+        notify.success('Tablo ayarı kaydedildi');
+      },
+      { failed: `${competition.name}: tablo ayarı kaydedilemedi`, why },
+    );
+    if (done) onClose();
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    if (!dirty) {
+      onClose();
+      return;
+    }
+    if (freezes && !draft.freezeAt) {
+      setError('Donma anını yaz.');
+      return;
+    }
+    if (freezes && draft.freezeAt !== saved.freezeAt && outsideWindow(stage, draft.freezeAt)) {
+      setError(`Donma anı ${limits}`);
+      return;
+    }
+    if (asks && !reason.trim()) {
+      setError(REASON_REQUIRED);
+      return;
+    }
+    if (!reveals(competition, saved, draft)) {
+      void write();
+      return;
+    }
+    confirm({
+      title: 'Saklanan puanlar gösterilsin mi?',
+      description: `${when(saved.freezeAt)} anından sonra yazılanlar da görünür. Gören gördüğüyle kalır; geri alınamaz.`,
+      actionLabel: 'Göster',
+      // The answer is the drawer's to say: a refusal shows there what has changed
+      onConfirm: () => void write(),
+    });
+  }
+
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title="Tabloyu kim görür"
+      dirty={!saving && (dirty || Boolean(reason.trim()))}
+    >
+      <form className="space-y-4" noValidate onSubmit={submit}>
+        <fieldset disabled={saving} aria-describedby={clash && dirty ? `${group}-now` : undefined}>
+          <legend className="text-secondary-foreground mb-2 text-[13px]/5 font-medium">
+            Sonuç ilan edilene kadar
+          </legend>
+          <div className="border-border-subtle divide-border-subtle divide-y rounded-lg border">
+            {VISIBILITIES.map((value) => (
+              <label
+                key={value}
+                className="hover:bg-accent flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2"
+              >
+                <input
+                  type="radio"
+                  name={group}
+                  className="accent-skylab-400 size-4 shrink-0"
+                  checked={draft.visibility === value}
+                  onChange={() => {
+                    setDraft((typed) => ({ ...typed, visibility: value }));
+                    setError(null);
+                  }}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="text-foreground block text-sm">{VISIBILITY_LABELS[value]}</span>
+                  <span className={cn('text-subtle-foreground block', TEXT_SECONDARY)}>
+                    {HINTS[value]}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {clash && dirty ? (
+            <p id={`${group}-now`} className={cn('text-secondary-foreground mt-2', TEXT_SECONDARY)}>
+              Şimdi kayıtlı: {choiceText(saved)}
+            </p>
+          ) : null}
+        </fieldset>
+        {freezes ? (
+          <div className="space-y-1">
+            <DatePicker
+              label="Donma anı"
+              value={draft.freezeAt}
+              min={toDatetimeLocal(stage.startsAt).slice(0, 10) || undefined}
+              max={toDatetimeLocal(stage.endsAt).slice(0, 10) || undefined}
+              aria-describedby={limits ? `${group}-limits` : undefined}
+              onChange={(freezeAt) => setDraft((typed) => ({ ...typed, freezeAt }))}
+            />
+            {limits ? (
+              <p id={`${group}-limits`} className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                {limits}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {competition.publicResults === false &&
+        (draft.visibility === 'live' || draft.visibility === 'frozen') ? (
+          <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+            &quot;Herkese açık&quot; kapalı; açılana kadar tabloyu kimse görmez.
+          </p>
+        ) : null}
+        {asks && dirty ? <ReasonField value={reason} onChange={setReason} /> : null}
+        {error ? (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        ) : null}
+        {/* The keyboard comes back to it from the question, and stays while it waits */}
+        <SaveButton focusableWhenDisabled disabled={saving}>
+          {saving ? 'Kaydediliyor…' : 'Kaydet'}
+        </SaveButton>
+      </form>
+      {confirmDialog}
+    </Drawer>
+  );
+}
+
+/** Where the table anyone may see is: to send, and to put on a screen in place of this one. */
+function PublicPage({ href }: { href: string }) {
+  const notify = useNotify();
+  const [failed, setFailed] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(href);
+      setFailed(false);
+      notify.success('Bağlantı kopyalandı');
+    } catch {
+      setFailed(true);
+    }
+  };
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Button className={BUTTON_TEXT} size="sm" variant="outline" onClick={() => void copy()}>
+          <Copy aria-hidden />
+          Bağlantıyı kopyala
+        </Button>
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), BUTTON_TEXT)}
+        >
+          <ExternalLink aria-hidden />
+          Herkese açık sayfa
+        </a>
+      </div>
+      {failed ? (
+        <p role="alert" className="text-destructive text-sm break-all">
+          Bağlantı kopyalanamadı; seçip kopyala: {href}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+const PROJECT_PAGE = 'Ekrana yansıtmak için herkese açık sayfayı aç.';
+
+/**
+ * What of the organizers' own table others do not see. While the table outside is live it is only
+ * who has no score yet and the hidden names; else it may be the result itself.
+ */
+function AheadNote({ view, page }: { view: TableView; page: boolean }) {
+  if (view.state === 'live')
+    return (
+      <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+        {page
+          ? `Puansız kişiler ve gizli adlar yalnız burada görünür. ${PROJECT_PAGE}`
+          : 'Bu tabloyu yarışmayanlara gösterme.'}
+      </p>
+    );
+  return (
+    <Notice tone="warning" title="Bu tabloyu başkalarına gösterme">
+      {view.state === 'hidden'
+        ? 'Dışarıda tablo görünmüyor.'
+        : 'Dışarıda görünmeyen puan ve adlar burada görünür.'}
+      {page ? ` ${PROJECT_PAGE}` : ''}
+    </Notice>
+  );
+}
+
+/**
+ * Above the ranking: what of it is seen outside the panel, and by whom; the public page's address;
+ * and, for whoever may publish, the choice. Nothing over a core that shows no table before the
+ * result is published.
+ */
+export function TableVisibilityBar({
+  competition,
+  board,
+  onSaved,
+  onRefused,
+}: {
+  competition: Competition;
+  board: Leaderboard | null;
+  onSaved: (competition: Competition) => void;
+  onRefused: () => Promise<unknown>;
+}) {
+  const [open, setOpen] = useState(false);
+  const stage = stageOf(competition);
+  const view = board?.public;
+  const standing = view ? tableStanding(competition, view) : null;
+  if (!stage?.visibility || !view || !standing) return null;
+  const href =
+    view.audience === 'everyone' && competition.slug ? publicTableHref(competition.slug) : null;
+  const chooses = competition.can?.publish === true && competition.status !== 'cancelled';
+  return (
+    <section aria-label="Tablo dışarıda" className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <StatusChip kind={standing.kind} label={standing.label} />
+        <p className={cn('text-secondary-foreground min-w-0 flex-1 basis-40', TEXT_SECONDARY)}>
+          {standing.text}
+        </p>
+        {chooses ? (
+          <Button
+            className={BUTTON_TEXT}
+            size="sm"
+            variant="outline"
+            aria-label="Değiştir: tabloyu kim görür"
+            onClick={() => setOpen(true)}
+          >
+            Değiştir
+          </Button>
+        ) : null}
+      </div>
+      {href ? <PublicPage href={href} /> : null}
+      {board?.aheadOfPublic && board.rows.length ? (
+        <AheadNote view={view} page={href !== null} />
+      ) : null}
+      {chooses ? (
+        <VisibilityDrawer
+          competition={competition}
+          stage={stage}
+          open={open}
+          onClose={() => setOpen(false)}
+          onSaved={onSaved}
+          onRefused={onRefused}
+        />
+      ) : null}
+    </section>
+  );
+}
