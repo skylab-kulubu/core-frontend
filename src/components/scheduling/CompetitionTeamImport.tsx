@@ -78,6 +78,15 @@ export function TeamImportDrawer({
     };
   }, [open]);
 
+  // Back from the preview, whose buttons are gone: the keyboard goes on in the list
+  const entry = useRef<HTMLDivElement>(null);
+  const returning = useRef(false);
+  useEffect(() => {
+    if (found || !returning.current) return;
+    returning.current = false;
+    entry.current?.querySelector<HTMLElement>('textarea, input')?.focus();
+  }, [found]);
+
   async function pick(file: File | undefined) {
     setError(null);
     setText('');
@@ -174,6 +183,7 @@ export function TeamImportDrawer({
               variant="outline"
               disabled={pending}
               onClick={() => {
+                returning.current = true;
                 setError(null);
                 setFound(null);
               }}
@@ -226,7 +236,7 @@ export function TeamImportDrawer({
             <Radio value="paste" label="Yapıştır" />
             <Radio value="file" label="CSV dosyası" />
           </RadioGroup>
-          <div className="space-y-1">
+          <div ref={entry} className="space-y-1">
             {source === 'paste' ? (
               <label className="block space-y-1">
                 <FieldLabel>Liste</FieldLabel>

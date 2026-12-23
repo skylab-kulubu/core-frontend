@@ -21,6 +21,10 @@ jest.mock('@/lib/api/capabilities', () => ({
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', groups: [] } }) }));
 jest.mock('@/lib/api/series', () => ({ seriesApi: { list: () => Promise.resolve([]) } }));
 jest.mock('@/lib/qr-png', () => ({ saveBlob: jest.fn() }));
+jest.mock('@/lib/attendee-import', () => ({
+  ...jest.requireActual('@/lib/attendee-import'),
+  decodeImportFile: () => 'Takım;E-posta',
+}));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: {
@@ -327,7 +331,7 @@ describe('the teams of a competition', () => {
     const { user, drawer } = await openTeam();
     // Those in a team already are not to pick; the door's filter is off, a team comes before it
     expect(within(drawer).getAllByRole('checkbox')).toHaveLength(3);
-    expect(save(drawer)).toBeDisabled();
+    expect(save(drawer)).toHaveAttribute('aria-disabled', 'true');
     await user.type(within(drawer).getByLabelText('Takım adı'), ' Aslanlar  Ekibi ');
     await user.click(save(drawer));
     expect(within(drawer).getByRole('alert')).toHaveTextContent('Takıma en az bir kişi ekle.');
@@ -422,7 +426,7 @@ describe('the teams of a competition', () => {
     const { user, drawer } = await editTeam('Kediler');
     const name = within(drawer).getByLabelText('Takım adı');
     expect(name).toHaveValue('Kediler');
-    expect(save(drawer)).toBeDisabled();
+    expect(save(drawer)).toHaveAttribute('aria-disabled', 'true');
     await user.clear(name);
     await user.type(name, 'Van Kedileri');
     await user.click(within(drawer).getByRole('button', { name: 'Grace Hopper: çıkar' }));
@@ -473,7 +477,7 @@ describe('the teams of a competition', () => {
     await user.click(save(drawer));
     expect(await within(drawer).findByRole('alert')).toHaveTextContent(message);
     await waitFor(() => expect(within(drawer).queryByText('Grace Hopper')).not.toBeInTheDocument());
-    expect(save(drawer)).toBeDisabled();
+    expect(save(drawer)).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('corrects only the name once closed, of a team that is out too', async () => {
@@ -565,6 +569,7 @@ describe('teams of a list', () => {
     expect(within(drawer).queryByRole('button', { name: /ekle$/ })).not.toBeInTheDocument();
     await user.click(within(drawer).getByRole('button', { name: 'Listeye dön' }));
     expect(within(drawer).getByLabelText('Liste')).toHaveValue(LIST);
+    expect(within(drawer).getByLabelText('Liste')).toHaveFocus();
   });
 
   it('writes the list it previewed, and says which team is not of the size', async () => {
@@ -616,8 +621,8 @@ describe('teams of a list', () => {
     const { user, drawer } = await open();
     await user.click(within(drawer).getByRole('radio', { name: 'CSV dosyası' }));
     const file = new File([LIST], 'takimlar.csv', { type: 'text/csv' });
-    // jsdom's File reads no bytes
-    file.arrayBuffer = async () => new TextEncoder().encode(LIST).buffer as ArrayBuffer;
+    // jsdom reads and decodes no bytes; attendee-import.test.ts does
+    file.arrayBuffer = async () => new ArrayBuffer(0);
     await user.upload(
       within(drawer).getByLabelText('CSV dosyası', { selector: 'input[type=file]' }),
       file,
@@ -627,6 +632,7 @@ describe('teams of a list', () => {
     expect(await within(drawer).findByRole('alert')).toHaveTextContent(
       'Listede takım ve e-posta sütunu bulunamadı. İlk satıra "Takım;E-posta" yaz.',
     );
+    expect(api.importTeams).toHaveBeenCalledWith('c1', 'Takım;E-posta', { dryRun: true });
     expect(drawer).toHaveTextContent('takimlar.csv okundu.');
   });
 });
