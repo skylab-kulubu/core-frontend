@@ -415,3 +415,57 @@ describe('Haberler ve duyurular', () => {
     ]);
   });
 });
+
+describe('Katılma talepleri', () => {
+  const waits = (user: UserDto, context: SidebarNavigationContext) =>
+    buildSidebarNavigation(user, context)[0]?.links.find(
+      (link) => link.href === '/my-teams/requests',
+    );
+
+  it('shows only while core’s access requests are on, with how many wait', () => {
+    const yk = person(['/UYELER/YK']);
+    expect(waits(yk, CORE_PRIVILEGED)).toBeUndefined();
+    expect(waits(yk, { accessRequestsVisible: true, accessRequestsWaiting: 3 })).toEqual({
+      href: '/my-teams/requests',
+      label: 'Katılma talepleri',
+      waiting: 3,
+    });
+    expect(waits(yk, { accessRequestsVisible: true, accessRequestsWaiting: 0 })).toEqual({
+      href: '/my-teams/requests',
+      label: 'Katılma talepleri',
+    });
+  });
+
+  it('comes right after Ekibim for a Leader, and Ctrl+K finds it', () => {
+    const leader = person(['/UYELER/ARGE/WEBLAB/LIDERLER']);
+    const context = { managedTeamsVisible: true, accessRequestsVisible: true };
+    const labels = filterSidebarNavForUser(leader, context).map((link) => link.label);
+    expect(labels.indexOf('Katılma talepleri')).toBe(labels.indexOf('Ekibim') + 1);
+    expect(searchPages(leader, context).map((page) => page.href)).toContain('/my-teams/requests');
+  });
+});
+
+describe('Erişim gözden geçirme', () => {
+  const context = { accessReviewsVisible: true, accessReviewsWaiting: 4 };
+  const link = { href: '/access-reviews', label: 'Erişim gözden geçirme', waiting: 4 };
+  const section = (user: UserDto, id: string) =>
+    buildSidebarNavigation(user, { ...context, managementTermsVisible: true }).find(
+      (row) => row.id === id,
+    )?.links ?? [];
+
+  it('stands beside Dönem devri for YK, and in the day’s work of a Leader', () => {
+    const yk = section(person(['/UYELER/YK']), 'club');
+    expect(yk).toContainEqual(link);
+    expect(yk.findIndex((row) => row.href === link.href)).toBe(
+      yk.findIndex((row) => row.href === '/management-memberships') + 1,
+    );
+    const leader = person(['/UYELER/ARGE/WEBLAB/LIDERLER']);
+    expect(section(leader, 'daily')).toContainEqual(link);
+    expect(section(leader, 'club')).toEqual([]);
+  });
+
+  it('is not there while core’s reviews are off', () => {
+    const hrefs = filterSidebarNavForUser(person(['/UYELER/YK']), CORE_PRIVILEGED);
+    expect(hrefs.map((row) => row.href)).not.toContain('/access-reviews');
+  });
+});

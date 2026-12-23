@@ -1,4 +1,4 @@
-import { parsePoints } from '@/lib/api/competitions';
+import { parsePoints, pointsProblem, pointsText } from '@/lib/api/competitions';
 import type { Series, SeriesAggregation, SeriesPeriod, SeriesTieRule } from '@/lib/api/series';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
 
@@ -91,17 +91,24 @@ export const periodRange = ({ startsOn, endsOn }: Pick<SeriesPeriod, 'startsOn' 
 export const currentPeriod = (periods: readonly SeriesPeriod[], now: Date) =>
   periods.filter((period) => period.startsOn <= TODAY.format(now)).at(-1);
 
-/** Points as typed in one box, blanks between them: "30 50 60"; null when one is no number. */
+const pointTexts = (raw: string) => raw.split(/[;\s]+|,\s+/).filter(Boolean);
+
+/**
+ * Points as typed in one box, blanks between them: "30 50 60"; null when one is not taken
+ * (`pointListProblem`).
+ */
 export function parsePointList(raw: string): number[] | null {
-  const points = raw
-    .split(/[;\s]+|,\s+/)
-    .filter(Boolean)
-    .map(parsePoints);
+  const points = pointTexts(raw).map(parsePoints);
   return points.some((value) => value === null) ? null : (points as number[]);
 }
 
-export const pointListText = (points: readonly number[]) =>
-  points.map((value) => String(value).replace('.', ',')).join(' ');
+/** Which of the points typed is not taken, and how to write it; null when all are. */
+export function pointListProblem(raw: string): string | null {
+  const wrong = pointTexts(raw).find((text) => parsePoints(text) === null);
+  return wrong === undefined ? null : `"${wrong}": ${pointsProblem(wrong)}`;
+}
+
+export const pointListText = (points: readonly number[]) => points.map(pointsText).join(' ');
 
 /** A period being edited: without a `slug` until core has written it. */
 export type PeriodRow = {

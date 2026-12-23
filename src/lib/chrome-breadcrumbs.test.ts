@@ -77,6 +77,19 @@ describe('chromeCrumbs', () => {
     ]);
   });
 
+  it('names the access requests under Ekibim', () => {
+    expect(chromeCrumbs('/my-teams/requests').map((crumb) => crumb.label)).toEqual([
+      'Ekibim',
+      'Katılma talepleri',
+    ]);
+  });
+
+  it('names the access reviews', () => {
+    expect(chromeCrumbs('/access-reviews').map((crumb) => crumb.label)).toEqual([
+      'Erişim gözden geçirme',
+    ]);
+  });
+
   it('labels the certificate pages in Turkish', () => {
     expect(chromeCrumbs('/certificates/templates')).toEqual([
       { href: '/certificates', label: 'Sertifikalar' },

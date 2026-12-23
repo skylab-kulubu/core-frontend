@@ -338,12 +338,11 @@ test.describe('Roller', () => {
     page,
     baseURL,
   }) => {
-    await open(page, baseURL!, 'door', '/dashboard');
+    // Not from Özet: it sends whoever has one door to that door's page, which has no menu
+    await open(page, baseURL!, 'door', `/events/${OTHER.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: OTHER.name })).toBeVisible();
     // Kapı comes with core's door list
     await expect(sidebar(page).getByRole('link')).toHaveText(['Kapı']);
-
-    await page.goto(`/events/${OTHER.id}`);
-    await expect(page.getByRole('heading', { level: 1, name: OTHER.name })).toBeVisible();
     expect(await eventTabs(page)).toEqual(['Genel bakış', 'Program', 'Kapı']);
   });
 });

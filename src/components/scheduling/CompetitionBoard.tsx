@@ -13,6 +13,7 @@ import {
   Archive,
   ArchiveRestore,
   Ban,
+  Copy,
   History,
   Layers,
   ListOrdered,
@@ -47,6 +48,8 @@ import {
   formatPoints,
   keepsResults,
   parsePoints,
+  pointsProblem,
+  pointsText,
   publishable,
   rawScoreOf,
   takesEntrants,
@@ -58,6 +61,7 @@ import {
   type Leaderboard,
   type LeaderboardRow,
 } from '@/lib/api/competitions';
+import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   AdjustmentDrawer,
@@ -163,15 +167,16 @@ function ScoreCell({
   onSave: (row: LeaderboardRow, points: number, revert: () => void) => Promise<void>;
 }) {
   const raw = rawScoreOf(row);
-  const saved = raw === null ? '' : String(raw);
+  const saved = pointsText(raw);
   const noteId = useId();
+  const problemId = useId();
   const [draft, setDraft] = useState(saved);
-  const [bad, setBad] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   // Enter and then leaving the cell is one write, not two: the second waits for none
   const saving = useRef(false);
   useEffect(() => {
-    setDraft(raw === null ? '' : String(raw));
-    setBad(false);
+    setDraft(pointsText(raw));
+    setProblem(null);
   }, [raw]);
   if (!editable) {
     return (
@@ -185,16 +190,21 @@ function ScoreCell({
   }
   const commit = () => {
     if (saving.current) return;
-    if (!draft.trim() || draft.trim() === saved) {
-      setBad(false);
+    if (!draft.trim()) {
+      setProblem(null);
       return;
     }
     const points = parsePoints(draft);
     if (points === null) {
-      setBad(true);
+      setProblem(pointsProblem(draft));
       return;
     }
-    setBad(false);
+    setProblem(null);
+    // The same score typed another way ("40.5", "40,50") is no correction
+    if (points === raw) {
+      setDraft(saved);
+      return;
+    }
     saving.current = true;
     void onSave(row, points, () => setDraft(saved)).finally(() => {
       saving.current = false;
@@ -205,8 +215,12 @@ function ScoreCell({
       <Field
         inputMode="decimal"
         aria-label={`${row.displayName}: puan`}
-        aria-invalid={bad}
-        aria-describedby={row.adjustments === undefined ? undefined : noteId}
+        aria-invalid={problem !== null}
+        aria-describedby={
+          [problem === null ? null : problemId, row.adjustments === undefined ? null : noteId]
+            .filter(Boolean)
+            .join(' ') || undefined
+        }
         list={presets}
         value={draft}
         placeholder="Puan"
@@ -220,6 +234,15 @@ function ScoreCell({
         }}
         className="h-9 w-24 text-right tabular-nums"
       />
+      {problem === null ? null : (
+        <span
+          id={problemId}
+          role="alert"
+          className="text-destructive text-right text-xs/4 whitespace-normal"
+        >
+          {problem}
+        </span>
+      )}
       <ScoreAdjustment row={row} id={noteId} editable />
     </span>
   );
@@ -583,24 +606,27 @@ export function CompetitionBoard({
     void loadArchived();
   }, [loadArchived]);
 
+  const readList = useCallback(async () => {
+    const rows = await competitionsApi.listByEvent(eventId);
+    setCompetitions(rows);
+    setFailed(null);
+    const wanted = readOpen();
+    setOpenId((current) => {
+      const keep = current ?? wanted;
+      if (rows.some((row) => row.id === keep)) return keep;
+      // The one being played first, then one taking entrants, then the oldest
+      const by = (status: Competition['status']) => rows.find((row) => row.status === status);
+      return (by('running') ?? by('open') ?? rows[0])?.id ?? null;
+    });
+  }, [eventId]);
   const load = useCallback(async () => {
     try {
-      const rows = await competitionsApi.listByEvent(eventId);
-      setCompetitions(rows);
-      setFailed(null);
-      const wanted = readOpen();
-      setOpenId((current) => {
-        const keep = current ?? wanted;
-        if (rows.some((row) => row.id === keep)) return keep;
-        // The one being played first, then one taking entrants, then the oldest
-        const by = (status: Competition['status']) => rows.find((row) => row.status === status);
-        return (by('running') ?? by('open') ?? rows[0])?.id ?? null;
-      });
+      await readList();
     } catch (err) {
       setFailed(coreProblemMessage(err, 'Yarışmalar yüklenemedi'));
       setCompetitions([]);
     }
-  }, [eventId]);
+  }, [readList]);
 
   useEffect(() => {
     void load();
@@ -707,6 +733,18 @@ export function CompetitionBoard({
       setCompetitions((rows) => [...(rows ?? []), created]);
       pick(created.id);
     },
+  });
+  const copying = useCompetitionCopy({
+    eventId,
+    canManage,
+    onCopied: (copy, here) => {
+      setCompetitions((rows) => [...(rows ?? []).filter((row) => row.id !== copy.id), copy]);
+      // Left meanwhile: what the reader went on with stays on screen
+      if (here) pick(copy.id);
+      else setOpenId((shown) => shown ?? copy.id);
+    },
+    // What was read before stays when the list cannot be read either
+    onRefused: () => readList().catch(() => undefined),
   });
 
   const editable = canManage && current !== null && current.status !== 'cancelled';
@@ -897,9 +935,12 @@ export function CompetitionBoard({
   const nameHidden = (id: string) => entrants.all.some((one) => one.id === id && one.nameHidden);
   const hideItemOf = (who: { id: string; displayName: string }) =>
     canHide && !nameHidden(who.id) ? hideItem(who, askHide) : null;
-  const leaders = scored
-    .slice(0, 8)
-    .map((row) => ({ key: row.entrantId, label: row.displayName, value: row.score ?? 0 }));
+  const leaders = scored.slice(0, 8).map((row) => ({
+    key: row.entrantId,
+    // BarList cuts its labels at one line; these are read whole, as in the table
+    label: <span className="block break-words whitespace-normal">{row.displayName}</span>,
+    value: row.score ?? 0,
+  }));
 
   // Its ranking could not be read: no figures and no empty cards beside the failure
   const boardUnread = Boolean(boardError) && !board;
@@ -913,7 +954,7 @@ export function CompetitionBoard({
   const columns: DataListColumn<LeaderboardRow>[] = [
     {
       id: 'rank',
-      width: { base: '1.75rem', sm: '3rem' },
+      width: { base: '1.75rem', sm: '2.25rem' },
       header: 'Sıra',
       cell: (row) => (
         <span
@@ -933,10 +974,8 @@ export function CompetitionBoard({
       cell: (row) => (
         <span className="text-foreground flex min-w-0 items-center gap-2 text-sm">
           <span className="min-w-0">
-            {/* Read whole on a phone, on as many lines as it takes */}
-            <span className="block max-sm:leading-[18px] max-sm:break-words sm:truncate">
-              {row.displayName}
-            </span>
+            {/* Read whole, on as many lines as it takes */}
+            <span className="block leading-[18px] break-words">{row.displayName}</span>
             {nameHidden(row.entrantId) ? <HiddenNameNote /> : null}
           </span>
           {row.rank === 1 ? (
@@ -947,7 +986,7 @@ export function CompetitionBoard({
     },
     {
       id: 'score',
-      width: { base: '6rem', sm: '7.5rem' },
+      width: { base: '6rem', sm: '7rem' },
       align: 'end',
       header: 'Puan',
       interactive: editable,
@@ -1032,6 +1071,12 @@ export function CompetitionBoard({
                   <Plus aria-hidden />
                   Yarışma ekle
                 </Button>
+                {copying.offered ? (
+                  <Button variant="outline" size="sm" onClick={copying.ask}>
+                    <Copy aria-hidden />
+                    Yarışma kopyala…
+                  </Button>
+                ) : null}
               </span>
             ) : undefined
           }
@@ -1128,6 +1173,13 @@ export function CompetitionBoard({
                               Seriye bağlı yarışma aç…
                             </MenuItem>
                           ) : null,
+                        ]
+                      : []),
+                    ...(copying.offered
+                      ? [
+                          <MenuItem key="copy" icon={Copy} onClick={copying.ask}>
+                            Yarışma kopyala…
+                          </MenuItem>,
                         ]
                       : []),
                     ...series.items,
@@ -1381,6 +1433,7 @@ export function CompetitionBoard({
           ) : null}
         </section>
       ) : null}
+      {copying.dialog}
       <CompetitionForm
         open={form !== null}
         initial={form === 'edit' ? current : null}
@@ -1419,7 +1472,7 @@ export function CompetitionBoard({
       {editable && current?.scorePresets?.length ? (
         <datalist id={presetsId}>
           {current.scorePresets.map((points) => (
-            <option key={points} value={String(points)} />
+            <option key={points} value={pointsText(points)} />
           ))}
         </datalist>
       ) : null}

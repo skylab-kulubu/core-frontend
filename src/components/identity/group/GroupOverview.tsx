@@ -5,7 +5,10 @@ import { useEffect, useState } from 'react';
 import { SummaryStrip } from '@/components/chrome/ListPage';
 import { ObjectCard, ObjectEssentials } from '@/components/chrome/object-page/ObjectPage';
 import { useGroupWorkspace } from '@/components/identity/group/GroupWorkspace';
+import { ACCESS_REQUESTS_HREF, showsAccessRequests } from '@/lib/access-requests';
+import { accessRequestsApi, type AccessRequest } from '@/lib/api/access-requests';
 import { identityApi, type TeamAuditRecord } from '@/lib/api/identity';
+import { useCapabilities } from '@/lib/capabilities-context';
 import {
   GROUP_KIND_LABELS,
   auditActionLabel,
@@ -39,6 +42,21 @@ export function GroupOverview({ figures = true }: { figures?: boolean }) {
       live = false;
     };
   }, [id, canReadAudit]);
+
+  // Only a Team is asked for, while core's access requests are on
+  const readsRequests = showsAccessRequests(useCapabilities()) && isTeam;
+  const [requests, setRequests] = useState<AccessRequest[]>([]);
+  useEffect(() => {
+    if (!readsRequests) return;
+    let live = true;
+    accessRequestsApi
+      .pending()
+      .then((rows) => live && setRequests((rows ?? []).filter((row) => row.groupId === id)))
+      .catch(() => live && setRequests([]));
+    return () => {
+      live = false;
+    };
+  }, [id, readsRequests]);
 
   const href = (section: GroupSection) => groupSectionHref(base, id, section);
   const leaderRows = members.filter((m) => memberRole(m, leaders) !== 'member').length;
@@ -104,6 +122,15 @@ export function GroupOverview({ figures = true }: { figures?: boolean }) {
             ...(attrs.description_tr ? [{ label: 'Açıklama', value: attrs.description_tr }] : []),
           ]}
         />
+        {requests.length ? (
+          <ObjectCard
+            title="Katılma talepleri"
+            href={`${ACCESS_REQUESTS_HREF}?q=${encodeURIComponent(requests[0]!.teamName)}`}
+            linkName="Katılma taleplerini aç"
+          >
+            <p className="text-foreground text-sm">{requests.length} talep bekliyor</p>
+          </ObjectCard>
+        ) : null}
         {recent ? (
           <ObjectCard title="Son değişiklikler" href={href('audit')} linkName="Denetim kaydını aç">
             {recent.length ? (

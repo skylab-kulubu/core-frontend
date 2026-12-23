@@ -14,7 +14,13 @@ import {
   type SeriesTieRule,
 } from '@/lib/api/series';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { AGGREGATION_LABELS, TIE_LABELS, parsePointList, pointListText } from '@/lib/series-view';
+import {
+  AGGREGATION_LABELS,
+  TIE_LABELS,
+  parsePointList,
+  pointListProblem,
+  pointListText,
+} from '@/lib/series-view';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { UNDO_HINT } from '@/lib/ui/use-confirm';
 
@@ -80,6 +86,8 @@ function changesOf(form: Form, saved: Form): Partial<Settings> | Refusal {
     form.aggregation === 'rank_points' &&
     (form.rankPoints !== saved.rankPoints || !form.rankPoints.trim())
   ) {
+    const problem = pointListProblem(form.rankPoints);
+    if (problem) return { field: 'rankPoints', message: problem };
     const points = parsePointList(form.rankPoints);
     if (!points?.length || points.length > 100 || points.some((value) => value < 0)) {
       return {
@@ -91,9 +99,11 @@ function changesOf(form: Form, saved: Form): Partial<Settings> | Refusal {
     body.rankPoints = points;
   }
   if (form.scorePresets !== saved.scorePresets) {
-    const presets = parsePointList(form.scorePresets);
-    if (!presets || presets.length > 20) {
-      return { field: 'scorePresets', message: `${POINTS_HINT}. En çok 20 puan.` };
+    const problem = pointListProblem(form.scorePresets);
+    if (problem) return { field: 'scorePresets', message: problem };
+    const presets = parsePointList(form.scorePresets) ?? [];
+    if (presets.length > 20) {
+      return { field: 'scorePresets', message: 'En çok 20 hazır puan olabilir.' };
     }
     body.scorePresets = presets;
   }

@@ -6,6 +6,7 @@ import {
   overlapping,
   parsePointList,
   periodRows,
+  pointListProblem,
   pointListText,
   rebasePeriods,
   ruleText,
@@ -55,6 +56,8 @@ describe('points typed in one box', () => {
     ['30, 50, 60', [30, 50, 60]],
     [' 12,5  -3;7 ', [12.5, -3, 7]],
     ['', []],
+    ['1250 1.250,5', [1250, 1250.5]],
+    ['30 1.250', null],
     ['30,50,60', null],
     ['otuz', null],
   ])('reads "%s"', (raw, points) => {
@@ -62,8 +65,14 @@ describe('points typed in one box', () => {
   });
 
   it('writes them back as they are typed', () => {
-    expect(pointListText([30, 12.5])).toBe('30 12,5');
-    expect(parsePointList(pointListText([30, 12.5]))).toEqual([30, 12.5]);
+    expect(pointListText([30, 12.5, 1.255, 1250])).toBe('30 12,5 1,255 1250');
+    expect(parsePointList(pointListText([30, 12.5, 1.255, 1250]))).toEqual([30, 12.5, 1.255, 1250]);
+  });
+
+  it('says which one is not taken, and how to write it', () => {
+    expect(pointListProblem('30 1.250 otuz')).toBe('"1.250": Binlikse 1250, ondalıksa 1,250 yaz.');
+    expect(pointListProblem('30 otuz')).toBe('"otuz": En çok üç ondalıklı bir sayı yaz.');
+    expect(pointListProblem('30 12,5')).toBeNull();
   });
 });
 

@@ -150,6 +150,26 @@ const CODE_MESSAGES: Record<string, string> = {
   session_not_in_event: 'Bu bilet oturumun etkinliğine ait değil.',
   skypass_qr_expired: 'SkyPass kodunun süresi dolmuş; karttaki yeni kodu okut.',
   skypass_wallet_code_used: 'Bu SkyPass kodu kullanılmış; bir dakika içinde çıkan yeni kodu okut.',
+  // Deciding an access request (core docs/access-requests.md)
+  access_request_own: 'Kendi talebine karar veremezsin.',
+  access_request_closed: 'Bu talep sonuçlanmış.',
+  access_request_void: 'Bu talep artık geçerli değil.',
+  access_request_unavailable: 'Talepler şu an okunamıyor. Biraz sonra tekrar dene.',
+  // The access reviews (core docs/access-reviews.md)
+  self_review: 'Kendi üyeliğine karar veremezsin.',
+  review_not_open: 'Dönem henüz açılmadı.',
+  review_closed: 'Dönem kapandı; artık karar alınmıyor.',
+  review_running: 'Kapanmamış bir dönem var.',
+  review_period: 'Dönem 3–60 gün sürer ve en çok 30 gün sonra başlar.',
+  review_trial: 'Bu dönem deneme; kararlar uygulanmaz.',
+  review_busy: 'Kararlar şu an uygulanıyor. Biraz sonra tekrar dene.',
+  // Inviting to a Team by e-mail (core docs/team-invitations.md)
+  invitation_target: 'Bu gruba e-postayla davet gönderilmez; kişiyi Üye ekle ile ekle.',
+  invitation_email: 'Bu adrese davet gönderilmez; kişinin kendi adresini yaz.',
+  invitation_team_full: 'Ekipte bekleyen davet sınırı dolu (50).',
+  invitation_closed: 'Bu davet bitmiş.',
+  invitation_rate: 'Davet sınırı dolu; daha sonra tekrar dene.',
+  invitation_unavailable: 'Davetler şu an okunamıyor. Biraz sonra tekrar dene.',
   audit_unavailable: 'İşlem kaydı açılamadı; değişiklik yapılmadı. Biraz sonra tekrar dene.',
   // Kapıda kayıt (the door's walk-in): the three fields, a full event, too many at once
   guest_fields_required: 'Ad, soyad ve e-posta gerekli.',

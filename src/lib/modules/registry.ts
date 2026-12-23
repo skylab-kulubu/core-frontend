@@ -28,6 +28,7 @@ export type PanelModule = Readonly<{
  * of the panel goes into both. registry.test.ts compares this one with the panel's real routes.
  */
 export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set([
+  'access-reviews',
   'admin',
   'announcements',
   'api',

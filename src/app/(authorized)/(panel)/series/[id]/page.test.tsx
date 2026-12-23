@@ -337,7 +337,18 @@ describe('Its settings', () => {
     await user.clear(presets);
     await user.type(presets, '10,12,5');
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Puanları boşlukla ayır');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '"10,12,5": En çok üç ondalıklı bir sayı yaz.',
+    );
+    // Read two ways: a thousand or a decimal
+    await user.clear(presets);
+    await user.type(presets, '30 1.250');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '"1.250": Binlikse 1250, ondalıksa 1,250 yaz.',
+    );
+    expect(presets).toHaveAttribute('aria-invalid', 'true');
+    expect(api.update).not.toHaveBeenCalled();
     await user.clear(presets);
     await user.type(presets, '10 12,5');
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));

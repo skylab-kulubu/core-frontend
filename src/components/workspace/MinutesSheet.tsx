@@ -24,6 +24,9 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+// Also given to TaskText, which otherwise writes at the screen's 13px
+const SHEET_TEXT = 'text-[11pt]/[1.45]';
+
 /**
  * The minutes on paper (A4): the only thing on the page while it prints, and never on the
  * screen (`.print-sheet` in globals.css). It sits beside the app in the body, so the shell's own
@@ -41,7 +44,7 @@ export function MinutesSheet({
   const { counts, people } = minutes.participants;
   const came = (counts.present ?? 0) + (counts.late ?? 0);
   return createPortal(
-    <article className="print-sheet space-y-5 text-[11pt]/[1.45]">
+    <article className={`print-sheet space-y-5 ${SHEET_TEXT}`}>
       <header className="space-y-2 border-b pb-3">
         <h1 className="text-xl font-semibold">{team} · Toplantı tutanağı</h1>
         {minutes.state === 'published' ? null : <p>Taslak</p>}
@@ -58,12 +61,12 @@ export function MinutesSheet({
       </header>
       {meeting.agenda ? (
         <Part title="Konular">
-          <TaskText text={meeting.agenda} />
+          <TaskText text={meeting.agenda} className={SHEET_TEXT} />
         </Part>
       ) : null}
       {minutes.notes ? (
         <Part title="Notlar">
-          <TaskText text={minutes.notes} />
+          <TaskText text={minutes.notes} className={SHEET_TEXT} />
         </Part>
       ) : null}
       {minutes.decisions.length ? (

@@ -41,6 +41,18 @@ export type SidebarNavigationContext = Readonly<{
   newsQueueVisible?: boolean;
   /** Yayın durumu: YK and ADMIN, DK reading (news-ui showsHealth). */
   newsHealthVisible?: boolean;
+  /**
+   * core's access requests are on and the person reads Groups or leads a Team (Katılma
+   * talepleri); `accessRequestsWaiting` is how many of them they may decide.
+   */
+  accessRequestsVisible?: boolean;
+  accessRequestsWaiting?: number;
+  /**
+   * An open access review is the person's to answer, or the reviews are on and they read every
+   * Group (Erişim gözden geçirme); `accessReviewsWaiting` is how many items wait for them.
+   */
+  accessReviewsVisible?: boolean;
+  accessReviewsWaiting?: number;
   /** core's `group.read` or a led Team: the management membership terms (Dönem devri). */
   managementTermsVisible?: boolean;
   /** core's `subjectRequest.manage`: the KVKK md. 11 register (ADMIN and YK, never DK). */
@@ -77,7 +89,7 @@ type Section = 'club' | 'settings';
 
 type NavigationLink = SidebarNavLink & {
   /** Kulüp yönetimi or the closed Ayarlar; none for the day's work at the top. */
-  section?: Section;
+  section?: Section | ((facts: NavigationFacts) => Section | undefined);
   /** More words Ctrl+K finds the page by, such as its old name. */
   keywords?: string;
   visibleWhen: (facts: NavigationFacts) => boolean;
@@ -88,6 +100,8 @@ type NavigationLink = SidebarNavLink & {
   inSidebar?: (facts: NavigationFacts) => boolean;
   /** The sidebar link that stays current on this page when the sidebar does not draw it. */
   under?: string;
+  /** How many wait there for the person; nothing is drawn for none. */
+  waiting?: (facts: NavigationFacts) => number | undefined;
 };
 
 /** Runs events: Privileged, a Leader, a GECEKODU member (core's event write rule). */
@@ -178,6 +192,14 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
       !isAdminOrYk(groups) &&
       (context.managedTeamsVisible === true || context.workspaceVisible === true),
   },
+  // core's mails open this address too
+  {
+    href: '/my-teams/requests',
+    label: 'Katılma talepleri',
+    keywords: 'talep onay ekip üyelik',
+    visibleWhen: ({ context }) => context.accessRequestsVisible === true,
+    waiting: ({ context }) => context.accessRequestsWaiting,
+  },
   {
     href: '/certificates/templates',
     label: 'Sertifika şablonları',
@@ -230,6 +252,15 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     inSidebar: ({ privileged }) => privileged,
     under: '/my-teams',
   },
+  // Beside Dönem devri; a Leader, who has no Kulüp yönetimi, answers it as the day's work
+  {
+    href: '/access-reviews',
+    label: 'Erişim gözden geçirme',
+    section: ({ privileged }) => (privileged ? 'club' : undefined),
+    keywords: 'kalsın çıksın üyelik dönem',
+    visibleWhen: ({ context }) => context.accessReviewsVisible === true,
+    waiting: ({ context }) => context.accessReviewsWaiting,
+  },
   {
     href: '/seasons',
     label: 'Sezonlar',
@@ -264,7 +295,11 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
 
 const SECTION_LABELS: Record<Section, string> = { club: 'Kulüp yönetimi', settings: 'Ayarlar' };
 
-type VisibleLink = NavigationLink & { drawn: boolean };
+type VisibleLink = Omit<NavigationLink, 'section'> & {
+  section?: Section;
+  drawn: boolean;
+  count?: number;
+};
 
 function visibleLinks(user: UserDto, context: SidebarNavigationContext): VisibleLink[] {
   const groups = user.groups ?? [];
@@ -278,7 +313,9 @@ function visibleLinks(user: UserDto, context: SidebarNavigationContext): Visible
   };
   return NAVIGATION_LINKS.filter((item) => item.visibleWhen(facts)).map((item) => ({
     ...item,
+    section: typeof item.section === 'function' ? item.section(facts) : item.section,
     drawn: item.inSidebar?.(facts) ?? true,
+    count: item.waiting?.(facts),
   }));
 }
 
@@ -302,9 +339,14 @@ export function buildSidebarNavigation(
 ): SidebarNavSection[] {
   const links = visibleLinks(user, context);
   const drawn = links.filter((link) => link.drawn);
-  const item = ({ href, label }: NavigationLink): SidebarNavItem => {
+  const item = ({ href, label, count }: VisibleLink): SidebarNavItem => {
     const also = links.filter((link) => !link.drawn && link.under === href).map((l) => l.href);
-    return also.length ? { href, label, also } : { href, label };
+    return {
+      href,
+      label,
+      ...(also.length ? { also } : {}),
+      ...(count ? { waiting: count } : {}),
+    };
   };
   const sections: SidebarNavSection[] = [
     { id: 'daily', links: drawn.filter((link) => !link.section).map(item) },
@@ -339,6 +381,8 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   appsVisible: true,
   managedTeamsVisible: true,
   workspaceVisible: true,
+  accessRequestsVisible: true,
+  accessReviewsVisible: true,
   managementTermsVisible: true,
   subjectRequestsVisible: true,
   mapRegionsVisible: true,

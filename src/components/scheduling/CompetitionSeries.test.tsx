@@ -225,13 +225,14 @@ describe('A Competition and its Series', () => {
   });
 
   it('offers the Series’ scores in the score cell, which still takes any', async () => {
-    api.listByEvent.mockResolvedValue([competition({ seriesId: 's1', scorePresets: [30, 50] })]);
+    api.listByEvent.mockResolvedValue([competition({ seriesId: 's1', scorePresets: [30, 1.255] })]);
     const { container } = board();
     const cell = await screen.findByLabelText('Ada: puan');
     const list = container.querySelector(`datalist[id="${cell.getAttribute('list')}"]`)!;
     expect([...list.querySelectorAll('option')].map((option) => option.value)).toEqual([
       '30',
-      '50',
+      // With a comma: the cell does not take "1.255", read two ways
+      '1,255',
     ]);
   });
 

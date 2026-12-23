@@ -306,6 +306,20 @@ test.describe('Yarışma sonucu (telefon, klavye, axe)', () => {
       expect(await overflow(page)).toBeLessThanOrEqual(0);
       expect(await problems(page)).toEqual([]);
 
+      // Why a score is not taken fits under its box
+      const other = page.getByLabel('Bora Örnek: puan');
+      await other.fill('1.250');
+      await other.press('Enter');
+      const why = page.getByText('Binlikse 1250, ondalıksa 1,250 yaz.');
+      await expect(why).toBeVisible();
+      const whyBox = (await why.boundingBox())!;
+      expect(whyBox.x + whyBox.width).toBeLessThanOrEqual(375);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      expect(await problems(page)).toEqual([]);
+      await other.fill('40,5');
+      await other.press('Enter');
+      await expect(why).toBeHidden();
+
       const command = page.getByRole('button', { name: 'Yeniden ilan et…' });
       await command.focus();
       await page.keyboard.press('Enter');
@@ -344,7 +358,7 @@ test.describe('Yarışma sonucu (telefon, klavye, axe)', () => {
     });
   }
 
-  test('geniş ekranda sütunlar aynı, ceza çekmecesinde etiket kutunun üstünde', async ({
+  test('geniş ekranda ad kesilmez, puan virgüllü, ceza çekmecesinde etiket kutunun üstünde', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -352,7 +366,25 @@ test.describe('Yarışma sonucu (telefon, klavye, axe)', () => {
     await page.goto('/events/e1/competition');
     await expect(page.getByLabel(`${NAME}: puan`)).toBeVisible();
     const [rank, , score, menu] = await tracks(page);
-    expect([rank, score, menu]).toEqual(['48px', '120px', '40px']);
+    expect([rank, score, menu]).toEqual(['36px', '112px', '40px']);
+    // The whole name on two lines at most, broken between its words, in the table and by the bars
+    for (const name of [
+      page.getByRole('row').getByText(NAME, { exact: true }),
+      page.locator('[data-slot="bar-list"]').getByText(NAME, { exact: true }),
+    ]) {
+      const read = await name.evaluate((box) => {
+        const range = document.createRange();
+        range.selectNodeContents(box);
+        return {
+          lines: new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size,
+          cut: [box, box.parentElement!].some((el) => el.scrollWidth > el.clientWidth),
+        };
+      });
+      expect(read.lines).toBeLessThanOrEqual(2);
+      expect(read.cut).toBe(false);
+    }
+    await expect(page.getByLabel('Bora Örnek: puan')).toHaveValue('40,5');
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
     await page.getByRole('button', { name: `${NAME}: eylemler` }).click();
     await page.getByRole('menuitem', { name: 'Ceza ya da ek puan…' }).click();
     const drawer = page.getByRole('dialog', { name: new RegExp(NAME) });
@@ -447,6 +479,99 @@ test.describe('Erişilebilirlik (axe, WCAG 2.2 AA)', () => {
   }
 });
 
+for (const theme of ['dark', 'light'] as const) {
+  test(`davetler: 375 genişlikte klavyeyle davet (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
+    page,
+    baseURL,
+  }) => {
+    const until = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+    const invitation = (id: string, more: object) => ({
+      id,
+      email: 'a***@std.yildiz.edu.tr',
+      status: 'pending',
+      inviterName: 'Abdurrahman Karahasanoğlu',
+      createdAt: new Date().toISOString(),
+      expiresAt: until,
+      mail: 'sent',
+      canResend: true,
+      ...more,
+    });
+    // The stand-in finds nobody and refuses every write (404)
+    const core = sharedStandIn({
+      '/v1/users/me': {},
+      '/v1/users/me/shell': { products: [] },
+      '/v1/users/me/capabilities': {
+        can: APP_ALL,
+        otherTeams: { can: TEAM_ALL },
+        noOwnerTeam: { can: TEAM_ALL },
+        managedTeams: [],
+      },
+      '/v1/groups/g1': { id: 'g1', name: 'WEBLAB', path: '/UYELER/ARGE/WEBLAB' },
+      '/v1/groups/g1/invitations': [
+        invitation('i1', {}),
+        invitation('i2', { mail: 'not_sent', canResend: false }),
+        invitation('i3', { email: undefined, status: 'accepted' }),
+      ],
+      '/v1/team-audit-records': { items: [], next: null },
+    });
+    await listen(core, PORT);
+    const axe = async (within: string) => {
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(WCAG_22_AA)
+        .include(within)
+        .analyze();
+      return violations.flatMap((v) =>
+        v.nodes.map((node) => `${v.id}: ${node.html.slice(0, 200)}`),
+      );
+    };
+    try {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await prefer(page, theme);
+      await signIn(page, baseURL!, {
+        id: 'aaaaaaaa-0000-4000-8000-000000000001',
+        first: 'Deneme',
+        last: 'Yönetici',
+        groups: ['/ADMIN'],
+      });
+      await page.goto('/groups/g1/members?view=invitations');
+      await expect(page.getByText('Kabul edildi')).toBeVisible();
+      await expect(page.getByText('Posta gönderilemedi')).toBeVisible();
+      await settle(page);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(0);
+      expect(await axe('main')).toEqual([]);
+
+      // Nobody has the address: the picker gives way to the invitation, the address typed there
+      await page.goto('/groups/g1/members');
+      await expect(page.getByText('Davetler')).toBeVisible();
+      const add = page.getByRole('main').getByRole('button', { name: 'Üye ekle' }).last();
+      await add.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByPlaceholder('Ad veya tam e-posta')).toBeFocused();
+      await page.keyboard.type('yeni@example.com');
+      const invite = page.getByRole('dialog').getByRole('button', { name: 'E-postayla davet et' });
+      await invite.focus();
+      await page.keyboard.press('Enter');
+      const field = page.getByRole('textbox', { name: 'E-posta' });
+      await expect(field).toHaveValue('yeni@example.com');
+      await expect(field).toBeFocused();
+      await expect(page.getByPlaceholder('Ad veya tam e-posta')).toHaveCount(0);
+      await expect(field).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+      await settle(page);
+      expect(await axe('[role=dialog]')).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(add).toBeFocused();
+    } finally {
+      await close(core);
+    }
+  });
+}
+
 test('üyeler: 375 genişlikte klavyeyle toplu çıkarma; kalanlar nedeniyle seçili', async ({
   page,
   baseURL,
@@ -527,3 +652,224 @@ test('üyeler: 375 genişlikte klavyeyle toplu çıkarma; kalanlar nedeniyle se�
     await close(core);
   }
 });
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`katılma talepleri: 375 genişlikte klavyeyle toplu onay (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
+    page,
+    baseURL,
+  }) => {
+    const waiting = (id: string, name: string, more: object = {}) => ({
+      id,
+      groupId: 'g1',
+      teamName: 'WEBLAB · Web Geliştirme',
+      requester: { name, email: 'a***@std.yildiz.edu.tr', ytuLinked: true },
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 12 * 24 * 60 * 60 * 1000).toISOString(),
+      canDecide: true,
+      ...more,
+    });
+    const core = sharedStandIn({
+      '/v1/users/me': {},
+      '/v1/users/me/shell': { products: [] },
+      '/v1/users/me/capabilities': {
+        can: APP_ALL,
+        otherTeams: { can: TEAM_ALL },
+        noOwnerTeam: { can: TEAM_ALL },
+        managedTeams: [],
+        pendingAccessRequests: 1,
+      },
+      '/v1/access-requests': [
+        waiting('r1', 'Abdurrahman Karahasanoğlu', {
+          requester: {
+            name: 'Abdurrahman Karahasanoğlu',
+            email: 'a***@example.com',
+            ytuLinked: false,
+          },
+          justification: `Arayüz yazmayı öğrenmek istiyorum. ${'uzunkelime'.repeat(12)}`,
+        }),
+        waiting('r2', 'Beyza Karahasanoğlu', { canDecide: false }),
+      ],
+    });
+    await listen(core, PORT);
+    try {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await prefer(page, theme);
+      await signIn(page, baseURL!, {
+        id: 'aaaaaaaa-0000-4000-8000-000000000001',
+        first: 'Deneme',
+        last: 'Yönetici',
+        groups: ['/ADMIN'],
+      });
+      // Refused, and still waiting: the chosen one stays with its reason
+      await page.route('**/v1/access-requests/r1/approve', (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 409, title: 'Conflict', code: 'group_limit' }),
+        }),
+      );
+      await page.goto('/my-teams/requests');
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Katılma talepleri' }),
+      ).toBeVisible();
+      await expect(page.getByText('Kendi talebin')).toBeVisible();
+      const box = page.getByRole('checkbox', { name: /^Abdurrahman Karahasanoğlu, WEBLAB/ });
+      await box.focus();
+      await page.keyboard.press('Space');
+      const approve = page.getByRole('toolbar').getByRole('button', { name: 'Onayla' });
+      await approve.focus();
+      await page.keyboard.press('Enter');
+      const ask = page.getByRole('alertdialog');
+      await expect(ask.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      await expect(ask.getByRole('alert')).toContainText('Abdurrahman Karahasanoğlu:');
+      await page.keyboard.press('Escape');
+      await expect(ask).toHaveCount(0);
+      await expect(approve).toBeFocused();
+      await expect(box).toBeChecked();
+      await settle(page);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(0);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(WCAG_22_AA)
+        .include('main')
+        .analyze();
+      // The label around a box ticks it too, which axe does not measure
+      const found = violations.flatMap((v) =>
+        v.nodes
+          .filter((node) => v.id !== 'target-size' || !node.html.includes('type="checkbox"'))
+          .map((node) => `${v.id}: ${node.html.slice(0, 200)}`),
+      );
+      expect(found).toEqual([]);
+    } finally {
+      await close(core);
+    }
+  });
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`erişim gözden geçirme: 375 genişlikte klavyeyle toplu karar (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
+    page,
+    baseURL,
+  }) => {
+    const none = { keep: 0, remove: 0, undecided: 0, gone: 0, removed: 0, skipped: 0, failed: 0 };
+    const day = 24 * 60 * 60 * 1000;
+    const at = (days: number) => new Date(Date.now() + days * day).toISOString();
+    const team = {
+      scope: 'team_member',
+      groupId: 'g1',
+      groupPath: '/UYELER/ARGE/WEBLAB/COKUZUNADLIALTEKIP',
+    };
+    const reviewed = (id: string, firstName: string, more: object = {}) => ({
+      ...team,
+      id,
+      userId: id,
+      firstName,
+      lastName: 'Karahasanoğlu',
+      email: 'a***@std.yildiz.edu.tr',
+      ytuLinked: true,
+      since: at(-200),
+      decision: null,
+      decidedBy: null,
+      decidedAt: null,
+      canDecide: true,
+      self: false,
+      gone: false,
+      outcome: null,
+      ...more,
+    });
+    const core = sharedStandIn({
+      '/v1/users/me': {},
+      '/v1/users/me/shell': { products: [] },
+      '/v1/users/me/capabilities': {
+        can: APP_ALL,
+        otherTeams: { can: TEAM_ALL },
+        noOwnerTeam: { can: TEAM_ALL },
+        managedTeams: [],
+        features: { accessReviews: true },
+        accessReview: { id: 'r1', closesAt: at(12), pendingItems: 1 },
+      },
+      '/v1/access-reviews': [
+        {
+          id: 'r1',
+          kind: 'yearly',
+          status: 'open',
+          scopes: ['team_member'],
+          dryRun: false,
+          opensAt: at(-18),
+          closesAt: at(12),
+          openedAt: at(-18),
+          closedAt: null,
+          counts: { ...none, keep: 1, remove: 1, undecided: 2 },
+          pending: 1,
+          targets: [{ ...team, ...none, keep: 1, remove: 1, undecided: 2, pending: 1 }],
+          missingApps: [{ clientId: 'deneme', appName: 'Deneme uygulaması' }],
+          summary: null,
+        },
+      ],
+      '/v1/access-reviews/r1/items': {
+        items: [
+          reviewed('i1', 'Abdurrahman', { email: 'a***@example.com', ytuLinked: false }),
+          reviewed('i2', 'Beyza', {
+            decision: 'remove',
+            decidedBy: { id: 'x', name: 'Muhammed Abdurrahman Karahasanoğlu' },
+            decidedAt: at(-2),
+          }),
+          reviewed('i3', 'Cemre', { self: true, canDecide: false }),
+          reviewed('i4', 'Deniz', { gone: true, canDecide: false }),
+        ],
+        nextCursor: null,
+      },
+      '/v1/management-memberships': [],
+    });
+    await listen(core, PORT);
+    try {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await prefer(page, theme);
+      await signIn(page, baseURL!, {
+        id: 'aaaaaaaa-0000-4000-8000-000000000001',
+        first: 'Deneme',
+        last: 'Yönetici',
+        groups: ['/ADMIN'],
+      });
+      await page.route('**/v1/access-reviews/r1/decisions', (route) =>
+        route.fulfill({ json: { saved: 1, gone: [], decidedAt: at(0) } }),
+      );
+      await page.goto('/access-reviews');
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Erişim gözden geçirme' }),
+      ).toBeVisible();
+      await expect(page.getByText('Kendi üyeliğin')).toBeVisible();
+      await page.getByRole('checkbox', { name: 'Abdurrahman Karahasanoğlu seç' }).focus();
+      await page.keyboard.press('Space');
+      await page.getByRole('toolbar').getByRole('button', { name: 'Kalsın' }).focus();
+      await page.keyboard.press('Enter');
+      const save = page.getByRole('button', { name: 'Kaydet (1)' });
+      await expect(save).toBeFocused();
+      await settle(page);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(0);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(WCAG_22_AA)
+        .include('main')
+        .analyze();
+      // The label around a box ticks it too, which axe does not measure
+      const found = violations.flatMap((v) =>
+        v.nodes
+          .filter((node) => v.id !== 'target-size' || !node.html.includes('type="checkbox"'))
+          .map((node) => `${v.id}: ${node.html.slice(0, 200)}`),
+      );
+      expect(found).toEqual([]);
+      await page.keyboard.press('Enter');
+      await expect(page.getByText('Karar kaydedildi')).toBeVisible();
+      await expect(save).toHaveCount(0);
+    } finally {
+      await close(core);
+    }
+  });
+}
