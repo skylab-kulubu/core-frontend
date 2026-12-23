@@ -1,4 +1,4 @@
-import { dispositionName, exportFileName, exportSlug, exportsApi } from './exports';
+import { dispositionName, exportFileName, exportSlug, exportsApi, saveBlob } from './exports';
 
 const mockFetch = jest.fn();
 jest.mock('./core', () => ({
@@ -55,5 +55,21 @@ describe('exportsApi.download', () => {
     expect(name).toMatch(/^artlab-alana-giris-\d{8}-\d{4}\.csv$/);
     expect(click).toHaveBeenCalledTimes(2);
     click.mockRestore();
+  });
+});
+
+describe('saveBlob', () => {
+  it('keeps the address for a minute, for a browser that asks before it downloads', () => {
+    jest.useFakeTimers();
+    URL.createObjectURL = jest.fn(() => 'blob:x');
+    URL.revokeObjectURL = jest.fn();
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    saveBlob(new Blob(['x']), 'x.pdf');
+    jest.advanceTimersByTime(59_999);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');
+    click.mockRestore();
+    jest.useRealTimers();
   });
 });

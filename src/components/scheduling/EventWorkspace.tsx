@@ -789,13 +789,10 @@ export function EventWorkspace({
   async function mailApplicants(ticketIds?: string[]) {
     setMailing(true);
     try {
-      await openEventMail(
-        current.id,
-        (eventId) => eventsApi.syncMailList(eventId, ticketIds),
-        (href) => {
-          window.open(href, '_blank', 'noopener,noreferrer');
-        },
+      const unopened = await openEventMail(current.id, (eventId) =>
+        eventsApi.syncMailList(eventId, ticketIds),
       );
+      if (unopened) notify.unopenedTab("SkyNotify'da aç", unopened);
     } catch (err) {
       setError(coreProblemMessage(err, 'E-posta listesi hazırlanamadı'));
     } finally {

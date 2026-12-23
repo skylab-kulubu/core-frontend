@@ -102,8 +102,8 @@ export function saveBlob(blob: Blob, fileName: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // The download has its own copy; a later revoke keeps a slow browser from losing it
-  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  // Safari on a phone asks first and reads the address only after the answer
+  window.setTimeout(() => URL.revokeObjectURL(href), 60_000);
 }
 
 export const exportsApi = {

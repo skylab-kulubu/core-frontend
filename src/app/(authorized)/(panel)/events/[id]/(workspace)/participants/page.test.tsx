@@ -102,7 +102,8 @@ describe('Event Katılımcılar tab', () => {
 
   it('opens SkyNotify with only the selected applicants', async () => {
     const user = userEvent.setup();
-    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+    const tab = { closed: false, opener: window, location: { href: '' }, close: jest.fn() };
+    const open = jest.spyOn(window, 'open').mockReturnValueOnce(tab as unknown as Window);
     signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
     (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([guestTicket]);
     (eventsApi.syncMailList as jest.Mock).mockResolvedValue({
@@ -115,11 +116,17 @@ describe('Event Katılımcılar tab', () => {
     await user.click(screen.getByRole('button', { name: 'Seçilenlere e-posta gönder' }));
 
     await waitFor(() => expect(eventsApi.syncMailList).toHaveBeenCalledWith('e1', ['t-guest']));
-    expect(open).toHaveBeenCalledWith(
-      'https://notify.yildizskylab.com/mail-tasks/create?mail_list_id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-      '_blank',
-      'noopener,noreferrer',
-    );
+    const compose =
+      'https://notify.yildizskylab.com/mail-tasks/create?mail_list_id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    await waitFor(() => expect(tab.location.href).toBe(compose));
+    expect(screen.queryByText('Sekme açılamadı.')).not.toBeInTheDocument();
+
+    // Blocked: said, with the address to open by hand
+    open.mockReturnValue(null);
+    await user.click(screen.getByRole('button', { name: 'Seçilenlere e-posta gönder' }));
+    expect(await screen.findByText('Sekme açılamadı.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: "SkyNotify'da aç" }));
+    expect(open).toHaveBeenLastCalledWith(compose, '_blank', 'noopener,noreferrer');
     open.mockRestore();
   });
 
