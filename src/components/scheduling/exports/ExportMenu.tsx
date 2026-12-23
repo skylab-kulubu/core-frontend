@@ -39,11 +39,19 @@ import { useNotify } from '@/lib/ui/use-notify';
 const FORMAT_KEY = 'skylab.admin.export.format';
 
 /** The format the reader picked last, on this device. */
-function savedFormat(): ExportFormat {
+export function savedFormat(): ExportFormat {
   try {
     return window.localStorage.getItem(FORMAT_KEY) === 'csv' ? 'csv' : 'xlsx';
   } catch {
     return 'xlsx';
+  }
+}
+
+export function saveFormat(format: ExportFormat) {
+  try {
+    window.localStorage.setItem(FORMAT_KEY, format);
+  } catch {
+    // A blocked storage only forgets the choice
   }
 }
 
@@ -93,11 +101,7 @@ export function ExportMenu({
 
   function pickFormat(next: ExportFormat) {
     setFormat(next);
-    try {
-      window.localStorage.setItem(FORMAT_KEY, next);
-    } catch {
-      // A blocked storage only forgets the choice
-    }
+    saveFormat(next);
   }
 
   async function download(request: Omit<ExportRequest, 'format'>) {

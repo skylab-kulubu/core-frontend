@@ -1,4 +1,5 @@
 import { ProblemError } from '@/lib/api/core';
+import { GROUP_TEXTS, groupTextBadCharacters, groupTextTooLong } from '@/lib/group-attrs';
 import { mediaPurposeLabel, mediaRoleName } from '@/lib/media-purposes';
 import { rolePlacementMessage } from '@/lib/role-placement';
 import { passwordPolicyMessage } from '@/lib/user-account';
@@ -61,6 +62,8 @@ function within(seconds: number): string {
  * connection, before any purpose is read.
  */
 export const SINGLE_STEP_MAX_BYTES = 20 * MIB;
+
+const SINGLE_STEP_TOO_LARGE = `Dosya çok büyük: sunucu tek seferde en fazla ${formatBytes(SINGLE_STEP_MAX_BYTES)} kabul ediyor.`;
 
 /**
  * Whether core refused an upload for the file itself (too large, wrong type),
@@ -133,6 +136,9 @@ const CODE_MESSAGES: Record<string, string> = {
   ticket_checked_in: 'Girişi olan bilet iptal edilemez; önce girişi geri al.',
   ticket_in_competition: 'Kişi yarışmada; önce yarışmadan çıkar.',
   ticket_status_unavailable: 'Bilet durumuna şu an ulaşılamıyor; yöneticiye haber ver.',
+  event_invalid: 'Etkinlik bilgileri geçersiz; alanları denetleyip tekrar dene.',
+  ticket_request_invalid: 'Bilet isteği geçersiz; bilgileri denetleyip tekrar dene.',
+  certificate_invalid: 'Sertifika bilgileri geçersiz; alanları denetleyip tekrar dene.',
   ticket_query_required: 'Aramak için e-posta ya da kişi gerekli.',
   request_key_too_long: 'İstek geçersiz; sayfayı yenileyip tekrar dene.',
   user_id_invalid: 'Kişi geçersiz; listeden yeniden seç.',
@@ -157,7 +163,7 @@ const CODE_MESSAGES: Record<string, string> = {
   review_period: 'Dönem 3–60 gün sürer ve en çok 30 gün sonra başlar.',
   review_trial: 'Bu dönem deneme; kararlar uygulanmaz.',
   review_busy: 'Kararlar şu an uygulanıyor. Biraz sonra tekrar dene.',
-  audit_unavailable: 'İşlem kaydı açılamadı; hiçbir şey gönderilmedi. Biraz sonra tekrar dene.',
+  audit_unavailable: 'İşlem kaydı açılamadı; değişiklik yapılmadı. Biraz sonra tekrar dene.',
   // Kapıda kayıt (the door's walk-in): the three fields, a full event, too many at once
   guest_fields_required: 'Ad, soyad ve e-posta gerekli.',
   event_full: 'Kontenjan dolu.',
@@ -443,6 +449,19 @@ export function groupWriteProblemMessage(
   return coreProblemMessage(error, fallback);
 }
 
+/** A Group's name, description or other attribute core cannot store, by its label on the page. */
+function groupTextMessage(error: ProblemError): string {
+  const { field, attribute, reason, max } = error.fields;
+  const row = GROUP_TEXTS.find((text) => text.field === field || text.key === attribute);
+  const label = row?.label ?? (text(attribute) || 'Alan');
+  if (reason === 'invalid_characters') {
+    return groupTextBadCharacters(label);
+  }
+  return Number(max) > 0
+    ? groupTextTooLong(label, Number(max))
+    : `${label} geçersiz; düzeltip tekrar dene.`;
+}
+
 /** Deleting a Group has stricter safeguards than renaming or changing membership. */
 export function groupDeleteProblemMessage(error: unknown): string {
   if (error instanceof ProblemError) {
@@ -504,8 +523,19 @@ const PARAM_NAMES: Record<string, string> = {
   userId: 'kişi',
   seasonId: 'sezon',
   raffleId: 'çekiliş',
+  mediaId: 'dosya',
+  jobId: 'gönderim',
   template: 'şablon',
   status: 'durum',
+  season: 'sezon',
+  series: 'toplantı serisi',
+  scope: 'kapsam',
+  from: 'başlangıç',
+  to: 'bitiş',
+  limit: 'liste uzunluğu',
+  lifecycle: 'arşiv',
+  drafts: 'taslaklar',
+  max: 'önizleme boyutu',
 };
 
 function paramName(value: unknown): string {
@@ -526,8 +556,37 @@ const EVENT_FIELD_LABELS: Record<string, string> = {
   waitlistEnabled: 'Bekleme listesi',
   attendanceWelcomeMail: 'Hoş geldin postası',
   attendanceRecordedMail: 'Katılım postası',
+  attendanceSummaryMail: 'Gün sonu özeti',
   notifyTicketHolders: 'Bilet sahiplerine bildir',
   formResponsesAutoTicket: 'Otomatik bilet gönder',
+  posterId: 'Video kapağı',
+};
+
+/** The Team workspace fields `workspace_invalid` names, as the panel labels them. */
+const WORKSPACE_FIELD_LABELS: Record<string, string> = {
+  title: 'Başlık',
+  description: 'Açıklama',
+  agenda: 'Gündem',
+  startsAt: 'Gün ve saat',
+  endsAt: 'Bitiş',
+  durationMinutes: 'Süre',
+  location: 'Yer',
+  onlineUrl: 'Çevrim içi bağlantı',
+  weekday: 'Gün',
+  startTime: 'Saat',
+  startsOn: 'Başlangıç günü',
+  endsOn: 'Bitiş günü',
+  dueAt: 'Son tarih',
+  closeAt: 'Teslim kapanışı',
+  submissionType: 'Teslim türü',
+  maxScore: 'Puan üst sınırı',
+  score: 'Puan',
+  comment: 'Yorum',
+  body: 'Mesaj',
+  note: 'Not',
+  text: 'Metin',
+  files: 'Dosyalar',
+  links: 'Bağlantılar',
 };
 
 const RELOAD_AND_SAVE = 'sayfayı yenileyip tekrar kaydet.';
@@ -649,6 +708,11 @@ export function coreProblemMessage(
     }
     case 'media_not_linkable':
       return 'Seçilen dosya artık kullanılamıyor: silinmiş, arşivlenmiş ya da kaydedilmeden süresi dolmuş. Dosyayı yeniden yükle.';
+    case 'media_not_square':
+      return 'Logo kare olmalı.';
+    case 'team_profile_invalid':
+    case 'group_attribute_too_long':
+      return groupTextMessage(error);
     case 'role_placement':
       return rolePlacementMessage(fields.reason);
     case 'event_incomplete': {
@@ -679,6 +743,8 @@ export function coreProblemMessage(
       return 'Gönderilen bilgiler okunamadı; alanları denetle, sürerse sayfayı yenile.';
     case 'body_too_large': {
       const max = Number(fields.max);
+      // The HTTP server's own ceiling (a file and its form), which an older core answers bare
+      if (max >= SINGLE_STEP_MAX_BYTES) return SINGLE_STEP_TOO_LARGE;
       const limit = max > 0 ? ` (en çok ${formatBytes(max)})` : '';
       return `Gönderilen bilgiler çok uzun${limit}; kısaltıp tekrar dene.`;
     }
@@ -687,6 +753,13 @@ export function coreProblemMessage(
     case 'field_required': {
       const label = EVENT_FIELD_LABELS[text(fields.field)];
       return label ? `${label} gerekli.` : 'Zorunlu bir alan boş; alanları denetle.';
+    }
+    case 'workspace_invalid': {
+      if (!fields.field) return 'Değişen bir şey yok.';
+      const label = WORKSPACE_FIELD_LABELS[text(fields.field)];
+      return label
+        ? `${label} geçersiz; düzeltip tekrar dene.`
+        : 'Gönderilen bilgiler geçersiz; alanları denetle.';
     }
     case 'field_not_nullable': {
       const label = EVENT_FIELD_LABELS[text(fields.field)];
@@ -728,9 +801,7 @@ export function coreProblemMessage(
       if (error.status === 413) {
         // Only a bare 413 is the HTTP server's single-step ceiling; a coded
         // one is some other limit this table does not know yet.
-        return error.code
-          ? 'Dosya çok büyük.'
-          : `Dosya çok büyük: sunucu tek seferde en fazla ${formatBytes(SINGLE_STEP_MAX_BYTES)} kabul ediyor.`;
+        return error.code ? 'Dosya çok büyük.' : SINGLE_STEP_TOO_LARGE;
       }
       if (TITLE_MESSAGES[error.title]) return TITLE_MESSAGES[error.title];
       return (

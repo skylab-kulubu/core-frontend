@@ -453,6 +453,9 @@ export function ticketSendProblem(error: unknown, fallback: string): string {
   if (error instanceof ProblemError && error.code === 'event_ended') {
     return 'Etkinlik bitmiş; bilet gönderilmez.';
   }
+  if (error instanceof ProblemError && error.code === 'audit_unavailable') {
+    return 'İşlem kaydı açılamadı; hiçbir şey gönderilmedi. Biraz sonra tekrar dene.';
+  }
   return coreProblemMessage(error, fallback);
 }
 

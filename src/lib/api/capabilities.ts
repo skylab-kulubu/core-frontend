@@ -71,12 +71,14 @@ export type Capabilities = {
   /**
    * What core sends now, whatever an Event asks for: whether a scan queues
    * the door's welcome and receipt mails (ATTENDANCE_MAIL, SkyNotify, the
-   * template keys), and whether the access reviews are on, open or not. An older core leaves
-   * them out.
+   * template keys), whether the day's summary goes (ATTENDANCE_SUMMARY_MAIL
+   * too), and whether the access reviews are on, open or not. An older core
+   * leaves out what it does not know.
    */
   features?: {
     attendanceWelcomeMail?: boolean;
     attendanceRecordedMail?: boolean;
+    attendanceSummaryMail?: boolean;
     accessReviews?: boolean;
   };
   /**

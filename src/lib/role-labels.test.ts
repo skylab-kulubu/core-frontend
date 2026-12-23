@@ -11,6 +11,10 @@ describe('role labels', () => {
     expect(appRoleName('skynotify', 'skynotify:mails:send')).toBe('Notify: Gönderme');
     expect(appRoleName('skymail', 'skymail:manage')).toBe('SkyMail: Ekip kutusu (info@)');
     expect(appRoleName('forms', 'skyforms:access')).toBe('Forms erişimi');
+    expect(roleName('skymail:addresses')).toBe('Kulüp adresi yönetimi');
+    expect(roleName('skynotify:audit:read')).toBe('Maskeli içeriği açanları görme');
+    expect(roleName('skynotify:suppressions:manage')).toBe('Engellenen adres yönetimi');
+    expect(roleName('skynotify:unsubscribes:reactivate')).toBe('Abonelik çıkışını geri alma');
   });
 
   it('names every client and role the panel assigns, a role group carries or core defines', () => {

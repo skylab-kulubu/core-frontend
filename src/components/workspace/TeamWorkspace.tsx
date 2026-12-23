@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Notice } from '@skylab-kulubu/skylcn-ui';
-import { ClipboardCheck, MessagesSquare, RotateCw } from 'lucide-react';
+import { ClipboardCheck, MessagesSquare, RotateCw, Vote } from 'lucide-react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import {
   createContext,
@@ -22,6 +22,8 @@ import { workspacesApi, type WorkspaceSummary, type WorkspaceTeam } from '@/lib/
 import { useCapabilities } from '@/lib/capabilities-context';
 import { GROUP_SECTION_ICONS, GROUP_SECTION_LABELS, type WorkspacePage } from '@/lib/group-page';
 import { ROLE_LABELS, meetingsHref, workspaceTeamName, workspaceTeams } from '@/lib/team-workspace';
+import { useHasPolls } from '@/components/workspace/use-poll';
+import { pollsHref } from '@/lib/team-polls';
 import { tasksHref } from '@/lib/team-tasks';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
@@ -89,11 +91,12 @@ export function LeaveForTeamPage() {
   return <PageSkeleton />;
 }
 
-/** The workspace's pages for now (Oylamalar, Öğrenme, … come with their own tickets). */
-export function workspacePages(teamId: string): WorkspacePage[] {
+/** The workspace's pages; Oylamalar with a core that has polls. */
+export function workspacePages(teamId: string, polls: boolean): WorkspacePage[] {
   return [
     { href: meetingsHref(teamId), label: 'Toplantılar', icon: MessagesSquare },
     { href: tasksHref(teamId), label: 'Görevler', icon: ClipboardCheck },
+    ...(polls ? [{ href: pollsHref(teamId), label: 'Oylamalar', icon: Vote }] : []),
   ];
 }
 
@@ -133,6 +136,11 @@ export function TeamWorkspaceLayout({ children }: { children: ReactNode }) {
     };
   }, [hasTeam, id, round]);
 
+  // Its own page is there meanwhile, so an address opened directly is not refused
+  const pathname = usePathname() ?? '';
+  const hasPolls = useHasPolls(id, hasTeam) || pathname.startsWith(pollsHref(id));
+  const pages = useMemo(() => workspacePages(id, hasPolls), [id, hasPolls]);
+
   const reload = useCallback(() => setRound((n) => n + 1), []);
   const value = useMemo<TeamWorkspaceValue | null>(
     () => (team ? { teamId: id, team, summary, summaryFailed, groupPages: leads, reload } : null),
@@ -144,20 +152,29 @@ export function TeamWorkspaceLayout({ children }: { children: ReactNode }) {
   return (
     <TeamWorkspaceContext.Provider value={value}>
       {leads ? (
-        <GroupWorkspace work={workspacePages(id)}>{children}</GroupWorkspace>
+        <GroupWorkspace work={pages}>{children}</GroupWorkspace>
       ) : (
-        <WorkspaceFrame value={value}>{children}</WorkspaceFrame>
+        <WorkspaceFrame value={value} pages={pages}>
+          {children}
+        </WorkspaceFrame>
       )}
     </TeamWorkspaceContext.Provider>
   );
 }
 
 /** The workspace of someone who does not lead the Team: its band and its own menu. */
-function WorkspaceFrame({ value, children }: { value: TeamWorkspaceValue; children: ReactNode }) {
+function WorkspaceFrame({
+  value,
+  pages,
+  children,
+}: {
+  value: TeamWorkspaceValue;
+  pages: WorkspacePage[];
+  children: ReactNode;
+}) {
   const pathname = usePathname() ?? '';
   const { team, teamId } = value;
   const base = `/my-teams/${encodeURIComponent(teamId)}`;
-  const pages = workspacePages(teamId);
   const open = pages.find((page) => pathname === page.href || pathname.startsWith(`${page.href}/`));
   const overview = pathname === base || pathname === `/my-teams/${teamId}`;
   // A workspace page's own list (Toplantılar) fits the screen, as the Group's Üyeler does

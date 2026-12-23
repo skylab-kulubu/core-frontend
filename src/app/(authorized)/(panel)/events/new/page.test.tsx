@@ -18,8 +18,9 @@ jest.mock('next/navigation', () => ({
 }));
 
 let mockGroups = ['/UYELER/YK'];
+let mockPerson = 'u1';
 jest.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'u1', groups: mockGroups, roles: [] } }),
+  useAuth: () => ({ user: { id: mockPerson, groups: mockGroups, roles: [] } }),
 }));
 // core's capabilities: unread (the group rule) unless a test answers them
 jest.mock('@/lib/api/capabilities', () => ({
@@ -64,6 +65,7 @@ describe('Yeni etkinlik', () => {
     jest.clearAllMocks();
     mockEventCreate = null;
     mockGroups = ['/UYELER/YK'];
+    mockPerson = 'u1';
     (capabilitiesApi.get as jest.Mock).mockRejectedValue(new Error('unread'));
     (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
       { team: 'GECEKODU' },
@@ -71,6 +73,26 @@ describe('Yeni etkinlik', () => {
     ]);
     mockSearchParams = new URLSearchParams();
     sessionStorage.clear();
+  });
+
+  it('starts empty for the next person in the same tab, and keeps the first one’s draft', async () => {
+    const pointer = userEvent.setup();
+    // Left by a panel from before drafts had an owner
+    sessionStorage.setItem(`${EVENT_DRAFT_PREFIX}:new`, '{"name":"Sahipsiz"}');
+    const first = render(<NewEventPage />);
+    expect(await screen.findByLabelText('Ad')).toHaveValue('');
+    await pointer.type(screen.getByLabelText('Ad'), 'Gece');
+    first.unmount();
+
+    mockPerson = 'u2';
+    const second = render(<NewEventPage />);
+    expect(await screen.findByLabelText('Ad')).toHaveValue('');
+    second.unmount();
+
+    mockPerson = 'u1';
+    render(<NewEventPage />);
+    expect(await screen.findByLabelText('Ad')).toHaveValue('Gece');
+    expect(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:new`)).toBeNull();
   });
 
   it('asks for five fields only: name, team, start, end and place', async () => {
@@ -149,7 +171,7 @@ describe('Yeni etkinlik', () => {
       }),
     );
     expect(await screen.findByText('Etkinlik oluşturuldu')).toBeInTheDocument();
-    expect(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:new`)).toBeNull();
+    expect(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:@u1:new`)).toBeNull();
   });
 
   it('says what is missing and sends nothing', async () => {
@@ -182,7 +204,7 @@ describe('Yeni etkinlik', () => {
 
   it('takes only the five fields from a draft of the long form', async () => {
     sessionStorage.setItem(
-      `${EVENT_DRAFT_PREFIX}:new`,
+      `${EVENT_DRAFT_PREFIX}:@u1:new`,
       JSON.stringify({
         ...emptyEventForm(''),
         name: 'Gecekodu',
@@ -239,7 +261,7 @@ describe('Yeni etkinlik', () => {
 
   it('takes an older draft’s address and point off when the place is renamed', async () => {
     sessionStorage.setItem(
-      `${EVENT_DRAFT_PREFIX}:new`,
+      `${EVENT_DRAFT_PREFIX}:@u1:new`,
       JSON.stringify({
         ...emptyEventForm(''),
         name: 'Gece',
@@ -284,14 +306,14 @@ describe('Yeni etkinlik', () => {
     const user = userEvent.setup();
     const { unmount } = render(<NewEventPage />);
     await user.type(await screen.findByLabelText('Ad'), 'Gece');
-    expect(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:new`)).toContain('Gece');
+    expect(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:@u1:new`)).toContain('Gece');
     await user.click(screen.getByRole('button', { name: 'Vazgeç' }));
     const ask = await screen.findByRole('alertdialog', {
       name: 'Kaydedilmemiş değişiklikler silinsin mi?',
     });
     await user.click(within(ask).getByRole('button', { name: 'Değişiklikleri sil' }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/events'));
-    expect(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:new`)).toBeNull();
+    expect(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:@u1:new`)).toBeNull();
     unmount();
 
     render(<NewEventPage />);
@@ -309,9 +331,9 @@ describe('Yeni etkinlik', () => {
     mockEventCreate = { ...mockEventCreate, privilegedWriter: true, ready: true };
     rerender(<NewEventPage />);
     expect(await screen.findByRole('button', { name: 'Oluştur' })).toBeInTheDocument();
-    expect(JSON.parse(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:new`) ?? '{}').ownerTeam).toBe(
-      '',
-    );
+    expect(
+      JSON.parse(sessionStorage.getItem(`${EVENT_DRAFT_PREFIX}:@u1:new`) ?? '{}').ownerTeam,
+    ).toBe('');
   });
 
   it('locks the team for a leader of one team', async () => {

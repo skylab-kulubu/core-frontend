@@ -21,6 +21,7 @@ jest.mock('@/components/workspace/TeamWorkspace', () => ({
 }));
 jest.mock('@/components/workspace/team-roster', () => ({
   ...jest.requireActual('@/components/workspace/team-roster'),
+  useSubTeamsOf: () => null,
   useTeamRoster: () => [],
 }));
 jest.mock('@/lib/api/workspaces', () => ({

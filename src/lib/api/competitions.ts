@@ -27,7 +27,13 @@ export type Entrant = {
   displayName: string;
   members: CompetitionMember[];
   createdAt: string;
+  /** Of the last change of `status`; absent without one. */
+  statusReason?: string;
+  statusChangedAt?: string;
 };
+
+/** Out of the ranking (`withdrawn`, `disqualified`) and back into it. */
+export type EntrantMove = 'withdraw' | 'disqualify' | 'reinstate';
 
 /** A ledger row: a score as written, revoked rows kept. */
 export type CompetitionEntry = {
@@ -45,9 +51,59 @@ export type LeaderboardRow = {
   rank: number | null;
   entrantId: string;
   displayName: string;
+  /** With the penalties and bonuses in it. */
   score: number | null;
+  /** The score without them: what the score cell shows and corrects. Absent from an older core. */
+  rawScore?: number | null;
+  /** What the live penalties and bonuses add up to; absent without any. */
+  adjustments?: number;
   /** The live score's Entry: what a correction replaces. */
   entryId: string | null;
+};
+
+/** Who shares the row's rank. */
+export const tiedWith = (rows: LeaderboardRow[], row: LeaderboardRow) =>
+  row.rank === null
+    ? []
+    : rows.filter((other) => other.rank === row.rank && other.entrantId !== row.entrantId);
+
+/** The score as it was given, before penalties and bonuses. */
+export const rawScoreOf = (row: LeaderboardRow) =>
+  row.rawScore === undefined ? row.score : row.rawScore;
+
+export type AdjustmentKind = 'penalty' | 'bonus' | 'tiebreak';
+
+/** An organizer's correction of a result with its reason: a ledger row, revoked but never edited. */
+export type Adjustment = {
+  id: string;
+  entrantId: string;
+  kind: AdjustmentKind;
+  /** Above zero, what a penalty takes off or a bonus adds; absent on a tiebreak. */
+  points?: number;
+  /** The Entrants a tiebreak puts its own ahead of. */
+  aheadOf?: string[];
+  reason: string;
+  recordedAt: string;
+  revokedAt?: string;
+  revokeReason?: string;
+};
+
+export type AdjustmentInput = {
+  entrantId: string;
+  kind: AdjustmentKind;
+  points?: number;
+  reason: string;
+  /** A tiebreak's: whom the organizer saw tied. Others by then: 409 `tie_changed`. */
+  aheadOf?: string[];
+};
+
+/** A change of the Competition itself (not of a score); `kind` may be one the panel does not know. */
+export type CompetitionEvent = {
+  id: string;
+  kind: string;
+  at: string;
+  actorName: string;
+  data: Record<string, unknown>;
 };
 
 export type Leaderboard = {
@@ -125,6 +181,30 @@ export const competitionsApi = {
       { method: 'POST', body: JSON.stringify({ reason }) },
     ),
   entries: (id: string) => coreFetch<CompetitionEntry[]>(`${competition(id)}/entries`),
+  /** Everyone added, those withdrawn or disqualified too (the leaderboard leaves them out). */
+  entrants: (id: string) => coreFetch<Entrant[]>(`${competition(id)}/entrants`),
+  moveEntrant: (id: string, entrantId: string, move: EntrantMove, reason: string) =>
+    coreFetch<Entrant>(`${competition(id)}/entrants/${encodeURIComponent(entrantId)}/${move}`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  /** Oldest first, revoked ones too; past the read cache, which would hide another manager's. */
+  adjustments: (id: string) =>
+    coreFetch<Adjustment[]>(`${competition(id)}/adjustments`, { cache: 'no-store' }),
+  /** The same `key` with the same body writes one row, however often it is sent. */
+  adjust: (id: string, body: AdjustmentInput, key: string) =>
+    coreFetch<Adjustment>(`${competition(id)}/adjustments`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: JSON.stringify(body),
+    }),
+  revokeAdjustment: (id: string, adjustmentId: string, reason: string) =>
+    coreFetch<Adjustment>(
+      `${competition(id)}/adjustments/${encodeURIComponent(adjustmentId)}/revoke`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+    ),
+  /** Who changed the competition, latest first; 404 from a core without it. */
+  history: (id: string) => coreFetch<CompetitionEvent[]>(`${competition(id)}/history`),
   leaderboard: (id: string) => coreFetch<Leaderboard>(`${competition(id)}/leaderboard`),
 };
 
@@ -166,6 +246,13 @@ export function parsePoints(raw: string): number | null {
   const value = Number(text);
   return Number.isFinite(value) && Math.abs(value) <= 1_000_000_000 ? value : null;
 }
+
+export const formatPoints = (value: number | null) =>
+  value === null ? '—' : new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(value);
+
+/** A change of the score with its sign: "−10", "+5". */
+export const formatChange = (value: number) =>
+  `${value < 0 ? '−' : value > 0 ? '+' : ''}${formatPoints(Math.abs(value))}`;
 
 /** Whether Entrants may still join: not once closed or cancelled. */
 export const takesEntrants = (status: CompetitionStatus) =>

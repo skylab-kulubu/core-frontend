@@ -28,6 +28,7 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
  */
 export function SettingsPage({
   dirty,
+  uploading = false,
   saving = false,
   error,
   onSave,
@@ -38,6 +39,8 @@ export function SettingsPage({
 }: {
   /** Something differs from what was saved. */
   dirty: boolean;
+  /** A picked file is still on its way: Kaydet waits for it, and leaving asks. */
+  uploading?: boolean;
   saving?: boolean;
   /** Why the last save failed, said in the bar; the page's own words win over `onSave`'s. */
   error?: string | null;
@@ -52,12 +55,12 @@ export function SettingsPage({
   children: ReactNode;
   className?: string;
 }) {
-  const { dialog } = useUnsavedChanges(dirty && !saving);
+  const { dialog } = useUnsavedChanges((dirty || uploading) && !saving);
   const [refused, setRefused] = useState<string | null>(null);
   const shown = error || refused;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!dirty || saving) return;
+    if (!dirty || uploading || saving) return;
     setRefused(null);
     Promise.resolve()
       .then(onSave)
@@ -71,9 +74,10 @@ export function SettingsPage({
     <form onSubmit={submit} className={cn('flex max-w-3xl flex-col gap-4', className)} noValidate>
       {children}
       <SettingsSaveBar
-        visible={dirty || saving || Boolean(shown)}
+        visible={dirty || uploading || saving || Boolean(shown)}
         saving={saving}
-        canSave={dirty}
+        uploading={uploading}
+        canSave={dirty || uploading}
         error={shown}
         saveLabel={saveLabel}
         onDiscard={discard}
@@ -115,6 +119,7 @@ export function SettingsSection({
 export function SettingsSaveBar({
   visible,
   saving,
+  uploading = false,
   canSave = true,
   error,
   saveLabel = 'Kaydet',
@@ -122,6 +127,8 @@ export function SettingsSaveBar({
 }: {
   visible: boolean;
   saving: boolean;
+  /** A file is still on its way: neither button works until it is there. */
+  uploading?: boolean;
   /** Something to save; a failure said after the fields went back shows no Kaydet. */
   canSave?: boolean;
   error?: string | null;
@@ -143,7 +150,7 @@ export function SettingsSaveBar({
           error ? 'text-destructive' : 'text-secondary-foreground',
         )}
       >
-        {error || 'Kaydedilmemiş değişiklik var'}
+        {error || (uploading ? 'Dosya yükleniyor…' : 'Kaydedilmemiş değişiklik var')}
       </p>
       <div className="flex shrink-0 items-center gap-2">
         <Button
@@ -151,7 +158,7 @@ export function SettingsSaveBar({
           variant="ghost"
           size="sm"
           className={BUTTON_TEXT}
-          disabled={saving}
+          disabled={saving || uploading}
           onClick={onDiscard}
         >
           Vazgeç
@@ -163,6 +170,7 @@ export function SettingsSaveBar({
             size="sm"
             className={BUTTON_TEXT}
             pending={saving}
+            disabled={uploading}
           >
             {saveLabel}
           </Button>

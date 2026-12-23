@@ -1,4 +1,6 @@
 import { performClientLogout } from '@/lib/auth/client-logout';
+import { eventDraftStorageKey } from '@/lib/event-draft';
+import { uploadKey } from '@/lib/uploads/direct-upload';
 
 describe('performClientLogout', () => {
   beforeEach(() => {
@@ -23,6 +25,24 @@ describe('performClientLogout', () => {
     expect(window.localStorage.getItem('user')).toBeNull();
     expect(window.sessionStorage.getItem('auth_user')).toBeNull();
     expect(navigate).toHaveBeenCalledWith('/login?logout=1');
+  });
+
+  it('leaves nothing a module wrote in the tab, only the panel’s unsaved work', async () => {
+    const draft = eventDraftStorageKey('https://admin.example/events/new');
+    const upload = uploadKey('club_file', new File(['x'], 'afis.png'));
+    const store = window.sessionStorage;
+    store.setItem('a-module.last-search', 'uye@example.com');
+    store.setItem('skylab.admin.roster.e1', '{"query":"Ada"}');
+    store.setItem('another-module', '1');
+    store.setItem(draft, '{}');
+    store.setItem(upload, 'u1');
+
+    await performClientLogout({
+      request: jest.fn().mockResolvedValue({ ok: true } as Response),
+      navigate: jest.fn(),
+    });
+
+    expect(Object.keys(store).sort()).toEqual([draft, upload].sort());
   });
 
   it.each([
