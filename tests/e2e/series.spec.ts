@@ -198,6 +198,11 @@ test.describe('Seriler', () => {
         .map((node) => `${violation.id}: ${node.html.slice(0, 200)}`),
     );
   };
+  /** The Competition's own "Diğer"; the Event's is above it, by the same name. */
+  const competitionMenu = (page: Page) =>
+    page
+      .getByRole('group', { name: 'Yarışma komutları' })
+      .getByRole('button', { name: 'Diğer eylemler' });
   const fits = async (page: Page) =>
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
@@ -231,7 +236,7 @@ test.describe('Seriler', () => {
               getComputedStyle(box).textOverflow !== 'ellipsis',
           ),
         ).toBe(true);
-        for (const part of [name, table.getByText('1140,5')]) {
+        for (const part of [name, table.getByText('1.140,5')]) {
           const box = (await part.boundingBox())!;
           expect(box.x).toBeGreaterThanOrEqual(0);
           expect(box.x + box.width).toBeLessThanOrEqual(375);
@@ -343,7 +348,7 @@ test.describe('Seriler', () => {
             return route.fulfill({ json: { ...COMPETITION, seriesId: 's1' } });
           },
         );
-        const more = page.getByRole('button', { name: 'Diğer eylemler' });
+        const more = competitionMenu(page);
         await expect(more).toBeVisible();
         await more.focus();
         await page.keyboard.press('Enter');
@@ -427,7 +432,7 @@ test.describe('Seriler', () => {
     await expect(page.getByRole('link', { name: 'Seriler' })).toHaveCount(0);
 
     await page.goto('/events/e1/competition');
-    await page.getByRole('button', { name: 'Diğer eylemler' }).click();
+    await competitionMenu(page).click();
     await expect(page.getByRole('menuitem', { name: 'Arşivle…' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: /[Ss]eri/ })).toHaveCount(0);
     expect(calls.filter((path) => path.includes('/v1/series'))).toEqual([]);
