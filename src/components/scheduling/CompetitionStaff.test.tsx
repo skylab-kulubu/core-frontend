@@ -130,6 +130,34 @@ describe('CompetitionStaff', () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
+  it.each([
+    [true, 'Yetkisi etkinlikten 30 gün sonra biter.'],
+    [false, 'Etkinliğin tarihi yok; yetkisi sen geri alana kadar sürer.'],
+    [
+      undefined,
+      'Yetkisi etkinlikten 30 gün sonra biter; etkinliğin tarihi yoksa sen geri alana kadar sürer.',
+    ],
+  ])('says before giving the right when it ends (Event dated: %s)', async (eventDated, words) => {
+    api.staffCandidates.mockResolvedValue([{ userId: 'u5', name: 'Grace Hopper', staff: false }]);
+    const user = userEvent.setup();
+    render(
+      <CompetitionStaff
+        competition={competition()}
+        eventDated={eventDated}
+        onChanged={onChanged}
+      />,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Görevli ekle' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Görevli ekle' });
+    await user.type(within(drawer).getByRole('searchbox'), 'grace');
+    await user.click(await within(drawer).findByRole('button', { name: /Grace Hopper/ }));
+    expect(
+      await screen.findByText((text) =>
+        text.endsWith(`Etkinliğin geri kalanını göremez. ${words}`),
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('does not ask about who is staff already', async () => {
     api.staffCandidates.mockResolvedValue([{ userId: 'u2', name: 'Ada Lovelace', staff: true }]);
     const user = userEvent.setup();

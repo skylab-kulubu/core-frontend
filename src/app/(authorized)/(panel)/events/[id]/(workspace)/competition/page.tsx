@@ -13,6 +13,7 @@ import { useEventWorkspace } from '@/components/scheduling/EventWorkspace';
 import { useAuth } from '@/context/AuthContext';
 import { canManageCompetitors } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
+import { personExpiry } from '@/lib/event-organizers';
 import { eventTabHref } from '@/lib/event-workspace';
 import { listStatus } from '@/lib/list-status';
 import { knowsSeries } from '@/lib/series-view';
@@ -48,6 +49,7 @@ export default function EventCompetitionPage() {
         canManage={canManage}
         canArchive={canArchive}
         seriesEvent={knowsSeries(capabilities) ? event : null}
+        eventDated={personExpiry(event) !== null}
       />
       {competitorsFailed ? (
         <EmptyState

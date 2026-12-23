@@ -512,6 +512,7 @@ export function CompetitionBoard({
   canManage = false,
   canArchive = false,
   seriesEvent = null,
+  eventDated,
   only = null,
 }: {
   /** Whose Competitions; left out with `only`. */
@@ -525,6 +526,8 @@ export function CompetitionBoard({
   canArchive?: boolean;
   /** The Event as its Series see it; null over a core without Series. */
   seriesEvent?: SeriesEvent | null;
+  /** Whether the Event has a date, for when its staff's right ends; left out with `only`. */
+  eventDated?: boolean;
   /**
    * One Competition for its staff: nothing of the Event is asked for. `onClosed` is told when core
    * does not give it to the reader (`onClosed` stays the same function).
@@ -1326,6 +1329,7 @@ export function CompetitionBoard({
             <CompetitionStaff
               key={`gorevli-${current.id}`}
               competition={current}
+              eventDated={eventDated}
               onChanged={refresh}
             />
           ) : null}

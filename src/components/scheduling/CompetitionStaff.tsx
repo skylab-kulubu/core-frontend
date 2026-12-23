@@ -47,6 +47,14 @@ function rightLine({ expiresAt, status }: Staff): string {
   return `${status === 'expired' ? 'bitti' : 'bitiş'} ${DAY.format(new Date(expiresAt))}`;
 }
 
+/** When the right being given ends. `dated`: whether the Event has a date, undefined when unread. */
+const endsText = (dated: boolean | undefined) =>
+  dated === undefined
+    ? 'Yetkisi etkinlikten 30 gün sonra biter; etkinliğin tarihi yoksa sen geri alana kadar sürer.'
+    : dated
+      ? 'Yetkisi etkinlikten 30 gün sonra biter.'
+      : 'Etkinliğin tarihi yok; yetkisi sen geri alana kadar sürer.';
+
 /**
  * Who runs this one Competition without a right on its Event. The organizers (`can.assignStaff`)
  * add and take back; anyone else who reads the Competition reads the list, and nothing when it is
@@ -54,9 +62,12 @@ function rightLine({ expiresAt, status }: Staff): string {
  */
 export function CompetitionStaff({
   competition,
+  eventDated,
   onChanged,
 }: {
   competition: Competition;
+  /** Whether its Event has a date; left out where the Event is not read. */
+  eventDated?: boolean;
   /** The history beside it has a new line. */
   onChanged: () => Promise<unknown>;
 }) {
@@ -152,6 +163,7 @@ export function CompetitionStaff({
       {assigns ? (
         <AddStaff
           competition={competition}
+          eventDated={eventDated}
           open={adding}
           onClose={() => setAdding(false)}
           onAdded={changed}
@@ -165,11 +177,13 @@ export function CompetitionStaff({
 /** A Member looked for by name, then asked about: the right is given at once. */
 function AddStaff({
   competition: { id, name },
+  eventDated,
   open,
   onClose,
   onAdded,
 }: {
   competition: Competition;
+  eventDated?: boolean;
   open: boolean;
   onClose: () => void;
   onAdded: () => Promise<unknown>;
@@ -213,7 +227,7 @@ function AddStaff({
     setAlready(null);
     confirm({
       title: `${person.name} görevli olsun mu?`,
-      description: `"${name}" yarışmasını yönetir: katılımcı ekler, puan yazar, sonucu ilan eder. Etkinliğin geri kalanını göremez. Yetkisi etkinlikten 30 gün sonra biter.`,
+      description: `"${name}" yarışmasını yönetir: katılımcı ekler, puan yazar, sonucu ilan eder. Etkinliğin geri kalanını göremez. ${endsText(eventDated)}`,
       actionLabel: 'Görevli yap',
       destructive: false,
       closesDrawer: true,
