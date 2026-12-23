@@ -1,10 +1,10 @@
 import {
+  changesParts,
   choicesOf,
   knowsQuestions,
   methodOf,
   methodsOf,
   misfits,
-  movesParts,
   restorable,
   settingsOf,
   type Question,
@@ -95,16 +95,17 @@ describe('the settings of core’s rule sets', () => {
 describe('a question’s parts', () => {
   it.each([
     [[10, 30], [10, 30, 60], false],
-    [[10, 30], [10, 40], false],
-    [[10, 30, 60], [20, 40, 40], false],
+    [[10, 30, 60], [10, 30, 60], false],
+    [[10, 30], [10, 40], true],
+    [[10, 30, 60], [20, 40, 40], true],
     [[10, 30, 60], [10, 30], true],
     [[10, 30, 60], [30, 10, 50], true],
     [[10, 30], [10, 20, 30], true],
     [[10, 30], [30, 10], true],
     [[10, 20, 30], [10, 30], true],
     [[100], [10, 30, 60], true],
-  ])('%j to %j moves what was written: %s', (from, to, moves) => {
-    expect(movesParts(from, to)).toBe(moves);
+  ])('%j to %j changes what was written on: %s', (from, to, changes) => {
+    expect(changesParts(from, to)).toBe(changes);
   });
 });
 

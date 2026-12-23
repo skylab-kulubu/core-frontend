@@ -32,12 +32,12 @@ import {
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
 import {
+  changesParts,
   methodOf,
   methodsOf,
   misfits,
   questionTitle,
   questionsApi,
-  movesParts,
   subtasksOf,
   sumOf,
   type Question,
@@ -289,7 +289,7 @@ function QuestionDrawer({
       ledger.some(
         (entry) => entry.itemId === question.id && !entry.revokedAt && entry.subtasks?.length,
       ));
-  const moved = placed && rescored && movesParts(subtasksOf(question), subtasksOf({ config }));
+  const misread = placed && rescored && changesParts(subtasksOf(question), subtasksOf({ config }));
   const start = draftOf(shown, questions);
   const dirty =
     (question !== null && draft.key !== start.key) ||
@@ -312,11 +312,11 @@ function QuestionDrawer({
       setError(REASON_REQUIRED);
       return;
     }
-    if (moved) {
+    if (misread) {
       setError(null);
       confirm({
         title: 'Alt görev listesi değişsin mi?',
-        description: `Yazılmış puanlar yerinde kalır: 2. alt görevden alınan puan yeni listenin 2. alt görevine sayılır, listede yeri kalmayan sayılmaz. Eski liste: ${partsText(subtasksOf(question))}. Yeni liste: ${partsText(subtasksOf({ config }))}.`,
+        description: `Yazılmış puanlar aynen kalır; alt görevi tam yapan da eski puanında kalır. 2. alt görevden alınan puan yeni listenin 2. alt görevine sayılır; onun puanını aşan ya da listede yeri kalmayan sayılmaz. Eski liste: ${partsText(subtasksOf(question))}. Yeni liste: ${partsText(subtasksOf({ config }))}.`,
         actionLabel: 'Yine de kaydet',
         focusAfter: () => name.current?.querySelector('input'),
         onConfirm: () => {
@@ -417,7 +417,7 @@ function QuestionDrawer({
                   ? `${worth.config.subtasks.length} alt görev, toplam ${formatPoints(sumOf(worth.config.subtasks))} puan.`
                   : 'Boşlukla ayır: 10 30 60. Boşsa soru tek parça ve 100 puandır.'}
               </p>
-              {placed && (moved || !rescored) ? (
+              {placed && (misread || !rescored) ? (
                 <p className="text-warning">
                   Puanlar listedeki sıraya göre okunur. Yeni alt görevi sona ekle, sırayı
                   değiştirme.

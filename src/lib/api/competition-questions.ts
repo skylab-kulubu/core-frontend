@@ -262,17 +262,11 @@ export const subtasksOf = ({ config }: Pick<Question, 'config'>): number[] =>
   config.subtasks?.length ? config.subtasks : [100];
 
 /**
- * Whether what was written for a question's parts, read by their place in the list, would be read
- * for another part of a new list, or for none: one put in between, taken out or moved. More at the
- * end moves none, and neither do other points in the same places.
+ * Whether a new list of parts gives other points where something may be written: that is read by
+ * its place and stays as it was. More at the end changes none.
  */
-export function movesParts(from: number[], to: number[]): boolean {
-  if (to.length < from.length) return true;
-  const changed = to.flatMap((points, at) => (points === from[at] ? [] : [at]));
-  return to.length > from.length
-    ? changed.some((at) => at < from.length)
-    : changed.some((at) => changed.some((other) => other !== at && from[at] === to[other]));
-}
+export const changesParts = (from: number[], to: number[]) =>
+  from.some((points, at) => points !== to[at]);
 
 export const sumOf = (points: number[]) =>
   Math.round(points.reduce((sum, one) => sum + one, 0) * 1000) / 1000;

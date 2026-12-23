@@ -813,20 +813,23 @@ describe('a competition scored by its questions', () => {
       );
     });
 
-    it('neither warns nor asks when points alone are put right', async () => {
+    it('asks when points alone are put right too: who had them all keeps the old ones', async () => {
       questions.entries.mockResolvedValue([partial]);
-      questions.update.mockResolvedValue(PARTS[0]);
       const user = await show(competition({ status: 'open' }, IOI));
       await openMenu(user, 'A sorusu', 'Düzenle');
       const drawer = await screen.findByRole('dialog', { name: 'A sorusu' });
       const parts = within(drawer).getByLabelText('Alt görevlerin puanları');
       await user.clear(parts);
       await user.type(parts, '20 40 40');
-      expect(within(drawer).queryByText(/sırayı değiştirme/)).not.toBeInTheDocument();
+      expect(within(drawer).getByText(/sırayı değiştirme/)).toBeInTheDocument();
       await user.type(within(drawer).getByLabelText('Neden'), 'Yanlış yazıldı');
       await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
-      await waitFor(() => expect(questions.update).toHaveBeenCalled());
-      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(
+        await screen.findByRole('alertdialog', { name: 'Alt görev listesi değişsin mi?' }),
+      ).toHaveTextContent(
+        'Yazılmış puanlar aynen kalır; alt görevi tam yapan da eski puanında kalır.',
+      );
+      expect(questions.update).not.toHaveBeenCalled();
     });
 
     it('does not warn where no part has points yet', async () => {
