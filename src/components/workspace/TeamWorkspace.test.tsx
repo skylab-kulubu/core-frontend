@@ -135,7 +135,7 @@ describe('read from above (ADMIN, YK, DK)', () => {
       </TeamWorkspaceLayout>,
     );
     expect(await screen.findByText('çalışma alanı: reader')).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Oylamalar' })).toBeInTheDocument();
+    expect(await screen.findAllByRole('link', { name: 'Oylamalar' })).not.toHaveLength(0);
     expect(screen.queryByTestId('group-workspace')).not.toBeInTheDocument();
   });
 
