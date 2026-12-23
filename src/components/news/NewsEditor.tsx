@@ -49,6 +49,7 @@ import {
   NewsEmailFields,
   NewsEmailForward,
   NewsEmailSends,
+  FORWARD_COUNT_MISSING,
   emailTeams,
   type ForwardEmail,
 } from '@/components/news/NewsEmail';
@@ -804,7 +805,7 @@ export function NewsEditor({
     const terms: ApprovalTerms = { ...asked, surfaces: [...asked.surfaces] };
     const email = mails ? pendingEmail(pending) : null;
     const answer: { mail: boolean | null } = { mail: null };
-    const passed: { email: ForwardEmail } = { email: { problem: null } };
+    const passed: { email: ForwardEmail } = { email: { problem: FORWARD_COUNT_MISSING } };
     const questions = {
       approve: {
         title: `"${title}" onaylansın mı?`,

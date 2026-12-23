@@ -295,7 +295,9 @@ export function NewsEmailFields({
             <>
               <AudienceField role={role} value={value} teams={teams} onChange={onChange} />
               <p role="status" className={cn(HINT, 'empty:hidden')}>
-                {chosen && !newsId ? (
+                {!chosen ? (
+                  'Seçmeden e-posta isteği kaydedilmez.'
+                ) : !newsId ? (
                   'Kişi sayısı taslak kaydedilince görünür.'
                 ) : (
                   <CountLine state={state} retry={retry} />
@@ -453,6 +455,7 @@ export function NewsEmailDecision({
 export type ForwardEmail = { audience?: NewsEmailAudience; problem: string | null };
 
 export const FORWARD_AUDIENCE_MISSING = 'E-postanın kime gideceğini seç.';
+export const FORWARD_COUNT_MISSING = 'Kişi sayısı görünmeden iletilemez.';
 
 /** The Leader's part of a member's e-mail request: who it goes to, counted before it is passed on. */
 export function NewsEmailForward({
@@ -483,7 +486,7 @@ export function NewsEmailForward({
     ? FORWARD_AUDIENCE_MISSING
     : count
       ? countProblem(count)
-      : 'Kişi sayısı görünmeden iletilemez.';
+      : FORWARD_COUNT_MISSING;
 
   const latest = useRef(onChange);
   useEffect(() => {

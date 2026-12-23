@@ -252,6 +252,7 @@ describe('the request in the editor', () => {
     await rest();
     // No audience yet: core would refuse the request, so nothing is sent
     expect(api.patchDraft).not.toHaveBeenCalled();
+    expect(screen.getByText('Seçmeden e-posta isteği kaydedilmez.')).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'Bütün üyeler' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Onaya sun' }));
     expect(await screen.findByText(/E-postanın kime gideceğini seç\./)).toBeInTheDocument();
