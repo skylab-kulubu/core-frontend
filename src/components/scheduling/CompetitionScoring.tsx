@@ -283,6 +283,38 @@ function draftOf(stage: Stage, method: Method | undefined): Draft {
   };
 }
 
+/** The same setting; a number typed again is a text. */
+const sameValue = (name: string, a: unknown, b: unknown) => {
+  const plain = (value: unknown) => (typeof value === 'string' ? parsePoints(value) : value);
+  return sameConfig({ [name]: plain(a) }, { [name]: plain(b) });
+};
+
+/**
+ * What was typed, on the scoring as somebody else has saved it since: a field left as it was
+ * takes the new value, so that saving does not put the old one back.
+ */
+function rebased(typed: Draft, from: Draft, to: Draft, methods: Method[]): Draft {
+  const picked = typed.methodId !== from.methodId;
+  const methodId = picked ? typed.methodId : to.methodId;
+  // The settings of a method picked here began as its own
+  const began = picked
+    ? (methods.find(({ id }) => id === typed.methodId)?.config ?? {})
+    : from.values;
+  const values = { ...to.values };
+  // Of another method now: only the settings both have
+  const names = Object.keys(typed.methodId === to.methodId ? typed.values : to.values);
+  for (const name of names)
+    if (name in typed.values && !sameValue(name, typed.values[name], began[name]))
+      values[name] = typed.values[name];
+  return {
+    methodId,
+    values: methodId === to.methodId ? values : typed.values,
+    startsAt: typed.startsAt === from.startsAt ? to.startsAt : typed.startsAt,
+    endsAt: typed.endsAt === from.endsAt ? to.endsAt : typed.endsAt,
+    reason: typed.reason,
+  };
+}
+
 /** How the competition is scored: the method, its settings and the contest's time. */
 export function ScoringDrawer({
   competition,
@@ -311,20 +343,25 @@ export function ScoringDrawer({
   const notify = useNotify();
   const methods = methodsOf(strategies);
   const now = methodOf(methods, stage);
-  const [draft, setDraft] = useState(() => draftOf(stage, now));
-  // What the drawer was opened on: what was typed stays when the competition is read again
+  const saved = draftOf(stage, now);
+  const [draft, setDraft] = useState(saved);
+  // The scoring the draft was typed on
+  const [base, setBase] = useState(saved);
   // core wants a reason this page did not know of yet
   const [asked, setAsked] = useState(false);
   const [was, setWas] = useState(false);
   if (open !== was) {
     setWas(open);
     if (open) {
-      setDraft(draftOf(stage, now));
+      setDraft(saved);
+      setBase(saved);
       setAsked(false);
     }
+  } else if (open && JSON.stringify(base) !== JSON.stringify(saved)) {
+    setDraft(rebased(draft, base, saved, methods));
+    setBase(saved);
   }
   const { saving, error, setError, save } = useDrawerSave(open);
-  const saved = draftOf(stage, now);
   const method = methods.find(({ id }) => id === draft.methodId);
   const settings = method ? settingsOf(method.strategy.configSchema, method.config) : {};
   const questionsAsked = method?.strategy.itemSchema !== undefined;
