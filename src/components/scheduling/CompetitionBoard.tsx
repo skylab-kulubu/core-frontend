@@ -1245,19 +1245,12 @@ export function CompetitionBoard({
                     />
                   ) : null}
                   {takesTeams ? (
-                    <>
-                      <Command
-                        primary={!takesPeople && (!judges || current.status !== 'running')}
-                        icon={Users}
-                        label="Takım ekle"
-                        onClick={() => setTeam({ entrantId: null })}
-                      />
-                      <Command
-                        icon={ListPlus}
-                        label="Listeden takım ekle…"
-                        onClick={() => setImporting(true)}
-                      />
-                    </>
+                    <Command
+                      primary={!takesPeople && (!judges || current.status !== 'running')}
+                      icon={Users}
+                      label="Takım ekle"
+                      onClick={() => setTeam({ entrantId: null })}
+                    />
                   ) : null}
                 </>
               ) : null}
@@ -1300,6 +1293,13 @@ export function CompetitionBoard({
               {manages || archives || series.items.length ? (
                 <CommandMenu
                   items={[
+                    ...(manages && takesEntrants(current.status) && takesTeams
+                      ? [
+                          <MenuItem key="import" icon={ListPlus} onClick={() => setImporting(true)}>
+                            Listeden takım ekle…
+                          </MenuItem>,
+                        ]
+                      : []),
                     ...(manages
                       ? [
                           <MenuItem key="edit" icon={Pencil} onClick={() => setForm('edit')}>

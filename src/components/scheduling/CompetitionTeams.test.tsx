@@ -312,7 +312,10 @@ describe('the teams of a competition', () => {
     expect(out).toHaveTextContent('Linus Torvalds');
     expect(screen.getByText('Takımlar yarışır · 2–3 kişilik')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Katılımcı ekle' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Listeden takım ekle…' })).toBeInTheDocument();
+    // The list is asked for less often: first in the menu, so the commands keep to one line
+    expect(screen.queryByRole('button', { name: 'Listeden takım ekle…' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
+    expect((await screen.findAllByRole('menuitem'))[0]).toHaveTextContent('Listeden takım ekle…');
   });
 
   it('adds people and teams where both enter, and says a person cannot join a team later', async () => {
@@ -572,7 +575,8 @@ describe('teams of a list', () => {
 
   const open = async () => {
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Listeden takım ekle…' }));
+    await user.click(await screen.findByRole('button', { name: 'Diğer eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Listeden takım ekle…' }));
     return { user, drawer: await screen.findByRole('dialog', { name: 'Listeden takım ekle' }) };
   };
   const preview = async (text = LIST) => {

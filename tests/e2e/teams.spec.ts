@@ -233,6 +233,27 @@ test.describe('Takımlar', () => {
       body: JSON.stringify({ status, title: 'Refused', ...body }),
     });
 
+  for (const [who, values] of [
+    ['yalnız takım', {}],
+    ['yalnız takım, bitmiş', { status: 'closed' }],
+  ] as const) {
+    test(`1280: komutlar bir satıra sığar, ${who}`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 1280, height: 820 });
+      const latestResult = { version: 1, publishedAt: '2026-10-02T19:00:00Z' };
+      await open(page, baseURL!, { of: competition({ latestResult, ...values }) });
+      const bar = page.getByRole('group', { name: 'Yarışma komutları' });
+      // The longer of its two names
+      await bar.getByRole('button', { name: 'Geçmiş' }).click();
+      await expect(bar.getByRole('button', { name: 'Geçmişi gizle' })).toBeVisible();
+      await settle(page);
+      const { needs, has } = await bar.evaluate((box) => ({
+        needs: box.scrollWidth,
+        has: box.clientWidth,
+      }));
+      expect(needs, `${needs} px, yer ${has} px`).toBeLessThanOrEqual(has);
+    });
+  }
+
   for (const theme of ['dark', 'light'] as const) {
     test.describe(theme === 'dark' ? 'koyu tema, 375' : 'açık tema, 375', () => {
       test.use({ viewport: { width: 375, height: 812 } });
@@ -315,7 +336,12 @@ test.describe('Takımlar', () => {
           (route) => route.fulfill({ json: found(true, []) }),
           (route) => route.fulfill({ json: found(false, []) }),
         ]);
-        await press(page, 'Listeden takım ekle…');
+        const bar = page.getByRole('group', { name: 'Yarışma komutları' });
+        await bar.getByRole('button', { name: 'Diğer eylemler' }).focus();
+        await page.keyboard.press('Enter');
+        // The first in the menu, so the one with the focus
+        await expect(page.getByRole('menuitem', { name: 'Listeden takım ekle…' })).toBeFocused();
+        await page.keyboard.press('Enter');
         const drawer = page.getByRole('dialog', { name: 'Listeden takım ekle' });
         const list = drawer.getByRole('textbox', { name: 'Liste' });
         await expect(list).toBeVisible();
