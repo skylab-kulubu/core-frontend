@@ -57,11 +57,16 @@ export type Capabilities = {
     expiredAt: string | null;
   }>;
   /**
-   * What core sends now, whatever an Event asks for: whether a scan queues
-   * the door's welcome and receipt mails (ATTENDANCE_MAIL, SkyNotify, the
-   * template keys). An older core leaves it out.
+   * What core does now, the same for everyone. The mails: whether a scan
+   * queues the door's welcome and receipt mails, whatever an Event asks for
+   * (ATTENDANCE_MAIL, SkyNotify, the template keys). An older core leaves it out.
    */
-  features?: { attendanceWelcomeMail?: boolean; attendanceRecordedMail?: boolean };
+  features?: {
+    attendanceWelcomeMail?: boolean;
+    attendanceRecordedMail?: boolean;
+    /** Whether core copies one Competition into another Event. */
+    competitionCopy?: boolean;
+  };
   /**
    * The Team workspace (TEAM_WORKSPACE): the switch, the workspaces the person is in or leads
    * with their role there, and whether they read the club overview. An older core leaves it out.

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
@@ -13,7 +13,7 @@ jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() }
 jest.mock('@/lib/api/events', () => ({ eventsApi: { list: jest.fn() } }));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
-  competitionsApi: { takesCopies: jest.fn(), listByEvent: jest.fn(), copy: jest.fn() },
+  competitionsApi: { listByEvent: jest.fn(), copy: jest.fn() },
 }));
 
 const api = competitionsApi as jest.Mocked<typeof competitionsApi>;
@@ -53,33 +53,36 @@ async function openDrawer(user: ReturnType<typeof userEvent.setup>) {
   return screen.findByRole('dialog', { name: 'Yarışma kopyala' });
 }
 
+const answer = {
+  teams: [{ team: 'WEBLAB', can: { 'competition.manage': true } }],
+  otherTeams: { can: {} },
+  features: { competitionCopy: true },
+};
+
 beforeEach(() => {
   jest.resetAllMocks();
   (useAuth as jest.Mock).mockReturnValue({ user: { id: 'u1', groups: [] } });
-  (capabilitiesApi.get as jest.Mock).mockResolvedValue({
-    teams: [{ team: 'WEBLAB', can: { 'competition.manage': true } }],
-    otherTeams: { can: {} },
-  });
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue(answer);
   listEvents.mockResolvedValue([
     event('hafta1', 'Işık Kupası 1', 9),
     event('hafta2', 'Hafta 2', 10),
     event('bos', 'Söyleşi', 11),
     event('baska', 'Başka ekibin etkinliği', 11, 'AIRLAB'),
   ]);
-  api.takesCopies.mockResolvedValue(true);
   api.listByEvent.mockImplementation((id) => Promise.resolve(lists[id] as never));
   api.copy.mockResolvedValue({ ...row('yeni', 'Kod yarışı', 'draft') } as never);
 });
 
-it('is not there from a core without it, nor for who does not manage', async () => {
-  api.takesCopies.mockResolvedValue(false);
-  const { unmount } = render(<Harness />);
-  await waitFor(() => expect(api.takesCopies).toHaveBeenCalledWith('e1'));
+it.each([
+  ['an older core, without the key', true, {}],
+  ['a core that does not copy', true, { competitionCopy: false }],
+  ['a reader who does not manage', false, { competitionCopy: true }],
+])('is not there for %s', async (_who, canManage, features) => {
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({ ...answer, features });
+  render(<Harness canManage={canManage} />);
+  await act(async () => {});
+  expect(capabilitiesApi.get).toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Yarışma kopyala…' })).not.toBeInTheDocument();
-  unmount();
-  api.takesCopies.mockClear();
-  render(<Harness canManage={false} />);
-  expect(api.takesCopies).not.toHaveBeenCalled();
 });
 
 it('lists the Events the reader manages that have a competition, newest first, and searches', async () => {

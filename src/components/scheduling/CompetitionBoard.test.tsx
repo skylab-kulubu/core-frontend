@@ -2,15 +2,16 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
+import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { competitionsApi } from '@/lib/api/competitions';
 
+jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: {
     listByEvent: jest.fn(),
     create: jest.fn(),
-    takesCopies: jest.fn(),
     update: jest.fn(),
     move: jest.fn(),
     cancel: jest.fn(),
@@ -69,6 +70,7 @@ describe('CompetitionBoard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     window.history.replaceState(null, '', '/events/e1/competition');
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({});
     api.listByEvent.mockResolvedValue([competition]);
     api.leaderboard.mockResolvedValue(board);
     api.entrants.mockResolvedValue([]);
@@ -84,7 +86,7 @@ describe('CompetitionBoard', () => {
   });
 
   it('offers a copy where core copies competitions, beside adding one and in the menu', async () => {
-    api.takesCopies.mockResolvedValue(true);
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ features: { competitionCopy: true } });
     api.listByEvent.mockResolvedValue([]);
     const { unmount } = render(<CompetitionBoard eventId="e1" canManage />);
     expect(await screen.findByRole('button', { name: 'Yarışma kopyala…' })).toBeInTheDocument();

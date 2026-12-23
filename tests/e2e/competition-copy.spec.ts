@@ -54,6 +54,7 @@ const reads: Record<string, unknown> = {
     otherTeams: { can: TEAM_ALL },
     noOwnerTeam: { can: TEAM_ALL },
     managedTeams: [],
+    features: { competitionCopy: true },
   },
   '/v1/users/me': {},
   '/v1/users/me/shell': { products: [] },
@@ -75,10 +76,9 @@ test.beforeEach(async () => {
     let text = '';
     req.on('data', (part) => (text += part));
     req.on('end', () => {
-      const copy = path === `/v1/events/${HERE}/competitions/copy`;
-      const post = req.method === 'POST';
-      if (copy && post) sent.push(JSON.parse(text) as Record<string, unknown>);
-      const status = copy ? (post ? 201 : 405) : req.method === 'GET' ? 200 : 404;
+      const copy = req.method === 'POST' && path === `/v1/events/${HERE}/competitions/copy`;
+      if (copy) sent.push(JSON.parse(text) as Record<string, unknown>);
+      const status = copy ? 201 : req.method === 'GET' ? 200 : 404;
       res.writeHead(status, { 'Content-Type': 'application/json' });
       if (status >= 400) return res.end(JSON.stringify({ status }));
       res.end(

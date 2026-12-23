@@ -364,7 +364,7 @@ export function useCompetitionCopy({
   onCopied: (copy: Competition) => void;
 }) {
   const notify = useNotify();
-  const [known, setKnown] = useState(false);
+  const capabilities = useCapabilities();
   const [opening, setOpening] = useState(0);
   const [open, setOpen] = useState(false);
   // Kept past the drawer: an answer that was lost may have made the copy
@@ -380,20 +380,12 @@ export function useCompetitionCopy({
     };
   });
 
-  useEffect(() => {
-    if (!canManage) return;
-    let left = false;
-    void (async () => {
-      const copies = await competitionsApi.takesCopies(eventId);
-      if (!left) setKnown(copies);
-    })().catch(() => undefined);
-    return () => {
-      left = true;
-    };
-  }, [eventId, canManage]);
-
   return {
-    offered: canManage && known,
+    // An older core leaves the key out: no copy there
+    offered:
+      canManage &&
+      capabilities.status === 'ready' &&
+      capabilities.data.features?.competitionCopy === true,
     ask: () => {
       setOpening((count) => count + 1);
       setOpen(true);
