@@ -166,6 +166,29 @@ describe('Its table', () => {
       expect(screen.queryByRole('button', { name: 'Adı gizli yarışmacı: eylemler' })).toBeNull();
     });
 
+    it('is not shown again for a deleted account', async () => {
+      api.get.mockResolvedValue(seriesFixture({ can: HIDER }));
+      const [first] = table(false).rows;
+      api.leaderboard.mockResolvedValue(
+        seriesTable({
+          rows: [
+            first,
+            {
+              ...gone,
+              entrantId: 'n2',
+              displayName: 'Silinmiş kullanıcı',
+              nameState: 'erased',
+              nameHiddenInSeries: true,
+            },
+          ],
+        }),
+      );
+      render(<SeriesPage />);
+      await menuOf('Ada Lovelace');
+      expect(screen.getByText('Silinmiş kullanıcı')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Silinmiş kullanıcı: eylemler' })).toBeNull();
+    });
+
     it.each([
       ['a member through the Team setting', { ...MEMBER, hideNames: false }],
       ['DK', { ...READER, hideNames: false }],

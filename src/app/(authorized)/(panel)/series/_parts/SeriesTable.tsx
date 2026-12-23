@@ -94,9 +94,14 @@ const COLUMNS: DataListColumn<SeriesRow>[] = [
   },
 ];
 
-/** Whether the row's name can be hidden, or shown again: a name core has taken off is neither. */
+/**
+ * Whether the row's name can be hidden, or shown again: a name core has taken off is neither, and
+ * one gone with its account does not come back even where the Series hid it.
+ */
 const nameable = (row: SeriesRow) =>
-  Boolean(row.entrantId) && (row.nameHiddenInSeries || row.nameState === 'shown');
+  Boolean(row.entrantId) &&
+  row.nameState !== 'erased' &&
+  (row.nameHiddenInSeries || row.nameState === 'shown');
 
 /** The Series' table: of a period or a season picked in the address, else core's own choice. */
 export function SeriesTable({ series, turn }: { series: Series; turn: number }) {
