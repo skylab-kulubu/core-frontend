@@ -203,7 +203,8 @@ it('does not send a file where members add no longer, and reads the Team again',
   fireEvent.change(drawer.getByLabelText('Dosya yükle', { selector: 'input' }), {
     target: { files: [new File(['x'], 'cnn.pdf')] },
   });
-  expect(await drawer.findByText(/yalnız yönetenler ekler/)).toBeInTheDocument();
+  // The file row's own line: the upload's live region says the same a moment later
+  expect(await drawer.findByText(/yalnız yönetenler ekler/, { selector: 'p' })).toBeInTheDocument();
   expect(upload).not.toHaveBeenCalled();
   // Not the read kept a moment for the page
   expect(summaryRead).toHaveBeenCalledWith('airlab', true);
@@ -243,7 +244,10 @@ it('says why a file was not uploaded, and adds nothing without one', async () =>
   fireEvent.change(drawer.getByLabelText('Dosya yükle', { selector: 'input' }), {
     target: { files: [new File(['x'], 'cnn.pdf')] },
   });
-  expect(await drawer.findByText(/Bu dosya türü kabul edilmiyor/)).toBeInTheDocument();
+  // The file row's own line: the upload's live region says the same a moment later
+  expect(
+    await drawer.findByText(/Bu dosya türü kabul edilmiyor/, { selector: 'p' }),
+  ).toBeInTheDocument();
   await userEvent.click(drawer.getByRole('button', { name: 'Ekle' }));
   expect(await drawer.findByText('Dosyayı yükle.')).toBeInTheDocument();
   expect(api.createResource).not.toHaveBeenCalled();

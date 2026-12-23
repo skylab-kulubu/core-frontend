@@ -39,6 +39,7 @@ import { coreProblemMessage } from '@/lib/core-problems';
 import {
   ATTENDANCE_LABELS,
   OPEN_BEFORE_MS,
+  asKnown,
   attendanceChipKind,
   attendanceOpensNow,
   attendanceLabel,
@@ -142,7 +143,7 @@ export default function MeetingPage() {
         workspacesApi.getMeeting(teamId, meetingId),
         workspacesApi.attendance(teamId, meetingId),
       ]);
-      setMeeting(m);
+      setMeeting(asKnown(m));
       setList(a);
       setError(null);
     } catch (cause) {
@@ -261,7 +262,9 @@ export default function MeetingPage() {
     .filter(Boolean)
     .join(' · ');
   const mine = list.mine ?? meeting.mine;
-  const own = meeting.can.self && !manages && mine;
+  // A meeting that is off waits for nobody: only a line already written is shown
+  const off = meeting.status === 'cancelled';
+  const own = meeting.can.self && !manages && mine && !(off && mine.status === 'pending');
 
   const columns = [
     {
@@ -382,7 +385,8 @@ export default function MeetingPage() {
               ) : null}
             </>
           ) : null}
-          {meeting.status === 'cancelled' ? (
+          {/* An archived one comes back with its series alone */}
+          {meeting.status === 'cancelled' && !meeting.archivedAt ? (
             <Command
               icon={RotateCcw}
               label="İptali geri al"
