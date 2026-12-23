@@ -24,8 +24,11 @@ jest.mock('next/navigation', () => ({
     const { useMemo, useSyncExternalStore } = jest.requireActual('react');
     const text = useSyncExternalStore(
       (changed: () => void) => {
-        window.addEventListener('address', changed);
-        return () => window.removeEventListener('address', changed);
+        // Closing the panel goes back over the entry that opened it
+        for (const event of ['address', 'popstate']) window.addEventListener(event, changed);
+        return () => {
+          for (const event of ['address', 'popstate']) window.removeEventListener(event, changed);
+        };
       },
       () => window.location.search,
     );
@@ -34,10 +37,12 @@ jest.mock('next/navigation', () => ({
 }));
 for (const name of ['pushState', 'replaceState'] as const) {
   const write = window.history[name].bind(window.history);
-  jest.spyOn(window.history, name).mockImplementation((...args) => {
-    write(...args);
-    window.dispatchEvent(new Event('address'));
-  });
+  jest
+    .spyOn(window.history, name)
+    .mockImplementation((...args: Parameters<History['pushState']>) => {
+      write(...args);
+      window.dispatchEvent(new Event('address'));
+    });
 }
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'ben' } }) }));
 jest.mock('@/lib/capabilities-context', () => ({
