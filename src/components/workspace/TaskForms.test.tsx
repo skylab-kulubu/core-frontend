@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { TaskDrawer } from '@/components/workspace/TaskForms';
 import { identityApi } from '@/lib/api/identity';
-import { workspacesApi } from '@/lib/api/workspaces';
+import { workspacesApi, type Task } from '@/lib/api/workspaces';
 import { summaryFor, task } from '@/test/team-tasks';
 
 jest.mock('@/lib/api/identity', () => ({ identityApi: { members: jest.fn() } }));
@@ -23,7 +23,7 @@ const ROSTER = [
 const ADA = { id: 'u1', firstName: 'Ada', lastName: 'Ateş', email: '' };
 const BERK = { id: 'u2', firstName: 'Berk', lastName: 'Koç', email: '' };
 
-function open() {
+function open(over: Partial<Task> = {}) {
   update.mockResolvedValue(task({ status: 'draft' }));
   render(
     <TaskDrawer
@@ -36,6 +36,7 @@ function open() {
         scope: ['cv'],
         people: ['u1', 'u2'],
         dueAt: '2099-12-08T20:59:00Z',
+        ...over,
       })}
       onSaved={jest.fn()}
     />,
@@ -72,6 +73,18 @@ it('brings back who a narrower scope hid, also after another name was ticked', a
   fireEvent.click(screen.getByLabelText('CV'));
   expect(screen.getByLabelText('Berk Koç')).toBeChecked();
   expect(screen.getByLabelText('Ada Ateş')).not.toBeChecked();
+});
+
+it('shows who left the Team, to be taken out', async () => {
+  members.mockImplementation(async (id: string) => (id === 'cv' ? [ADA, BERK] : [ADA]));
+  open({ scope: [], people: ['u1', 'u9'] });
+  const gone = screen.getByLabelText('Ekipten ayrılmış kişi');
+  expect(gone).toBeChecked();
+  await userEvent.click(gone);
+  expect(screen.queryByLabelText('Ekipten ayrılmış kişi')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Taslak olarak kaydet' }));
+  await waitFor(() => expect(update).toHaveBeenCalled());
+  expect(sent()).toMatchObject({ scope: [], people: ['u1'] });
 });
 
 it('drops nobody when a Sub-team could not be read, and shows who is named; core checks them', async () => {

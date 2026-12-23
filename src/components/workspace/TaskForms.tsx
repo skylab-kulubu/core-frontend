@@ -94,7 +94,7 @@ function taskForm(summary: WorkspaceSummary, task?: Task | null): TaskForm {
 
 /**
  * The people of the scope chosen, to name some of them (the task is then for them alone). Who is
- * named already shows also outside it, so nobody is counted unseen.
+ * named already shows also outside it or gone from the Team, so nobody is counted unseen.
  */
 function PeoplePicker({
   roster,
@@ -113,6 +113,12 @@ function PeoplePicker({
       (p) => !scope.length || value.includes(p.id) || p.subTeams.some((id) => scope.includes(id)),
     )
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  // core refuses the task while they are named
+  for (const id of value) {
+    if (!roster.some((p) => p.id === id)) {
+      listed.push({ id, name: 'Ekipten ayrılmış kişi', subTeams: [] });
+    }
+  }
   const q = query.trim().toLocaleLowerCase('tr-TR');
   const shown = listed.filter((p) => !q || p.name.toLocaleLowerCase('tr-TR').includes(q));
   if (!roster.length) {
