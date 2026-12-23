@@ -55,6 +55,7 @@ describe('Postalar', () => {
       status: 'draft',
       attendanceWelcomeMail: true,
       attendanceRecordedMail: true,
+      attendanceSummaryMail: true,
       attendeeNote: 'Wi-Fi: SKYLAB',
       feedbackAutoSend: true,
       attendanceRule: 'once',
@@ -79,6 +80,7 @@ describe('Postalar', () => {
       'Bilet postası',
       'Hoş geldin postası',
       'Katılım postası',
+      'Gün sonu özeti',
       'Geri bildirim postası',
       'Sertifika postası',
     ]);
@@ -120,6 +122,28 @@ describe('Postalar', () => {
       ),
     );
     expect(await screen.findByText('Katılım postası açıldı')).toBeInTheDocument();
+  });
+
+  it('turns the day’s summary off', async () => {
+    const user = userEvent.setup();
+    await renderEventTab(<EventEmailsPage />, '/events/e1/emails');
+    await user.click(await screen.findByRole('switch', { name: 'Gün sonu özeti' }));
+    await waitFor(() =>
+      expect(saveEventWithSeason).toHaveBeenCalledWith(
+        expect.objectContaining({ attendanceSummaryMail: false, attendanceRecordedMail: true }),
+        'e1',
+        expect.objectContaining({ attendanceSummaryMail: true }),
+        { notifyTicketHolders: false },
+      ),
+    );
+    expect(await screen.findByText('Gün sonu özeti kapatıldı')).toBeInTheDocument();
+  });
+
+  it('offers no switch for the day’s summary where core sends none', async () => {
+    delete saved.attendanceSummaryMail;
+    await renderEventTab(<EventEmailsPage />, '/events/e1/emails');
+    expect(await screen.findByRole('switch', { name: 'Katılım postası' })).toBeInTheDocument();
+    expect(screen.queryByText('Gün sonu özeti')).not.toBeInTheDocument();
   });
 
   it('edits the welcome mail’s note in a drawer saved by its own Kaydet', async () => {

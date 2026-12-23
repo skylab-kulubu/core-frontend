@@ -513,6 +513,7 @@ const EVENT_FIELD_LABELS: Record<string, string> = {
   waitlistEnabled: 'Bekleme listesi',
   attendanceWelcomeMail: 'Hoş geldin postası',
   attendanceRecordedMail: 'Katılım postası',
+  attendanceSummaryMail: 'Gün sonu özeti',
   notifyTicketHolders: 'Bilet sahiplerine bildir',
   formResponsesAutoTicket: 'Otomatik bilet gönder',
 };

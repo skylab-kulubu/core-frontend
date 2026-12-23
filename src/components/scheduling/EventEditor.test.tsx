@@ -317,6 +317,29 @@ describe('EventEditor capacity and waiting list', () => {
     expect(recorded).toBeChecked();
   });
 
+  it('offers the day’s summary on a new event only where core knows it', async () => {
+    const user = userEvent.setup();
+    const onValue = jest.fn();
+    const { unmount } = render(<CapacityEditor start={{ capacity: 0 }} />);
+    expect(screen.getByRole('switch', { name: /Katılım postası/ })).toBeInTheDocument();
+    expect(screen.queryByText('Gün sonu özeti')).not.toBeInTheDocument();
+    unmount();
+
+    (capabilitiesApi.get as jest.Mock).mockResolvedValueOnce({
+      features: {
+        attendanceWelcomeMail: true,
+        attendanceRecordedMail: true,
+        attendanceSummaryMail: true,
+      },
+    });
+    render(<CapacityEditor start={{ capacity: 0 }} onValue={onValue} />);
+    expect(await screen.findByRole('switch', { name: /Gün sonu özeti/ })).toBeChecked();
+    await user.click(screen.getByText('Gün sonu özeti'));
+    expect(onValue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ attendanceSummaryMail: false }),
+    );
+  });
+
   it('hides the door’s mail switches when core sends none (an older core)', () => {
     render(
       <CapacityEditor

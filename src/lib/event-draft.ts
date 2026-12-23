@@ -134,6 +134,7 @@ export function formStateFromEvent(ev: CoreEvent): EventFormState {
     entryMode: ev.entryMode,
     attendanceWelcomeMail: ev.attendanceWelcomeMail,
     attendanceRecordedMail: ev.attendanceRecordedMail,
+    attendanceSummaryMail: ev.attendanceSummaryMail,
     attendeeNote: ev.attendeeNote,
     ticketNote: ev.ticketNote,
     formResponsesAutoTicket: ev.formResponsesAutoTicket,

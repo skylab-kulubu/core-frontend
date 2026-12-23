@@ -31,7 +31,7 @@ import { useNotify } from '@/lib/ui/use-notify';
 import { useAttendanceMailOn } from '@/lib/use-app-can';
 
 /** A switch a mail row saves at once, with Geri al on the toast. */
-type MailSwitchKey = 'attendanceWelcomeMail' | 'attendanceRecordedMail' | 'feedbackAutoSend';
+type MailSwitchKey = (typeof ATTENDANCE_MAILS)[number]['key'] | 'feedbackAutoSend';
 
 const linkClass = `text-skylab-300 hover:text-foreground inline-flex items-center gap-1 ${TEXT_SECONDARY}`;
 
@@ -214,40 +214,38 @@ export function EventMailList() {
             </p>
           ) : null}
         </MailRow>
-        {/* An older core sends no switches: the door's mails are not offered */}
-        {base.attendanceWelcomeMail !== undefined
-          ? ATTENDANCE_MAILS.map((mail) => {
-              const on = mailOn[mail.feature];
-              const welcome = mail.key === 'attendanceWelcomeMail';
-              return (
-                <MailRow
-                  key={mail.key}
-                  title={mail.label}
-                  hint={on ? mail.hint : MAIL_OFF_HINT}
-                  toggle={{
-                    checked: on && (base[mail.key] ?? true),
-                    disabled: !on || busy !== null,
-                    onChange: (next) => void toggle(mail.key, mail.label, next),
-                  }}
-                  error={problem(mail.key)}
-                  action={
-                    welcome && base.attendeeNote !== undefined ? (
-                      <EditButton
-                        name="Hoş geldin postasını düzenle"
-                        onClick={() => setEditing('welcome')}
-                      />
-                    ) : undefined
-                  }
-                >
-                  {welcome && base.attendeeNote ? (
-                    <p className={cn('text-secondary-foreground line-clamp-2', TEXT_SECONDARY)}>
-                      Katılımcı notu: {base.attendeeNote}
-                    </p>
-                  ) : null}
-                </MailRow>
-              );
-            })
-          : null}
+        {/* A switch an older core does not send is not offered */}
+        {ATTENDANCE_MAILS.filter((mail) => base[mail.key] !== undefined).map((mail) => {
+          const on = mailOn[mail.feature];
+          const welcome = mail.key === 'attendanceWelcomeMail';
+          return (
+            <MailRow
+              key={mail.key}
+              title={mail.label}
+              hint={on ? mail.hint : MAIL_OFF_HINT}
+              toggle={{
+                checked: on && (base[mail.key] ?? true),
+                disabled: !on || busy !== null,
+                onChange: (next) => void toggle(mail.key, mail.label, next),
+              }}
+              error={problem(mail.key)}
+              action={
+                welcome && base.attendeeNote !== undefined ? (
+                  <EditButton
+                    name="Hoş geldin postasını düzenle"
+                    onClick={() => setEditing('welcome')}
+                  />
+                ) : undefined
+              }
+            >
+              {welcome && base.attendeeNote ? (
+                <p className={cn('text-secondary-foreground line-clamp-2', TEXT_SECONDARY)}>
+                  Katılımcı notu: {base.attendeeNote}
+                </p>
+              ) : null}
+            </MailRow>
+          );
+        })}
         <MailRow
           id={EVENT_CARDS.feedback}
           title="Geri bildirim postası"
