@@ -33,6 +33,7 @@ import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { TextArea } from '@/components/chrome/TextArea';
+import { useRetryFocus } from '@/components/chrome/use-retry-focus';
 import { ProblemError } from '@/lib/api/core';
 import {
   COMPETITION_STATUS_LABELS,
@@ -181,6 +182,14 @@ function ScoreCell({
   );
 }
 
+function RetryButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button className={BUTTON_TEXT} size="sm" variant="outline" onClick={onClick}>
+      Tekrar dene
+    </Button>
+  );
+}
+
 /** Adds the event's registrations as Entrants: search, those who came in first, pick many. */
 function AddEntrants({
   competition,
@@ -198,34 +207,50 @@ function AddEntrants({
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [onlyIn, setOnlyIn] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // About the list, not the save: gone once the list is read again
+  const [listNote, setListNote] = useState<{ text: string; failed: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   // The search whose answer the list shows; an older one that comes late is left out
   const search = useRef(0);
+  const { place, retry } = useRetryFocus();
+
+  /** Reads the list; false when it could not be read, which is then said with a retry. */
+  const read = useCallback(
+    async (failure?: string): Promise<boolean> => {
+      const turn = ++search.current;
+      try {
+        const found = await competitionsApi.candidates(competition.id, query);
+        if (turn === search.current) {
+          setRows(found);
+          setListNote(null);
+        }
+        return true;
+      } catch (err) {
+        if (turn === search.current) {
+          const text = failure ?? coreProblemMessage(err, 'Kayıtlar yüklenemedi');
+          setListNote({ text, failed: true });
+        }
+        return false;
+      }
+    },
+    [competition.id, query],
+  );
 
   useEffect(() => {
     if (!open) return;
-    const turn = ++search.current;
-    const handle = window.setTimeout(() => {
-      competitionsApi
-        .candidates(competition.id, query)
-        .then((found) => {
-          if (turn === search.current) setRows(found);
-        })
-        .catch((err) => {
-          if (turn === search.current) setError(coreProblemMessage(err, 'Kayıtlar yüklenemedi'));
-        });
-    }, 250);
+    const handle = window.setTimeout(() => void read(), 250);
     return () => {
       search.current += 1;
       window.clearTimeout(handle);
     };
-  }, [open, query, competition.id]);
+  }, [open, read]);
 
   useEffect(() => {
     if (!open) {
       setPicked(new Set());
       setQuery('');
       setError(null);
+      setListNote(null);
     }
   }, [open]);
 
@@ -233,15 +258,11 @@ function AddEntrants({
   const allIn = rows.filter((row) => !row.entrant && row.checkedIn).length;
 
   /** Someone picked was added meanwhile: the list anew, nothing picked. */
-  async function pickAgain(): Promise<string> {
+  async function pickAgain() {
     setPicked(new Set());
-    const turn = ++search.current;
-    try {
-      const found = await competitionsApi.candidates(competition.id, query);
-      if (turn === search.current) setRows(found);
-      return 'Seçilenlerden biri zaten katılımcı; liste yenilendi, yeniden seç.';
-    } catch {
-      return 'Seçilenlerden biri zaten katılımcı; liste yenilenemedi. Kapatıp yeniden aç.';
+    if (await read('Seçilenlerden biri zaten katılımcı; liste yenilenemedi.')) {
+      const text = 'Seçilenlerden biri zaten katılımcı; liste yenilendi, yeniden seç.';
+      setListNote({ text, failed: false });
     }
   }
 
@@ -253,11 +274,8 @@ function AddEntrants({
       onAdded();
       onClose();
     } catch (err) {
-      setError(
-        err instanceof ProblemError && err.code === 'ticket_taken'
-          ? await pickAgain()
-          : coreProblemMessage(err, 'Katılımcılar eklenemedi'),
-      );
+      if (err instanceof ProblemError && err.code === 'ticket_taken') await pickAgain();
+      else setError(coreProblemMessage(err, 'Katılımcılar eklenemedi'));
     } finally {
       setSaving(false);
     }
@@ -275,7 +293,7 @@ function AddEntrants({
         </SaveButton>
       }
     >
-      <div className="space-y-3">
+      <div ref={place} tabIndex={-1} className="space-y-3 outline-hidden">
         <Field
           type="search"
           aria-label="Kayıt ara"
@@ -308,6 +326,14 @@ function AddEntrants({
             {error}
           </p>
         ) : null}
+        {listNote ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-destructive text-sm">
+              {listNote.text}
+            </p>
+            {listNote.failed ? <RetryButton onClick={() => retry(() => read())} /> : null}
+          </div>
+        ) : null}
         {shown.length ? (
           <ul className="border-border-subtle divide-border-subtle divide-y rounded-lg border">
             {shown.map((row) => (
@@ -335,7 +361,7 @@ function AddEntrants({
               </li>
             ))}
           </ul>
-        ) : (
+        ) : listNote?.failed ? null : (
           <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
             {onlyIn ? 'Kapıdan giren, eklenmemiş kayıt yok' : 'Eklenmemiş kayıt yok'}
           </p>
@@ -442,7 +468,6 @@ export function CompetitionBoard({
   const [board, setBoard] = useState<Leaderboard | null>(null);
   const [entries, setEntries] = useState<CompetitionEntry[] | null>(null);
   const [entriesError, setEntriesError] = useState<string | null>(null);
-  const [entriesTry, setEntriesTry] = useState(0);
   const [boardError, setBoardError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -452,15 +477,20 @@ export function CompetitionBoard({
   const [archived, setArchived] = useState<Competition[]>([]);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [archivedError, setArchivedError] = useState<string | null>(null);
+  const [archivedFailed, setArchivedFailed] = useState(false);
+  const boardFocus = useRetryFocus();
+  const historyFocus = useRetryFocus();
+  const archiveFocus = useRetryFocus();
   const reason = useRef('');
 
   const loadArchived = useCallback(async () => {
     if (!canArchive) return;
     try {
       setArchived(await competitionsApi.listByEvent(eventId, 'inactive'));
+      setArchivedFailed(false);
     } catch {
-      // The current ones still show; the archive is read again on the next change
-      setArchived([]);
+      // What was read before stays, under the failure
+      setArchivedFailed(true);
     }
   }, [eventId, canArchive]);
 
@@ -505,28 +535,37 @@ export function CompetitionBoard({
 
   useEffect(() => {
     setBoard(null);
+    setBoardError(null);
     setEntries(null);
+    setEntriesError(null);
     setHistory(false);
     setRowError(null);
     void loadBoard();
   }, [loadBoard]);
 
+  // The read whose answer the history shows; an older one that comes late is left out
+  const entriesRead = useRef(0);
+  const loadEntries = useCallback(async () => {
+    if (!openId) return;
+    const turn = ++entriesRead.current;
+    try {
+      const found = await competitionsApi.entries(openId);
+      if (turn !== entriesRead.current) return;
+      setEntries(found);
+      setEntriesError(null);
+    } catch (err) {
+      if (turn !== entriesRead.current) return;
+      setEntriesError(coreProblemMessage(err, 'Puan geçmişi yüklenemedi'));
+    }
+  }, [openId]);
+
   useEffect(() => {
-    if (!history || !openId) return;
-    let cancelled = false;
-    setEntriesError(null);
-    competitionsApi
-      .entries(openId)
-      .then((found) => {
-        if (!cancelled) setEntries(found);
-      })
-      .catch((err) => {
-        if (!cancelled) setEntriesError(coreProblemMessage(err, 'Puan geçmişi yüklenemedi'));
-      });
+    if (!history) return;
+    void loadEntries();
     return () => {
-      cancelled = true;
+      entriesRead.current += 1;
     };
-  }, [history, openId, board, entriesTry]);
+  }, [history, board, loadEntries]);
 
   const replaceCompetition = (next: Competition) =>
     setCompetitions((rows) => (rows ?? []).map((row) => (row.id === next.id ? next : row)));
@@ -696,6 +735,9 @@ export function CompetitionBoard({
     .slice(0, 8)
     .map((row) => ({ key: row.entrantId, label: row.displayName, value: row.score ?? 0 }));
 
+  // Its ranking could not be read: no figures and no empty cards beside the failure
+  const boardUnread = Boolean(boardError) && !board;
+
   if (competitions === null) return <PageSkeleton variant="list" />;
 
   const add = canManage ? (
@@ -757,12 +799,14 @@ export function CompetitionBoard({
   ];
 
   return (
-    <div className="space-y-4">
-      {failed ? <EmptyState kind="failed" title={failed} onRetry={() => void load()} /> : null}
+    <div ref={boardFocus.place} tabIndex={-1} className="space-y-4 outline-hidden">
+      {failed ? (
+        <EmptyState kind="failed" title={failed} onRetry={() => boardFocus.retry(load)} />
+      ) : null}
       {!failed && competitions.length === 0 ? (
         <EmptyState
           kind="first-use"
-          title={archived.length ? 'Güncel yarışma yok' : 'Henüz yarışma yok'}
+          title={archived.length || archivedFailed ? 'Güncel yarışma yok' : 'Henüz yarışma yok'}
           action={
             canManage ? (
               <Button variant="primary" size="sm" onClick={() => setForm('new')}>
@@ -859,21 +903,27 @@ export function CompetitionBoard({
             </CommandBar>
           </div>
 
-          <SummaryStrip
-            items={[
-              { key: 'entrants', label: 'Katılımcı', value: rows.length },
-              { key: 'scored', label: 'Puanlanan', value: scored.length },
-              {
-                key: 'top',
-                label: 'En yüksek',
-                value: scored.length ? formatPoints(scored[0].score) : '—',
-                hint: scored.length ? scored[0].displayName : undefined,
-              },
-            ]}
-          />
+          {boardUnread ? null : (
+            <SummaryStrip
+              items={[
+                { key: 'entrants', label: 'Katılımcı', value: rows.length },
+                { key: 'scored', label: 'Puanlanan', value: scored.length },
+                {
+                  key: 'top',
+                  label: 'En yüksek',
+                  value: scored.length ? formatPoints(scored[0].score) : '—',
+                  hint: scored.length ? scored[0].displayName : undefined,
+                },
+              ]}
+            />
+          )}
 
           {boardError ? (
-            <EmptyState kind="failed" title={boardError} onRetry={() => void loadBoard()} />
+            <EmptyState
+              kind="failed"
+              title={boardError}
+              onRetry={() => boardFocus.retry(loadBoard)}
+            />
           ) : null}
           {rowError ? (
             <p role="alert" className="text-destructive text-sm">
@@ -881,88 +931,87 @@ export function CompetitionBoard({
             </p>
           ) : null}
 
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <ObjectCard title="Sıralama">
-              {rows.length ? (
-                <DataList
-                  columns={columns}
-                  rows={rows}
-                  getRowId={(row) => row.entrantId}
-                  loading={!board}
-                />
-              ) : board ? (
-                <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Henüz katılımcı yok</p>
-              ) : (
-                <PageSkeleton variant="list" />
-              )}
-            </ObjectCard>
-            <ObjectCard title="İlk sıradakiler">
-              {leaders.length ? (
-                <BarList
-                  highlightTop
-                  max={Math.max(...leaders.map((row) => row.value), 1)}
-                  items={leaders.map((row) => ({ ...row, value: row.value }))}
-                />
-              ) : (
-                <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                  Puan yazılınca burada görünür
-                </p>
-              )}
-            </ObjectCard>
-          </div>
+          {boardUnread ? null : (
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <ObjectCard title="Sıralama">
+                {rows.length ? (
+                  <DataList
+                    columns={columns}
+                    rows={rows}
+                    getRowId={(row) => row.entrantId}
+                    loading={!board}
+                  />
+                ) : board ? (
+                  <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                    Henüz katılımcı yok
+                  </p>
+                ) : (
+                  <PageSkeleton variant="list" />
+                )}
+              </ObjectCard>
+              <ObjectCard title="İlk sıradakiler">
+                {leaders.length ? (
+                  <BarList
+                    highlightTop
+                    max={Math.max(...leaders.map((row) => row.value), 1)}
+                    items={leaders.map((row) => ({ ...row, value: row.value }))}
+                  />
+                ) : (
+                  <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                    Puan yazılınca burada görünür
+                  </p>
+                )}
+              </ObjectCard>
+            </div>
+          )}
 
           {history ? (
-            <ObjectCard title="Puan geçmişi">
-              {entriesError ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
-                    {entriesError}
-                  </p>
-                  <Button
-                    className={BUTTON_TEXT}
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setEntriesTry((n) => n + 1)}
-                  >
-                    Tekrar dene
-                  </Button>
-                </div>
-              ) : entries === null ? (
-                <PageSkeleton variant="list" />
-              ) : entries.length ? (
-                <ul className="divide-border-subtle divide-y">
-                  {[...entries].reverse().map((entry) => {
-                    const who =
-                      rows.find((row) => row.entrantId === entry.entrantId)?.displayName ??
-                      'Katılımcı';
-                    return (
-                      <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
-                        <span
-                          className={cn(
-                            'text-foreground min-w-0 flex-1 truncate',
-                            entry.revokedAt && 'text-subtle-foreground line-through',
-                          )}
-                        >
-                          {who}: {formatPoints(entry.points)}
-                        </span>
-                        <span className={cn('text-subtle-foreground shrink-0', TEXT_SECONDARY)}>
-                          {entry.revokedAt
-                            ? entry.revokeReason || 'Geri alındı'
-                            : new Date(entry.recordedAt).toLocaleString('tr-TR', {
-                                day: 'numeric',
-                                month: 'short',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Puan yazılmadı</p>
-              )}
-            </ObjectCard>
+            <div ref={historyFocus.place} tabIndex={-1} className="outline-hidden">
+              <ObjectCard title="Puan geçmişi">
+                {entriesError ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
+                      {entriesError}
+                    </p>
+                    <RetryButton onClick={() => historyFocus.retry(loadEntries)} />
+                  </div>
+                ) : entries === null ? (
+                  <PageSkeleton variant="list" />
+                ) : entries.length ? (
+                  <ul className="divide-border-subtle divide-y">
+                    {[...entries].reverse().map((entry) => {
+                      const who =
+                        rows.find((row) => row.entrantId === entry.entrantId)?.displayName ??
+                        'Katılımcı';
+                      return (
+                        <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
+                          <span
+                            className={cn(
+                              'text-foreground min-w-0 flex-1 truncate',
+                              entry.revokedAt && 'text-subtle-foreground line-through',
+                            )}
+                          >
+                            {who}: {formatPoints(entry.points)}
+                          </span>
+                          <span className={cn('text-subtle-foreground shrink-0', TEXT_SECONDARY)}>
+                            {entry.revokedAt
+                              ? entry.revokeReason || 'Geri alındı'
+                              : new Date(entry.recordedAt).toLocaleString('tr-TR', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Puan yazılmadı</p>
+                )}
+              </ObjectCard>
+            </div>
           ) : null}
 
           <AddEntrants
@@ -978,30 +1027,44 @@ export function CompetitionBoard({
       ) : competitions.length === 0 ? null : (
         <CommandBar label="Yarışma komutları">{add}</CommandBar>
       )}
-      {canArchive && archived.length ? (
-        <section aria-label="Arşivdeki yarışmalar" className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-foreground text-sm font-semibold">
-              Arşivdeki yarışmalar
-              <span className="text-subtle-foreground ml-1 font-normal tabular-nums">
-                {archived.length}
-              </span>
-            </h3>
-            <button
-              type="button"
-              className="text-skylab-300 text-[13px]/5 hover:underline"
-              aria-expanded={archivedOpen}
-              onClick={() => setArchivedOpen((open) => !open)}
-            >
-              {archivedOpen ? 'Gizle' : 'Göster'}
-            </button>
-          </div>
+      {canArchive && (archived.length || archivedFailed) ? (
+        <section
+          ref={archiveFocus.place}
+          tabIndex={-1}
+          aria-label="Arşivdeki yarışmalar"
+          className="space-y-2 outline-hidden"
+        >
+          {archivedFailed ? (
+            <EmptyState
+              kind="failed"
+              title="Arşivdeki yarışmalar yüklenemedi"
+              onRetry={() => archiveFocus.retry(loadArchived)}
+            />
+          ) : null}
+          {archived.length ? (
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-foreground text-sm font-semibold">
+                Arşivdeki yarışmalar
+                <span className="text-subtle-foreground ml-1 font-normal tabular-nums">
+                  {archived.length}
+                </span>
+              </h3>
+              <button
+                type="button"
+                className="text-skylab-300 text-[13px]/5 hover:underline"
+                aria-expanded={archivedOpen}
+                onClick={() => setArchivedOpen((open) => !open)}
+              >
+                {archivedOpen ? 'Gizle' : 'Göster'}
+              </button>
+            </div>
+          ) : null}
           {archivedError ? (
             <p role="alert" className="text-destructive text-sm">
               {archivedError}
             </p>
           ) : null}
-          {archivedOpen ? (
+          {archivedOpen && archived.length ? (
             <ul className="border-border-subtle divide-border-subtle divide-y rounded-lg border">
               {archived.map((row) => (
                 <li key={row.id} className="flex min-h-11 items-center gap-3 px-3 py-2">
