@@ -6,7 +6,7 @@ name: E2E
 # editor's revisions (If-Match, 412) across the server. jsdom sees none of that. Also the main
 # pages' accessibility with axe (WCAG 2.2 AA, dark and light theme; a11y.spec.ts) and what each
 # role (YK, DK, a Team's Leader, door staff) is offered: menu, events, write buttons
-# (roles.spec.ts), copying a competition on a phone (competition-copy.spec.ts), and a product's module loaded into the panel (panel-modules.spec.ts, with the small
+# (roles.spec.ts), and a product's module loaded into the panel (panel-modules.spec.ts, with the small
 # module of tests/e2e/module). Chromium alone; a pull request runs it when the BFF, auth, the API client, the
 # editor, the shell, the pages these specs read, the role rules or the dependencies change, main
 # always. Apart from the Jest check, beside it.

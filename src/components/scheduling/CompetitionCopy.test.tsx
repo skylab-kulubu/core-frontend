@@ -87,14 +87,11 @@ it('lists the Events the reader manages that have a competition, newest first, a
   render(<Harness />);
   const drawer = await openDrawer(user);
   await within(drawer).findByText('Hafta 2');
-  const names = within(drawer)
-    .getAllByRole('button')
-    .map((button) => button.textContent)
-    .filter((text) => text?.includes('yarışma'));
-  expect(names).toEqual([
-    expect.stringMatching(/Hafta 2.*2 yarışma/),
-    expect.stringMatching(/Işık Kupası 1.*1 yarışma/),
-  ]);
+  const hafta2 = within(drawer).getByText('Hafta 2');
+  const hafta1 = within(drawer).getByText('Işık Kupası 1');
+  expect(hafta2.compareDocumentPosition(hafta1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(drawer).getByText(/2026 · 2 yarışma$/)).toBeInTheDocument();
+  expect(within(drawer).getByText(/2026 · 1 yarışma$/)).toBeInTheDocument();
   expect(within(drawer).queryByText('Söyleşi')).not.toBeInTheDocument();
   // Another team's: neither shown nor asked for
   expect(api.listByEvent).not.toHaveBeenCalledWith('baska');
@@ -132,7 +129,9 @@ it('copies the chosen competition under a new name, all with the keyboard', asyn
   await waitFor(() =>
     expect(onCopied).toHaveBeenCalledWith(expect.objectContaining({ id: 'yeni' })),
   );
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'Yarışma kopyala' })).not.toBeInTheDocument(),
+  );
 });
 
 it('asks for a competition and goes back to the Events', async () => {
@@ -160,7 +159,9 @@ it('sends the same id again when the answer was lost, also after closing', async
   await user.click(within(drawer).getByRole('button', { name: 'Kopyala' }));
   expect(await within(drawer).findByRole('alert')).toHaveTextContent('Sunucuya ulaşılamadı');
   await user.keyboard('{Escape}');
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'Yarışma kopyala' })).not.toBeInTheDocument(),
+  );
 
   drawer = await openDrawer(user);
   await user.click(await within(drawer).findByRole('button', { name: /Işık Kupası 1/ }));

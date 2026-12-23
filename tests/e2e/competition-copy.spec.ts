@@ -124,7 +124,9 @@ for (const theme of ['dark', 'light'] as const) {
     await check();
     await drawer.getByRole('button', { name: 'Kopyala', exact: true }).press('Enter');
 
-    await expect(page.getByRole('heading', { name: 'Hafta 3', level: 2 })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Hafta 3', level: 2, exact: true }),
+    ).toBeVisible();
     await expect(drawer).toBeHidden();
     expect(sent).toEqual([{ id: expect.any(String), sourceCompetitionId: 'k1' }]);
   });
