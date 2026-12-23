@@ -74,6 +74,7 @@ import {
 import { profilePictureSrc } from '@/lib/profile-picture';
 import { looksLikeAddress } from '@/lib/team-invitations';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { useAddressFreeParams } from '@/lib/ui/use-address-free-params';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useListParams } from '@/lib/ui/use-list-params';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -175,7 +176,7 @@ export function GroupMembers() {
   const [confirm, confirmDialog] = useConfirm();
   // The YTÜ question opens over the Üye ekle drawer, so it has its own dialog
   const [confirmMembers, membersDialog] = useConfirm();
-  const [params, setParams] = useListParams({ view: 'all' });
+  const [params, setParams] = useAddressFreeParams(useListParams({ view: 'all' }));
   const { invitations, reload: reloadInvitations } = useTeamInvitations(id, isTeam && memberWrite);
   const invites = invitations.status !== 'off';
   const offered: readonly MemberView[] = invites

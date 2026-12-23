@@ -8,8 +8,9 @@ import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import type { TeamInvitationsState } from '@/components/identity/group/use-team-invitations';
 import { teamInvitationsApi, type TeamInvitation } from '@/lib/api/team-invitations';
-import { matchesQuery, paginateRows } from '@/lib/list-query';
+import { paginateRows } from '@/lib/list-query';
 import { endLabel } from '@/lib/management-terms';
+import { matchesMasked } from '@/lib/masked-address';
 import {
   invitationMailNote,
   invitationName,
@@ -43,7 +44,7 @@ export function GroupInvitations({
   const [confirm, confirmDialog] = useConfirm();
   const read = invitations.status === 'ready' ? invitations.rows : [];
   const rows = read.filter((row) =>
-    matchesQuery(params.q, row.email, row.inviterName, invitationStatus(row.status).label),
+    matchesMasked(params.q, row.email, row.inviterName, invitationStatus(row.status).label),
   );
   const paged = paginateRows(rows, params.page, params.size);
 
