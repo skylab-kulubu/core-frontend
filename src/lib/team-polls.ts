@@ -258,11 +258,36 @@ export function optionBody(form: Required<PollOptionInput>): Checked<PollOptionI
   return { body: { title, description: form.description, link } };
 }
 
-/** The option core keeps for `sent`: outer blanks and line ends aside. */
-export function sameOption(sent: PollOptionInput, kept: PollOptionInput): boolean {
-  const clean = ({ title, description = '', link = '' }: PollOptionInput) =>
-    [title, description.replace(/\r\n?/g, '\n'), link].map((text) => text.trim()).join('\0');
+/** Whether core keeps `sent` as `kept`: outer blanks and line ends aside. */
+function sameText(sent = '', kept = ''): boolean {
+  const clean = (text: string) => text.replace(/\r\n?/g, '\n').trim();
   return clean(sent) === clean(kept);
+}
+
+/** The option core keeps for `sent`. */
+export function sameOption(sent: PollOptionInput, kept: PollOptionInput): boolean {
+  return (
+    sameText(sent.title, kept.title) &&
+    sameText(sent.description, kept.description) &&
+    sameText(sent.link, kept.link)
+  );
+}
+
+/** The poll core opened for `sent`: its close is kept to the minute, and members may have added. */
+export function samePoll(sent: PollInput, kept: Poll): boolean {
+  const minute = (iso = '') => Math.floor(new Date(iso).getTime() / 60_000);
+  const { weights } = sent;
+  return (
+    sameText(sent.title, kept.title) &&
+    sameText(sent.description, kept.description) &&
+    sent.kind === kept.kind &&
+    minute(sent.closesAt) === minute(kept.closesAt) &&
+    [...(sent.scope ?? [])].sort().join() === [...kept.scope].sort().join() &&
+    sent.membersMayAdd === kept.membersMayAdd &&
+    sent.resultVisibility === kept.resultVisibility &&
+    (!weights || VOTES.every(({ key }) => weights[key] === kept.weights?.[key])) &&
+    (sent.options ?? []).every((option) => kept.options.some((row) => sameOption(option, row)))
+  );
 }
 
 /** No answer came, or a gateway's instead of core's: what was sent may have been written. */

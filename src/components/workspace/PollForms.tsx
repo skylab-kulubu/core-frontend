@@ -15,6 +15,7 @@ import { TaskText } from '@/components/workspace/TaskText';
 import {
   workspacesApi,
   type Poll,
+  type PollInput,
   type PollKind,
   type PollOption,
   type PollOptionInput,
@@ -36,6 +37,7 @@ import {
   pollForm,
   pollProblemMessage,
   sameOption,
+  samePoll,
 } from '@/lib/team-polls';
 import { LINK_MAX } from '@/lib/team-tasks';
 import { istanbulLocalToIso } from '@/lib/team-workspace';
@@ -169,6 +171,40 @@ function FormDrawer<T>({
   );
 }
 
+type Once = {
+  /** What was there before it went. */
+  known: readonly string[];
+  send: () => Promise<Poll>;
+  /** The poll that has it now, told what was there before; null without one. */
+  find: (known: readonly string[]) => Promise<Poll | null>;
+};
+
+/**
+ * Sends a new poll or option, which core has no key against sending twice for. When the answer is
+ * lost, what core has is read, then and before the same goes again, so it is not written twice.
+ */
+function useSendOnce<T>(): (body: T, once: Once) => Promise<Poll> {
+  // The one whose answer never came
+  const lost = useRef<{ body: string; known: readonly string[] } | null>(null);
+  return async (sent, { known, send, find }) => {
+    const body = JSON.stringify(sent);
+    if (lost.current?.body !== body) lost.current = null;
+    let answer = lost.current && (await find(lost.current.known));
+    if (!answer) {
+      try {
+        answer = await send();
+      } catch (cause) {
+        if (!answerLost(cause)) throw cause;
+        lost.current ??= { body, known };
+        answer = await find(lost.current.known).catch(() => null);
+        if (!answer) throw cause;
+      }
+    }
+    lost.current = null;
+    return answer;
+  };
+}
+
 /**
  * A new poll, or an open one's settings (core POST …/polls, PATCH …/polls/{id}). Its kind, scope
  * and first options are the new poll's only; a change sends only the fields that changed.
@@ -190,6 +226,7 @@ export function PollDrawer({
 }) {
   const notify = useNotify();
   const teamId = summary.team.id;
+  const sendOnce = useSendOnce<PollInput>();
   return (
     <FormDrawer
       open={open}
@@ -202,7 +239,15 @@ export function PollDrawer({
         const result = poll ? pollChanges(form, start, new Date()) : newPollBody(form, new Date());
         if ('error' in result) return result.error;
         if (!poll) {
-          const created = await workspacesApi.createPoll(teamId, result.body);
+          const { body } = result;
+          const created = await sendOnce(body, {
+            known: [],
+            send: () => workspacesApi.createPoll(teamId, body),
+            find: async () => {
+              const polls = await workspacesApi.listPolls(teamId, { status: 'open' });
+              return polls.find((row) => samePoll(body, row)) ?? null;
+            },
+          });
           notify.success('Oylama açıldı');
           onSaved(created);
         } else if (Object.keys(result.body).length) {
@@ -316,10 +361,7 @@ export function PollDrawer({
   );
 }
 
-/**
- * One more idea or choice on an open poll (core POST …/options). When the answer is lost, the
- * poll is read before the same one goes again, so it is not added twice.
- */
+/** One more idea or choice on an open poll (core POST …/options). */
 export function OptionDrawer({
   open,
   onClose,
@@ -337,31 +379,7 @@ export function OptionDrawer({
 }) {
   const notify = useNotify();
   const word = poll.kind === 'ideas' ? 'Fikir' : 'Seçenek';
-  // The one whose answer never came, and the options that were there before it
-  const lost = useRef<{ body: PollOptionInput; known: Set<string> } | null>(null);
-
-  async function landed(): Promise<boolean> {
-    const sent = lost.current;
-    if (!sent) return false;
-    const read = await workspacesApi.getPoll(teamId, poll.id);
-    return read.options.some(
-      (option) => !sent.known.has(option.id) && sameOption(sent.body, option),
-    );
-  }
-
-  async function add(body: PollOptionInput) {
-    if (lost.current && sameOption(lost.current.body, body)) {
-      if (await landed()) return;
-    } else lost.current = null;
-    try {
-      await workspacesApi.addPollOption(teamId, poll.id, body);
-    } catch (cause) {
-      if (!answerLost(cause)) throw cause;
-      lost.current ??= { body, known: new Set(poll.options.map((option) => option.id)) };
-      if (!(await landed().catch(() => false))) throw cause;
-    }
-  }
-
+  const sendOnce = useSendOnce<PollOptionInput>();
   return (
     <FormDrawer
       open={open}
@@ -373,8 +391,18 @@ export function OptionDrawer({
       onSend={async (form) => {
         const result = optionBody(form);
         if ('error' in result) return result.error;
-        await add(result.body);
-        lost.current = null;
+        const { body } = result;
+        await sendOnce(body, {
+          known: poll.options.map((option) => option.id),
+          send: () => workspacesApi.addPollOption(teamId, poll.id, body),
+          find: async (known) => {
+            const read = await workspacesApi.getPoll(teamId, poll.id);
+            const added = read.options.some(
+              (option) => !known.includes(option.id) && sameOption(body, option),
+            );
+            return added ? read : null;
+          },
+        });
         notify.success(`${word} eklendi`);
         onAdded();
       }}
