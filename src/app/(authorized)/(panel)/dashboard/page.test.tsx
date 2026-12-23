@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import DashboardPage from '@/app/(authorized)/(panel)/dashboard/page';
 import {
@@ -337,7 +337,9 @@ it('opens Etkinlikler for a member who is only staff of a Competition', async ()
       <DashboardPage />
     </ReadFacts>,
   );
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/events'));
+  // The clock is faked, so React's own effects run only inside act
+  await act(async () => undefined);
+  expect(mockReplace).toHaveBeenCalledWith('/events');
 });
 
 it('says "no page" when core reads fine and gives the member nothing', async () => {
