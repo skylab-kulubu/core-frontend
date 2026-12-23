@@ -70,6 +70,8 @@ function formatSegment(part: string): string {
     tasks: 'Görevler',
     minutes: 'Tutanak',
     polls: 'Oylamalar',
+    learning: 'Öğrenme',
+    resources: 'Kaynaklar',
     history: 'Geçmiş',
   };
   if (known[part]) return known[part];

@@ -1,7 +1,14 @@
 'use client';
 
 import { Button, Notice } from '@skylab-kulubu/skylcn-ui';
-import { ClipboardCheck, MessagesSquare, RotateCw, Vote } from 'lucide-react';
+import {
+  ClipboardCheck,
+  GraduationCap,
+  Library,
+  MessagesSquare,
+  RotateCw,
+  Vote,
+} from 'lucide-react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import {
   createContext,
@@ -30,8 +37,11 @@ import {
   workspaceTeamName,
   workspaceTeams,
 } from '@/lib/team-workspace';
+import { useHasLearning } from '@/components/workspace/use-learning';
 import { useHasPolls } from '@/components/workspace/use-poll';
+import { learningHref } from '@/lib/team-learning';
 import { pollsHref } from '@/lib/team-polls';
+import { resourcesHref } from '@/lib/team-resources';
 import { tasksHref } from '@/lib/team-tasks';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
@@ -101,12 +111,21 @@ export function LeaveForTeamPage() {
   return <PageSkeleton />;
 }
 
-/** The workspace's pages; Oylamalar with a core that has polls. */
-export function workspacePages(teamId: string, polls: boolean): WorkspacePage[] {
+/** The workspace's pages; Oylamalar, Öğrenme and Kaynaklar with a core that has them. */
+export function workspacePages(
+  teamId: string,
+  { polls = false, learning = false }: { polls?: boolean; learning?: boolean } = {},
+): WorkspacePage[] {
   return [
     { href: meetingsHref(teamId), label: 'Toplantılar', icon: MessagesSquare },
     { href: tasksHref(teamId), label: 'Görevler', icon: ClipboardCheck },
     ...(polls ? [{ href: pollsHref(teamId), label: 'Oylamalar', icon: Vote }] : []),
+    ...(learning
+      ? [
+          { href: learningHref(teamId), label: 'Öğrenme', icon: GraduationCap },
+          { href: resourcesHref(teamId), label: 'Kaynaklar', icon: Library },
+        ]
+      : []),
   ];
 }
 
@@ -158,7 +177,14 @@ export function TeamWorkspaceLayout({ children }: { children: ReactNode }) {
   // Its own page is there meanwhile, so an address opened directly is not refused
   const pathname = usePathname() ?? '';
   const hasPolls = useHasPolls(id, reads) || pathname.startsWith(pollsHref(id));
-  const pages = useMemo(() => workspacePages(id, hasPolls), [id, hasPolls]);
+  const hasLearning =
+    useHasLearning(id, reads) ||
+    pathname.startsWith(learningHref(id)) ||
+    pathname.startsWith(resourcesHref(id));
+  const pages = useMemo(
+    () => workspacePages(id, { polls: hasPolls, learning: hasLearning }),
+    [id, hasPolls, hasLearning],
+  );
 
   const reload = useCallback(() => setRound((n) => n + 1), []);
   const value = useMemo<TeamWorkspaceValue | null>(() => {
