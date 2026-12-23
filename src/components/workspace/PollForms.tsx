@@ -1,15 +1,12 @@
 'use client';
 
 import { cn } from '@skylab-kulubu/skylcn-ui';
-import { useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
-import { Drawer } from '@/components/chrome/Drawer';
-import { Field } from '@/components/chrome/Field';
+import { useState } from 'react';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
-import { SaveButton } from '@/components/chrome/SaveButton';
 import { Select } from '@/components/chrome/Select';
 import { Switch } from '@/components/chrome/Switch';
-import { TextArea } from '@/components/chrome/TextArea';
 import { DatePicker } from '@/components/forms/DatePicker';
+import { FormDrawer, LongField, TextField, useSendOnce } from '@/components/workspace/FormDrawer';
 import { ScopePicker, initialScope } from '@/components/workspace/MeetingForms';
 import { TaskText } from '@/components/workspace/TaskText';
 import {
@@ -42,168 +39,7 @@ import {
 import { LINK_MAX } from '@/lib/team-tasks';
 import { istanbulLocalToIso } from '@/lib/team-workspace';
 import { useNotify } from '@/lib/ui/use-notify';
-import { useDirtySince } from '@/lib/ui/use-unsaved-changes';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
-
-function TextField({
-  label,
-  value,
-  onChange,
-  ...props
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
-  return (
-    <label className="block min-w-0 space-y-1">
-      <FieldLabel>{label}</FieldLabel>
-      <Field value={value} onChange={(event) => onChange(event.target.value)} {...props} />
-    </label>
-  );
-}
-
-function LongField({
-  label,
-  value,
-  onChange,
-  rows = 4,
-  maxLength,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  rows?: number;
-  maxLength?: number;
-}) {
-  return (
-    <label className="block space-y-1">
-      <FieldLabel>{label}</FieldLabel>
-      <TextArea
-        rows={rows}
-        maxLength={maxLength}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
-  );
-}
-
-/** A drawer with one form in it: what stops it is said over the button that sends it. */
-function FormDrawer<T>({
-  open,
-  onClose,
-  title,
-  action,
-  initial,
-  unsaved = false,
-  failure,
-  onSend,
-  onFailed,
-  children,
-}: {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  action: string;
-  /** What each opening starts from. */
-  initial: () => T;
-  /** What it starts from was typed elsewhere and is not saved: closing asks. */
-  unsaved?: boolean;
-  failure: string;
-  /** Sends it, told what the form opened with; a text it answers is what to correct first. */
-  onSend: (form: T, start: T) => Promise<string | void>;
-  /** core refused it, or its answer was lost: what is on the page may be old. */
-  onFailed: () => void;
-  children: (form: T, setForm: (form: T) => void) => ReactNode;
-}) {
-  const [form, setForm] = useState<T>(initial);
-  const [start, setStart] = useState<T>(form);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const dirty = useDirtySince(open, form);
-
-  // Each opening starts afresh (a read meanwhile does not reset typing)
-  const [shownOpen, setShownOpen] = useState(open);
-  if (open !== shownOpen) {
-    setShownOpen(open);
-    if (open) {
-      const first = initial();
-      setStart(first);
-      setForm(first);
-      setError(null);
-    }
-  }
-
-  async function send() {
-    if (saving) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const correct = await onSend(form, start);
-      if (correct) setError(correct);
-    } catch (cause) {
-      setError(pollProblemMessage(cause, failure));
-      onFailed();
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Drawer open={open} onClose={onClose} title={title} dirty={dirty || unsaved}>
-      <form
-        className="space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send();
-        }}
-      >
-        {children(form, setForm)}
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
-        <SaveButton pending={saving}>{action}</SaveButton>
-      </form>
-    </Drawer>
-  );
-}
-
-type Once = {
-  /** What was there before it went. */
-  known: readonly string[];
-  send: () => Promise<Poll>;
-  /** The poll that has it now, told what was there before; null without one. */
-  find: (known: readonly string[]) => Promise<Poll | null>;
-};
-
-/**
- * Sends a new poll or option, which core has no key against sending twice for. When the answer is
- * lost, what core has is read, then and before the same goes again, so it is not written twice.
- */
-function useSendOnce<T>(): (body: T, once: Once) => Promise<Poll> {
-  // The one whose answer never came
-  const lost = useRef<{ body: string; known: readonly string[] } | null>(null);
-  return async (sent, { known, send, find }) => {
-    const body = JSON.stringify(sent);
-    if (lost.current?.body !== body) lost.current = null;
-    let answer = lost.current && (await find(lost.current.known));
-    if (!answer) {
-      try {
-        answer = await send();
-      } catch (cause) {
-        if (!answerLost(cause)) throw cause;
-        lost.current ??= { body, known };
-        answer = await find(lost.current.known).catch(() => null);
-        if (!answer) throw cause;
-      }
-    }
-    lost.current = null;
-    return answer;
-  };
-}
 
 /**
  * A new poll, or an open one's settings (core POST …/polls, PATCH …/polls/{id}). Its kind, scope
@@ -226,7 +62,7 @@ export function PollDrawer({
 }) {
   const notify = useNotify();
   const teamId = summary.team.id;
-  const sendOnce = useSendOnce<PollInput>();
+  const sendOnce = useSendOnce<PollInput, Poll>();
   return (
     <FormDrawer
       open={open}
@@ -234,6 +70,7 @@ export function PollDrawer({
       title={poll ? 'Oylama ayarları' : 'Oylama aç'}
       action={poll ? 'Kaydet' : 'Oylamayı aç'}
       failure={poll ? 'Kaydedilemedi' : 'Oylama açılamadı'}
+      problem={pollProblemMessage}
       initial={() => pollForm(poll, initialScope(summary))}
       onSend={async (form, start) => {
         const result = poll ? pollChanges(form, start, new Date()) : newPollBody(form, new Date());
@@ -379,7 +216,7 @@ export function OptionDrawer({
 }) {
   const notify = useNotify();
   const word = poll.kind === 'ideas' ? 'Fikir' : 'Seçenek';
-  const sendOnce = useSendOnce<PollOptionInput>();
+  const sendOnce = useSendOnce<PollOptionInput, Poll>();
   return (
     <FormDrawer
       open={open}
@@ -387,6 +224,7 @@ export function OptionDrawer({
       title={`${word} ekle`}
       action="Ekle"
       failure="Eklenemedi"
+      problem={pollProblemMessage}
       initial={() => ({ title: '', description: '', link: '' })}
       onSend={async (form) => {
         const result = optionBody(form);
@@ -473,6 +311,7 @@ export function OptionTaskDrawer({
       title="Göreve çevir"
       action="Taslak görev aç"
       failure="Görev açılamadı"
+      problem={pollProblemMessage}
       initial={() => ''}
       onSend={async (local) => {
         const dueAt = istanbulLocalToIso(local);
@@ -537,6 +376,7 @@ export function OutcomeDrawer({
       title="Karar"
       action="Kaydet"
       failure="Kaydedilemedi"
+      problem={pollProblemMessage}
       initial={() => draft ?? poll.outcome}
       unsaved={draft !== null}
       onSend={async (outcome) => {

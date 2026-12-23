@@ -66,6 +66,27 @@ describe('upstreamFor: core', () => {
     });
   });
 
+  it.each([
+    ['GET', '/v1/workspaces/g1/courses', '?archived=true'],
+    ['POST', '/v1/workspaces/g1/courses', ''],
+    ['PATCH', '/v1/workspaces/g1/courses/c1', ''],
+    ['POST', '/v1/workspaces/g1/courses/c1/modules', ''],
+    ['GET', '/v1/workspaces/g1/courses/c1/progress', '?scope=cv'],
+    ['PATCH', '/v1/workspaces/g1/modules/m1', ''],
+    ['PUT', '/v1/workspaces/g1/modules/m1/progress', ''],
+    ['DELETE', '/v1/workspaces/g1/modules/m1/progress', ''],
+    ['GET', '/v1/workspaces/g1/resources', '?q=cnn&archived=true'],
+    ['POST', '/v1/workspaces/g1/resources', ''],
+    ['GET', '/v1/workspaces/g1/resources/r1', ''],
+    ['PATCH', '/v1/workspaces/g1/resources/r1', ''],
+    ['POST', '/v1/workspaces/g1/resources/r1/link', ''],
+  ])('passes learning’s %s %s on', (method, path, search) => {
+    expect(upstreamFor(method, `/api/bff/core${path}`, search, CORE)).toEqual({
+      api: 'core',
+      url: `${CORE}${path}${search}`,
+    });
+  });
+
   it('builds on a base with a path of its own (local development through /sandbox-api)', () => {
     expect(
       upstreamFor('GET', '/api/bff/core/v1/events', '', 'http://localhost:3000/sandbox-api'),

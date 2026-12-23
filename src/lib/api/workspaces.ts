@@ -32,7 +32,12 @@ export type WorkspaceCapabilities = {
   clubOverview: boolean;
 };
 
-export type WorkspaceSettings = { lateAfterMinutes: number; absenceNoticeExcused: boolean };
+export type WorkspaceSettings = {
+  lateAfterMinutes: number;
+  absenceNoticeExcused: boolean;
+  /** Members add to the resource library too; left out by a core before it. */
+  memberResources?: boolean;
+};
 
 /** GET /v1/workspaces/{groupId}. */
 export type WorkspaceSummary = {
@@ -362,6 +367,8 @@ export type Task = {
   mine: Assignment | null;
   /** The meeting whose minutes the task came from; left out by a core before minutes. */
   sourceMeeting?: { id: string; title: string; startsAt: string } | null;
+  /** The course module it belongs to; left out by a core before courses. */
+  moduleId?: string | null;
 };
 
 /** A task written: a draft changes every field; a published one title, description, due, close. */
@@ -377,6 +384,8 @@ export type TaskInput = {
   leadersIncluded?: boolean;
   scope?: string[];
   people?: string[];
+  /** null unlinks the module; a published task's changes too. */
+  moduleId?: string | null;
 };
 
 export type TaskQuery = {
@@ -580,6 +589,17 @@ export const WORKSPACE_PROBLEMS = {
   tooFewOptions: 'too_few_options',
   tooManyOptions: 'too_many_options',
   tooManyOwnOptions: 'too_many_own_options',
+  // Courses and resources
+  courseArchived: 'course_archived',
+  moduleArchived: 'module_archived',
+  moduleByTask: 'module_by_task',
+  moduleInvalid: 'module_invalid',
+  tooManyCourses: 'too_many_courses',
+  tooManyModules: 'too_many_modules',
+  resourcesClosed: 'resources_closed',
+  resourceArchived: 'resource_archived',
+  tooManyResources: 'too_many_resources',
+  tooManyOwnResources: 'too_many_own_resources',
 } as const;
 
 const ws = (groupId: string) => `/v1/workspaces/${encodeURIComponent(groupId)}`;

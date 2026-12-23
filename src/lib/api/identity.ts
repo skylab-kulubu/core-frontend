@@ -100,6 +100,8 @@ export type TeamSettings = {
    * members too, whose versions go to the Leaders first. Taken only while core's NEWS_WORKFLOW is on.
    */
   newsMemberAuthoring?: 'leaders' | 'members';
+  /** Members add to the Team's resource library too (default on). */
+  memberResources?: boolean;
 };
 
 /** A Team's Leader group: Leaders (`LIDERLER`) or Coordinators (`KOORDINATORLER`). */

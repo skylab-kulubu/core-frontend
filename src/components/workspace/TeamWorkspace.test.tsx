@@ -3,6 +3,7 @@ import React from 'react';
 import { TeamWorkspaceLayout, useTeamWorkspace } from '@/components/workspace/TeamWorkspace';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
+import { learningApi } from '@/lib/api/workspace-learning';
 import { workspacesApi } from '@/lib/api/workspaces';
 import { itemsWithoutIcon } from '@/test/menu-icons';
 
@@ -17,6 +18,7 @@ jest.mock('@/lib/api/workspaces', () => ({
   ...jest.requireActual('@/lib/api/workspaces'),
   workspacesApi: { summary: jest.fn(), listPolls: jest.fn() },
 }));
+jest.mock('@/lib/api/workspace-learning', () => ({ learningApi: { courses: jest.fn() } }));
 // The Group's own frame reads identity; here it only says which workspace pages it was given
 jest.mock('@/components/identity/group/GroupWorkspace', () => ({
   GroupWorkspace: ({
@@ -56,7 +58,8 @@ function capabilities(role: string | null, led = false) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockPath = '/my-teams/airlab';
-  // A core without polls answers 404
+  // A core without polls, or without courses, answers 404
+  (learningApi.courses as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
   (workspacesApi.listPolls as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
   (workspacesApi.summary as jest.Mock).mockResolvedValue({
     team: TEAM,
@@ -163,3 +166,62 @@ it('does not refuse a poll opened by its address while core is asked', async () 
   );
   expect(await screen.findByText('çalışma alanı: member')).toBeInTheDocument();
 });
+
+it('adds Öğrenme and Kaynaklar with a core that has courses', async () => {
+  (learningApi.courses as jest.Mock).mockResolvedValue([]);
+  capabilities('leader', true);
+  const view = render(
+    <TeamWorkspaceLayout>
+      <Probe />
+    </TeamWorkspaceLayout>,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId('group-workspace')).toHaveAttribute(
+      'data-work',
+      'Toplantılar,Görevler,Öğrenme,Kaynaklar',
+    ),
+  );
+  view.unmount();
+
+  capabilities('member');
+  render(
+    <TeamWorkspaceLayout>
+      <Probe />
+    </TeamWorkspaceLayout>,
+  );
+  expect((await screen.findAllByRole('link', { name: 'Kaynaklar' }))[0]).toHaveAttribute(
+    'href',
+    '/my-teams/airlab/resources',
+  );
+  const menu = screen.getAllByRole('navigation', { name: 'Ekip' })[0];
+  expect(menu).toHaveTextContent('Öğrenme');
+  expect(itemsWithoutIcon(menu)).toEqual([]);
+});
+
+it('has neither with a core that answers 404', async () => {
+  capabilities('member');
+  render(
+    <TeamWorkspaceLayout>
+      <Probe />
+    </TeamWorkspaceLayout>,
+  );
+  expect(await screen.findByText('çalışma alanı: member')).toBeInTheDocument();
+  await waitFor(() => expect(learningApi.courses).toHaveBeenCalledWith('airlab'));
+  expect(screen.queryByRole('link', { name: 'Öğrenme' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Kaynaklar' })).not.toBeInTheDocument();
+});
+
+it.each(['learning/c1', 'resources/r1'])(
+  'does not refuse %s opened by its address',
+  async (page) => {
+    (learningApi.courses as jest.Mock).mockReturnValue(new Promise(() => {}));
+    capabilities('member');
+    mockPath = `/my-teams/airlab/${page}`;
+    render(
+      <TeamWorkspaceLayout>
+        <Probe />
+      </TeamWorkspaceLayout>,
+    );
+    expect(await screen.findByText('çalışma alanı: member')).toBeInTheDocument();
+  },
+);

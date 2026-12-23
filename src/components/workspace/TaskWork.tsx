@@ -53,6 +53,7 @@ import {
 } from '@/lib/team-tasks';
 import { lineName, shortWhen } from '@/lib/team-workspace';
 import { formatBytes } from '@/lib/uploads/messages';
+import { openReadLink } from '@/lib/ui/open-read-link';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -206,20 +207,8 @@ export function VersionList({
   now: Date;
 }) {
   const open = useCallback(
-    async (file: SubmissionFile) => {
-      // A window opened before the request keeps the browser from taking it for a pop-up
-      const view = window.open('', '_blank');
-      try {
-        const link = await workspacesApi.fileLink(task.teamId, task.id, userId, file.mediaId);
-        if (view) {
-          view.opener = null;
-          view.location.href = link.url;
-        } else window.open(link.url, '_blank', 'noopener');
-      } catch (cause) {
-        view?.close();
-        throw cause;
-      }
-    },
+    (file: SubmissionFile) =>
+      openReadLink(() => workspacesApi.fileLink(task.teamId, task.id, userId, file.mediaId)),
     [task.teamId, task.id, userId],
   );
   if (!submissions.length) return null;

@@ -10,6 +10,8 @@ import { Select } from '@/components/chrome/Select';
 import { Switch } from '@/components/chrome/Switch';
 import { TextArea } from '@/components/chrome/TextArea';
 import { DatePicker } from '@/components/forms/DatePicker';
+import { ModuleSelect } from '@/components/workspace/ModuleSelect';
+import { useCourseChoices } from '@/components/workspace/use-learning';
 import { ScopePicker } from '@/components/workspace/MeetingForms';
 import { peopleInScope, type RosterPerson } from '@/components/workspace/team-roster';
 import {
@@ -85,6 +87,7 @@ function taskForm(summary: WorkspaceSummary, task?: Task | null): TaskForm {
     scope: initialScope(summary, task?.scope),
     named: Boolean(task?.people.length),
     people: task?.people ?? [],
+    moduleId: task?.moduleId ?? '',
   };
 }
 
@@ -175,6 +178,7 @@ export function TaskDrawer({
   const [saving, setSaving] = useState<'draft' | 'publish' | null>(null);
   // A new task saved as a draft whose publish was refused: the next save changes that draft
   const [created, setCreated] = useState<Task | null>(null);
+  const courses = useCourseChoices(summary.team.id, open);
   const dirty = useDirtySince(open, form);
   const notify = useNotify();
   const published = task?.status === 'published';
@@ -199,11 +203,16 @@ export function TaskDrawer({
     setSaving(publish ? 'publish' : 'draft');
     setError(null);
     const target = task ?? created;
+    // Only a change goes: a core without courses knows no module
+    const body =
+      form.moduleId === (target?.moduleId ?? '')
+        ? result.body
+        : { ...result.body, moduleId: form.moduleId || null };
     let saved: Task | null = null;
     try {
       saved = target
-        ? await workspacesApi.updateTask(summary.team.id, target.id, result.body)
-        : await workspacesApi.createTask(summary.team.id, result.body);
+        ? await workspacesApi.updateTask(summary.team.id, target.id, body)
+        : await workspacesApi.createTask(summary.team.id, body);
       if (!target) setCreated(saved);
       if (publish) {
         saved = await workspacesApi.publishTask(summary.team.id, saved.id);
@@ -269,6 +278,11 @@ export function TaskDrawer({
           Kapanış yoksa son tarihten sonra da teslim alınır, Geç işaretlenir. Kapanıştan sonra
           teslim yok.
         </Hint>
+        <ModuleSelect
+          courses={courses}
+          value={form.moduleId}
+          onChange={(moduleId) => set({ moduleId })}
+        />
         {published ? (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
             Teslim: {SUBMISSION_TYPE_LABELS[form.submissionType]}

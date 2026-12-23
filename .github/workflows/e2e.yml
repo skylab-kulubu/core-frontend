@@ -42,6 +42,9 @@ on:
       - 'src/lib/navigation/**'
       - 'src/lib/use-app-can.ts'
       - 'src/lib/capabilities-context.tsx'
+      - 'src/app/(authorized)/(panel)/my-teams/\[id\]/learning/**'
+      - 'src/app/(authorized)/(panel)/my-teams/\[id\]/resources/**'
+      - 'src/components/workspace/**'
       - 'src/app/(authorized)/(panel)/users/page.tsx'
       - 'src/app/(authorized)/(panel)/groups/page.tsx'
       - 'src/app/(authorized)/(panel)/seasons/page.tsx'
@@ -119,6 +122,8 @@ jobs:
           done
           cat next.log
           exit 1
+      - name: Playwright, Öğrenme ve Kaynaklar
+        run: pnpm exec playwright test tests/e2e/workspace-learning.spec.ts --project=chromium --workers=1
       - name: Playwright
         run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/bff-product.spec.ts tests/e2e/a11y.spec.ts tests/e2e/roles.spec.ts tests/e2e/panel-modules.spec.ts --project=chromium --workers=1
       - name: Report

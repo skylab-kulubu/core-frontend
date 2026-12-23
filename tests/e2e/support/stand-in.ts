@@ -95,19 +95,23 @@ export const VIEWER_ALL = decisions(VIEWER_KEYS, VIEWER_KEYS);
 
 /**
  * A stand-in core: `reads` by path (a function gets the query), every other GET an empty list,
- * every write 404. `calls` records each request's method and path.
+ * every write 404 but those in `writes` ("PUT /v1/…"). `calls` records each request's method and
+ * path.
  */
 export function standInCore(
   reads: Record<string, unknown | ((query: URLSearchParams) => unknown)>,
   calls: { method: string; path: string }[] = [],
+  writes: Record<string, unknown> = {},
 ) {
   return http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://stand-in');
     calls.push({ method: req.method ?? 'GET', path: url.pathname });
     req.resume();
     req.on('end', () => {
-      res.writeHead(req.method === 'GET' ? 200 : 404, { 'Content-Type': 'application/json' });
-      if (req.method !== 'GET') return res.end(JSON.stringify({ status: 404 }));
+      const written = writes[`${req.method} ${url.pathname}`];
+      const found = req.method === 'GET' || written !== undefined;
+      res.writeHead(found ? 200 : 404, { 'Content-Type': 'application/json' });
+      if (req.method !== 'GET') return res.end(JSON.stringify(written ?? { status: 404 }));
       const known = reads[url.pathname];
       const body = typeof known === 'function' ? known(url.searchParams) : known;
       // Any other read is a collection: an empty list
