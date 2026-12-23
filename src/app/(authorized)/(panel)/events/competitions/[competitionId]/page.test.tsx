@@ -93,7 +93,7 @@ describe('StaffedCompetitionPage', () => {
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
     const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
-    expect(items).toEqual(['Düzenle', 'İptal et…']);
+    expect(items).toEqual(['Yenile', 'Geçmiş', 'Düzenle', 'İptal et…']);
     expect(api.listByEvent).not.toHaveBeenCalled();
   });
 
