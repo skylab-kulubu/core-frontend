@@ -16,7 +16,7 @@ import {
  * The binding content security policy (CSP_ENFORCE=true, src/lib/security) on the four surfaces
  * that load more than the panel's own scripts: the map (WebGL, a worker, an archive on the CDN),
  * the door's camera reader (a blob worker), a certificate template's PDF (a frame of the CDN) and
- * the charts. Each must work and break no rule; the last test proves a broken rule would be seen.
+ * the charts. Each must work and break no rule; the last two prove a broken rule would be seen.
  *
  *   E2E_CORE_PORT=48701 PLAYWRIGHT_BASE_URL=http://localhost:3000 \
  *     pnpm exec playwright test tests/e2e/csp.spec.ts --project=chromium
@@ -143,11 +143,29 @@ function emptyArchive(): Buffer {
   return file;
 }
 
-/** What the policy stopped: the page's own violation events, and what the console says of it. */
+/**
+ * What the policy stopped: the violation events of the page and of its workers, and what the
+ * console says of it. `seen` answers with what is there now, `rest` once the page has gone quiet,
+ * so a violation just after the last thing a test waits for counts too.
+ */
 async function watch(page: Page) {
   const logged: string[] = [];
   page.on('console', (message) => {
     if (/content security policy/i.test(message.text())) logged.push(message.text());
+  });
+  // A blob worker keeps the page's policy, but its violations are its own: they reach neither the
+  // page's events nor its console. This listener writes them to the console.
+  page.on('worker', (worker) => {
+    worker
+      .evaluate(() =>
+        self.addEventListener('securitypolicyviolation', (event) =>
+          console.error(
+            `Content Security Policy, worker: ${event.effectiveDirective} ${event.blockedURI}`,
+          ),
+        ),
+      )
+      // Closed before the listener was in
+      .catch(() => undefined);
   });
   await page.addInitScript(() => {
     const seen: string[] = [];
@@ -156,15 +174,21 @@ async function watch(page: Page) {
       seen.push(`${event.effectiveDirective} ${event.blockedURI} ${event.sourceFile}`);
     });
   });
-  return async () => [
+  const seen = async () => [
     ...(await page.evaluate(() => (window as unknown as { broken: string[] }).broken)),
     ...logged,
   ];
+  const rest = async () => {
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(1000);
+    return seen();
+  };
+  return { seen, rest };
 }
 
 test.describe('Bağlayıcı içerik güvenlik politikası', () => {
   let server: http.Server;
-  let broken: () => Promise<string[]>;
+  let broken: Awaited<ReturnType<typeof watch>>;
 
   test.beforeEach(async ({ page, baseURL }) => {
     server = core();
@@ -216,7 +240,7 @@ test.describe('Bağlayıcı içerik güvenlik politikası', () => {
     await map.click({ position: { x: 80, y: 90 } });
     await expect(page.getByRole('button', { name: 'Noktayı kaldır' })).toBeVisible();
     await expect(map).toBeVisible();
-    expect(await broken()).toEqual([]);
+    expect(await broken.rest()).toEqual([]);
   });
 
   test('kapı tarayıcısı kamerayı açar, okuyucusunu yükler', async ({ page }) => {
@@ -234,7 +258,7 @@ test.describe('Bağlayıcı içerik güvenlik politikası', () => {
       .poll(() => page.workers().map((worker) => worker.url()))
       .toContainEqual(expect.stringMatching(/^blob:/));
     await expect(camera.getByRole('alert')).toHaveCount(0);
-    expect(await broken()).toEqual([]);
+    expect(await broken.rest()).toEqual([]);
   });
 
   test('sertifika şablonunun PDF’i çerçevede açılır', async ({ page }) => {
@@ -253,13 +277,13 @@ test.describe('Bağlayıcı içerik güvenlik politikası', () => {
     await open(page, '/certificates/templates/t1');
     const frame = page.frameLocator('iframe[title="PDF arka plan önizlemesi"]');
     await expect(frame.getByText('belge')).toBeVisible();
-    expect(await broken()).toEqual([]);
+    expect(await broken.rest()).toEqual([]);
   });
 
   test('grafikler çizilir', async ({ page }) => {
     await open(page, '/dashboard');
     await expect(page.locator('.recharts-surface path.recharts-curve').first()).toBeVisible();
-    expect(await broken()).toEqual([]);
+    expect(await broken.rest()).toEqual([]);
   });
 
   test('kural dışı bir yükleme durur ve görülür', async ({ page }) => {
@@ -270,7 +294,19 @@ test.describe('Bağlayıcı içerik güvenlik politikası', () => {
       document.body.append(image);
     });
     await expect
-      .poll(broken)
+      .poll(broken.seen)
       .toContainEqual(expect.stringContaining('img-src https://not-allowed.example'));
+  });
+
+  test('işçideki kural dışı istek de durur ve görülür', async ({ page }) => {
+    await open(page, '/dashboard');
+    await page.evaluate(() => {
+      // Again and again: the first may run before the test listens
+      const code = `setInterval(() => fetch('https://not-allowed.example/x').catch(() => {}), 200)`;
+      new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    });
+    await expect
+      .poll(broken.seen)
+      .toContainEqual(expect.stringContaining('worker: connect-src https://not-allowed.example'));
   });
 });
