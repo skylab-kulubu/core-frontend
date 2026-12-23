@@ -22,8 +22,12 @@ export type Competition = {
   latestResult?: { version: number; publishedAt: string } | null;
   /** The places, scores or names are no longer the last published version's. */
   unpublishedChanges?: boolean;
-  /** What the reader may do, whatever the status is. */
-  can?: { publish: boolean };
+  /** What the reader may do, whatever the status is; `attachSeries` asks the Series it is in too. */
+  can?: { publish: boolean; attachSeries?: boolean };
+  /** The Series its published result counts in; null in none, absent from a core without Series. */
+  seriesId?: string | null;
+  /** The scores the Series offers for its score cells. */
+  scorePresets?: number[];
 };
 
 export type CompetitionMember = { ticketId: string; ticketType: string; displayName: string };
@@ -195,6 +199,12 @@ export const competitionsApi = {
     coreFetch<Competition>(competition(id), { method: 'PATCH', body: JSON.stringify(body) }),
   move: (id: string, to: CompetitionMove) =>
     coreFetch<Competition>(`${competition(id)}/${to}`, { method: 'POST' }),
+  /** Into the Series, out of the one it was in; null takes it out. */
+  setSeries: (id: string, seriesId: string | null) =>
+    coreFetch<Competition>(`${competition(id)}/series`, {
+      method: 'PUT',
+      body: JSON.stringify({ seriesId }),
+    }),
   cancel: (id: string, reason: string) =>
     coreFetch<Competition>(`${competition(id)}/cancel`, {
       method: 'POST',

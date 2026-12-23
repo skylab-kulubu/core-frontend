@@ -43,18 +43,21 @@ import {
   type CompetitionManagers,
   type NewsMemberAuthoring,
 } from '@/lib/group-attrs';
+import { knowsSeries } from '@/lib/series-view';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 
 /**
  * What all members may do once the Team's Competitions are theirs too (core docs/competitions.md
- * "Who"); publishing a result only over a core that publishes one.
+ * "Who"); publishing a result, and Series, only over a core that has them.
  */
-const membersManageCompetitions = (publishes: boolean) =>
-  publishes
-    ? 'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler, puan girer ve sonucu ilan eder. Arşivleyemez, yarışmacının adını gizleyemez.'
-    : 'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler ve puan girer. Arşivleyemez.';
+const membersManageCompetitions = (publishes: boolean, hasSeries: boolean) =>
+  hasSeries
+    ? 'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler, puan girer, sonucu ilan eder ve yarışmayı ekibin serisine bağlar. Arşivleyemez, yarışmacının adını gizleyemez, seri ayarını değiştiremez.'
+    : publishes
+      ? 'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler, puan girer ve sonucu ilan eder. Arşivleyemez, yarışmacının adını gizleyemez.'
+      : 'Tüm üyeler, alt ekiplerin üyeleri dahil, bu ekibin etkinliklerindeki yarışmaları açar, düzenler, yarışmacı ekler ve puan girer. Arşivleyemez.';
 
 /** What all members may do once the Team's News are theirs to write too (core docs/news-workflow.md "Who"). */
 const MEMBERS_WRITE_NEWS =
@@ -227,6 +230,7 @@ export function GroupSettings() {
   const competitionText = membersManageCompetitions(
     capabilities.status === 'ready' &&
       'competition.publish' in (capabilities.data.otherTeams?.can ?? {}),
+    knowsSeries(capabilities),
   );
 
   useEffect(() => {

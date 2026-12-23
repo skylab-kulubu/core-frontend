@@ -50,6 +50,13 @@ export type SidebarNavigationContext = Readonly<{
    * (ADMIN and YK, never DK).
    */
   mapRegionsVisible?: boolean;
+  /**
+   * core has Series, and the person works with some Team's Competitions: a Leader, or a member
+   * the Team's setting gives them to (series-view worksWithSeries). The Privileged read them all.
+   */
+  seriesVisible?: boolean;
+  /** core has Series (it sends `series.manage`, yes or no); an older one has no page for them. */
+  seriesKnown?: boolean;
   /** "Siteyi düzenle": the editor sign-in of each site the person may edit (external links). */
   editSites?: readonly SidebarNavLink[];
   /** core's capabilities and the door list have both answered, or failed: nothing more to wait for. */
@@ -113,6 +120,14 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: ({ context }) => context.workspaceVisible === true,
   },
   { href: '/events', label: 'Etkinlikler', visibleWhen: seesEvents },
+  // The standing tables of the Competitions run in the events
+  {
+    href: '/series',
+    label: 'Seriler',
+    keywords: 'yarışma sıralama puan tablosu dönem',
+    visibleWhen: ({ privileged, context }) =>
+      context.seriesVisible === true || (privileged && context.seriesKnown === true),
+  },
   // One item for both kinds, as the certificate pages: Haberler and Duyurular are its tabs,
   // each with its own address that Ctrl+K finds. The day's work of the Leaders who write them
   // as much as YK's, so not under Kulüp yönetimi
@@ -327,6 +342,8 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   managementTermsVisible: true,
   subjectRequestsVisible: true,
   mapRegionsVisible: true,
+  seriesVisible: true,
+  seriesKnown: true,
   newsVisible: true,
   newsQueueVisible: true,
   newsHealthVisible: true,

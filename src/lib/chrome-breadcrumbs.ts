@@ -14,6 +14,7 @@ export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/events': 'Etkinlikler',
   '/events/new': 'Yeni etkinlik',
   '/seasons': 'Sezonlar',
+  '/series': 'Seriler',
   '/sessions': 'Oturumlar',
   '/teams': 'Ekipler',
   '/my-teams': 'Ekibim',

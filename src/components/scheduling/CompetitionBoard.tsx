@@ -14,6 +14,7 @@ import {
   ArchiveRestore,
   Ban,
   History,
+  Layers,
   ListOrdered,
   Megaphone,
   Pencil,
@@ -78,6 +79,7 @@ import {
   hideItem,
   useHideName,
 } from '@/components/scheduling/CompetitionResults';
+import { useCompetitionSeries, type SeriesEvent } from '@/components/scheduling/CompetitionSeries';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -150,10 +152,13 @@ const askedProblem = (fallback: string) => (err: unknown) =>
 function ScoreCell({
   row,
   editable,
+  presets,
   onSave,
 }: {
   row: LeaderboardRow;
   editable: boolean;
+  /** The id of the list of scores its Series offers, when it has any. */
+  presets?: string;
   /** Resolves once the write is done or given up; `revert` puts the saved score back. */
   onSave: (row: LeaderboardRow, points: number, revert: () => void) => Promise<void>;
 }) {
@@ -202,6 +207,7 @@ function ScoreCell({
         aria-label={`${row.displayName}: puan`}
         aria-invalid={bad}
         aria-describedby={row.adjustments === undefined ? undefined : noteId}
+        list={presets}
         value={draft}
         placeholder="Puan"
         onChange={(change) => setDraft(change.target.value)}
@@ -524,6 +530,7 @@ export function CompetitionBoard({
   eventId,
   canManage,
   canArchive = false,
+  seriesEvent = null,
 }: {
   eventId: string;
   canManage: boolean;
@@ -532,6 +539,8 @@ export function CompetitionBoard({
    * competition.archive (not the members' team setting).
    */
   canArchive?: boolean;
+  /** The Event as its Series see it; null over a core without Series. */
+  seriesEvent?: SeriesEvent | null;
 }) {
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
@@ -686,6 +695,19 @@ export function CompetitionBoard({
     setOpenId(id);
     writeOpen(id);
   }
+
+  const presetsId = useId();
+  const series = useCompetitionSeries({
+    event: seriesEvent,
+    competition: current,
+    canManage,
+    confirm,
+    onChanged: replaceCompetition,
+    onOpened: (created) => {
+      setCompetitions((rows) => [...(rows ?? []), created]);
+      pick(created.id);
+    },
+  });
 
   const editable = canManage && current !== null && current.status !== 'cancelled';
 
@@ -929,7 +951,14 @@ export function CompetitionBoard({
       align: 'end',
       header: 'Puan',
       interactive: editable,
-      cell: (row) => <ScoreCell row={row} editable={editable} onSave={save} />,
+      cell: (row) => (
+        <ScoreCell
+          row={row}
+          editable={editable}
+          presets={current?.scorePresets?.length ? presetsId : undefined}
+          onSave={save}
+        />
+      ),
     },
     ...(editable || canHide
       ? [
@@ -988,10 +1017,22 @@ export function CompetitionBoard({
           title={archived.length || archivedFailed ? 'Güncel yarışma yok' : 'Henüz yarışma yok'}
           action={
             canManage ? (
-              <Button variant="primary" size="sm" onClick={() => setForm('new')}>
-                <Plus aria-hidden />
-                Yarışma ekle
-              </Button>
+              <span className="flex flex-wrap justify-center gap-2">
+                {series.open ? (
+                  <Button variant="primary" size="sm" onClick={series.open}>
+                    <Layers aria-hidden />
+                    Seriye bağlı yarışma aç
+                  </Button>
+                ) : null}
+                <Button
+                  variant={series.open ? 'outline' : 'primary'}
+                  size="sm"
+                  onClick={() => setForm('new')}
+                >
+                  <Plus aria-hidden />
+                  Yarışma ekle
+                </Button>
+              </span>
             ) : undefined
           }
         />
@@ -1030,6 +1071,7 @@ export function CompetitionBoard({
                 {current.description}
               </p>
             ) : null}
+            {series.line}
             {current.status === 'cancelled' && current.cancelReason ? (
               <p className={cn('text-destructive', TEXT_SECONDARY)}>{current.cancelReason}</p>
             ) : null}
@@ -1070,7 +1112,7 @@ export function CompetitionBoard({
                 label={history ? 'Geçmişi gizle' : 'Geçmiş'}
                 onClick={() => setHistory((shown) => !shown)}
               />
-              {canManage || canArchive ? (
+              {canManage || canArchive || series.items.length ? (
                 <CommandMenu
                   items={[
                     ...(canManage
@@ -1081,8 +1123,14 @@ export function CompetitionBoard({
                           <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
                             Yarışma ekle
                           </MenuItem>,
+                          series.open ? (
+                            <MenuItem key="new-in-series" icon={Layers} onClick={series.open}>
+                              Seriye bağlı yarışma aç…
+                            </MenuItem>
+                          ) : null,
                         ]
                       : []),
+                    ...series.items,
                     ...(canManage && current.status !== 'cancelled'
                       ? [
                           <MenuItem key="cancel" icon={Ban} onClick={askCancel}>
@@ -1242,6 +1290,7 @@ export function CompetitionBoard({
               adjustable={board && !rows.length ? null : adjustable}
               canRevoke={editable}
               nameOf={nameOf}
+              seriesNameOf={series.nameOf}
               onChanged={refresh}
             />
           ) : null}
@@ -1367,6 +1416,14 @@ export function CompetitionBoard({
           onChanged={refresh}
         />
       ) : null}
+      {editable && current?.scorePresets?.length ? (
+        <datalist id={presetsId}>
+          {current.scorePresets.map((points) => (
+            <option key={points} value={String(points)} />
+          ))}
+        </datalist>
+      ) : null}
+      {series.drawers}
       {confirmDialog}
     </div>
   );
