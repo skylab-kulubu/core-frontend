@@ -282,10 +282,9 @@ it('looks into older Events only when asked', async () => {
 
 it('goes on past an Event that does not answer', async () => {
   const real = window.setTimeout;
-  const wait = jest
-    .spyOn(window, 'setTimeout')
-    .mockImplementation(((run: () => void, ms?: number) =>
-      real(run, ms === 8_000 ? 0 : ms)) as typeof window.setTimeout);
+  // Not a jest mock: testing-library takes a mocked setTimeout for fake timers.
+  window.setTimeout = ((run: () => void, ms?: number) =>
+    real(run, ms === 8_000 ? 0 : ms)) as typeof window.setTimeout;
   api.listByEvent.mockImplementation((id, _lifecycle, init) =>
     id === 'hafta2'
       ? new Promise((_answer, refuse) => {
@@ -301,7 +300,7 @@ it('goes on past an Event that does not answer', async () => {
     expect(within(drawer).getByText('Bazı etkinliklere bakılamadı.')).toBeInTheDocument();
     expect(within(drawer).queryByText('Hafta 2')).not.toBeInTheDocument();
   } finally {
-    wait.mockRestore();
+    window.setTimeout = real;
   }
 });
 
@@ -336,8 +335,9 @@ describe('left while it is copied', () => {
   it('says why it failed in a toast', async () => {
     const { reject } = await sendAndLeave();
     await act(async () => reject(new ProblemError(403, 'x')));
-    expect(await screen.findByText('"Algoritma yarışı" kopyalanamadı')).toBeInTheDocument();
-    expect(screen.getByText('Bu yarışmayı kopyalama yetkin yok.')).toBeInTheDocument();
+    // The error toast is on screen and in the announcer.
+    expect(await screen.findAllByText('"Algoritma yarışı" kopyalanamadı')).not.toHaveLength(0);
+    expect(screen.getAllByText('Bu yarışmayı kopyalama yetkin yok.')).not.toHaveLength(0);
     expect(onRefused).toHaveBeenCalledTimes(1);
   });
 });
