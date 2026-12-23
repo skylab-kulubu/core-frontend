@@ -19,6 +19,7 @@ import { useEventWorkspace } from '@/components/scheduling/EventWorkspace';
 import { useEventCard, type CardFields } from '@/components/scheduling/settings/EventSettingsCard';
 import { publicShortUrl } from '@/lib/api/urls';
 import { AUTO_SEND_LABEL } from '@/lib/certificate-rule';
+import { lastSessionEndsAt } from '@/lib/certificate-attendance';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   EVENT_CARDS,
@@ -32,6 +33,9 @@ import { useAttendanceMailOn } from '@/lib/use-app-can';
 
 /** A switch a mail row saves at once, with Geri al on the toast. */
 type MailSwitchKey = (typeof ATTENDANCE_MAILS)[number]['key'] | 'feedbackAutoSend';
+
+/** core tells the days of the last seven days too once the switch is turned on. */
+const SUMMARY_CATCHES_UP = 'Sonradan açılırsa son 7 günün özeti de hemen gider.';
 
 const linkClass = `text-skylab-300 hover:text-foreground inline-flex items-center gap-1 ${TEXT_SECONDARY}`;
 
@@ -154,7 +158,7 @@ function feedbackLine(base: EventFormState): string {
  * mails are set where their work is: their rows say so and link there.
  */
 export function EventMailList() {
-  const { event, editor } = useEventWorkspace();
+  const { event, days, sessions, editor } = useEventWorkspace();
   const notify = useNotify();
   const mailOn = useAttendanceMailOn();
   // The latest saved event, for a Geri al pressed after the page moved on
@@ -190,6 +194,11 @@ export function EventMailList() {
   }
 
   const problem = (key: MailSwitchKey) => (failed?.key === key ? failed.message : null);
+  const [openedAt] = useState(() => Date.now());
+  const sessionOver = sessions.some((session) => {
+    const end = lastSessionEndsAt(event, days, [session]);
+    return end !== null && end <= openedAt;
+  });
   const ruleOn = (event.attendanceRule ?? 'none') !== 'none';
 
   return (
@@ -218,11 +227,15 @@ export function EventMailList() {
         {ATTENDANCE_MAILS.filter((mail) => base[mail.key] !== undefined).map((mail) => {
           const on = mailOn[mail.feature];
           const welcome = mail.key === 'attendanceWelcomeMail';
+          const hint =
+            mail.feature === 'summary' && sessionOver
+              ? `${mail.hint} ${SUMMARY_CATCHES_UP}`
+              : mail.hint;
           return (
             <MailRow
               key={mail.key}
               title={mail.label}
-              hint={on ? mail.hint : MAIL_OFF_HINT}
+              hint={on ? hint : MAIL_OFF_HINT}
               toggle={{
                 checked: on && (base[mail.key] ?? true),
                 disabled: !on || busy !== null,
