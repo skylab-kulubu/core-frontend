@@ -31,7 +31,7 @@ export const SKYNOTIFY_SHAPES: readonly ApiShape[] = [
   // Sends
   shape('GET POST', 'mail_tasks'),
   shape('GET', 'mail_tasks\\.csv'),
-  shape('POST', 'mail_tasks/(?:single|form-source|skip-count)'),
+  shape('POST', 'mail_tasks/(?:single|form-source|skip-count|test)'),
   shape('POST', 'mail_tasks/scheduled/(?:list|single)'),
   shape('GET', 'mail_tasks/(?:summary|tracking-mode)'),
   shape('GET', `mail_tasks/${ID}`),
@@ -43,9 +43,11 @@ export const SKYNOTIFY_SHAPES: readonly ApiShape[] = [
   shape('GET', `mail_queue/${ID}`),
   shape('GET', 'recipients/history'),
   shape('GET', 'csv_downloads'),
+  shape('GET', 'mail_test_sends'),
   shape('GET', `form_mail_sources/${ID}`),
   shape('GET', 'news_sends/availability'),
   shape('POST', 'news_sends(?:/(?:preview|count|test))?'),
+  shape('POST', `news_sends/${ID}/resend-missing`),
 
   // Approvals
   shape('GET POST', 'mail_approvals'),
