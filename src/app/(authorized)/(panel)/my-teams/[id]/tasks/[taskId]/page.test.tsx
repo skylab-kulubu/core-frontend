@@ -194,6 +194,18 @@ it('opens a submission beside the table and accepts its last version with a scor
   await waitFor(() => expect(api.fileLink).toHaveBeenCalledWith('airlab', 't1', 'u1', 'm1'));
   expect(view.location.href).toBe('https://api.example/v1/media/m1/content?token=t');
 
+  // Blocked: said, with the file's address to open by hand
+  open.mockReturnValue(null);
+  await userEvent.click(within(panel).getAllByRole('button', { name: 'cnn-rapor.pdf: aç' })[0]);
+  expect(await screen.findByText('Sekme açılamadı.')).toBeInTheDocument();
+  expect(open).toHaveBeenCalledTimes(2);
+  await userEvent.click(screen.getByRole('button', { name: 'Dosyayı aç' }));
+  expect(open).toHaveBeenLastCalledWith(
+    'https://api.example/v1/media/m1/content?token=t',
+    '_blank',
+    'noopener,noreferrer',
+  );
+
   await userEvent.type(within(panel).getByRole('spinbutton'), '9');
   await userEvent.type(within(panel).getByLabelText('Yorum'), 'Güzel');
   await userEvent.click(within(panel).getByRole('button', { name: 'Kabul et' }));

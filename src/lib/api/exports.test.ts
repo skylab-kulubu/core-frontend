@@ -1,8 +1,16 @@
-import { dispositionName, exportFileName, exportSlug, exportsApi, saveBlob } from './exports';
+import {
+  dispositionName,
+  downloadBlob,
+  exportFileName,
+  exportSlug,
+  exportsApi,
+  saveBlob,
+} from './exports';
 
 const mockFetch = jest.fn();
 jest.mock('./core', () => ({
   coreFetchResponse: (...args: unknown[]) => mockFetch(...args),
+  coreFetchBlob: (...args: unknown[]) => mockFetch(...args),
 }));
 
 describe('export file names', () => {
@@ -59,6 +67,23 @@ describe('exportsApi.download', () => {
 });
 
 describe('saveBlob', () => {
+  it('saves a file read from core the same way, its address still good after the click', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:qr');
+    URL.revokeObjectURL = jest.fn();
+    const names: string[] = [];
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    mockFetch.mockReset().mockResolvedValue(new Blob(['x']));
+    await downloadBlob('/v1/go/hack/qr', 'skylapp-hack.png');
+    expect(mockFetch).toHaveBeenCalledWith('/v1/go/hack/qr');
+    expect(names).toEqual(['skylapp-hack.png']);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    click.mockRestore();
+  });
+
   it('keeps the address for a minute, for a browser that asks before it downloads', () => {
     jest.useFakeTimers();
     URL.createObjectURL = jest.fn(() => 'blob:x');
