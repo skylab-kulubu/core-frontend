@@ -12,9 +12,15 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import type { ManagedGroup } from '@/lib/api/identity';
 import type { WorkspaceTeam } from '@/lib/api/workspaces';
 import { useCapabilities } from '@/lib/capabilities-context';
+import { CLUB_OVERVIEW_HREF } from '@/lib/club-overview';
 import { flattenManagedGroups, useManagedGroups } from '@/lib/managed-groups';
 import { teamName } from '@/lib/sub-teams';
-import { ROLE_LABELS, workspaceTeamName, workspaceTeams } from '@/lib/team-workspace';
+import {
+  ROLE_LABELS,
+  readsClubOverview,
+  workspaceTeamName,
+  workspaceTeams,
+} from '@/lib/team-workspace';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 function TeamCard({ team, depth, role }: { team: ManagedGroup; depth: number; role?: string }) {
@@ -96,11 +102,20 @@ export default function MyTeamsPage() {
       ? (led[0]?.id ?? others[0]?.id)
       : undefined;
 
+  // Ekibim is not in the menu of whoever reads the club from above: a Team's trail leads here,
+  // and on to the board it was opened from
+  const toBoard =
+    managed.status === 'ready' && !led.length && !others.length && readsClubOverview(capabilities);
+
+  useEffect(() => {
+    if (toBoard) router.replace(CLUB_OVERVIEW_HREF);
+  }, [toBoard, router]);
+
   useEffect(() => {
     if (only) router.replace(`/my-teams/${encodeURIComponent(only)}`);
   }, [only, router]);
 
-  if (managed.status === 'loading' || capabilities.status === 'loading' || only) {
+  if (managed.status === 'loading' || capabilities.status === 'loading' || only || toBoard) {
     return <PageSkeleton />;
   }
   const rows = flattenManagedGroups(led);

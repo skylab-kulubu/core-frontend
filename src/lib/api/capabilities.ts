@@ -59,9 +59,16 @@ export type Capabilities = {
   /**
    * What core sends now, whatever an Event asks for: whether a scan queues
    * the door's welcome and receipt mails (ATTENDANCE_MAIL, SkyNotify, the
-   * template keys). An older core leaves it out.
+   * template keys), and whether the day's summary goes (ATTENDANCE_SUMMARY_MAIL
+   * too). An older core leaves it, or the summary, out.
    */
-  features?: { attendanceWelcomeMail?: boolean; attendanceRecordedMail?: boolean };
+  features?: {
+    attendanceWelcomeMail?: boolean;
+    attendanceRecordedMail?: boolean;
+    attendanceSummaryMail?: boolean;
+    /** Whether this core serves the club overview; `workspace.clubOverview` says who reads it. */
+    clubOverview?: boolean;
+  };
   /**
    * The Team workspace (TEAM_WORKSPACE): the switch, the workspaces the person is in or leads
    * with their role there, and whether they read the club overview. An older core leaves it out.

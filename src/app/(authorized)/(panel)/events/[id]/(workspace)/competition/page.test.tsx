@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import EventCompetitionPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/competition/page';
@@ -81,5 +81,20 @@ describe('Event Yarışma tab', () => {
     expect(identityApi.getUser).toHaveBeenCalledTimes(1);
     expect(identityApi.getUser).toHaveBeenCalledWith('u-other');
     expect(identityApi.listUsers).not.toHaveBeenCalled();
+  });
+
+  it('says old records that could not be read, and reads them again', async () => {
+    signInAs(['/UYELER/YK']);
+    (competitorsApi.listByEvent as jest.Mock)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValue([competitor('c1', 'u1')]);
+    await renderEventTab(<EventCompetitionPage />, '/events/e1/competition');
+    expect(await screen.findByText('Eski yarışmacı kayıtları yüklenemedi')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Tekrar dene' }));
+    const list = await screen.findByRole('region', { name: 'Eski yarışmacı kayıtları' });
+    expect(list).toHaveTextContent('1 kişi');
+    expect(screen.queryByText('Eski yarışmacı kayıtları yüklenemedi')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toContainElement(list));
+    expect(document.body).not.toHaveFocus();
   });
 });

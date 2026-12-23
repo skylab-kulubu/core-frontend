@@ -49,7 +49,10 @@ function waitlistBody(form: EventFormState): { waitlistEnabled?: boolean } {
 function doorBody(
   form: EventFormState,
   create = false,
-): Pick<EventPatch, 'entryMode' | 'attendanceWelcomeMail' | 'attendanceRecordedMail'> & {
+): Pick<
+  EventPatch,
+  'entryMode' | 'attendanceWelcomeMail' | 'attendanceRecordedMail' | 'attendanceSummaryMail'
+> & {
   attendeeNote?: string;
   ticketNote?: string;
 } {
@@ -62,6 +65,9 @@ function doorBody(
     ...(typeof form.attendanceRecordedMail === 'boolean' &&
     (!create || !form.attendanceRecordedMail)
       ? { attendanceRecordedMail: form.attendanceRecordedMail }
+      : {}),
+    ...(typeof form.attendanceSummaryMail === 'boolean' && (!create || !form.attendanceSummaryMail)
+      ? { attendanceSummaryMail: form.attendanceSummaryMail }
       : {}),
     // Read only by who may edit the event: left out until core sent it
     // A new event leaves an empty one out; an edit sends "" to clear it

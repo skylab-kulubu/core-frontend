@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Button } from '@skylab-kulubu/skylcn-ui';
 import { Drawer } from '@/components/chrome/Drawer';
 import { QrPreview } from '@/components/chrome/QrPreview';
 import { AttendanceQr } from '@/components/scheduling/AttendanceQr';
@@ -13,6 +14,7 @@ import {
 } from '@/lib/api/sessions';
 import type { SessionQrMode } from '@/lib/api/tickets';
 import { sessionNowAndNext } from '@/lib/event-overview';
+import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
 /**
  * The session a QR opens on when none was picked: the one running now, else the next, else the
@@ -26,18 +28,22 @@ export function sessionForQr(sessions: readonly EventSession[]): EventSession | 
 /**
  * Oturum QR: the session's attendance QR for the screen (who works the door), the printable
  * static one that follows it, and the old printed QR while core still takes it. Program opens it
- * from a session's row or its top command, the door from its header.
+ * from a session's row or its top command, the door from its header. Once core takes the printed
+ * QR no more, `onDisplays` (Yoklama ekranı) stands in its place.
  */
 export function SessionQrDrawer({
   session,
   sessions,
   canDesk,
   onClose,
+  onDisplays,
 }: {
   session: EventSession | null;
   sessions: readonly EventSession[];
   canDesk: boolean;
   onClose: () => void;
+  /** Opens Yoklama ekranı; left out when core has none. */
+  onDisplays?: () => void;
 }) {
   // The session the attendance QR shows now (picked by hand or by "Programı izle"); the static QR
   // follows it.
@@ -71,9 +77,25 @@ export function SessionQrDrawer({
             />
           ) : null}
           {mode === 'qr' ? (
-            <p className="text-secondary-foreground text-sm">
-              Basılı oturum QR&apos;ı artık yoklama yazmaz.
-            </p>
+            <div className="space-y-2">
+              <p className="text-secondary-foreground text-sm">
+                Basılı oturum QR&apos;ı artık yoklama yazmaz.
+              </p>
+              {onDisplays ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={BUTTON_TEXT}
+                  onClick={() => {
+                    setShown(null);
+                    onClose();
+                    onDisplays();
+                  }}
+                >
+                  Yoklama ekranı
+                </Button>
+              ) : null}
+            </div>
           ) : (
             <div className="space-y-2">
               {canDesk ? (

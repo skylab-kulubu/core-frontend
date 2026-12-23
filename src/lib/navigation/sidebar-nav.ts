@@ -32,6 +32,8 @@ export type SidebarNavigationContext = Readonly<{
    * işlerim, and Ekibim for its members too.
    */
   workspaceVisible?: boolean;
+  /** ADMIN, YK and DK read every Team side by side, with a core that serves it (readsClubOverview). */
+  clubOverviewVisible?: boolean;
   /**
    * core's `news` capabilities with the switch on: the person writes some Team's News, approves,
    * manages or reads every one (Haberler ve duyurular).
@@ -206,6 +208,13 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     keywords: 'ekipler',
     visibleWhen: ({ privileged }) => privileged,
   },
+  {
+    href: '/teams/overview',
+    label: 'Ekip panosu',
+    section: 'club',
+    keywords: 'ekip durumu devam uyarı',
+    visibleWhen: ({ context }) => context.clubOverviewVisible === true,
+  },
   // A Leader hands over their team's terms from the team's page (Ekibim), the club's in here
   {
     href: '/management-memberships',
@@ -289,6 +298,10 @@ export function buildSidebarNavigation(
   const drawn = links.filter((link) => link.drawn);
   const item = ({ href, label }: NavigationLink): SidebarNavItem => {
     const also = links.filter((link) => !link.drawn && link.under === href).map((l) => l.href);
+    // Without Ekibim of their own, a reader reaches a Team's pages from the club's board
+    if (href === '/teams/overview' && !links.some((link) => link.href === '/my-teams')) {
+      also.push('/my-teams');
+    }
     return also.length ? { href, label, also } : { href, label };
   };
   const sections: SidebarNavSection[] = [
@@ -324,6 +337,7 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   appsVisible: true,
   managedTeamsVisible: true,
   workspaceVisible: true,
+  clubOverviewVisible: true,
   managementTermsVisible: true,
   subjectRequestsVisible: true,
   mapRegionsVisible: true,
