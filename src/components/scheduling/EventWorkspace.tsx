@@ -248,6 +248,8 @@ export type EventEditorState = {
   save: (values: EventFormState, options?: { notifyTicketHolders: boolean }) => Promise<void>;
   /** A card says whether it holds unsaved work: leaving the page asks first, Yayınla waits. */
   markDirty: (card: string, dirty: boolean) => void;
+  /** The cards that hold unsaved work, by id. */
+  dirtyCards: ReadonlySet<string>;
   /** Leaves for `href`, asking first while a card holds unsaved work. */
   leave: (href: string) => void;
 };
@@ -831,6 +833,7 @@ export function EventWorkspace({
       void load();
     },
     markDirty,
+    dirtyCards,
     leave: guard.leave,
   };
 

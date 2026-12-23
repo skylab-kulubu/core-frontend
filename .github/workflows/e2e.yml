@@ -44,6 +44,7 @@ on:
       - 'src/app/(authorized)/(panel)/events/page.tsx'
       - 'src/app/(authorized)/(panel)/events/\[id\]/**'
       - 'src/components/scheduling/EventWorkspace.tsx'
+      - 'src/components/scheduling/EventTicketPreview.tsx'
       - 'src/components/scheduling/CompetitionCopy.tsx'
       - 'src/components/scheduling/use-event-status-actions.tsx'
       - 'src/lib/event-copy.ts'
@@ -142,6 +143,8 @@ jobs:
         run: pnpm exec playwright test tests/e2e/workspace-learning.spec.ts --project=chromium --workers=1
       - name: Playwright, Ekip notları
         run: pnpm exec playwright test tests/e2e/workspace-notices.spec.ts --project=chromium --workers=1
+      - name: Playwright, Örnek bilet
+        run: pnpm exec playwright test tests/e2e/ticket-preview.spec.ts --project=chromium --workers=1
       - name: Playwright
         run: pnpm exec playwright test tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/bff-product.spec.ts tests/e2e/a11y.spec.ts tests/e2e/roles.spec.ts tests/e2e/panel-modules.spec.ts tests/e2e/csp.spec.ts tests/e2e/version-skew.spec.ts tests/e2e/competition-copy.spec.ts --project=chromium --workers=1
       - name: Report

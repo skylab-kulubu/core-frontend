@@ -799,6 +799,10 @@ export function coreProblemMessage(
     case 'walk_in_rate_limited':
     case 'guest_apply_rate_limited':
       return `Çok fazla kayıt; ${tryAgain(fields)}`;
+    case 'ticket_preview_rate_limited':
+      return `Çok fazla örnek bilet açıldı; ${tryAgain(fields)}`;
+    case 'ticket_pdf_unavailable':
+      return `Bilet şu an çizilemiyor; ${tryAgain(fields)}`;
     case 'skypass_wallet_rate_limited':
       return `Bu SkyPass ile çok fazla yanlış kod okundu; ${tryAgain(fields)}`;
     case 'event_closed':

@@ -150,7 +150,11 @@ export async function coreFetchBlob(path: string, init: RequestInit = {}): Promi
     ...(init.headers as Record<string, string> | undefined),
   });
   if (!res.ok) {
-    throw problemFromResponse(res.status, await res.text());
+    const problem = problemFromResponse(res.status, await res.text());
+    // Some refusals say the wait in the header alone (503 `ticket_pdf_unavailable`)
+    const wait = typeof res.headers?.get === 'function' ? res.headers.get('Retry-After') : null;
+    if (wait && /^\d+$/.test(wait)) problem.fields.retryAfterSeconds ??= Number(wait);
+    throw problem;
   }
   return res.blob();
 }
