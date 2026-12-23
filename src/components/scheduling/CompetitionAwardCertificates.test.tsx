@@ -391,6 +391,27 @@ describe('one certificate', () => {
     expect(core.mailed.filter((one) => one === 't-linus')).toHaveLength(2);
   });
 
+  it('is given anew once when somebody else asked just before', async () => {
+    const { user } = showIssued();
+    await rowMenu(user, 'Linus Torvalds, İkincilik', 'Yeniden ver…');
+    // Between the page's read and its request
+    const answer = core.answer;
+    core.answer = (method, path, body) => {
+      if (path.endsWith('/reissue')) {
+        core.write('S3', 'reissue');
+        core.work();
+      }
+      return answer(method, path, body);
+    };
+    await agree(user, 'Yeniden ver');
+    expect(
+      await screen.findByText('Linus Torvalds: yeni sertifikası zaten verildi'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    core.work();
+    expect(core.certificates().filter((one) => one.ticketId === 't-linus')).toHaveLength(2);
+  });
+
   it('is not given anew when what core has cannot be read', async () => {
     const { user } = showIssued();
     await rowMenu(user, 'Linus Torvalds, İkincilik', 'Yeniden ver…');
@@ -407,10 +428,10 @@ describe('one certificate', () => {
     core.write('S3', 'reissue');
     await rowMenu(user, 'Linus Torvalds, İkincilik', 'Yeniden ver…');
     await agree(user, 'Yeniden ver');
-    expect(await within(await question()).findByRole('alert')).toHaveTextContent(
-      'Yeni sertifikası zaten hazırlanıyor.',
-    );
-    await agree(user, 'Vazgeç');
+    expect(
+      await screen.findByText('Linus Torvalds: yeni sertifikası zaten hazırlanıyor'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     await rowMenu(user, 'Ada Lovelace, Birincilik', 'Yeniden ver…');
     core.write('S1', 'revoke');
     await agree(user, 'Yeniden ver');
@@ -444,12 +465,15 @@ describe('one certificate', () => {
     expect(screen.queryByRole('list', { name: 'Gönderimin sonucu' })).not.toBeInTheDocument();
   });
 
-  it('is told to come back when revoked with its reissue waiting', async () => {
+  it('takes the reissue that waits with it when revoked', async () => {
     const { user } = showIssued();
     core.write('S3', 'reissue');
     await rowMenu(user, 'Linus Torvalds, İkincilik', 'İptal et…');
-    expect(await question()).toHaveTextContent('yenisi yine verilir; onu ayrıca iptal et.');
-    expect(await question()).not.toHaveTextContent('Kendiliğinden yeniden verilmez');
+    expect(await question()).toHaveTextContent('Yeniden verilmesi sıradaysa o da iptal olur.');
+    await agree(user, 'Sertifikayı iptal et');
+    await waitFor(() => expect(core.certificates()[2].status).toBe('revoked'));
+    core.work();
+    expect(core.certificates()).toHaveLength(3);
   });
 
   it('is revoked without a word of a reissue by who may not issue', async () => {

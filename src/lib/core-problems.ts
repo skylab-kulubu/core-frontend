@@ -269,6 +269,7 @@ const CODE_MESSAGES: Record<string, string> = {
   award_not_found: 'Ödül silinmiş ya da arşivlenmiş; sayfayı yenile.',
   award_published: 'Ödül ilan edilmiş bir sonuçta var; silinmez, arşivle.',
   award_not_granted: 'Son ilan edilen sürüm bu ödülü bu kişiye vermiyor; sertifika verilmez.',
+  certificate_replaced: 'Sertifikanın yenisi zaten verilmiş; sayfayı yenile.',
   result_outdated: 'Bu arada yeni bir sürüm ilan edilmiş; sayfayı yenileyip yeniden dene.',
   // Series: the standing tables of a Team's Competitions
   series_owner_mismatch:

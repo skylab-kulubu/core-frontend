@@ -521,6 +521,7 @@ describe('coreProblemMessage for any core refusal', () => {
       409,
       'Son ilan edilen sürüm bu ödülü bu kişiye vermiyor; sertifika verilmez.',
     ],
+    ['certificate_replaced', 409, 'Sertifikanın yenisi zaten verilmiş; sayfayı yenile.'],
     ['competition_status', 409, 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.'],
     ['competition_conflict', 409, 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.'],
     ['score_changed', 409, 'Bu arada başka biri puanı değiştirdi; sayfayı yenile.'],
@@ -828,6 +829,7 @@ const DOCUMENTED: Record<number, string> = {
     entrant_mode entrants_exist team_name_taken
     import_changed nothing_to_import import_reverted
     result_changed nothing_to_publish result_outdated award_published award_not_granted
+    certificate_replaced
     series_owner_mismatch series_changed
     already_checked_in ambiguous_match ticket_cancelled ticket_waitlisted event_full
     ticket_notification_off ticket_holder_erased ticket_checked_in ticket_in_competition

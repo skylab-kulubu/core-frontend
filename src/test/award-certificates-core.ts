@@ -41,8 +41,9 @@ const copy = <T>(value: T): T => (value === undefined ? value : JSON.parse(JSON.
  * A stand-in core of one Competition's Award certificates, for Jest and the browser specs. As in
  * core (internal/certificate, award.go and award_postgres.go): asking for them again makes no
  * second certificate or mail; a job waiting is `pending`; failed jobs and failed mails go again;
- * one a person revoked stays revoked; a reissue waits for no one and, once its certificate is out,
- * may be asked for again; a template needs `awardTitle` to serve an Award; and a later version
+ * one a person revoked stays revoked, and what waited to take its place is cancelled; a reissue is
+ * refused while one waits and, asked for with `unlessReplaced`, once a later certificate is out; a
+ * template needs `awardTitle` to serve an Award; and a later version
  * takes the certificates over (`follow`).
  *
  * Its work goes on when the test says so: `work` makes the certificates waiting, `post` sends the
@@ -114,6 +115,13 @@ export function awardCertificatesCore({
   const same = (one: { awardId: string; ticketId: string }) => (certificate: Certificate) =>
     certificate.award.awardId === one.awardId && certificate.ticketId === one.ticketId;
   const waits = (job: CertificateBatchJob) => job.status === 'queued';
+
+  /** The jobs waiting to take a certificate's place. */
+  const waitingFor = (one: Certificate) =>
+    batches
+      .filter((batch) => batch.awardId === one.award.awardId)
+      .flatMap((batch) => batch.jobs)
+      .filter((job) => waits(job) && job.ticketId === one.ticketId);
 
   const templateFor = (awardId: string) => {
     for (const [scope, key] of [
@@ -241,7 +249,7 @@ export function awardCertificatesCore({
     );
     if (!follow)
       for (const one of certificates)
-        if (!one.revokedAt && one.mail?.status === 'failed') {
+        if (!one.revokedAt && one.mail?.status === 'failed' && !waitingFor(one).length) {
           queueMail(one);
           out.mailsQueued += 1;
         }
@@ -254,13 +262,18 @@ export function awardCertificatesCore({
   });
   const ok = (body: unknown, status = 200): CoreAnswer => ({ status, body: copy(body) });
 
-  function certificateWrite(serial: string, verb: string): CoreAnswer {
+  function certificateWrite(
+    serial: string,
+    verb: string,
+    body?: Record<string, unknown>,
+  ): CoreAnswer {
     const one = certificates.find((certificate) => certificate.serial === serial);
     if (!one) return problem(404);
     if (verb === 'revoke') {
       if (!reader.revoke) return problem(403);
       if (one.revokedAt) return problem(409);
       Object.assign(one, { revokedAt: now(), status: 'revoked' });
+      for (const job of waitingFor(one)) job.status = 'cancelled';
       if (one.mail?.status === 'queued')
         one.mail = { ...one.mail, status: 'cancelled', errorCode: 'revoked' };
       return { status: 204 };
@@ -279,12 +292,11 @@ export function awardCertificatesCore({
       (grant) => grant.awardId === holder.awardId && grant.ticketId === holder.ticketId,
     );
     if (!granted) return problem(409, 'award_not_granted');
-    const waiting = batches.some(
-      (batch) =>
-        batch.awardId === holder.awardId &&
-        batch.jobs.some((job) => waits(job) && job.ticketId === holder.ticketId),
+    if (waitingFor(one).length) return problem(409);
+    const later = certificates.some(
+      (other) => same(holder)(other) && Date.parse(other.issuedAt) > Date.parse(one.issuedAt),
     );
-    if (waiting) return problem(409);
+    if (body?.unlessReplaced && later) return problem(409, 'certificate_replaced');
     return ok(counted(addBatch('reissue', holder.awardId, [holder.ticketId])), 202);
   }
 
@@ -341,7 +353,7 @@ export function awardCertificatesCore({
       return reader.read ? ok({ ...counted(batch), jobs: batch.jobs }) : problem(403);
     }
     if ((found = path.match(/^\/v1\/certificates\/([^/]+)\/(revoke|reissue|mail\/resend)$/)))
-      return certificateWrite(found[1], found[2]);
+      return certificateWrite(found[1], found[2], body);
     if (route === `GET /v1/events/${competition.eventId}/certificate-template`)
       return ok({
         resolution: eventResolution(),
