@@ -1,0 +1,252 @@
+import { ProblemError } from '@/lib/api/core';
+import type { NewsEmailSend, NewsVersion } from '@/lib/api/news';
+import {
+  audienceKey,
+  audienceNamed,
+  audienceText,
+  canWithdrawEmail,
+  countProblem,
+  countText,
+  emailBlockers,
+  emailFormFrom,
+  emailOn,
+  emailPayload,
+  emailSubject,
+  emptyEmailForm,
+  formatText,
+  isEmailRefusal,
+  mailTaskHref,
+  pendingEmail,
+  sendStatus,
+  sendsOn,
+  takenOffText,
+} from './news-email';
+
+const version = (over: Partial<NewsVersion>) => ({ state: 'draft', ...over }) as NewsVersion;
+const asks = { requested: true, audience: { all: true }, format: 'full' as const };
+const send = (over: Partial<NewsEmailSend> = {}): NewsEmailSend => ({
+  versionNumber: 2,
+  state: 'sent',
+  audience: { all: true },
+  format: 'full',
+  createdAt: '2026-12-10T10:00:00Z',
+  ...over,
+});
+const delivery = (status: string, over = {}) => ({
+  status,
+  waiting: 0,
+  sent: 0,
+  failed: 0,
+  undelivered: null,
+  checkedAt: '2026-12-10T10:05:00Z',
+  ...over,
+});
+
+describe('the switch', () => {
+  it('is off without core’s field, and while it says so', () => {
+    expect(emailOn(null)).toBe(false);
+    expect(emailOn({})).toBe(false);
+    expect(emailOn({ email: { enabled: false, summary: false } })).toBe(false);
+    expect(emailOn({ email: { enabled: true, summary: false } })).toBe(true);
+  });
+});
+
+describe('the request as the editor holds it', () => {
+  it('starts as core starts a draft: the version’s own, YK’s once approved, none over a live one', () => {
+    expect(emailFormFrom(version({ email: asks }), 'haber')).toMatchObject({
+      requested: true,
+      all: true,
+      format: 'full',
+      notPromotional: false,
+    });
+    expect(emailFormFrom(version({ state: 'live', email: asks }), 'haber').requested).toBe(false);
+    expect(
+      emailFormFrom(version({ state: 'approved', approval: 'approved', email: asks }), 'haber')
+        .requested,
+    ).toBe(false);
+    expect(emailFormFrom(null, 'duyuru')).toEqual(emptyEmailForm('duyuru'));
+    expect(emptyEmailForm('duyuru').format).toBe('full');
+    expect(emptyEmailForm('haber').format).toBe('summary');
+  });
+
+  it('is a merge patch: every member clears the Teams, null takes the request off', () => {
+    const form = { ...emptyEmailForm('haber'), requested: true, all: true, subject: ' Konu ' };
+    expect(emailPayload(form, 'yk')).toEqual({
+      requested: true,
+      audience: { all: true, teamIds: null },
+      format: 'summary',
+      subject: 'Konu',
+      preheader: null,
+      commercialContentAbsent: false,
+    });
+    expect(emailPayload({ ...form, requested: false }, 'yk')).toBeNull();
+  });
+
+  it('waits for an audience, but a member names none', () => {
+    const form = { ...emptyEmailForm('haber'), requested: true };
+    expect(emailPayload(form, 'leader')).toBeUndefined();
+    expect(emailPayload(form, 'yk')).toBeUndefined();
+    expect(emailPayload(form, 'member')).toMatchObject({
+      requested: true,
+      audience: { all: false, teamIds: null },
+    });
+  });
+
+  it('is not submitted without an audience, the statement, or with one a Leader may not choose', () => {
+    const form = { ...emptyEmailForm('haber'), requested: true };
+    expect(emailBlockers(form, 'leader')).toEqual([
+      'E-postanın kime gideceğini seç.',
+      'Tanıtım beyanını işaretle.',
+    ]);
+    expect(emailBlockers({ ...form, notPromotional: true }, 'member')).toEqual([]);
+    const all = { ...form, all: true, notPromotional: true };
+    expect(emailBlockers(all, 'yk')).toEqual([]);
+    expect(emailBlockers(all, 'leader')).toHaveLength(1);
+    expect(emailBlockers({ ...form, requested: false }, 'leader')).toEqual([]);
+  });
+
+  it('tells a refusal of the request from any other', () => {
+    const refusal = (status: number, code: string, fields = {}) =>
+      new ProblemError(status, 'x', { code, fields });
+    expect(isEmailRefusal(refusal(409, 'news_email_already_sent'))).toBe(true);
+    expect(isEmailRefusal(refusal(422, 'news_team_invalid', { field: 'email' }))).toBe(true);
+    expect(isEmailRefusal(refusal(422, 'news_team_invalid', { field: 'relatedTeamIds' }))).toBe(
+      false,
+    );
+    expect(isEmailRefusal(refusal(503, 'news_email_unavailable'))).toBe(false);
+    expect(isEmailRefusal(refusal(412, 'news_version_conflict'))).toBe(false);
+  });
+});
+
+describe('the request a version is decided with', () => {
+  it('is the Leader’s, else the writer’s', () => {
+    const leaderEmail = { ...asks, audience: { teamIds: ['a'] } };
+    expect(pendingEmail(version({ email: asks, leaderEmail }))).toBe(leaderEmail);
+    expect(pendingEmail(version({ email: asks }))).toBe(asks);
+    expect(pendingEmail(version({ email: { ...asks, requested: false } }))).toBeNull();
+    expect(pendingEmail(version({}))).toBeNull();
+  });
+
+  it('names its audience, and counts a Team without a name instead of hiding it', () => {
+    const name = (id: string) => ({ a: 'AIRLAB', b: 'WEBLAB' })[id];
+    expect(audienceText({ all: true }, name)).toBe('Bütün üyeler');
+    expect(audienceText({ teamIds: ['a', 'b'] }, name)).toBe('AIRLAB, WEBLAB');
+    expect(audienceText({ teamIds: ['a', 'x'] }, name)).toBe('AIRLAB, 1 ekip daha');
+    expect(audienceText({ teamIds: ['x'] }, name)).toBe('1 ekip');
+    expect(audienceText(null, name)).toBe('Seçilmedi');
+    expect(audienceNamed({ teamIds: ['a', 'x'] }, name)).toBe(false);
+    expect(audienceNamed({ all: true }, name)).toBe(true);
+    expect(audienceKey({ teamIds: ['b', 'a', 'a'] })).toBe(audienceKey({ teamIds: ['a', 'b'] }));
+  });
+
+  it('shows the subject and the format that go', () => {
+    expect(emailSubject(asks, 'Başlık', 'haber')).toBe('Başlık');
+    expect(emailSubject(asks, 'Başlık', 'duyuru')).toBe('Duyuru: Başlık');
+    expect(emailSubject({ ...asks, subject: 'Konu' }, 'Başlık', 'duyuru')).toBe('Konu');
+    expect(formatText('summary', 'full')).toBe('Tam metin (özet şu an gönderilemiyor)');
+    expect(formatText('summary', 'summary')).toBe('Özet ve bağlantı');
+  });
+
+  it('says how many it reaches, and why it cannot go', () => {
+    const count = {
+      audience: { all: true },
+      counts: { members: 1200, followers: 0, total: 1200 },
+      skipped: { optedOut: 30, noEmail: 4 },
+      format: 'full' as const,
+      sentFormat: 'full' as const,
+      alreadySent: false,
+    };
+    expect(countText(count)).toBe('1.200 kişi (34 kişi e-posta almıyor)');
+    expect(countProblem(count)).toBeNull();
+    expect(countProblem({ ...count, alreadySent: true })).toMatch(/daha önce/);
+    expect(countProblem({ ...count, counts: { members: 0, followers: 0, total: 0 } })).toMatch(
+      /kimse yok/,
+    );
+  });
+});
+
+describe('where a send stands', () => {
+  it.each([
+    [send({ state: 'waiting', createdAt: undefined }), 'Bekliyor', 'Haber yayına girince gider.'],
+    [send({ state: 'waiting' }), 'Bekliyor', 'Haber sitelere yazılınca gider.'],
+    [send({ state: 'pending' }), 'Bekliyor', "SkyNotify'a veriliyor."],
+    [
+      send({ state: 'pending', code: 'http_503' }),
+      'Bekliyor',
+      "SkyNotify'a verilemedi; yeniden deneniyor.",
+    ],
+    [send({ state: 'failed', code: 'expired' }), 'Gönderilemedi', '24 saat içinde gönderilemedi.'],
+    [
+      send({ state: 'failed', code: 'news_send.new_one' }),
+      'Gönderilemedi',
+      'SkyNotify kabul etmedi (news_send.new_one).',
+    ],
+    [
+      send({ state: 'cancelled', maybeSent: true }),
+      'İptal edildi',
+      "SkyNotify'dan yanıt gelmedi; e-posta gitmiş olabilir.",
+    ],
+    [
+      send({ delivery: delivery('sending', { sent: 90, waiting: 10, failed: 2 }) }),
+      'Gönderiliyor',
+      '90 kişiye gönderildi · 10 sırada · 2 başarısız',
+    ],
+    [
+      send({ delivery: delivery('sent', { sent: 100, undelivered: 3 }) }),
+      'Gönderildi',
+      '100 kişiye gönderildi · 3 ulaşmadı',
+    ],
+    [
+      send({ delivery: delivery('cancelled', { sent: 5 }) }),
+      "SkyNotify'da iptal edildi",
+      '5 kişiye gönderildi',
+    ],
+    [send({ delivery: delivery('fire_failed') }), 'Gönderilemedi', '0 kişiye gönderildi'],
+  ])('%#: %j', (row, label, line) => {
+    const status = sendStatus(row);
+    expect(status.label).toBe(label);
+    expect(status.lines).toContain(line);
+  });
+
+  it('a cancelled one that surely did not go says nothing more', () => {
+    expect(sendStatus(send({ state: 'cancelled' })).lines).toEqual([]);
+  });
+
+  it('is taken back only while it waits on a live News, by who may narrow it', () => {
+    const view = (sends: NewsEmailSend[], over = {}) => ({
+      can: { restrict: true },
+      publication: 'live' as const,
+      live: version({ state: 'live' }),
+      emailSends: sends,
+      ...over,
+    });
+    expect(canWithdrawEmail(view([send({ state: 'pending' })]))).toBe(true);
+    expect(canWithdrawEmail(view([send({ state: 'waiting' })]))).toBe(true);
+    // Approved for later: it goes with its version
+    expect(canWithdrawEmail(view([send({ state: 'waiting', createdAt: undefined })]))).toBe(false);
+    expect(canWithdrawEmail(view([send()]))).toBe(false);
+    expect(canWithdrawEmail(view([send({ state: 'pending' })], { can: {} }))).toBe(false);
+    expect(canWithdrawEmail(view([send({ state: 'pending' })], { publication: 'expired' }))).toBe(
+      false,
+    );
+    expect(canWithdrawEmail(null)).toBe(false);
+  });
+
+  it('says what taking the News off does to its mails', () => {
+    expect(takenOffText(undefined)).toBe('');
+    expect(takenOffText([send({ delivery: delivery('sent') })])).toBe('');
+    expect(takenOffText([send()])).toBe("SkyNotify'a verilen e-posta durmaz.");
+    expect(takenOffText([send({ state: 'waiting' })])).toBe('Bekleyen e-posta iptal edilir.');
+    expect(takenOffText([send({ state: 'pending' })])).toBe(
+      "Bekleyen e-posta iptal edilir. SkyNotify'a verilen e-posta durmaz.",
+    );
+    expect(sendsOn({ publication: 'unpublished', emailSends: [send()] })).toBe(true);
+    expect(sendsOn({ publication: 'live', emailSends: [send()] })).toBe(false);
+  });
+
+  it('has its page in SkyNotify', () => {
+    expect(mailTaskHref('t1', 'https://notify.example/')).toBe(
+      'https://notify.example/mail-tasks/show/t1',
+    );
+  });
+});

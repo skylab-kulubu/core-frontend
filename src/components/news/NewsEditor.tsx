@@ -1254,7 +1254,18 @@ export function NewsEditor({
   ];
   const lastDecided = view?.lastDecided;
   const pendingMail = mails ? pendingEmail(pending) : null;
-  const teamName = (id: string) => options.teams.find((team) => team.id === id)?.label;
+  const mailRequest = pendingMail ? (
+    <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
+      E-posta istiyor:{' '}
+      {[
+        audienceText(
+          pendingMail.audience,
+          (id) => options.teams.find((team) => team.id === id)?.label,
+        ),
+        formatText(pendingMail.format, news.email?.summary ? undefined : 'full'),
+      ].join(' · ')}
+    </p>
+  ) : null;
 
   const notices = (
     <>
@@ -1327,15 +1338,7 @@ export function NewsEditor({
               Değişiklik notu: {pending.changeNote}
             </p>
           ) : null}
-          {pendingMail ? (
-            <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
-              E-posta istiyor:{' '}
-              {[
-                audienceText(pendingMail.audience, teamName),
-                formatText(pendingMail.format, news.email?.summary ? undefined : 'full'),
-              ].join(' · ')}
-            </p>
-          ) : null}
+          {mailRequest}
           {!leaderDecision && isOwn(pending, userId) ? (
             <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
               Kendi onayın olarak kaydedilecek.
@@ -1506,7 +1509,7 @@ export function NewsEditor({
         {commands}
         {statusRow}
         {notices}
-        {decisionPanel}
+        {decisionPanel ?? mailRequest}
         {sends}
         {previewPane ?? (
           <ReadOnlyPreview

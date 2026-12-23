@@ -50,6 +50,8 @@ jest.mock('@/lib/api/news', () => ({
     archive: jest.fn(),
     unarchive: jest.fn(),
     diff: jest.fn(),
+    emailCount: jest.fn(),
+    emailTest: jest.fn(),
     removeMedia: jest.fn(),
     featured: jest.fn(),
     surfaces: jest.fn(),
