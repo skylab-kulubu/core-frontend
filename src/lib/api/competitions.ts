@@ -128,10 +128,21 @@ export type CompetitionMove = 'open' | 'start' | 'close' | 'reopen';
 
 export const competitionsApi = {
   /** `inactive`: the archived ones alone (who may archive restores them from there). */
-  listByEvent: (eventId: string, lifecycle?: 'inactive') =>
+  listByEvent: (eventId: string, lifecycle?: 'inactive', init?: RequestInit) =>
     coreFetch<Competition[]>(
       `/v1/events/${encodeURIComponent(eventId)}/competitions${lifecycle ? `?lifecycle=${lifecycle}` : ''}`,
+      init,
     ),
+  /**
+   * A draft in the Event from a Competition of any Event the caller manages, its stages with it.
+   * The same `id`, source and Event again answers the copy it made. 404: the source is archived
+   * or out of reach; 409 `event_cancelled`, `competition_conflict` (`id` is another one's).
+   */
+  copy: (eventId: string, body: { id: string; sourceCompetitionId: string; name?: string }) =>
+    coreFetch<Competition>(`/v1/events/${encodeURIComponent(eventId)}/competitions/copy`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   create: (eventId: string, body: { name: string; description?: string }) =>
     coreFetch<Competition>(`/v1/events/${encodeURIComponent(eventId)}/competitions`, {
       method: 'POST',

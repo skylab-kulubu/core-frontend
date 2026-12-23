@@ -82,6 +82,8 @@ export type Capabilities = {
     accessReviews?: boolean;
     /** Whether a review started now would be a trial that takes nobody out. */
     accessReviewsTrial?: boolean;
+    /** Whether core copies one Competition into another Event. */
+    competitionCopy?: boolean;
   };
   /**
    * The Team workspace (TEAM_WORKSPACE): the switch, the workspaces the person is in or leads
