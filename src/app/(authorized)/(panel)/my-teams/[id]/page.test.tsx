@@ -193,6 +193,15 @@ it('keeps what core counts against the whole Team while a Sub-team is shown', as
   expect(await screen.findByText('Lider yok')).toBeInTheDocument();
 });
 
+it('still has the status and its writing when the report cannot be read', async () => {
+  api.report.mockRejectedValue(new ProblemError(503, 'x', { code: 'directory_unavailable' }));
+  workspace('leader');
+  render(<MyTeamPage />);
+  expect(await screen.findByText('Vize haftası')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Durumu güncelle' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeInTheDocument();
+});
+
 it('asks no status of a core that has none', async () => {
   api.report.mockResolvedValue(report({ alerts: undefined }));
   workspace('leader');

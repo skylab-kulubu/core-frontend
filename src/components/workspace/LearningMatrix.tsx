@@ -10,6 +10,7 @@ import { learningApi, type Course, type CourseProgress } from '@/lib/api/workspa
 import type { TeamRef } from '@/lib/api/workspaces';
 import { dayText, learningProblemMessage } from '@/lib/team-learning';
 import { dateLabel, lineName, workspaceTeamName } from '@/lib/team-workspace';
+import { STICKY_CELL } from '@/lib/ui/sticky-cell';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 function percent(rate: number | null): string {
@@ -104,7 +105,7 @@ export function LearningMatrix({
             <caption className="sr-only">Üyelerin tamamladığı modüller</caption>
             <thead>
               <tr className="text-subtle-foreground">
-                <th scope="col" className="bg-card sticky left-0 z-10 py-1 pr-3 text-left">
+                <th scope="col" className={cn(STICKY_CELL, 'py-1 pr-3 text-left')}>
                   <span className="font-medium">Üye</span>
                 </th>
                 {progress.modules.map((row) => (
@@ -130,7 +131,10 @@ export function LearningMatrix({
                 <tr key={line.userId} className="border-border-subtle border-t">
                   <th
                     scope="row"
-                    className="bg-card sticky left-0 z-10 max-w-32 py-1.5 pr-3 text-left font-normal sm:max-w-56"
+                    className={cn(
+                      STICKY_CELL,
+                      'max-w-32 py-1.5 pr-3 text-left font-normal sm:max-w-56',
+                    )}
                   >
                     <Person line={line} />
                   </th>
@@ -162,10 +166,7 @@ export function LearningMatrix({
             </tbody>
             <tfoot>
               <tr className="border-border-subtle text-muted-foreground border-t">
-                <th
-                  scope="row"
-                  className="bg-card sticky left-0 z-10 py-1.5 pr-3 text-left font-normal"
-                >
+                <th scope="row" className={cn(STICKY_CELL, 'py-1.5 pr-3 text-left font-normal')}>
                   Tamamlayan
                 </th>
                 {progress.modules.map((row) => (
