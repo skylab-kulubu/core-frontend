@@ -202,6 +202,7 @@ describe('upstreamFor: skynotify', () => {
     ['PATCH', `/v1/mail_tasks/${ID}/schedule`],
     ['GET', `/v1/mail_queue/${ID}`],
     ['GET', '/v1/recipients/history'],
+    ['GET', '/v1/csv_downloads'],
     ['GET', `/v1/form_mail_sources/${ID}`],
     ['GET', '/v1/news_sends/availability'],
     ['POST', '/v1/news_sends'],
@@ -344,6 +345,7 @@ describe('upstreamFor: skynotify', () => {
     ['GET', `/v1/mail_tasks/${ID}/cancel`, ['POST']],
     ['GET', '/v1/mail_tasks/scheduled/list', ['POST']],
     ['POST', `/v1/mail_tasks/${ID}/schedule`, ['PATCH']],
+    ['POST', '/v1/csv_downloads', ['GET', 'HEAD']],
     ['POST', '/v1/me/access', ['GET', 'HEAD']],
   ])('refuses %s %s: the path takes other methods', (method, path, allow) => {
     expect(upstreamFor(method, at(path), '', CORE)).toEqual({ refused: 405, allow });
