@@ -713,6 +713,12 @@ export function CompetitionBoard({
     };
   }, [history, board, loadEntries]);
 
+  // It opens under the ranking, out of sight of the button or the menu that asked for it
+  const historyPlace = historyFocus.place;
+  useEffect(() => {
+    if (history) historyPlace.current?.scrollIntoView?.({ block: 'start' });
+  }, [history, historyPlace]);
+
   // The read whose answer the competition shows; one a later write or read overtook is left out
   const currentRead = useRef(0);
   const replaceCompetition = useCallback((next: Competition) => {
@@ -819,9 +825,9 @@ export function CompetitionBoard({
    * while it runs; pressed again meanwhile, it asks for nothing more.
    */
   async function readAgain() {
-    if (!openId || busy) return;
+    if (!current || busy) return;
     setRefreshing(openId);
-    forgetReads(openId);
+    forgetReads(current);
     await Promise.all([
       refresh(),
       stage ? strategies.read() : null,
@@ -1544,7 +1550,11 @@ export function CompetitionBoard({
             />
           ) : null}
           {history ? (
-            <div ref={historyFocus.place} tabIndex={-1} className="outline-hidden">
+            <div
+              ref={historyFocus.place}
+              tabIndex={-1}
+              className="scroll-mt-28 outline-hidden md:scroll-mt-16"
+            >
               <ObjectCard title="Puan geçmişi">
                 {entriesError ? (
                   <div className="flex flex-wrap items-center gap-2">

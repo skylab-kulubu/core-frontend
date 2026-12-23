@@ -413,6 +413,79 @@ describe('a competition scored by its questions', () => {
         },
         reason: 'Kural yanlıştı',
       });
+      // Each changed another setting: nothing is written over
+      expect(within(drawer).queryByText(/Şimdi kayıtlı/)).not.toBeInTheDocument();
+    });
+
+    it('says what is saved now under each field changed by both, until it says the same', async () => {
+      const mine = { penalty: '30', end: '23.12.2026 18:00' };
+      const { user, drawer } = await refuse(
+        {
+          config: { ...ICPC, penaltyMinutes: 10, tieChain: ['shared'] },
+          endsAt: '2026-12-23T17:30:00',
+        },
+        async (on) => {
+          const penalty = within(on).getByLabelText('Reddedilen deneme başına ceza (dakika)');
+          await userEvent.clear(penalty);
+          await userEvent.type(penalty, mine.penalty);
+          await userEvent.selectOptions(
+            within(on).getByLabelText('2. eşitlik kuralı'),
+            'Eşitler aynı dereceyi paylaşır',
+          );
+          const end = within(on).getByLabelText('Bitiş');
+          await userEvent.clear(end);
+          await userEvent.type(end, mine.end);
+        },
+      );
+      const penalty = within(drawer).getByLabelText('Reddedilen deneme başına ceza (dakika)');
+      const end = within(drawer).getByLabelText('Bitiş');
+      expect(penalty).toHaveValue(mine.penalty);
+      expect(penalty).toHaveAccessibleDescription(expect.stringContaining('Şimdi kayıtlı: 10'));
+      expect(end).toHaveValue(mine.end);
+      expect(end).toHaveAccessibleDescription(
+        expect.stringContaining('Şimdi kayıtlı: 23 Ara 17:30'),
+      );
+      expect(
+        within(drawer).getByRole('group', { name: 'Puanlar eşitse' }),
+      ).toHaveAccessibleDescription('Şimdi kayıtlı: Eşitler aynı dereceyi paylaşır');
+      // The start is nobody's change
+      expect(within(drawer).getAllByText(/Şimdi kayıtlı/)).toHaveLength(3);
+      await user.clear(penalty);
+      await user.type(penalty, '10');
+      expect(within(drawer).getAllByText(/Şimdi kayıtlı/)).toHaveLength(2);
+      expect(await again(user, drawer)).toMatchObject({
+        config: { penaltyMinutes: 10, tieChain: ['penalty_time'] },
+        endsAt: new Date('2026-12-23T18:00:00').toISOString(),
+      });
+    });
+
+    it('says the method saved now beside another picked here', async () => {
+      const { drawer } = await refuse({ strategy: 'manual', config: {} }, async (on) => {
+        await userEvent.selectOptions(within(on).getByLabelText('Yöntem'), 'Sorular: Sabit puan');
+      });
+      const method = within(drawer).getByLabelText('Yöntem');
+      expect(method).toHaveDisplayValue('Sorular: Sabit puan');
+      expect(method).toHaveAccessibleDescription('Şimdi kayıtlı: Elle puan');
+    });
+
+    it('does not write over a time somebody else has changed, unseen', async () => {
+      const at = (stage: object) => competition(read, { configVersion: 4, ...stage });
+      const user = await show(at({}));
+      const drawer = await openScoring(user);
+      const end = within(drawer).getByLabelText('Bitiş');
+      await user.clear(end);
+      await user.type(end, '23.12.2026 18:00');
+      questions.updateStage.mockRejectedValueOnce(refused(409, 'stage_changed'));
+      api.get.mockResolvedValue(at({ configVersion: 5, endsAt: '2026-12-23T17:30:00' }));
+      await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent('bu arada değişti');
+      expect(questions.updateStage.mock.lastCall![2]).toMatchObject({ configVersion: 4 });
+      expect(within(drawer).getByText('Şimdi kayıtlı: 23 Ara 17:30')).toBeInTheDocument();
+      questions.updateStage.mockResolvedValue(at({ configVersion: 6 }));
+      expect(await again(user, drawer)).toEqual({
+        endsAt: new Date('2026-12-23T18:00:00').toISOString(),
+        configVersion: 5,
+      });
     });
   });
 
@@ -461,7 +534,7 @@ describe('a competition scored by its questions', () => {
     });
   });
 
-  it('sends the version of the questions it lists, not of a newer scoring, and none with a date alone', async () => {
+  it('sends the version of the questions it lists, not of a newer scoring, and that one with a date alone', async () => {
     const read = { status: 'open', latestResult: null, publicResults: true } as const;
     const fixed = (configVersion: number) =>
       competition(read, { config: { preset: 'fixed' }, configVersion });
@@ -484,6 +557,7 @@ describe('a competition scored by its questions', () => {
     await within(drawer).findByRole('alert');
     expect(questions.updateStage.mock.lastCall![2]).toEqual({
       endsAt: new Date('2026-12-23T18:00:00').toISOString(),
+      configVersion: 4,
     });
     await user.selectOptions(within(drawer).getByLabelText('Yöntem'), 'Sorular: ICPC');
     await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));

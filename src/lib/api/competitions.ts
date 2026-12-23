@@ -332,8 +332,14 @@ export type EntrantSettings = { entrantMode?: string; teamMin?: number; teamMax?
 
 const competition = (id: string) => `/v1/competitions/${encodeURIComponent(id)}`;
 
-/** The next reads of the competition (its ranking, entrants, scores, history) ask core again. */
-export const forgetReads = (id: string) => dropCoreReads(competition(id));
+/**
+ * The next reads of the competition (its ranking, entrants, scores, history) ask core again, and
+ * those of its Event's list, which has it too.
+ */
+export const forgetReads = ({ id, eventId }: Pick<Competition, 'id' | 'eventId'>) => {
+  dropCoreReads(competition(id));
+  dropCoreReads(`/v1/events/${encodeURIComponent(eventId)}/competitions`);
+};
 
 export type CompetitionMove = 'open' | 'start' | 'close' | 'reopen';
 

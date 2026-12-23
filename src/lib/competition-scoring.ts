@@ -53,7 +53,7 @@ const asConfig = (value: unknown): StageConfig =>
     : {};
 
 /** A setting's value in words: a choice's title, a list of them, a number, evet or hayır. */
-function valueText(setting: Setting, value: unknown): string {
+export function valueText(setting: Setting, value: unknown): string {
   if (Array.isArray(value)) {
     const titles = value.map(
       (one) => setting.items?.oneOf?.find((choice) => choice.const === one)?.title ?? String(one),

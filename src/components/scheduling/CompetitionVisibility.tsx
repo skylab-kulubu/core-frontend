@@ -10,6 +10,7 @@ import { DatePicker } from '@/components/forms/DatePicker';
 import {
   REASON_REQUIRED,
   ReasonField,
+  SavedNow,
   scoringProblem,
   unanswered,
   useDrawerSave,
@@ -239,9 +240,9 @@ function VisibilityDrawer({
             ))}
           </div>
           {clash && dirty ? (
-            <p id={`${group}-now`} className={cn('text-secondary-foreground mt-2', TEXT_SECONDARY)}>
-              Şimdi kayıtlı: {choiceText(saved)}
-            </p>
+            <div className="mt-2">
+              <SavedNow id={`${group}-now`} text={choiceText(saved)} />
+            </div>
           ) : null}
         </fieldset>
         {freezes ? (

@@ -368,6 +368,55 @@ test.describe('Soru bazlı yarışma', () => {
     await expect(page.getByText('Yenileniyor…')).toHaveCount(0);
   });
 
+  test('375: menüden yenilenir; açılan geçmiş ekrana gelir', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    let solved = 3;
+    await start(page, baseURL!, 'dark', {
+      '/v1/competitions/c1/leaderboard': () => ({
+        competitionId: 'c1',
+        stageId: 'st1',
+        strategy: 'problems',
+        rows: [ROWS[0], row(2, 'n2', 'Bora Örnek', solved), ROWS[2]],
+      }),
+    });
+    await page.goto('/events/e1/competition');
+    await expect(page.getByText('ceza süresi 180 dk')).toBeVisible();
+    const more = page
+      .getByRole('group', { name: 'Yarışma komutları' })
+      .getByRole('button', { name: 'Diğer eylemler' });
+    const pick = async (name: string) => {
+      await more.focus();
+      await page.keyboard.press('Enter');
+      const item = page.getByRole('menuitem', { name, exact: true });
+      await expect(async () => {
+        await page.keyboard.press('ArrowDown');
+        await expect(item).toBeFocused({ timeout: 100 });
+      }).toPass();
+      await page.keyboard.press('Enter');
+      await expect(more).toBeFocused();
+    };
+    solved = 5;
+    await pick('Yenile');
+    await expect(page.getByText('ceza süresi 300 dk')).toBeVisible();
+    await expect(more).not.toHaveAttribute('aria-busy');
+
+    const heading = page.getByRole('heading', { name: 'Puan geçmişi' });
+    await pick('Geçmiş');
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    // It stays there once the menu is gone, not under the page's own header
+    await settle(page);
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    expect(
+      await heading.evaluate((title) => {
+        const { x, y } = title.getBoundingClientRect();
+        return title.contains(document.elementFromPoint(x + 2, y + 2));
+      }),
+    ).toBe(true);
+    await sound(page);
+    await pick('Geçmişi gizle');
+    await expect(heading).toBeHidden();
+  });
+
   for (const width of [375, 1280]) {
     test(`${width}: soruların yanında adın kelimeleri bölünmez`, async ({ page, baseURL }) => {
       await page.setViewportSize({ width, height: 900 });
