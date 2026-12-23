@@ -32,8 +32,14 @@ test.use({
 });
 
 const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-/** skylcn-ui's console switcher, as a11y.spec.ts KNOWN explains it. */
-const SHELL = 'aria-label="Kulüp konsolları"';
+/**
+ * The shell around the page is skylcn-ui's to change: its console switcher (a11y.spec.ts KNOWN),
+ * and its breadcrumbs, whose first link is squeezed under 24 px on a tablet.
+ */
+const SHELL = [
+  { rule: 'label-content-name-mismatch', html: 'aria-label="Kulüp konsolları"' },
+  { rule: 'target-size', html: '<a title="Etkinlikler"' },
+];
 
 const EVENT = {
   id: 'e1',
@@ -223,7 +229,9 @@ test.describe('Soru bazlı yarışma', () => {
     expect(
       violations.flatMap((violation) =>
         violation.nodes
-          .filter((node) => !node.html.includes(SHELL))
+          .filter(
+            (node) => !SHELL.some((k) => k.rule === violation.id && node.html.includes(k.html)),
+          )
           .map((node) => `${violation.id}: ${node.html.slice(0, 200)}`),
       ),
     ).toEqual([]);
