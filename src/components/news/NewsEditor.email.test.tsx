@@ -397,6 +397,15 @@ async function ask(name: string) {
   return screen.findByRole('alertdialog');
 }
 
+const mailChoice = (dialog: HTMLElement) =>
+  within(dialog).getByRole('radio', { name: 'E-postayla yayınla' });
+
+/** Core counted the audience and its Teams have names: the mail may be chosen. */
+async function mailOffered(dialog: HTMLElement) {
+  await waitFor(() => expect(mailChoice(dialog)).not.toHaveAttribute('aria-disabled'));
+  return mailChoice(dialog);
+}
+
 describe('YK’s answer', () => {
   beforeEach(() => {
     capabilities = caps(YK);
@@ -414,7 +423,7 @@ describe('YK’s answer', () => {
       'E-posta istiyor: Yapay Zekâ · Tam metin (özet şu an gönderilemiyor)',
     );
     const dialog = await ask('Onayla');
-    await pass(10);
+    await mailOffered(dialog);
     expect(api.emailCount).toHaveBeenCalledWith(ID, 'pending', undefined);
     for (const text of [
       'Yapay Zekâ',
@@ -446,9 +455,8 @@ describe('YK’s answer', () => {
     api.emailCount.mockResolvedValue(count({ audience: { teamIds: ['g-web'] } }));
     render(<NewsRecordPage />);
     const dialog = await ask('Onayla');
-    await pass(10);
+    await mailOffered(dialog);
     expect(within(dialog).getByText('Web')).toBeInTheDocument();
-    expect(within(dialog).getByRole('radio', { name: 'E-postayla yayınla' })).toBeEnabled();
   });
 
   it('without the mail is an answer too, and needs no count', async () => {
@@ -458,10 +466,7 @@ describe('YK’s answer', () => {
     await pass(60_000);
     // The count never came: only without the mail
     expect(within(dialog).getByText('Sayılıyor…')).toBeInTheDocument();
-    expect(within(dialog).getByRole('radio', { name: 'E-postayla yayınla' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    expect(mailChoice(dialog)).toHaveAttribute('aria-disabled', 'true');
     await user.click(within(dialog).getByRole('radio', { name: 'Postasız yayınla' }));
     await user.click(within(dialog).getByRole('button', { name: 'Onayla' }));
     await waitFor(() =>
@@ -489,22 +494,21 @@ describe('YK’s answer', () => {
     arrange();
     render(<NewsRecordPage />);
     const dialog = await ask('Onayla');
-    await pass(10);
-    expect(within(dialog).getByRole('radio', { name: 'E-postayla yayınla' })).toHaveAttribute(
+    await waitFor(() => expect(within(dialog).queryByText(/Sayılıyor|Yükleniyor/)).toBeNull());
+    expect(api.emailCount).toHaveBeenCalled();
+    expect(mailChoice(dialog)).toHaveAttribute('aria-disabled', 'true');
+    expect(within(dialog).getByRole('radio', { name: 'Postasız yayınla' })).not.toHaveAttribute(
       'aria-disabled',
-      'true',
     );
-    expect(within(dialog).getByRole('radio', { name: 'Postasız yayınla' })).toBeEnabled();
   });
 
   it('reads a failed count again', async () => {
     api.emailCount.mockRejectedValueOnce(refusal(503, 'directory_unavailable'));
     render(<NewsRecordPage />);
     const dialog = await ask('Onayla');
-    await pass(10);
-    await user.click(within(dialog).getByRole('button', { name: 'Tekrar dene' }));
-    await pass(10);
-    expect(within(dialog).getByText('42 kişi (3 kişi e-posta almıyor)')).toBeInTheDocument();
+    await user.click(await within(dialog).findByRole('button', { name: 'Tekrar dene' }));
+    expect(await within(dialog).findByText('42 kişi (3 kişi e-posta almıyor)')).toBeVisible();
+    await mailOffered(dialog);
   });
 
   it.each([
@@ -515,8 +519,7 @@ describe('YK’s answer', () => {
     api.approve.mockRejectedValue(refusal(status, code));
     render(<NewsRecordPage />);
     const dialog = await ask('Onayla');
-    await pass(10);
-    await user.click(within(dialog).getByRole('radio', { name: 'E-postayla yayınla' }));
+    await user.click(await mailOffered(dialog));
     await user.click(within(dialog).getByRole('button', { name: 'Onayla' }));
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledTimes(2);
@@ -530,8 +533,7 @@ describe('YK’s answer', () => {
     api.approve.mockRejectedValue(refusal(status, code));
     render(<NewsRecordPage />);
     const dialog = await ask('Onayla');
-    await pass(10);
-    await user.click(within(dialog).getByRole('radio', { name: 'E-postayla yayınla' }));
+    await user.click(await mailOffered(dialog));
     await user.click(within(dialog).getByRole('button', { name: 'Onayla' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(text);
   });
@@ -584,7 +586,6 @@ describe('the Leader passes a member’s request on', () => {
     api.forward.mockResolvedValue(record());
     render(<NewsRecordPage />);
     const dialog = await ask("YK'ya ilet");
-    await pass(10);
     const go = within(dialog).getByRole('button', { name: "YK'ya ilet" });
     await user.click(go);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
@@ -593,12 +594,20 @@ describe('the Leader passes a member’s request on', () => {
     // Teams they lead alone, never every member
     expect(within(dialog).queryByRole('radio')).toBeNull();
     await user.click(within(dialog).getByRole('combobox', { name: 'E-postanın gideceği ekipler' }));
+    // The count does not come yet: it is not passed on unseen
+    let answer: (value: NewsEmailCount) => void = () => undefined;
+    api.emailCount.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     await user.click(await screen.findByRole('option', { name: 'Yapay Zekâ' }));
+    await waitFor(() => expect(api.emailCount).toHaveBeenCalled());
     await user.click(go);
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Kişi sayısı görünmeden iletilemez.',
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Kişi sayısı görünmeden iletilemez.',
+      ),
     );
-    await pass(400);
+    expect(api.forward).not.toHaveBeenCalled();
+    await act(async () => answer(count()));
+    expect(await within(dialog).findByText('42 kişi (3 kişi e-posta almıyor)')).toBeVisible();
     expect(api.emailCount).toHaveBeenCalledWith(ID, 'pending', { teamIds: ['g-airlab'] });
     await user.click(go);
     await waitFor(() =>
@@ -612,7 +621,7 @@ describe('the Leader passes a member’s request on', () => {
     api.forward.mockResolvedValue(record());
     render(<NewsRecordPage />);
     const dialog = await ask("YK'ya ilet");
-    await pass(400);
+    await within(dialog).findByText('42 kişi (3 kişi e-posta almıyor)');
     await user.click(within(dialog).getByRole('button', { name: "YK'ya ilet" }));
     await waitFor(() => expect(api.forward).toHaveBeenCalledWith(ID, 'v3', undefined));
   });
