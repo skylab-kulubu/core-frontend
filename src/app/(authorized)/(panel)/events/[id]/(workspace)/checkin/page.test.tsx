@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import EventCheckinPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/checkin/page';
+import { attendanceDisplaysApi } from '@/lib/api/attendance-displays';
 import { ProblemError } from '@/lib/api/core';
 import { eventsApi } from '@/lib/api/events';
 import { identityApi } from '@/lib/api/identity';
@@ -16,6 +17,9 @@ import {
 
 jest.mock('next/navigation', () => jest.requireActual('@/test/event-workspace').navigationModule);
 jest.mock('@/context/AuthContext', () => jest.requireActual('@/test/event-workspace').authModule);
+jest.mock('@/lib/api/attendance-displays', () => ({
+  attendanceDisplaysApi: { list: jest.fn(), create: jest.fn(), revoke: jest.fn() },
+}));
 jest.mock('@/lib/api/events', () => jest.requireActual('@/test/event-workspace').eventsModule);
 jest.mock(
   '@/lib/api/eventDays',
@@ -66,7 +70,42 @@ jest.mock('@/lib/scheduling/save-event', () =>
 );
 
 describe('Kapı', () => {
-  beforeEach(primeEventWorkspace);
+  beforeEach(() => {
+    primeEventWorkspace();
+    // A core without Yoklama ekranı; a test sets one that has it
+    (attendanceDisplaysApi.list as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
+  });
+
+  it('offers no Yoklama ekranı with a core that has none', async () => {
+    signInAs(['/UYELER/YK']);
+    await renderEventTab(<EventCheckinPage />, '/events/e1/checkin');
+    expect(await screen.findByRole('button', { name: 'Oturum QR' })).toBeInTheDocument();
+    await waitFor(() => expect(attendanceDisplaysApi.list).toHaveBeenCalledWith('e1'));
+    expect(screen.queryByRole('button', { name: 'Yoklama ekranı' })).not.toBeInTheDocument();
+  });
+
+  it('still revokes a screen link of a cancelled event', async () => {
+    const user = userEvent.setup();
+    signInAs(['/UYELER/YK']);
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, status: 'cancelled' });
+    (attendanceDisplaysApi.list as jest.Mock).mockResolvedValue({
+      items: [
+        {
+          id: 'l1',
+          label: 'Perde',
+          ttlSeconds: 60,
+          state: 'ended',
+          createdByName: 'Ayşe Işık',
+          createdAt: '2026-12-23T09:00:00Z',
+        },
+      ],
+    });
+    await renderEventTab(<EventCheckinPage />, '/events/e1/checkin');
+    await user.click(await screen.findByRole('button', { name: 'Yoklama ekranı' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Yoklama ekranı' });
+    expect(within(drawer).getByText(/Etkinlik iptal edilmiş/)).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'İptal et: Perde' })).toBeInTheDocument();
+  });
 
   it('opens the scanning page at its old address and keeps the door’s settings in cards', async () => {
     signInAs(['/UYELER/YK']);

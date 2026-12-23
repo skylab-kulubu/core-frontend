@@ -27,6 +27,8 @@ type DrawerProps = {
    * drawer closes and drops it. The drawer's own Vazgeç still closes at once.
    */
   dirty?: boolean;
+  /** What that question asks, when what would be lost is not typed work. */
+  dirtyQuestion?: { title: string; actionLabel: string };
   /** Buttons or links at the end of the title row, such as "Tam sayfa". */
   actions?: ReactNode;
   /** Classes for the panel, such as a wider one for a list's row. */
@@ -43,6 +45,7 @@ export function Drawer({
   children,
   finalFocus,
   dirty,
+  dirtyQuestion = { title: DISCARD_TITLE, actionLabel: DISCARD_ACTION },
   actions,
   className,
 }: DrawerProps) {
@@ -54,8 +57,7 @@ export function Drawer({
       return;
     }
     confirm({
-      title: DISCARD_TITLE,
-      actionLabel: DISCARD_ACTION,
+      ...dirtyQuestion,
       destructive: true,
       closesDrawer: true,
       onConfirm: onClose,

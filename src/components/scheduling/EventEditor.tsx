@@ -624,7 +624,7 @@ export function EntryModeField({ value, patch }: EventFieldsProps) {
   );
 }
 
-/** The door's two mails, "Hoş geldin postası" and "Katılım postası", as switches. */
+/** The door's mails as switches; the day's summary only where core knows it. */
 export const ATTENDANCE_MAILS = [
   {
     key: 'attendanceWelcomeMail',
@@ -638,6 +638,12 @@ export const ATTENDANCE_MAILS = [
     label: 'Katılım postası',
     hint: 'Her oturum yoklamasından 2 dakika sonra gider; kaç oturuma katıldığını yazar.',
   },
+  {
+    key: 'attendanceSummaryMail',
+    feature: 'summary',
+    label: 'Gün sonu özeti',
+    hint: 'Günün son oturumundan 30 dakika sonra, o gün yoklaması alınanlara gider.',
+  },
 ] as const;
 
 export function AttendanceMailSwitch({
@@ -646,7 +652,10 @@ export function AttendanceMailSwitch({
   mail,
 }: EventFieldsProps & { mail: (typeof ATTENDANCE_MAILS)[number] }) {
   // Off on core (ATTENDANCE_MAIL): the switch is greyed out, the Event's value kept
-  const on = useAttendanceMailOn()[mail.feature];
+  const mails = useAttendanceMailOn();
+  const on = mails[mail.feature];
+  // A new event holds no value for the summary: core says whether it knows it
+  if (mail.feature === 'summary' && value[mail.key] === undefined && !mails.hasSummary) return null;
   return (
     <Switch
       checked={on && (value[mail.key] ?? true)}

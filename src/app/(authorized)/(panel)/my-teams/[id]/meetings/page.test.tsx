@@ -10,6 +10,8 @@ import {
   type MeetingSeries,
   type WorkspaceSummary,
 } from '@/lib/api/workspaces';
+import { ProblemError } from '@/lib/api/core';
+import { seasonsApi } from '@/lib/api/seasons';
 
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
@@ -31,8 +33,10 @@ jest.mock('@/lib/api/workspaces', () => ({
     restoreMeeting: jest.fn(),
     createMeeting: jest.fn(),
     archiveSeries: jest.fn(),
+    findMinutes: jest.fn(),
   },
 }));
+jest.mock('@/lib/api/seasons', () => ({ seasonsApi: { list: jest.fn() } }));
 
 const api = workspacesApi as jest.Mocked<typeof workspacesApi>;
 const TEAM = {
@@ -159,6 +163,9 @@ beforeEach(() => {
       scope: [],
     },
   ]);
+  // A core without minutes answers 404
+  api.findMinutes.mockRejectedValue(new ProblemError(404, 'Not Found'));
+  (seasonsApi.list as jest.Mock).mockResolvedValue([]);
 });
 
 afterEach(() => jest.useRealTimers());
@@ -245,4 +252,54 @@ it('goes back to the Team’s page when the Team has no workspace (the switch of
   render(<MeetingsPage />);
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/my-teams/airlab'));
   expect(api.listMeetings).not.toHaveBeenCalled();
+});
+
+it('searches the minutes in core, by text and Season', async () => {
+  const user = userEvent.setup();
+  workspace(false);
+  api.listMeetings.mockResolvedValue([]);
+  api.listSeries.mockResolvedValue([]);
+  const row = {
+    meetingId: 'm1',
+    title: 'Haftalık toplantı',
+    startsAt: '2026-12-01T15:00:00Z',
+    seasonId: 's1',
+    scope: [],
+    state: 'published' as const,
+    publishedAt: '2026-12-01T17:00:00Z',
+    excerpt: 'Çözüm: YOLO ile başlanacak',
+  };
+  api.findMinutes.mockImplementation(async (_team, query) => (query?.q === 'yok' ? [] : [row]));
+  (seasonsApi.list as jest.Mock).mockResolvedValue([
+    { id: 's1', name: '2026-2027 Güz', active: true },
+    { id: 's0', name: '2025-2026 Bahar', active: false },
+  ]);
+  render(<MeetingsPage />);
+  await user.click(await screen.findByRole('button', { name: 'Tutanaklar' }));
+  expect(await screen.findByRole('link', { name: 'Haftalık toplantı' })).toHaveAttribute(
+    'href',
+    '/my-teams/airlab/meetings/m1/minutes',
+  );
+  expect(screen.getByText('Çözüm: YOLO ile başlanacak')).toBeInTheDocument();
+  await user.type(screen.getByRole('searchbox', { name: 'Tutanaklarda ara' }), 'cozum');
+  await waitFor(() =>
+    expect(api.findMinutes).toHaveBeenLastCalledWith('airlab', { q: 'cozum', season: '' }),
+  );
+  await user.selectOptions(screen.getByLabelText('Dönem'), 's0');
+  await waitFor(() =>
+    expect(api.findMinutes).toHaveBeenLastCalledWith('airlab', { q: 'cozum', season: 's0' }),
+  );
+  await user.clear(screen.getByRole('searchbox', { name: 'Tutanaklarda ara' }));
+  await user.type(screen.getByRole('searchbox', { name: 'Tutanaklarda ara' }), 'yok');
+  expect(await screen.findByText('Bu süzgeçte sonuç yok')).toBeInTheDocument();
+});
+
+it('offers no minutes with a core that has none', async () => {
+  workspace(true);
+  api.listMeetings.mockResolvedValue([]);
+  api.listSeries.mockResolvedValue([]);
+  render(<MeetingsPage />);
+  expect(await screen.findByText('Yaklaşan toplantı yok')).toBeInTheDocument();
+  expect(api.findMinutes).toHaveBeenCalledWith('airlab', { q: '', season: '' });
+  expect(screen.queryByRole('button', { name: 'Tutanaklar' })).not.toBeInTheDocument();
 });

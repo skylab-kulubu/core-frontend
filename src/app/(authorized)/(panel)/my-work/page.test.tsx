@@ -348,3 +348,36 @@ it('shows no task card for a core that does not answer tasks yet', async () => {
   expect(await screen.findByRole('heading', { name: 'İşlerim' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Görevlerim' })).not.toBeInTheDocument();
 });
+
+describe('Açık oylamalar', () => {
+  const poll = {
+    id: 'p1',
+    title: 'Sıradaki proje',
+    kind: 'ideas' as const,
+    closesAt: '2026-12-08T18:00:00Z',
+    voted: true,
+    team: AIRLAB,
+  };
+
+  it('lists the open polls, the ones still to vote in first', async () => {
+    api.myWork.mockResolvedValue({
+      ...WORK,
+      polls: [poll, { ...poll, id: 'p2', title: 'Tişört rengi', voted: false, team: ARTLAB }],
+    });
+    render(<MyWorkPage />);
+    const links = await screen.findAllByRole('link', { name: /kapanış/ });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/my-teams/artlab/polls/p2',
+      '/my-teams/airlab/polls/p1',
+    ]);
+    expect(links[0]).toHaveTextContent('Oy bekliyor');
+    expect(links[1]).toHaveTextContent('Oy verdin');
+  });
+
+  it('is not there with a core before polls', async () => {
+    api.myWork.mockResolvedValue(WORK);
+    render(<MyWorkPage />);
+    expect(await screen.findByText('Devam oranım')).toBeInTheDocument();
+    expect(screen.queryByText('Açık oylamalar')).not.toBeInTheDocument();
+  });
+});

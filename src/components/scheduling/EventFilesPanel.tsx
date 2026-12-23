@@ -30,6 +30,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { SectionHeading } from '@/components/chrome/PanelChart';
+import { useAuth } from '@/context/AuthContext';
 import { ProblemError } from '@/lib/api/core';
 import { eventsApi, type CoreEvent } from '@/lib/api/events';
 import { mediaApi } from '@/lib/api/media';
@@ -45,6 +46,7 @@ import { pickerMatch } from '@/lib/picker';
 import {
   directUpload,
   interruptedUploads,
+  sessionUploadStore,
   UploadError,
   type UploadProgress,
 } from '@/lib/uploads/direct-upload';
@@ -166,6 +168,7 @@ function MediaList({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState<string[]>([]);
+  const { user } = useAuth();
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
   // Uploads run one after another, so a batch never trips the three-open limit
@@ -174,8 +177,8 @@ function MediaList({
   eventId.current = event.id;
 
   useEffect(() => {
-    setWaiting(interruptedUploads(info.purpose));
-  }, [info.purpose]);
+    setWaiting(interruptedUploads(info.purpose, sessionUploadStore(user?.id)));
+  }, [info.purpose, user?.id]);
 
   const patch = (key: string, change: Partial<ActiveUpload> | null) =>
     setUploads((list) =>
@@ -210,6 +213,7 @@ function MediaList({
         try {
           const media = await directUpload(file, info.purpose, {
             signal: controller.signal,
+            store: sessionUploadStore(user?.id),
             onProgress: (progress) => patch(key, { progress }),
           });
           setWaiting((names) => names.filter((name) => name !== file.name));

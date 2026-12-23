@@ -31,6 +31,7 @@ jest.mock('@/components/workspace/TeamWorkspace', () => ({
 }));
 jest.mock('@/components/workspace/team-roster', () => ({
   ...jest.requireActual('@/components/workspace/team-roster'),
+  useSubTeamsOf: () => null,
   useTeamRoster: () => [
     { id: 'u1', name: 'Ege Kurt', subTeams: ['cv'] },
     { id: 'u2', name: 'Elif Tan', subTeams: ['rl'] },
@@ -697,4 +698,19 @@ it('goes back to the Team’s page when the Team has no workspace (the switch of
   render(<TaskPage />);
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/my-teams/airlab'));
   expect(api.getTask).not.toHaveBeenCalled();
+});
+
+it('leads back to the minutes a task came from', async () => {
+  workspace('leader');
+  api.getTask.mockResolvedValue(
+    task({
+      status: 'published',
+      can: { manage: true },
+      sourceMeeting: { id: 'm1', title: 'Haftalık toplantı', startsAt: '2026-12-01T15:00:00Z' },
+    }),
+  );
+  render(<TaskPage />);
+  expect(
+    await screen.findByRole('link', { name: 'Haftalık toplantı · Salı 1 Aralık 2026' }),
+  ).toHaveAttribute('href', '/my-teams/airlab/meetings/m1/minutes');
 });

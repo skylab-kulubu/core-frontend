@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { tokenTag, type ForwardedRequest } from '@/lib/bff/forward';
+import { MAX_BODY_BYTES, tokenTag, type ForwardedRequest } from '@/lib/bff/forward';
 import { forwardToProduct, MAX_PRODUCT_BODY_BYTES } from '@/lib/bff/product';
 import { createProductTokens, type ProductTokens } from '@/lib/bff/product-tokens';
 import { saveEnv } from '@/test/server/env';
@@ -261,5 +261,84 @@ describe('forwardToProduct', () => {
     expect((await reader.read()).value?.byteLength).toBe(64 * 1024);
     expect(sent).toBeLessThan(10);
     await reader.cancel();
+  });
+
+  describe('a CSV file', () => {
+    const file = (body: BodyInit) => () =>
+      new Response(body, {
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="gonderimler-20261223-1504.csv"',
+        },
+      });
+    const download = (fetchImpl: typeof fetch) =>
+      forwardToProduct(
+        incoming('GET', { Accept: 'text/csv, application/json;q=0.9' }),
+        { ...UPSTREAM, url: 'https://notify.test/v1/mail_tasks.csv' },
+        SESSION,
+        tokens('product.token'),
+        fetchImpl,
+      );
+
+    it('comes as the product wrote it, byte order mark too, with its name and type', async () => {
+      const text = '\uFEFFTarih;Şablon\r\n23.12.2026;Bülten\r\n';
+      const response = await download(product(file(text)).fetchImpl);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+      expect(response.headers.get('content-disposition')).toBe(
+        'attachment; filename="gonderimler-20261223-1504.csv"',
+      );
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(Buffer.from(await response.arrayBuffer()).equals(Buffer.from(text))).toBe(true);
+    });
+
+    it('has no size limit: the limits here are for what the page sends', async () => {
+      const piece = new Uint8Array(1024 * 1024);
+      const pieces = MAX_BODY_BYTES / piece.byteLength + 1;
+      let sent = 0;
+      const long = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent === pieces) return controller.close();
+          sent += 1;
+          controller.enqueue(piece);
+        },
+      });
+      const response = await download(product(file(long)).fetchImpl);
+      let received = 0;
+      const reader = response.body!.getReader();
+      for (let read = await reader.read(); !read.done; read = await reader.read()) {
+        received += read.value.byteLength;
+      }
+      expect(received).toBe(pieces * piece.byteLength);
+    });
+
+    it('that the product cuts halfway breaks, and does not end as a short file', async () => {
+      let read = 0;
+      const cut = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          read += 1;
+          if (read === 1) controller.enqueue(new TextEncoder().encode('Tarih;Şablon\r\n'));
+          else controller.error(new TypeError('terminated'));
+        },
+      });
+      const response = await download(product(file(cut)).fetchImpl);
+      expect(response.status).toBe(200);
+      await expect(response.blob()).rejects.toThrow();
+    });
+
+    it('refused says why, and when to try again', async () => {
+      const { fetchImpl } = product(
+        () =>
+          new Response('{"status":429,"code":"csv.download_limit"}', {
+            status: 429,
+            headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '10' },
+          }),
+      );
+      const response = await download(fetchImpl);
+      expect(response.status).toBe(429);
+      expect(response.headers.get('content-type')).toBe('application/problem+json');
+      expect(response.headers.get('retry-after')).toBe('10');
+      expect(await response.json()).toEqual({ status: 429, code: 'csv.download_limit' });
+    });
   });
 });

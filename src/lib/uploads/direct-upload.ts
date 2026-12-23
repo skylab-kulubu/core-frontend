@@ -6,6 +6,7 @@ import {
   type UploadPart,
   type UploadSession,
 } from '@/lib/api/uploads';
+import { personStorage } from '@/lib/person-storage';
 import { uploadErrorMessage } from './messages';
 
 /** A refused or failed upload, with core's code (or one of ours) and the message to show. */
@@ -36,8 +37,9 @@ export type UploadStore = {
 
 const PREFIX = 'skylab.upload:';
 
-export function sessionUploadStore(): UploadStore {
-  const store = () => (typeof window === 'undefined' ? null : window.sessionStorage);
+/** This tab's store of the person's own uploads; without a person nothing is remembered. */
+export function sessionUploadStore(person: string | undefined): UploadStore {
+  const store = () => personStorage(PREFIX, person);
   return {
     get: (key) => {
       try {
@@ -60,8 +62,7 @@ export function sessionUploadStore(): UploadStore {
     },
     keys: () => {
       try {
-        const s = store();
-        return s ? Array.from({ length: s.length }, (_, i) => s.key(i) ?? '') : [];
+        return store()?.keys() ?? [];
       } catch {
         return [];
       }
@@ -75,10 +76,7 @@ export function uploadKey(purpose: DirectUploadPurpose, file: File): string {
 }
 
 /** Names of files whose upload stopped half way and can continue when picked again. */
-export function interruptedUploads(
-  purpose: DirectUploadPurpose,
-  store = sessionUploadStore(),
-): string[] {
+export function interruptedUploads(purpose: DirectUploadPurpose, store: UploadStore): string[] {
   const prefix = `${PREFIX}${purpose}:`;
   return store
     .keys()
@@ -117,7 +115,8 @@ export type DirectUploadOptions = {
   signal?: AbortSignal;
   /** Parts sent at once. */
   concurrency?: number;
-  store?: UploadStore;
+  /** Where the open upload is remembered: `sessionUploadStore` of the person. */
+  store: UploadStore;
   /** Waits between retries, in ms; tests pass zeros. */
   backoff?: number[];
   /** Turns core's Retry-After seconds into the wait before completing again. */
@@ -137,10 +136,10 @@ export async function directUpload(
     onProgress,
     signal,
     concurrency = 4,
-    store = sessionUploadStore(),
+    store,
     backoff = [500, 1500, 4000],
     retryWait = (seconds) => seconds * 1000,
-  }: DirectUploadOptions = {},
+  }: DirectUploadOptions,
 ): Promise<Media> {
   const key = uploadKey(purpose, file);
   const etags = new Map<number, string>();

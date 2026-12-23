@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, cn } from '@skylab-kulubu/skylcn-ui';
-import { useMemo, useState, type InputHTMLAttributes } from 'react';
+import { useState, type InputHTMLAttributes } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
@@ -11,7 +11,11 @@ import { Switch } from '@/components/chrome/Switch';
 import { TextArea } from '@/components/chrome/TextArea';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { ScopePicker } from '@/components/workspace/MeetingForms';
-import { peopleInScope, type RosterPerson } from '@/components/workspace/team-roster';
+import {
+  peopleInScope,
+  useSubTeamsOf,
+  type RosterPerson,
+} from '@/components/workspace/team-roster';
 import {
   workspacesApi,
   type SubmissionType,
@@ -88,28 +92,35 @@ function taskForm(summary: WorkspaceSummary, task?: Task | null): TaskForm {
   };
 }
 
-/** The people of the scope chosen, to name some of them (the task is then for them alone). */
+/**
+ * The people of the scope chosen, to name some of them (the task is then for them alone). Who is
+ * named already shows also outside it or missing from the roster, so nobody is counted unseen.
+ */
 function PeoplePicker({
   roster,
   scope,
   value,
-  onChange,
+  onToggle,
 }: {
   roster: readonly RosterPerson[];
   scope: readonly string[];
   value: readonly string[];
-  onChange: (people: string[]) => void;
+  onToggle: (person: string, named: boolean) => void;
 }) {
   const [query, setQuery] = useState('');
-  const inScope = useMemo(
-    () =>
-      roster
-        .filter((p) => !scope.length || p.subTeams.some((id) => scope.includes(id)))
-        .sort((a, b) => a.name.localeCompare(b.name, 'tr')),
-    [roster, scope],
-  );
+  const listed = roster
+    .filter(
+      (p) => !scope.length || value.includes(p.id) || p.subTeams.some((id) => scope.includes(id)),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  // core refuses the task while they are named
+  for (const id of value) {
+    if (!roster.some((p) => p.id === id)) {
+      listed.push({ id, name: 'Üye listesinde olmayan kişi', subTeams: [] });
+    }
+  }
   const q = query.trim().toLocaleLowerCase('tr-TR');
-  const shown = inScope.filter((p) => !q || p.name.toLocaleLowerCase('tr-TR').includes(q));
+  const shown = listed.filter((p) => !q || p.name.toLocaleLowerCase('tr-TR').includes(q));
   if (!roster.length) {
     return <Hint>Ekibin üye listesi okunamadı; kişi seçilemiyor.</Hint>;
   }
@@ -129,13 +140,7 @@ function PeoplePicker({
               type="checkbox"
               className={CHECKBOX}
               checked={value.includes(person.id)}
-              onChange={(event) =>
-                onChange(
-                  event.target.checked
-                    ? [...value, person.id]
-                    : value.filter((id) => id !== person.id),
-                )
-              }
+              onChange={(event) => onToggle(person.id, event.target.checked)}
             />
             {person.name}
           </label>
@@ -178,6 +183,9 @@ export function TaskDrawer({
   const dirty = useDirtySince(open, form);
   const notify = useNotify();
   const published = task?.status === 'published';
+  const full = useSubTeamsOf(summary, roster, open && !published);
+  // Whoever is outside a narrower scope is not sent; a wider one brings them back
+  const people = peopleInScope(full ?? [], form.scope, form.people);
 
   // Each opening starts from the task as it is then
   const [shownOpen, setShownOpen] = useState(open);
@@ -191,7 +199,7 @@ export function TaskDrawer({
   }
 
   async function save(publish: boolean) {
-    const result = taskBody(form, { published, now: new Date() });
+    const result = taskBody({ ...form, people }, { published, now: new Date() });
     if ('error' in result) {
       setError(result.error);
       return;
@@ -302,10 +310,7 @@ export function TaskDrawer({
             <ScopePicker
               summary={summary}
               value={form.scope}
-              // A narrower scope drops the people named outside it
-              onChange={(scope) =>
-                set({ scope, people: peopleInScope(roster, scope, form.people) })
-              }
+              onChange={(scope) => set({ scope })}
             />
             <Switch
               checked={form.named}
@@ -314,10 +319,14 @@ export function TaskDrawer({
             />
             {form.named ? (
               <PeoplePicker
-                roster={roster}
+                roster={full ?? roster}
                 scope={form.scope}
-                value={form.people}
-                onChange={(people) => set({ people })}
+                value={people}
+                onToggle={(person, named) => {
+                  // The names a narrower scope hides stay in the form
+                  const others = form.people.filter((id) => id !== person);
+                  set({ people: named ? [...others, person] : others });
+                }}
               />
             ) : null}
             <Switch
