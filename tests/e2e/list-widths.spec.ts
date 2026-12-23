@@ -116,6 +116,17 @@ function measure(page: Page) {
   }, NAME_PX);
 }
 
+/** What the lists' rows and headers let one press: boxes, buttons, links. */
+function controls(page: Page) {
+  return page.locator('[data-slot="data-list"]').evaluateAll((lists) => {
+    const labels = lists
+      .flatMap((list) => [...list.querySelectorAll<HTMLElement>('input, button, a[href]')])
+      .filter((control) => control.checkVisibility() && control.getBoundingClientRect().width > 0)
+      .map((control) => control.getAttribute('aria-label') ?? control.textContent?.trim() ?? '');
+    return [...new Set(labels)].sort();
+  });
+}
+
 test.describe('Listeler tablet genişliğinde', () => {
   test.describe.configure({ mode: 'default' });
   let core: http.Server;
@@ -137,7 +148,8 @@ test.describe('Listeler tablet genişliğinde', () => {
         route.fulfill({ json: HANDOFF_TARGETS }),
       );
       await page.route('**/v1/tickets/search', (route) => route.fulfill({ json: PERSON_TICKETS }));
-      await page.setViewportSize({ width: WIDTHS[0], height: 900 });
+      // First as wide as a list with every column, for what one can press there
+      await page.setViewportSize({ width: 1600, height: 900 });
       await page.goto(path);
       const row = page.locator('[data-slot="data-list-row"]').first();
       if (press) {
@@ -146,6 +158,7 @@ test.describe('Listeler tablet genişliğinde', () => {
         await expect(view).toHaveAttribute('aria-pressed', 'true');
       }
       await expect(row).toBeVisible({ timeout: 15_000 });
+      const wide = await controls(page);
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 });
         if (process.env.LIST_SHOTS) {
@@ -153,13 +166,39 @@ test.describe('Listeler tablet genişliğinde', () => {
           await page.screenshot({
             path: `${process.env.LIST_SHOTS}/${name.replaceAll(/[^\w-]+/g, '_')}-${width}.png`,
           });
-          console.log(width, name, JSON.stringify(await measure(page)));
+          const here = await controls(page);
+          const gone = wide.filter((label) => !here.includes(label));
+          console.log(width, name, JSON.stringify({ ...(await measure(page)), gone }));
           continue;
         }
         await expect
           .poll(async () => (await measure(page)).wrong, { message: `${width}px`, timeout: 3000 })
           .toEqual([]);
+        expect(await controls(page), `${width}px`).toEqual(expect.arrayContaining(wide));
       }
     });
   }
+
+  test('katılımcılar her genişlikte seçilebilir', async ({ page, baseURL }) => {
+    await signIn(page, baseURL!, ADMIN);
+    await page.setViewportSize({ width: WIDTHS[0], height: 900 });
+    await page.goto(`/events/${EVENT}/participants`);
+    const all = page.getByRole('checkbox', { name: 'Sayfadakilerin hepsini seç' });
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(all).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('checkbox', { name: / seç$/ })).toHaveCount(5);
+    }
+  });
+
+  test('adın altındaki yazı satırı açar', async ({ page, baseURL }) => {
+    await signIn(page, baseURL!, ADMIN);
+    await page.setViewportSize({ width: WIDTHS[0], height: 900 });
+    await page.goto('/groups');
+    const under = page.locator('[data-slot="data-list-under-name"]').first();
+    await expect(under).toBeVisible({ timeout: 15_000 });
+    const box = await under.boundingBox();
+    await page.mouse.click(box!.x + 20, box!.y + box!.height / 2);
+    await expect(page).toHaveURL(/[?&]panel=/);
+  });
 });
