@@ -47,6 +47,7 @@ import {
   defaultDoorSessionId,
   doorConflict,
   doorSessionLabel,
+  doorSessionLongOver,
   doorSessionTiming,
   scanRefusal,
 } from '@/lib/door-check-in';
@@ -335,8 +336,9 @@ export function DoorDesk({ eventId }: { eventId: string }) {
   const [events, setEvents] = useState<DoorEvent[]>([]);
   const [sessions, setSessions] = useState<EventSession[]>([]);
   const [sessionId, setSessionId] = useState('');
-  // The session the address names is gone (removed or cancelled): the door says where it is instead
-  const [keptGone, setKeptGone] = useState(false);
+  // Why the door is not at the session the address names (removed or cancelled, or long over): it
+  // says where it is instead
+  const [keptLost, setKeptLost] = useState<'gone' | 'over' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activityError, setActivityError] = useState<string | null>(null);
   const [recent, setRecent] = useState<Entry[]>([]);
@@ -420,14 +422,15 @@ export function DoorDesk({ eventId }: { eventId: string }) {
           const venue = door?.effectiveEntryMode === 'venue';
           const opening = live.length === 0 || venue ? EVENT_DOOR : defaultDoorSessionId(flat);
           const kept = keptDoor();
+          const named = live.find((session) => session.id === kept);
           const stands =
             kept === EVENT_DOOR
               ? opening === EVENT_DOOR
               : kept === ''
                 ? venue && live.length > 0
-                : live.some((session) => session.id === kept);
+                : !!named && (kept === opening || !doorSessionLongOver(named));
           const shown = kept !== null && stands ? kept : opening;
-          setKeptGone(!!kept && !stands);
+          setKeptLost(!kept || stands ? null : named ? 'over' : 'gone');
           setSessionId(shown);
           keepDoor(shown || (venue ? '' : null));
         } catch (err) {
@@ -675,8 +678,8 @@ export function DoorDesk({ eventId }: { eventId: string }) {
         ? 'Şu an süren oturum yok; giriş oturumunu seç.'
         : doorSessionTiming(selectedSession);
 
-  const goneNote =
-    'Önceki oturum artık yok. ' +
+  const lostNote =
+    (keptLost === 'over' ? 'Önceki oturum bitti. ' : 'Önceki oturum artık yok. ') +
     (atEventDoor
       ? 'Oturum: Alana giriş'
       : selectedSession
@@ -685,7 +688,7 @@ export function DoorDesk({ eventId }: { eventId: string }) {
 
   /** Turns the door, and keeps it in the address for a reload. */
   function showDoor(next: string) {
-    setKeptGone(false);
+    setKeptLost(null);
     setSessionId(next);
     keepDoor(next || (split ? '' : null));
   }
@@ -790,9 +793,9 @@ export function DoorDesk({ eventId }: { eventId: string }) {
         </p>
       ) : null}
 
-      {keptGone ? (
+      {keptLost ? (
         <p role="status" className="text-foreground-strong text-sm font-medium">
-          {goneNote}
+          {lostNote}
         </p>
       ) : null}
 

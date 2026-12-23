@@ -701,6 +701,35 @@ describe('DoorDesk', () => {
       expect(window.location.search).toBe('?session=s1');
     });
 
+    const endedAgo = (hours: number) => ({
+      ...second,
+      startTime: new Date(Date.now() - (hours + 1) * 3600_000).toISOString(),
+      endTime: new Date(Date.now() - hours * 3600_000).toISOString(),
+    });
+    // Running now: the default beside a session that is over
+    const running = {
+      ...session,
+      startTime: new Date(Date.now() - 3600_000).toISOString(),
+      endTime: new Date(Date.now() + 3600_000).toISOString(),
+    };
+
+    it('stays at a session that ended an hour ago', async () => {
+      window.history.replaceState(null, '', '/events/e1/door?session=s2');
+      listed(running, endedAgo(1));
+      render(<DoorDesk eventId="e1" />);
+      await waitFor(() => expect(screen.getByLabelText('Oturum')).toHaveValue('s2'));
+      expect(screen.queryByText(/Önceki oturum/)).not.toBeInTheDocument();
+    });
+
+    it('does not go back to the session of the day before', async () => {
+      window.history.replaceState(null, '', '/events/e1/door?session=s2');
+      listed(running, endedAgo(24));
+      render(<DoorDesk eventId="e1" />);
+      await ready();
+      expect(screen.getByText(/^Önceki oturum bitti\. Oturum: Açılış/)).toBeVisible();
+      expect(window.location.search).toBe('?session=s1');
+    });
+
     it('asks for a session when the chosen one is gone and none is the default', async () => {
       const user = userEvent.setup();
       window.history.replaceState(null, '', '/events/e1/door?session=gone');
