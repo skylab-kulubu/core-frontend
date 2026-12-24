@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StateCard } from '@/components/chrome/StateCard';
 import { AddParticipantDrawer } from '@/components/scheduling/AddParticipantDrawer';
 import { AttendeeImportDrawer } from '@/components/scheduling/roster/AttendeeImportDrawer';
+import { EventMessagesDrawer } from '@/components/scheduling/messages/EventMessagesDrawer';
+import { useCanReadMessages } from '@/components/scheduling/messages/use-can-read-messages';
 import { useEventWorkspace } from '@/components/scheduling/EventWorkspace';
 import { rafflesHref } from '@/components/raffle/raffle-copy';
 import { ParticipantRoster } from '@/components/scheduling/roster/ParticipantRoster';
@@ -13,6 +15,8 @@ import { RespondentList, useRespondents } from '@/components/scheduling/roster/R
 import { eventHasEnded, ticketCancelQuestions } from '@/components/scheduling/roster/ticket-cancel';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { ticketsApi } from '@/lib/api/tickets';
+import { messagesShut } from '@/lib/event-messages';
+import { eventStatusOf } from '@/lib/events-view';
 import { PARTICIPANT_VIEW_PARAM, participantViewFromSlug } from '@/lib/participant-views';
 import {
   ALREADY_CHECKED_IN,
@@ -49,13 +53,16 @@ export default function EventParticipantsPage() {
     canAssign,
     canDesk,
     canCancelTickets,
+    canMessage,
     canMutate,
     canReadIssuedCertificates,
+    editor,
   } = useEventWorkspace();
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [messagesOpen, setMessagesOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   // A second click while the first is out sends nothing more
   const sending = useRef(new Set<string>());
@@ -156,6 +163,15 @@ export default function EventParticipantsPage() {
     });
   }
 
+  // A draft has no ticket holders to write to. DK reads what was sent; a core that never says
+  // `event.message` has no messages, so nothing is asked of it.
+  const draft = eventStatusOf(event) === 'draft';
+  const readsMessages = useCanReadMessages(
+    event.id,
+    !draft && !canMessage && editor.privileged && event.viewer?.can?.['event.message'] === false,
+  );
+  const shut = canMessage ? messagesShut(event) : null;
+
   const capacity = event.capacity ?? 0;
   const readAll = async () => {
     await Promise.all([reload(), readCancelled(), readWaitlisted(), respondents.reload()]);
@@ -218,6 +234,14 @@ export default function EventParticipantsPage() {
         onOpenTicket={show}
         onAddParticipant={canAssign ? () => setAddOpen(true) : undefined}
         onImport={canAssign ? () => setImportOpen(true) : undefined}
+        messages={
+          !draft && (canMessage || readsMessages)
+            ? {
+                label: canMessage && !shut ? 'Mesaj gönder' : 'Mesajlar',
+                onOpen: () => setMessagesOpen(true),
+              }
+            : undefined
+        }
         // core decides a raffle for who edits the Event or assigns its Tickets
         raffleHref={canMutate || canAssign ? rafflesHref(event.id) : undefined}
         // core sends the list's mail for who edits the event or assigns its tickets, not DK
@@ -291,6 +315,17 @@ export default function EventParticipantsPage() {
         activeTickets={tickets.length}
         onCreated={async () => {
           await readAll();
+        }}
+      />
+      <EventMessagesDrawer
+        open={messagesOpen}
+        onClose={() => setMessagesOpen(false)}
+        eventId={event.id}
+        canSend={canMessage}
+        shut={shut}
+        counts={{
+          active: ticketsFailed ? undefined : tickets.length,
+          waitlisted: waitlisted?.length,
         }}
       />
       <AttendeeImportDrawer
