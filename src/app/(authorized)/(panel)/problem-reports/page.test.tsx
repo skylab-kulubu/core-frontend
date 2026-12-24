@@ -144,6 +144,19 @@ describe('the list', () => {
 });
 
 describe('refreshing and the longest list', () => {
+  it('tells the menu how many are open once it has read the list', async () => {
+    api.list.mockResolvedValue({
+      items: [summary('a'), summary('b'), summary('c', { status: 'closed' })],
+      nextCursor: '',
+    });
+    const heard = jest.fn((event: Event) => (event as CustomEvent).detail);
+    window.addEventListener(PROBLEM_REPORTS_CHANGED, heard);
+    await renderPage();
+    await screen.findByText('Bildirim a');
+    expect(heard.mock.results.map(({ value }) => value)).toEqual([2]);
+    window.removeEventListener(PROBLEM_REPORTS_CHANGED, heard);
+  });
+
   it('reads core again on Yenile, not the answers kept a moment ago', async () => {
     const user = await renderPage();
     await screen.findByText('Bildirim a');
@@ -205,6 +218,7 @@ describe('a report', () => {
     const heard = jest.fn();
     window.addEventListener(PROBLEM_REPORTS_CHANGED, heard);
     const { user, panel } = await openReport();
+    heard.mockClear();
     api.update.mockResolvedValue(detail({ answer: 'Düzelttik.', status: 'closed' }));
     await user.click(within(panel).getByRole('button', { name: 'Bildirimi kapat' }));
     expect(api.update).toHaveBeenCalledWith('a', expect.any(String), { status: 'closed' });

@@ -10,7 +10,10 @@ import type { StatusChipKind } from '@/lib/status-chip';
 
 export const PROBLEM_REPORTS_TITLE = 'Sorun bildirimleri';
 
-/** Sent on the window when a report was answered, closed or reopened: the menu counts again. */
+/**
+ * Sent on the window when a report was answered, closed or reopened: the menu counts again. A
+ * CustomEvent whose `detail` is a number says how many are open, so nothing is read for it.
+ */
 export const PROBLEM_REPORTS_CHANGED = 'skylab:problem-reports-changed';
 
 export const REPORT_KIND: Record<ProblemReportKind, string> = {

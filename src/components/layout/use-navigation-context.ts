@@ -123,11 +123,16 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
         () => undefined,
       );
     };
+    const changed = (event: Event) => {
+      const open: unknown = event instanceof CustomEvent ? event.detail : undefined;
+      if (typeof open === 'number') setOpenReports(open);
+      else count();
+    };
     count();
-    window.addEventListener(PROBLEM_REPORTS_CHANGED, count);
+    window.addEventListener(PROBLEM_REPORTS_CHANGED, changed);
     return () => {
       cancelled = true;
-      window.removeEventListener(PROBLEM_REPORTS_CHANGED, count);
+      window.removeEventListener(PROBLEM_REPORTS_CHANGED, changed);
     };
   }, [problemReportsVisible, user.id]);
   const openProblemReports = problemReportsVisible ? openReports : undefined;

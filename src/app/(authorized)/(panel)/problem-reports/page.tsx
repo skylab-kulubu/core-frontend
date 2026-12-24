@@ -65,6 +65,9 @@ export default function ProblemReportsPage() {
       const read = await readProblemReports();
       setRows(read.rows);
       setMore(read.more);
+      // The menu's count is as old as its own read: it takes this one, the open ones come first
+      const open = read.rows.filter((row) => row.status === 'open').length;
+      window.dispatchEvent(new CustomEvent(PROBLEM_REPORTS_CHANGED, { detail: open }));
     } catch (err) {
       setRows([]);
       setFailed(reportProblem(err, 'Bildirimler yüklenemedi.'));
@@ -158,7 +161,6 @@ export default function ProblemReportsPage() {
             onClick={() => {
               dropCoreReads('/v1/problem-reports');
               void load();
-              window.dispatchEvent(new Event(PROBLEM_REPORTS_CHANGED));
             }}
           />
         </CommandBar>
