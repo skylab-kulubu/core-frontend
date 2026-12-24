@@ -47,6 +47,7 @@ import {
   defaultDoorSessionId,
   doorConflict,
   doorSessionLabel,
+  doorSessionLongOver,
   doorSessionTiming,
   scanRefusal,
 } from '@/lib/door-check-in';
@@ -85,6 +86,20 @@ const RECENT = 10;
  * session, the scan writes the day's venue entry. The only door of an event without sessions.
  */
 export const EVENT_DOOR = 'event';
+/**
+ * The address's own word for the door shown (a session's id or EVENT_DOOR; empty: Oturum katılımı
+ * with no session taken yet), so a reload writes to the session the staff were at.
+ */
+const SESSION_PARAM = 'session';
+
+const keptDoor = () => new URLSearchParams(window.location.search).get(SESSION_PARAM);
+
+function keepDoor(next: string | null) {
+  const url = new URL(window.location.href);
+  if (next === null) url.searchParams.delete(SESSION_PARAM);
+  else url.searchParams.set(SESSION_PARAM, next);
+  window.history.replaceState(null, '', url);
+}
 const SUGGESTIONS = 6;
 /** What the band says for a code the camera read until core's list names its holder. */
 const SCANNED = 'Bilet okundu';
@@ -321,6 +336,9 @@ export function DoorDesk({ eventId }: { eventId: string }) {
   const [events, setEvents] = useState<DoorEvent[]>([]);
   const [sessions, setSessions] = useState<EventSession[]>([]);
   const [sessionId, setSessionId] = useState('');
+  // Why the door is not at the session the address names (removed or cancelled, or long over): it
+  // says where it is instead
+  const [keptLost, setKeptLost] = useState<'gone' | 'over' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activityError, setActivityError] = useState<string | null>(null);
   const [recent, setRecent] = useState<Entry[]>([]);
@@ -401,11 +419,20 @@ export function DoorDesk({ eventId }: { eventId: string }) {
           const door = rows.find((row) => row.id === eventId);
           // No live session, or the event runs with one entry a day: the event's door first
           const live = flat.filter((session) => !session.cancelled);
-          setSessionId(
-            live.length === 0 || door?.effectiveEntryMode === 'venue'
-              ? EVENT_DOOR
-              : defaultDoorSessionId(flat),
-          );
+          const venue = door?.effectiveEntryMode === 'venue';
+          const opening = live.length === 0 || venue ? EVENT_DOOR : defaultDoorSessionId(flat);
+          const kept = keptDoor();
+          const named = live.find((session) => session.id === kept);
+          const stands =
+            kept === EVENT_DOOR
+              ? opening === EVENT_DOOR
+              : kept === ''
+                ? venue && live.length > 0
+                : !!named && (kept === opening || !doorSessionLongOver(named));
+          const shown = kept !== null && stands ? kept : opening;
+          setKeptLost(!kept || stands ? null : named ? 'over' : 'gone');
+          setSessionId(shown);
+          keepDoor(shown || (venue ? '' : null));
         } catch (err) {
           if (!cancelled) setError(coreProblemMessage(err, 'Oturumlar yüklenemedi'));
         }
@@ -651,6 +678,21 @@ export function DoorDesk({ eventId }: { eventId: string }) {
         ? 'Şu an süren oturum yok; giriş oturumunu seç.'
         : doorSessionTiming(selectedSession);
 
+  const lostNote =
+    (keptLost === 'over' ? 'Önceki oturum bitti. ' : 'Önceki oturum artık yok. ') +
+    (atEventDoor
+      ? 'Oturum: Alana giriş'
+      : selectedSession
+        ? `Oturum: ${doorSessionLabel(selectedSession)}`
+        : 'Oturumu seç.');
+
+  /** Turns the door, and keeps it in the address for a reload. */
+  function showDoor(next: string) {
+    setKeptLost(null);
+    setSessionId(next);
+    keepDoor(next || (split ? '' : null));
+  }
+
   /**
    * Turns the door to a session: on an event run with one entry a day only after a question
    * that names it, since everyone written there counts as attending it.
@@ -658,7 +700,7 @@ export function DoorDesk({ eventId }: { eventId: string }) {
   function pickSession(next: string) {
     const chosen = sessions.find((session) => session.id === next);
     if (!split || !chosen) {
-      setSessionId(next);
+      showDoor(next);
       return;
     }
     confirm({
@@ -667,15 +709,15 @@ export function DoorDesk({ eventId }: { eventId: string }) {
         'Kapıda alana giriş okutulur. Burada okutulan ya da yazılan herkes bu oturuma katılmış sayılır.',
       actionLabel: 'Oturumu seç',
       destructive: false,
-      onConfirm: () => setSessionId(next),
+      onConfirm: () => showDoor(next),
     });
   }
   const writeLabel = attendance ? 'Katılımı yaz' : 'Girişi yaz';
 
-  const toVenue = () => setSessionId(EVENT_DOOR);
+  const toVenue = () => showDoor(EVENT_DOOR);
   // Nothing is written on Oturum katılımı before a session is taken (with its question)
   const toAttendance = () => {
-    if (atEventDoor) setSessionId('');
+    if (atEventDoor) showDoor('');
   };
   /** The tabs' keys: Left/Right go to the other tab, Home and End to the first and the last. */
   function modeKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -748,6 +790,12 @@ export function DoorDesk({ eventId }: { eventId: string }) {
       {error ? (
         <p role="alert" className="text-destructive text-sm">
           {error}
+        </p>
+      ) : null}
+
+      {keptLost ? (
+        <p role="status" className="text-foreground-strong text-sm font-medium">
+          {lostNote}
         </p>
       ) : null}
 

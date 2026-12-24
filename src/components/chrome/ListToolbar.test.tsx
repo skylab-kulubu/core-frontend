@@ -51,6 +51,13 @@ describe('ListToolbar', () => {
     expect(box).toHaveValue('');
   });
 
+  it('keeps the search box inside its own cell on a phone', () => {
+    render(<Kept onQuery={jest.fn()} />);
+    expect(
+      screen.getByRole('searchbox', { name: 'Duyuru ara' }).closest('[data-slot="search-input"]'),
+    ).toHaveClass('max-w-full');
+  });
+
   it('shows the views with their counts and the sort', async () => {
     const pointer = userEvent.setup();
     const onView = jest.fn();

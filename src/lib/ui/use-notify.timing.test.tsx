@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { ProblemError } from '@/lib/api/core';
 import { useNotify } from '@/lib/ui/use-notify';
 
-// How long a toast stays is skylcn-ui's: the panel passes no timeout of its own.
+// How long a toast stays is skylcn-ui's: the panel passes no timeout of its own. Only the offer of
+// an address that runs out is closed by the panel.
 function Buttons({ undo }: { undo: () => Promise<unknown> }) {
   const notify = useNotify();
   return (
@@ -66,5 +67,63 @@ describe('useNotify toast durations come from skylcn-ui', () => {
 
     await advance(120_000);
     expect(screen.getByRole('alert')).toHaveTextContent('Geri alınamadı');
+  });
+});
+
+describe('unopenedTab', () => {
+  const open = jest.fn();
+  const realOpen = window.open;
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date('2026-12-01T10:00:00Z') });
+    window.open = open.mockReset();
+  });
+  afterEach(() => {
+    window.open = realOpen;
+    jest.useRealTimers();
+  });
+
+  function Opener({ expiresAt }: { expiresAt?: string }) {
+    const notify = useNotify();
+    return (
+      <button
+        type="button"
+        onClick={() => notify.unopenedTab('Dosyayı aç', 'https://api.example/f', expiresAt)}
+      >
+        Aç
+      </button>
+    );
+  }
+
+  async function show(expiresAt?: string) {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    render(<Opener expiresAt={expiresAt} />);
+    await user.click(screen.getByRole('button', { name: 'Aç' }));
+    return { user, offer: await screen.findByRole('button', { name: 'Dosyayı aç' }) };
+  }
+
+  it('leaves when the address runs out, even while hovered', async () => {
+    const { user, offer } = await show('2026-12-01T10:05:00Z');
+    await user.hover(offer);
+    await advance(280_000);
+    expect(screen.getByRole('button', { name: 'Dosyayı aç' })).toBeInTheDocument();
+    await advance(20_000);
+    await advance(1_000);
+    expect(screen.queryByText('Sekme açılamadı.')).not.toBeInTheDocument();
+  });
+
+  it('does not open an address that ran out while the timers slept', async () => {
+    const { user, offer } = await show('2026-12-01T10:05:00Z');
+    jest.setSystemTime(new Date('2026-12-01T10:06:00Z'));
+    await user.click(offer);
+    await advance(1_000);
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.queryByText('Sekme açılamadı.')).not.toBeInTheDocument();
+  });
+
+  it('stays until closed for an address that does not run out', async () => {
+    const { user } = await show();
+    await advance(600_000);
+    await user.click(screen.getByRole('button', { name: 'Dosyayı aç' }));
+    expect(open).toHaveBeenCalledWith('https://api.example/f', '_blank', 'noopener,noreferrer');
   });
 });

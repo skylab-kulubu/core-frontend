@@ -1,0 +1,183 @@
+import type {
+  Question,
+  Setting,
+  Stage,
+  StageConfig,
+  Strategy,
+} from '@/lib/api/competition-questions';
+import {
+  VISIBILITY_LABELS,
+  formatPoints,
+  type CompetitionEvent,
+  type TableVisibility,
+} from '@/lib/api/competitions';
+
+/** A moment of a competition: "23 Ara 14:05". */
+export const when = (iso: string, seconds = false) =>
+  new Date(iso).toLocaleString('tr-TR', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(seconds ? { second: '2-digit' } : {}),
+  });
+
+/** The points of a question's parts: "10 + 30 + 60". */
+export const partsText = (points: number[]) => points.map(formatPoints).join(' + ');
+
+/** A question's own points: "100", or those of its parts. */
+export const worthText = ({ points, subtasks }: Question['config']) =>
+  subtasks ? partsText(subtasks) : formatPoints(points ?? null);
+
+/** A penalty time in seconds as a clock: "16:03", "1:02:07". */
+export function clockText(seconds: number): string {
+  const two = (value: number) => String(value).padStart(2, '0');
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+  return `${hours ? `${hours}:${two(minutes)}` : minutes}:${two(seconds % 60)}`;
+}
+
+/** What the history needs to say a change of the scoring in words. */
+export type ScoringWords = { strategies: Strategy[]; questions: Question[] };
+
+type Change = { field: string; from: unknown; to: unknown };
+
+const ITEM_CHANGES: Record<string, string> = {
+  'items.key': 'kodu değişti',
+  'items.name': 'adı değişti',
+  'items.position': 'sırası değişti',
+};
+
+const asConfig = (value: unknown): StageConfig =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as StageConfig)
+    : {};
+
+/** A setting's value in words: a choice's title, a list of them, a number, evet or hayır. */
+export function valueText(setting: Setting, value: unknown): string {
+  if (Array.isArray(value)) {
+    const titles = value.map(
+      (one) => setting.items?.oneOf?.find((choice) => choice.const === one)?.title ?? String(one),
+    );
+    return titles.join(', sonra ') || 'yok';
+  }
+  const choice = setting.oneOf?.find((one) => one.const === value);
+  if (choice?.title) return choice.title;
+  if (typeof value === 'boolean') return value ? 'evet' : 'hayır';
+  return typeof value === 'number' ? formatPoints(value) : 'yok';
+}
+
+/** What changed between two settings of a strategy, one line each. */
+function configLines(strategy: Strategy | undefined, from: StageConfig, to: StageConfig): string[] {
+  const general = ['Puanlama ayarları değişti'];
+  if (!strategy) return general;
+  const whole = (config: StageConfig) => ({
+    ...strategy.presets.find((preset) => preset.config.preset === config.preset)?.config,
+    ...config,
+  });
+  const [before, after] = [whole(from), whole(to)] as [StageConfig, StageConfig];
+  // Another preset brings its own settings: it says it all
+  const names = before.preset === after.preset ? Object.keys(after) : ['preset'];
+  const lines = names.flatMap((name) => {
+    const setting = strategy.configSchema.properties?.[name];
+    if (typeof setting !== 'object' || JSON.stringify(before[name]) === JSON.stringify(after[name]))
+      return [];
+    return [
+      `${setting.title ?? name}: ${valueText(setting, before[name])} → ${valueText(setting, after[name])}`,
+    ];
+  });
+  return lines.length ? lines : general;
+}
+
+/** The field names of a change of the Stage, which `scoringLines` says. */
+export const isScoringField = (field: string) =>
+  ['strategy', 'config', 'startsAt', 'endsAt', 'visibility', 'freezeAt', 'items'].includes(field) ||
+  field.startsWith('items.');
+
+/**
+ * A change of how a competition is scored, or of who sees its table, one line each, from the
+ * lifecycle record's `fields` and `changes`: "D sorusu: puan 100 → 1000". What has no value there
+ * is named alone.
+ */
+export function scoringLines(
+  data: CompetitionEvent['data'],
+  { strategies, questions }: ScoringWords,
+): string[] {
+  const fields = Array.isArray(data.fields) ? data.fields.map(String) : [];
+  const changes = new Map(
+    (Array.isArray(data.changes) ? (data.changes as Change[]) : []).map((one) => [one.field, one]),
+  );
+  const question = questions.find((one) => one.id === data.itemId);
+  const who = question ? `${question.key} sorusu` : 'Bir soru';
+  const strategyOf = (key: unknown) => strategies.find((one) => one.key === key);
+  const moment = (value: unknown) => (typeof value === 'string' ? when(value) : 'yok');
+  const seenBy = (value: unknown) => VISIBILITY_LABELS[value as TableVisibility] ?? 'bilinmiyor';
+  const strategy = changes.get('strategy');
+  return fields.filter(isScoringField).flatMap((field) => {
+    const { from, to } = changes.get(field) ?? { from: undefined, to: undefined };
+    switch (field) {
+      case 'items':
+        return [`${who} eklendi`];
+      case 'items.archived':
+        return [to === true ? `${who} kaldırıldı` : `${who} geri getirildi`];
+      case 'items.config': {
+        const [before, after] = [asConfig(from).subtasks, asConfig(to).subtasks];
+        if (Array.isArray(before) || Array.isArray(after)) {
+          const parts = (value: unknown) =>
+            Array.isArray(value) ? partsText(value.map(Number)) : 'yok';
+          return [`${who}: alt görevler ${parts(before)} → ${parts(after)}`];
+        }
+        // A question without points of its own is worth 1
+        const points = (value: unknown) => {
+          const own = asConfig(value).points;
+          return formatPoints(typeof own === 'number' ? own : 1);
+        };
+        return points(from) === points(to)
+          ? [`${who}: puan ayarı değişti`]
+          : [`${who}: puan ${points(from)} → ${points(to)}`];
+      }
+      case 'strategy': {
+        const chosen = strategyOf(to);
+        const preset = chosen?.presets.find(
+          (one) => one.config.preset === asConfig(changes.get('config')?.to).preset,
+        );
+        const name = (one: Strategy | undefined, key: unknown) => one?.title ?? String(key ?? '');
+        return [
+          `Puanlama yöntemi: ${name(strategyOf(from), from)} → ${name(chosen, to)}${preset ? `: ${preset.title}` : ''}`,
+        ];
+      }
+      case 'config': {
+        // Said with the method it came with
+        if (strategy) return [];
+        const problems = strategies.find((one) => one.itemSchema);
+        const of = asConfig(to).preset === undefined ? undefined : problems;
+        return configLines(of, asConfig(from), asConfig(to));
+      }
+      case 'startsAt':
+        return [`Başlangıç: ${moment(from)} → ${moment(to)}`];
+      case 'endsAt':
+        return [`Bitiş: ${moment(from)} → ${moment(to)}`];
+      case 'visibility':
+        return [`Tabloyu gören: ${seenBy(from)} → ${seenBy(to)}`];
+      case 'freezeAt':
+        return [`Tablonun donma anı: ${moment(from)} → ${moment(to)}`];
+      default:
+        return ITEM_CHANGES[field] ? [`${who}: ${ITEM_CHANGES[field]}`] : [];
+    }
+  });
+}
+
+/** The line under the "Sorular" card's title: the rule and the contest's time. */
+export function scoringSummary(stage: Stage, strategies: Strategy[]): string {
+  const strategy = strategies.find((one) => one.key === stage.strategy);
+  const preset = strategy?.presets.find((one) => one.config.preset === stage.config?.preset);
+  const { startsAt, endsAt } = stage;
+  const time =
+    startsAt && endsAt
+      ? `${when(startsAt)} – ${when(endsAt)}`
+      : startsAt
+        ? `${when(startsAt)} başlar, bitişi yok`
+        : endsAt
+          ? `${when(endsAt)} biter`
+          : 'Yarışma saati yok';
+  return [preset?.title, time].filter(Boolean).join(' · ');
+}

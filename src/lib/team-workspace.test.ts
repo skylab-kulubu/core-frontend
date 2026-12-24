@@ -12,6 +12,7 @@ import {
   normalizeCheckInCode,
   ratePercent,
   rateFor,
+  readsClubOverview,
   scopeLabel,
   shortWhen,
   workspaceTeams,
@@ -180,6 +181,20 @@ describe('workspaceTeams', () => {
     expect(workspaceTeams(ready('off'))).toEqual([]);
     expect(workspaceTeams({ status: 'ready', data: {} })).toEqual([]);
     expect(workspaceTeams({ status: 'failed' })).toEqual([]);
+  });
+});
+
+describe('readsClubOverview', () => {
+  it('needs core to serve the overview, not only to let the person read it', () => {
+    const read = (clubOverview: boolean, features?: { clubOverview: boolean }) =>
+      readsClubOverview({
+        status: 'ready',
+        data: { workspace: { mode: 'on', teams: [], clubOverview }, features },
+      });
+    expect(read(true, { clubOverview: true })).toBe(true);
+    expect(read(true)).toBe(false);
+    expect(read(true, { clubOverview: false })).toBe(false);
+    expect(read(false, { clubOverview: true })).toBe(false);
   });
 });
 

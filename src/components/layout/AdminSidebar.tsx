@@ -69,18 +69,48 @@ export function AdminSidebar({
   const apps = useShellApps(user.id);
   const search = useSearchParams().toString();
   const sections = buildSidebarNavigation(user, navigationContext);
-  const active = (link: SidebarNavItem) =>
-    [link.href, ...(link.also ?? [])].some((href) => isNavActive(pathname, search, href));
+  // The longest address on this page: on /my-teams/requests its own item, not Ekibim too
+  const matched = (link: SidebarNavItem) =>
+    Math.max(
+      0,
+      ...[link.href, ...(link.also ?? [])]
+        .filter((href) => isNavActive(pathname, search, href))
+        .map((href) => href.length),
+    );
+  const closest = Math.max(0, ...sections.flatMap((section) => section.links).map(matched));
+  const active = (link: SidebarNavItem) => closest > 0 && matched(link) === closest;
 
-  const item = (link: SidebarNavItem) => (
+  const row = (link: SidebarNavItem) => (
     <SidebarItem
       key={link.href}
       href={link.href}
       label={link.label}
       icon={navIcon(link.href)}
       active={active(link)}
+      badge={
+        link.waiting ? (
+          <>
+            <span className="sr-only">, </span>
+            {link.waiting}
+            <span className="sr-only"> bekleyen</span>
+          </>
+        ) : undefined
+      }
     />
   );
+
+  // A long name beside a count goes on to a second line; on the icon rail it takes none
+  const item = (link: SidebarNavItem) =>
+    link.waiting ? (
+      <div
+        key={link.href}
+        className="contents [&_.truncate]:whitespace-normal group-data-collapsed/sidebar:[&_.truncate]:whitespace-nowrap"
+      >
+        {row(link)}
+      </div>
+    ) : (
+      row(link)
+    );
 
   // The account, the theme and the sites the person edits are in the top bar's account menu
   return (

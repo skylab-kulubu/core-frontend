@@ -22,8 +22,8 @@ export function undoFailureReason(err: unknown): string {
 /**
  * Says that a write went through, as a short toast in the app's polite live
  * region (skylcn-ui's ToastProvider). Errors are not toasts: they stay where
- * the work is, in the form or drawer that sent it. The one exception is a
- * failed Geri al, whose only place is the toast it was pressed in.
+ * the work is, in the form or drawer that sent it. The exceptions are a failed Geri al, whose only
+ * place is the toast it was pressed in, and a tab the browser blocked.
  */
 export function useNotify() {
   const { add, close } = useToast();
@@ -46,6 +46,27 @@ export function useNotify() {
             },
           },
         });
+      },
+      /**
+       * Says the browser blocked a tab and offers its address on the toast, which stays until
+       * closed: opened from this click, it is no pop-up. An address with an `expiresAt` is offered
+       * until then: the toast closes, and a late click (a clock that slept) opens nothing.
+       */
+      unopenedTab(label: string, href: string, expiresAt = '') {
+        const until = Date.parse(expiresAt);
+        const id = add({
+          title: 'Sekme açılamadı.',
+          type: 'error',
+          actionProps: {
+            children: label,
+            onClick: () => {
+              if (Date.now() >= until) return;
+              window.open(href, '_blank', 'noopener,noreferrer');
+            },
+          },
+        });
+        // Not the toast's own timeout, which waits while it is hovered or focused
+        if (!Number.isNaN(until)) window.setTimeout(() => close(id), until - Date.now());
       },
       /**
        * Says a removal went through and offers Geri al while the toast shows.

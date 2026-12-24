@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, cn } from '@skylab-kulubu/skylcn-ui';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { sessionQrFileName } from '@/lib/api/sessions';
+import { saveBlob } from '@/lib/api/exports';
 import { ticketsApi, type DoorQr } from '@/lib/api/tickets';
 import { staticQrFailure, staticQrWindowText, svgDataUrl } from '@/lib/door-qr';
-import { qrPngBlob, saveBlob } from '@/lib/qr-png';
+import { qrPngBlob } from '@/lib/qr-png';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
 /** A static QR and the session it belongs to. */

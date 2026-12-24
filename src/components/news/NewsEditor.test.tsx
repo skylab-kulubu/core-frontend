@@ -50,6 +50,8 @@ jest.mock('@/lib/api/news', () => ({
     archive: jest.fn(),
     unarchive: jest.fn(),
     diff: jest.fn(),
+    emailCount: jest.fn(),
+    emailTest: jest.fn(),
     removeMedia: jest.fn(),
     featured: jest.fn(),
     surfaces: jest.fn(),
@@ -213,6 +215,24 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+});
+
+describe('Instagram için hazırla', () => {
+  const name = 'Instagram için hazırla';
+  it('is there for a live record alone', async () => {
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({ live: version({ state: 'live' }), draft: null, publication: 'live' }),
+    );
+    const { unmount } = render(<NewsRecordPage />);
+    expect(await screen.findByRole('button', { name })).toBeInTheDocument();
+    unmount();
+    (newsApi.get as jest.Mock).mockResolvedValue(
+      record({ live: version({ state: 'live' }), draft: null, publication: 'expired' }),
+    );
+    render(<NewsRecordPage />);
+    await screen.findByRole('button', { name: 'Çöpe at' });
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  });
 });
 
 describe('A new haber', () => {

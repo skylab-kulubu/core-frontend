@@ -8,18 +8,23 @@ export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/news': 'Haberler',
   '/news/new': 'Yeni haber',
   '/news/queue': 'Onay bekleyenler',
+  '/news/site': 'Ekip sitesi',
   '/news/health': 'Yayın durumu',
   '/announcements': 'Duyurular',
   '/announcements/new': 'Yeni duyuru',
   '/events': 'Etkinlikler',
   '/events/new': 'Yeni etkinlik',
   '/seasons': 'Sezonlar',
+  '/series': 'Seriler',
   '/sessions': 'Oturumlar',
   '/teams': 'Ekipler',
+  '/teams/overview': 'Ekip panosu',
   '/my-teams': 'Ekibim',
+  '/my-teams/requests': 'Katılma talepleri',
   '/my-work': 'İşlerim',
   '/my-work/check-in': 'Yoklama',
   '/management-memberships': 'Dönem devri',
+  '/access-reviews': 'Erişim gözden geçirme',
   '/subject-requests': 'KVKK başvuruları',
   '/qr': 'Kapı',
   '/urls': 'Kısa link',
@@ -65,6 +70,10 @@ function formatSegment(part: string): string {
     audit: 'Denetim kaydı',
     meetings: 'Toplantılar',
     tasks: 'Görevler',
+    minutes: 'Tutanak',
+    polls: 'Oylamalar',
+    learning: 'Öğrenme',
+    resources: 'Kaynaklar',
     history: 'Geçmiş',
   };
   if (known[part]) return known[part];
@@ -93,6 +102,7 @@ type TrailCrumb = ChromeCrumb & {
 const RECORD_KINDS: Readonly<Record<string, string>> = {
   competition: 'Yarışmacı',
   templates: 'Şablon',
+  competitions: 'Yarışma',
 };
 
 // A ticket's address sits under /events/[id]/tickets, which is the Katılımcılar tab
@@ -121,6 +131,8 @@ function trail(pathname: string, names: ChromeCrumbNames): TrailCrumb[] {
   let acc = '';
   for (const [index, part] of parts.entries()) {
     acc += `/${part}`;
+    // No page of its own: a Competition's staff come from the list on Etkinlikler
+    if (acc === '/events/competitions') continue;
     const tickets = acc.match(TICKETS);
     if (tickets) {
       crumbs.push({

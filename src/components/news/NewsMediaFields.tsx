@@ -6,13 +6,14 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { StatusChip } from '@/components/chrome/StatusChip';
+import { useAuth } from '@/context/AuthContext';
 import { mediaApi, type Media } from '@/lib/api/media';
 import type { NewsAttachment, NewsCover, NewsGalleryImage } from '@/lib/api/news';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { publicMediaUrl } from '@/lib/event-media';
 import { NEWS_LIMITS, fileLabel, type NewsBodyImage } from '@/lib/news-form';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
-import { directUpload } from '@/lib/uploads/direct-upload';
+import { directUpload, sessionUploadStore } from '@/lib/uploads/direct-upload';
 import { formatBytes, scanResultMessage } from '@/lib/uploads/messages';
 
 /** How often a file still being scanned is read again, and for how long at most. */
@@ -350,6 +351,7 @@ export function NewsAttachmentsField({
   info: MediaInfo;
   onUploaded: (media: Media) => void;
 }) {
+  const { user } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(value);
@@ -388,6 +390,7 @@ export function NewsAttachmentsField({
       setBusy('Yükleniyor…');
       try {
         const media = await directUpload(file, 'news_file', {
+          store: sessionUploadStore(user?.id),
           onProgress: ({ sent, total }) =>
             setBusy(total ? `Yükleniyor %${Math.floor((sent / total) * 100)}` : 'Yükleniyor…'),
         });

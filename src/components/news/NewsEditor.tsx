@@ -18,6 +18,7 @@ import {
   CornerUpLeft,
   Eye,
   GitCompare,
+  ImageDown,
   ImageOff,
   ListFilter,
   PenLine,
@@ -43,10 +44,24 @@ import {
   useMediaInfo,
 } from '@/components/news/NewsMediaFields';
 import { NewsDiff } from '@/components/news/NewsDiff';
+import {
+  NewsEmailDecision,
+  NewsEmailFields,
+  NewsEmailForward,
+  NewsEmailSends,
+  FORWARD_COUNT_MISSING,
+  emailTeams,
+  teamNamer,
+  type ForwardEmail,
+} from '@/components/news/NewsEmail';
 import { NewsFeaturedCount } from '@/components/news/NewsFeaturedCount';
+import { NewsInstagramDrawer } from '@/components/news/NewsInstagram';
 import { NewsLinksField } from '@/components/news/NewsLinksField';
+import { NoteField } from '@/components/news/NewsNoteField';
 import { NewsPreview, type NewsPreviewData } from '@/components/news/NewsPreview';
 import { NewsRemoveImageFields } from '@/components/news/NewsRemoveImageFields';
+import { FlashNotice, type Flash } from '@/components/news/FlashNotice';
+import { NewsSiteRequests } from '@/components/news/NewsSiteRequests';
 import { RichTextEditor } from '@/components/news/RichTextEditor';
 import { useNewsOptions } from '@/components/news/use-news-options';
 import { useSurfaceRegister } from '@/components/news/use-surface-register';
@@ -54,12 +69,32 @@ import {
   newsApi,
   type NewsCapabilities,
   type NewsKind,
+  type NewsSiteRequest,
+  type NewsSurfaceOutcome,
+  type NewsSurfaceRequest,
   type NewsVersion,
   type NewsView,
   type NewsWarning,
 } from '@/lib/api/news';
 import { ProblemError } from '@/lib/api/core';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
+import {
+  audienceText,
+  canWithdrawEmail,
+  emailBlockers,
+  emailFormFrom,
+  emailOn,
+  emailPayload,
+  formatText,
+  isEmailRefusal,
+  emailWritable,
+  isYetToGo,
+  versionEmail,
+  sendsOn,
+  takenOffText,
+  type EmailRole,
+  type NewsEmailForm,
+} from '@/lib/news-email';
 import {
   NEWS_LIMITS,
   approvalBody,
@@ -83,11 +118,18 @@ import {
 import {
   KIND_LABEL,
   NEWS_STATUS,
+  asksSite,
+  droppedSitesText,
   isStaleNews,
   newsProblemMessage,
+  NONE_ACCEPTED_TEXT,
+  noneAccepted,
+  outcomeText,
   personName,
   removableImages,
+  saidOutcomes,
   surfaceNamer,
+  surfaceOptions,
   teamLabel,
   viewStatuses,
 } from '@/lib/news-ui';
@@ -119,9 +161,20 @@ function shownVersion(view: NewsView | null): NewsVersion | null {
   return view ? (view.draft ?? view.pending ?? view.live) : null;
 }
 
-function initialForm(view: NewsView | null): NewsForm {
-  const form = formFromVersion(shownVersion(view));
-  return { ...form, body: bodyToHtml(form.body) };
+/** The editor's fields: the News's and its e-mail request. */
+type EditorForm = NewsForm & { email: NewsEmailForm };
+
+function initialForm(view: NewsView | null, kind: NewsKind): EditorForm {
+  const version = shownVersion(view);
+  const form = formFromVersion(version);
+  return { ...form, body: bodyToHtml(form.body), email: emailFormFrom(version, kind) };
+}
+
+/** What is saved without the e-mail request: core refused that one, or it is not whole yet. */
+function withoutEmail(payload: NewsPayload): NewsPayload {
+  const rest = { ...payload };
+  delete rest.email;
+  return rest;
 }
 
 /** Every Media id the form names, for their addresses and names. */
@@ -143,12 +196,21 @@ function isOwn(version: NewsVersion, userId: string | undefined): boolean {
 const NOTE_MISSING = new Error('note');
 /** An approval that would leave the record on no surface. */
 const SURFACE_MISSING = new Error('surface');
+/** An approval no site of which accepted: core would refuse it. */
+const NONE_ACCEPTED = new Error('none accepted');
+const VERSION_MOVED = 'Bekleyen sürüm değişti. Güncel hâli yüklendi.';
 /** An action held back: what was typed could not be saved first. */
 const UNSAVED = new Error('unsaved');
 /** A narrowing that changes nothing. */
 const NOTHING_TO_RESTRICT = new Error('nothing');
 /** "Görseli kaldır" without an image chosen. */
 const IMAGE_MISSING = new Error('image');
+/** An approval that does not answer the version's e-mail request. */
+const EMAIL_UNDECIDED = new Error('email');
+/** A version passed on before its e-mail has an audience, counted; the reason is its message. */
+class EmailNotReady extends Error {}
+/** A submission whose e-mail request core did not take. */
+const EMAIL_REFUSED = new Error('email refused');
 
 /** core's answers that mean the record is not where the page saw it: open it anew. */
 const MOVED_ON = new Set([
@@ -174,25 +236,68 @@ export function submitted(answer: NewsView, before: NewsView | null): string {
   return answer.pending?.state === 'leader_review' ? 'Lidere sunuldu' : 'Onaya sunuldu';
 }
 
+/** What the approval would do with each site, as core said it last. */
+type SitesNow = { outcomes: NewsSurfaceOutcome[]; requests: NewsSurfaceRequest[] };
+type ApprovalSites = {
+  /** Whether core knows of the Teams' sites at all: an older one is not asked again. */
+  known: boolean;
+  now: SitesNow;
+  /**
+   * Asks core again and shows it in the question; a failed read leaves what was there. Whether
+   * another version waits now, or none: the question is about the one before.
+   */
+  read: () => Promise<boolean>;
+  shown: (now: SitesNow) => void;
+};
+
+function sitesOf(version: NewsVersion): SitesNow {
+  return { outcomes: saidOutcomes(version), requests: version.surfaceRequests ?? [] };
+}
+
 /**
  * YK's terms in the approval: the surfaces asked for (narrowed, never widened), the time and the
- * featuring; what changed goes with the approval, what did not stays as written.
+ * featuring; what changed goes with the approval, what did not stays as written. A Team's site
+ * says what core would do with it, read again as the question opens.
  */
 function ApprovalFields({
   asked,
+  sites,
   surfaceName,
   featuring,
   newsId,
   onChange,
 }: {
   asked: ApprovalTerms;
+  sites: ApprovalSites;
   surfaceName: (key: string) => string;
   featuring: boolean;
   /** The record decided: its own featuring is not counted against the limit. */
   newsId: string;
   onChange: (terms: ApprovalTerms) => void;
 }) {
+  const ids = useId();
   const [terms, setTerms] = useState<ApprovalTerms>(asked);
+  const [{ outcomes, requests }, setSites] = useState(sites.now);
+  useEffect(() => {
+    sites.shown = setSites;
+    if (sites.known) void sites.read();
+    return () => {
+      sites.shown = () => undefined;
+    };
+  }, [sites]);
+  const standings = new Map(
+    outcomes.map((row) => [
+      row.surface,
+      {
+        leaves: row.drops,
+        text: outcomeText(
+          row,
+          requests.find((request) => request.surface === row.surface),
+        ),
+      },
+    ]),
+  );
+  const noneLeft = noneAccepted(terms.surfaces, outcomes);
   const set = (change: Partial<ApprovalTerms>) => {
     const next = { ...terms, ...change };
     setTerms(next);
@@ -204,21 +309,41 @@ function ApprovalFields({
     <div className="space-y-3">
       <fieldset className="space-y-1.5">
         <legend className="text-muted-foreground mb-1 text-[13px]/5 font-medium">Yayın yeri</legend>
-        {asked.surfaces.map((key) => (
-          <label key={key} className="text-secondary-foreground flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={terms.surfaces.includes(key)}
-              onCheckedChange={(checked) =>
-                set({
-                  surfaces: checked
-                    ? asked.surfaces.filter((k) => k === key || terms.surfaces.includes(k))
-                    : terms.surfaces.filter((k) => k !== key),
-                })
-              }
-            />
-            {nameOf(key)}
-          </label>
-        ))}
+        {asked.surfaces.map((key) => {
+          const standing = standings.get(key);
+          const text = standing?.text;
+          return (
+            <div key={key}>
+              <label className="text-secondary-foreground flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={terms.surfaces.includes(key)}
+                  aria-describedby={text ? `${ids}-${key}` : undefined}
+                  onCheckedChange={(checked) =>
+                    set({
+                      surfaces: checked
+                        ? asked.surfaces.filter((k) => k === key || terms.surfaces.includes(k))
+                        : terms.surfaces.filter((k) => k !== key),
+                    })
+                  }
+                />
+                {nameOf(key)}
+              </label>
+              {text ? (
+                <p
+                  id={`${ids}-${key}`}
+                  className={`pl-6 break-words ${standing?.leaves ? 'text-warning' : 'text-subtle-foreground'} ${TEXT_SECONDARY}`}
+                >
+                  {text}
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
+        {noneLeft ? (
+          <p className={`text-warning ${TEXT_SECONDARY}`}>
+            Seçili yerlerin hiçbirinde yayımlanmaz; bu hâliyle onaylanamaz.
+          </p>
+        ) : null}
       </fieldset>
       <DatePicker
         label="Yayın zamanı"
@@ -244,30 +369,6 @@ function ApprovalFields({
         </>
       ) : null}
     </div>
-  );
-}
-
-/** A note the decision asks for, kept in a ref by the question that shows it. */
-function NoteField({
-  label,
-  onChange,
-  required,
-}: {
-  label: string;
-  onChange: (value: string) => void;
-  required?: boolean;
-}) {
-  const id = useId();
-  return (
-    <label htmlFor={id} className="block space-y-1">
-      <FieldLabel>{required ? label : `${label} (isteğe bağlı)`}</FieldLabel>
-      <TextArea
-        id={id}
-        rows={3}
-        maxLength={NEWS_LIMITS.changeNote}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
   );
 }
 
@@ -410,6 +511,10 @@ export function NewsEditor({
   onCreated,
   onChanged,
   onReload,
+  onRefreshSends,
+  onSiteAnswer,
+  onRefreshSites,
+  onFlash,
 }: {
   kind: NewsKind;
   /** The record as core answered it; null for a new one. */
@@ -417,16 +522,30 @@ export function NewsEditor({
   news: NewsCapabilities;
   userId?: string;
   /** A line from the previous round, such as a decision that came too late. */
-  flash?: string | null;
+  flash?: Flash | null;
   onCreated: (view: NewsView) => void;
   onChanged: (view: NewsView) => void;
   /** Reads the record again and opens the editor anew, with a line to show. */
   onReload: (flash?: string) => void;
+  /** Reads where the News's e-mails stand, and nothing else: what is being typed stays. */
+  onRefreshSends: () => Promise<void>;
+  /** Shows a site's answer just given. */
+  onSiteAnswer: (answer: NewsSiteRequest) => void;
+  /**
+   * Reads what the sites answered, and nothing else: what is being typed stays. `moved`: another
+   * version waits, or none; `take` shows that one's sites as well, or opens the editor anew where
+   * `reopen` says the record just read holds all that is typed.
+   */
+  onRefreshSites: (options?: {
+    take?: boolean;
+    reopen?: (read: NewsView) => boolean;
+  }) => Promise<{ moved: boolean; pending: NewsVersion | null } | null>;
+  onFlash: (flash: string | null) => void;
 }) {
   const notify = useNotify();
   const ids = useId();
   const [confirm, confirmDialog] = useConfirm();
-  const [form, setForm] = useState<NewsForm>(() => initialForm(view));
+  const [form, setForm] = useState<EditorForm>(() => initialForm(view, kind));
   const [tagsText, setTagsText] = useState(form.tags.join(', '));
   // A new record is the club's for YK and ADMIN (news:manage), else the first Team written for
   const [ownerTeamId, setOwnerTeamId] = useState<string>(() =>
@@ -437,8 +556,10 @@ export function NewsEditor({
   const [warnings, setWarnings] = useState<NewsWarning[]>([]);
   const [stopped, setStopped] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
+  const [instagram, setInstagram] = useState(false);
   const [preview, setPreview] = useState<{
     which: 'latest' | 'pending';
     data: NewsPreviewData | null;
@@ -448,8 +569,8 @@ export function NewsEditor({
   const options = useNewsOptions(news);
   const register = useSurfaceRegister();
   const surfaceName = useMemo(
-    () => surfaceNamer(news.surfaces, register),
-    [news.surfaces, register],
+    () => surfaceNamer(news.surfaces, news.requestableSurfaces, news.sites, register),
+    [news.surfaces, news.requestableSurfaces, news.sites, register],
   );
   // "Görseli kaldır" (YK, ADMIN): every image the record's versions name
   const removable = useMemo(() => (view?.can?.removeMedia ? removableImages(view) : []), [view]);
@@ -461,7 +582,26 @@ export function NewsEditor({
   formRef.current = form;
   const ownerRef = useRef(ownerTeamId);
   ownerRef.current = ownerTeamId;
-  const savedRef = useRef<NewsPayload>(payloadFromForm(form, { featured }));
+  const ownerBasis = news.writableTeams.find(
+    (team) => team.id === (view?.ownerTeamId ?? ownerTeamId),
+  )?.basis;
+  const toLeader = ownerBasis === 'member' && !news.canManage;
+  const mails = emailOn(news);
+  const emailRole: EmailRole =
+    news.canManage || news.canApprove ? 'yk' : ownerBasis === 'member' ? 'member' : 'leader';
+  const payloadOf = useCallback(
+    (from: EditorForm): NewsPayload => {
+      const base = payloadFromForm(from, { featured });
+      // One without an audience is not written: what core holds stays until one is chosen
+      if (!mails || !emailWritable(from.email, emailRole)) return base;
+      return { ...base, email: emailPayload(from.email) };
+    },
+    [featured, mails, emailRole],
+  );
+  // As core holds it, a member's e-mail request without an audience included
+  const savedRef = useRef<NewsPayload>({ ...payloadOf(form), email: emailPayload(form.email) });
+  // The e-mail request core refused, as it was sent: not sent again until it changes
+  const refusedEmail = useRef<string | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
 
   const can = view?.can ?? {};
@@ -470,25 +610,61 @@ export function NewsEditor({
   const decides = Boolean(view?.pending && (can.decide || can.forward));
   const editable = (view ? can.write === true : true) && !decides;
   const published = Boolean(view?.live);
-  const payload = useMemo(() => payloadFromForm(form, { featured }), [form, featured]);
+  const payload = useMemo(() => payloadOf(form), [form, payloadOf]);
+  // Changed, but without an audience: core takes no such request, so it is not saved yet. A
+  // member's, opened by their Leader and left as it was, is not a change
+  const emailHeld =
+    mails &&
+    !emailWritable(form.email, emailRole) &&
+    JSON.stringify(emailPayload(form.email)) !== JSON.stringify(savedRef.current.email ?? null);
   const unsaved =
     editable &&
     !stopped &&
-    (Object.keys(newsMergePatch(savedRef.current, payload)).length > 0 || saveState === 'saving');
+    (Object.keys(newsMergePatch(savedRef.current, payload)).length > 0 ||
+      emailHeld ||
+      saveState === 'saving');
   const leaving = useUnsavedChanges(unsaved && Boolean(payload.title));
 
-  /** Saves what changed; whether nothing is left unsaved. */
+  /** Whether the e-mail request on the form is the one core refused. */
+  const emailRefused = useCallback(
+    () =>
+      refusedEmail.current !== null &&
+      refusedEmail.current === JSON.stringify(payloadOf(formRef.current).email),
+    [payloadOf],
+  );
+
+  /** Saves what changed; whether nothing is left unsaved (but an e-mail request core refused). */
   const saveNow = useCallback(async (): Promise<boolean> => {
-    const next = payloadFromForm(formRef.current, { featured });
+    const typed = payloadOf(formRef.current);
+    let next = emailRefused() ? withoutEmail(typed) : typed;
+    /** Sends the draft; when core refuses its e-mail request, the rest goes without it. */
+    const send = async (write: (part: NewsPayload) => Promise<NewsView>) => {
+      try {
+        return await write(next);
+      } catch (err) {
+        if (!next.email || !isEmailRefusal(err)) throw err;
+        refusedEmail.current = JSON.stringify(next.email);
+        setEmailError(newsProblemMessage(err, 'E-posta isteği kaydedilemedi'));
+        next = withoutEmail(next);
+        return idRef.current && !Object.keys(newsMergePatch(savedRef.current, next)).length
+          ? null
+          : write(next);
+      }
+    };
     if (!next.title)
       return !idRef.current ? false : !Object.keys(newsMergePatch(savedRef.current, next)).length;
     if (!idRef.current) {
       setSaveState('saving');
       setSaveError(null);
       try {
-        const created = await newsApi.create(
-          createBody(next, kind, ownerRef.current || null) as Parameters<typeof newsApi.create>[0],
+        const created = await send((part) =>
+          newsApi.create(
+            createBody(part, kind, ownerRef.current || null) as Parameters<
+              typeof newsApi.create
+            >[0],
+          ),
         );
+        if (!created) return false;
         idRef.current = created.id;
         revisionRef.current = created.revision;
         // What was left out is core's default now: the surfaces, a duyuru's end
@@ -514,16 +690,19 @@ export function NewsEditor({
         return false;
       }
     }
-    const patch = newsMergePatch(savedRef.current, next);
-    if (!Object.keys(patch).length) return true;
+    if (!Object.keys(newsMergePatch(savedRef.current, next)).length) return true;
     setSaveState('saving');
     setSaveError(null);
     try {
-      const answer = await newsApi.patchDraft(idRef.current, revisionRef.current, patch);
-      revisionRef.current = answer.revision;
-      savedRef.current = next;
-      setWarnings(answer.warnings ?? []);
+      const id = idRef.current;
+      const answer = await send((part) =>
+        newsApi.patchDraft(id, revisionRef.current, newsMergePatch(savedRef.current, part)),
+      );
       setSaveState('saved');
+      if (!answer) return true;
+      revisionRef.current = answer.revision;
+      savedRef.current = { ...savedRef.current, ...next };
+      setWarnings(answer.warnings ?? []);
       onChanged(answer);
       return true;
     } catch (err) {
@@ -533,7 +712,7 @@ export function NewsEditor({
       if (isStaleNews(err)) setStopped(message);
       return false;
     }
-  }, [featured, kind, onChanged, onCreated]);
+  }, [payloadOf, emailRefused, kind, onChanged, onCreated]);
 
   /** Saves now, after any save on its way: one at a time, each with the revision before it. */
   const persist = useCallback((): Promise<boolean> => {
@@ -576,9 +755,59 @@ export function NewsEditor({
     return () => window.clearTimeout(timer);
   }, [payload, ownerTeamId, editable, stopped, acting, persist]);
 
+  /** Whether all that is typed now is in core's draft, the e-mail request included. */
+  function typedSaved(): boolean {
+    const { email } = formRef.current;
+    const typed = payloadOf(formRef.current);
+    if (Object.keys(newsMergePatch(savedRef.current, typed)).length) return false;
+    const held =
+      mails &&
+      !emailWritable(email, emailRole) &&
+      JSON.stringify(emailPayload(email)) !== JSON.stringify(savedRef.current.email ?? null);
+    return !held && !emailRefused();
+  }
+
+  /**
+   * Shows what the sites say now. The editor opens anew only when another version waits, with what
+   * was typed saved first; what cannot be saved, or was typed while the record was read, stays on
+   * the page, beside the new answers.
+   */
+  async function sitesChanged(message?: string) {
+    onFlash(message ?? null);
+    let moved = false;
+    try {
+      const read = await onRefreshSites();
+      if (!read?.moved) return;
+      moved = true;
+      const saved = !editable || (await persist());
+      await onRefreshSites({
+        take: true,
+        reopen: (now) =>
+          !editable || (saved && now.revision >= revisionRef.current && typedSaved()),
+      });
+      if (!message) onFlash(VERSION_MOVED);
+    } catch {
+      // An answer that went through is shown already; one that did not says the page is old
+      if (message) onFlash('Yanıt kaydedilmedi, sitelerin güncel hâli de okunamadı.');
+      else if (moved) onFlash('Bekleyen sürüm değişti, güncel hâli okunamadı.');
+    }
+  }
+
   function update(change: Partial<NewsForm>) {
     setForm((current) => ({ ...current, ...change }));
     setActionError(null);
+  }
+
+  function updateEmail(change: Partial<NewsEmailForm>) {
+    setForm((current) => ({ ...current, email: { ...current.email, ...change } }));
+    setActionError(null);
+    setEmailError(null);
+  }
+
+  /** Saves what was typed before a test mail; the record's id, or null when it is not all saved. */
+  async function savedForTest(): Promise<string | null> {
+    const saved = await persist();
+    return saved && !emailRefused() ? idRef.current : null;
   }
 
   /** Runs a transition after the last change is saved; the editor opens anew on success. */
@@ -586,6 +815,8 @@ export function NewsEditor({
     run: (id: string, revision: number) => Promise<NewsView>,
     done: (answer: NewsView) => string,
     fallback: string,
+    /** Takes over a refusal it has its own answer to. */
+    refused?: (err: unknown) => boolean,
   ) {
     setActionError(null);
     setActing(true);
@@ -603,29 +834,32 @@ export function NewsEditor({
         onReload(newsProblemMessage(err, fallback));
         return;
       }
+      if (refused?.(err)) return;
       setActionError(
-        err instanceof Error && err.message === 'unsaved'
-          ? idRef.current
-            ? 'Son değişiklik kaydedilemedi; düzeltip yeniden dene.'
-            : 'Önce başlık yaz; taslak kaydedilsin.'
-          : newsProblemMessage(err, fallback),
+        err === EMAIL_REFUSED
+          ? 'E-posta isteği kaydedilemedi; düzelt ya da kaldır.'
+          : err instanceof Error && err.message === 'unsaved'
+            ? idRef.current
+              ? 'Son değişiklik kaydedilemedi; düzeltip yeniden dene.'
+              : 'Önce başlık yaz; taslak kaydedilsin.'
+            : newsProblemMessage(err, fallback),
       );
     } finally {
       setActing(false);
     }
   }
 
-  const ownerBasis = news.writableTeams.find(
-    (team) => team.id === (view?.ownerTeamId ?? ownerTeamId),
-  )?.basis;
-  const toLeader = ownerBasis === 'member' && !news.canManage;
   const submitLabel = toLeader ? 'Lidere sun' : 'Onaya sun';
   // A record with no draft (a published one, or one taken off the sites) sends nothing until
   // something is changed: the button waits, and says why where it can be read on a phone too
   const submitWaits = Boolean(
     view && !view.draft && !view.pending && view.live && !can.submit && !unsaved && !stopped,
   );
-  const blockers = submitBlockers(form, { kind, published });
+  const blockers = [
+    ...submitBlockers(form, { kind, published }),
+    ...(mails ? emailBlockers(form.email, emailRole) : []),
+    ...(emailError && form.email.requested ? [emailError] : []),
+  ];
 
   function submit() {
     if (stopped) return;
@@ -634,10 +868,43 @@ export function NewsEditor({
       return;
     }
     void transition(
-      (id, revision) => newsApi.submit(id, revision),
+      async (id, revision) => {
+        if (emailRefused()) throw EMAIL_REFUSED;
+        return newsApi.submit(id, revision);
+      },
       (answer) => submitted(answer, view),
       'Gönderilemedi',
+      (err) => {
+        const off = err instanceof ProblemError && err.code === 'news_email_off';
+        if (off) askWithoutEmail();
+        return off;
+      },
     );
+  }
+
+  /** News e-mails were turned off after the draft asked for one: core sends it on only without. */
+  function askWithoutEmail() {
+    confirm({
+      title: 'E-postasız gönderilsin mi?',
+      description: 'E-posta gönderimi kapalı. Taslağın e-posta isteği kaldırılır.',
+      actionLabel: submitLabel,
+      destructive: false,
+      onConfirm: async () => {
+        const answer = await quietly(async () => {
+          const id = idRef.current;
+          if (!id) throw UNSAVED;
+          const saved = await newsApi.patchDraft(id, revisionRef.current, { email: null });
+          revisionRef.current = saved.revision;
+          savedRef.current = { ...savedRef.current, email: null };
+          updateEmail({ requested: false });
+          return newsApi.submit(id, saved.revision);
+        });
+        leaving.allowLeave();
+        notify.success(submitted(answer, view));
+        onReload();
+      },
+      failure: (err) => newsProblemMessage(err, 'Gönderilemedi'),
+    });
   }
 
   /** A decision on the version waiting: a note asked for (required to return or reject). */
@@ -652,6 +919,22 @@ export function NewsEditor({
     const self = isOwn(pending, userId);
     const asked = approvalTermsOf(pending);
     const terms: ApprovalTerms = { ...asked, surfaces: [...asked.surfaces] };
+    const email = mails ? versionEmail(pending) : null;
+    const answer: { mail: boolean | null } = { mail: null };
+    const sites: ApprovalSites = {
+      known: Boolean(news.sites || pending.surfaceOutcomes || pending.surfaceRequests?.length),
+      now: sitesOf(pending),
+      shown: () => undefined,
+      read: async () => {
+        const read = await onRefreshSites().catch(() => null);
+        if (!read) return false;
+        if (read.moved || read.pending?.id !== pending.id) return true;
+        sites.now = sitesOf(read.pending);
+        sites.shown(sites.now);
+        return false;
+      },
+    };
+    const passed: { email: ForwardEmail } = { email: { problem: FORWARD_COUNT_MISSING } };
     const questions = {
       approve: {
         title: `"${title}" onaylansın mı?`,
@@ -690,10 +973,33 @@ export function NewsEditor({
           {action === 'approve' ? (
             <ApprovalFields
               asked={asked}
+              sites={sites}
               surfaceName={surfaceName}
               featuring={news.canApprove}
               newsId={view.id}
               onChange={(next) => Object.assign(terms, next)}
+            />
+          ) : null}
+          {email && action === 'approve' ? (
+            <NewsEmailDecision
+              email={email}
+              version={pending}
+              newsId={view.id}
+              kind={kind}
+              news={news}
+              names={view.emailTeams}
+              onChange={(mail) => (answer.mail = mail)}
+            />
+          ) : null}
+          {email && action === 'forward' ? (
+            <NewsEmailForward
+              email={email}
+              version={pending}
+              newsId={view.id}
+              kind={kind}
+              news={news}
+              names={view.emailTeams}
+              onChange={(next) => (passed.email = next)}
             />
           ) : null}
           <NoteField
@@ -711,16 +1017,40 @@ export function NewsEditor({
         const text = note.value.trim();
         if (questions.required && !text) throw NOTE_MISSING;
         if (action === 'approve' && !terms.surfaces.length) throw SURFACE_MISSING;
+        if (action === 'approve' && noneAccepted(terms.surfaces, sites.now.outcomes)) {
+          // One may have accepted since: asked once more before it is refused here
+          if (await sites.read()) {
+            onReload(VERSION_MOVED);
+            return;
+          }
+          if (noneAccepted(terms.surfaces, sites.now.outcomes)) throw NONE_ACCEPTED;
+        }
+        if (action === 'approve' && email && answer.mail === null) throw EMAIL_UNDECIDED;
+        if (action === 'forward' && email && passed.email.problem)
+          throw new EmailNotReady(passed.email.problem);
+        let done = questions.done;
+        // Kept on the page: a toast is gone before the sites left out are read
+        let left: string | undefined;
         try {
           await quietly(async () => {
             if (action === 'approve') {
-              await newsApi.approve(view.id, {
+              const approved = await newsApi.approve(view.id, {
                 versionId: pending.id,
                 ...approvalBody(asked, terms),
+                ...(email ? { email: { approved: answer.mail === true } } : {}),
                 ...(text ? { note: text } : {}),
               });
+              if (approved.warnings?.some((warning) => warning.code === 'news_email_off'))
+                done = 'Onaylandı; e-posta gönderimi kapalı olduğu için e-posta gitmeyecek';
+              const dropped = approved.warnings?.find(
+                (warning) => warning.code === 'news_surfaces_dropped',
+              );
+              if (dropped) left = droppedSitesText(dropped, terms.surfaces, surfaceName);
             } else if (action === 'forward') {
-              await newsApi.forward(view.id, pending.id, text || undefined);
+              const { audience } = passed.email;
+              if (audience) {
+                await newsApi.forward(view.id, pending.id, text || undefined, audience);
+              } else await newsApi.forward(view.id, pending.id, text || undefined);
             } else if (leader) {
               await (action === 'return' ? newsApi.leaderReturn : newsApi.leaderReject)(
                 view.id,
@@ -740,18 +1070,32 @@ export function NewsEditor({
             onReload(newsProblemMessage(err, 'Karar kaydedilemedi'));
             return;
           }
+          if (
+            err instanceof ProblemError &&
+            err.code === 'news_surface_not_accepted' &&
+            (await sites.read())
+          ) {
+            onReload(VERSION_MOVED);
+            return;
+          }
           throw err;
         }
         leaving.allowLeave();
-        notify.success(questions.done);
-        onReload();
+        notify.success(done);
+        onReload(left);
       },
       failure: (err) =>
         err === NOTE_MISSING
           ? 'Gerekçe yaz.'
           : err === SURFACE_MISSING
             ? 'En az bir yayın yeri bırak.'
-            : newsProblemMessage(err, 'Karar kaydedilemedi'),
+            : err === NONE_ACCEPTED
+              ? NONE_ACCEPTED_TEXT
+              : err === EMAIL_UNDECIDED
+                ? 'E-posta için karar ver: e-postayla ya da postasız yayınla.'
+                : err instanceof EmailNotReady
+                  ? err.message
+                  : newsProblemMessage(err, 'Karar kaydedilemedi'),
     });
   }
 
@@ -759,7 +1103,11 @@ export function NewsEditor({
     if (!view) return;
     confirm({
       title: 'Gönderim geri çekilsin mi?',
-      description: 'Sürüm taslağa döner; yeniden gönderebilirsin.',
+      description: `Sürüm taslağa döner; yeniden gönderebilirsin.${
+        view.pending?.state === 'approved' && view.pending.approvedEmail
+          ? ' E-postası da gitmez.'
+          : ''
+      }`,
       actionLabel: 'Geri çek',
       destructive: false,
       onConfirm: async () => {
@@ -778,7 +1126,12 @@ export function NewsEditor({
     const note = { value: '' };
     confirm({
       title: `"${view.live?.title ?? KIND_LABEL[kind]}" yayından kaldırılsın mı?`,
-      description: 'Sitelerden ve uygulamadan kalkar. Yeniden yayımlamak onaydan geçer.',
+      description: [
+        'Sitelerden ve uygulamadan kalkar. Yeniden yayımlamak onaydan geçer.',
+        takenOffText(view.emailSends),
+      ]
+        .filter(Boolean)
+        .join(' '),
       content: <NoteField label="Not" onChange={(value) => (note.value = value)} />,
       actionLabel: 'Yayından kaldır',
       onConfirm: async () => {
@@ -821,8 +1174,9 @@ export function NewsEditor({
     const chosen: RestrictTerms = { ...current, surfaces: [...current.surfaces] };
     confirm({
       title: `"${live.title || KIND_LABEL[kind]}" kısıtlansın mı?`,
-      description:
-        'Görünürlüğü yalnız azaltan değişiklik onay beklemeden yayına girer ve kayda düşer.',
+      description: `Görünürlüğü yalnız azaltan değişiklik onay beklemeden yayına girer ve kayda düşer.${
+        view.emailSends?.some(isYetToGo) ? ' Bekleyen e-posta yine gider.' : ''
+      }`,
       content: (
         <div className="space-y-3">
           <RestrictFields
@@ -856,6 +1210,47 @@ export function NewsEditor({
             : err === UNSAVED
               ? UNSAVED_TEXT
               : newsProblemMessage(err, 'Kısıtlanamadı'),
+    });
+  }
+
+  /** "E-postayı geri çek": the mail that has not gone; the News stays as it is. */
+  function askWithdrawEmail() {
+    if (!view) return;
+    confirm({
+      title: 'E-posta geri çekilsin mi?',
+      description: `Haber yayında kalır, bekleyen e-posta gitmez.${
+        view.pending?.state === 'approved'
+          ? " Zamanlanmış onay düşer; sürümü Geçmiş'ten geri alıp yeniden göndermen gerekir."
+          : ''
+      }`,
+      actionLabel: 'E-postayı geri çek',
+      onConfirm: async () => {
+        try {
+          await quietly(() => newsApi.restrict(view.id, { withdrawEmail: true }), {
+            save: editable,
+          });
+        } catch (err) {
+          const code = err instanceof ProblemError ? err.code : undefined;
+          // It went meanwhile, or nothing waits any more: the page shows an older state
+          const late =
+            code === 'news_email_already_sent'
+              ? 'E-posta gitmiş; geri çekilemez.'
+              : code === 'news_no_change'
+                ? 'Geri çekilecek e-posta kalmamış.'
+                : err !== UNSAVED && movedOn(err)
+                  ? newsProblemMessage(err, 'E-posta geri çekilemedi')
+                  : null;
+          if (!late) throw err;
+          leaving.allowLeave();
+          onReload(late);
+          return;
+        }
+        leaving.allowLeave();
+        notify.success('E-posta geri çekildi');
+        onReload();
+      },
+      failure: (err) =>
+        err === UNSAVED ? UNSAVED_TEXT : newsProblemMessage(err, 'E-posta geri çekilemedi'),
     });
   }
 
@@ -910,7 +1305,12 @@ export function NewsEditor({
       title: restore ? `"${title}" arşivden çıkarılsın mı?` : `"${title}" arşivlensin mi?`,
       description: restore
         ? 'Kayıt yayına dönmez; yeniden yayımlamak için gönderilir ve YK onaylar.'
-        : 'Bekleyen sürüm taslağa döner, zamanlanmış onay düşer, yayındaysa sitelerden kalkar.',
+        : [
+            'Bekleyen sürüm taslağa döner, zamanlanmış onay düşer, yayındaysa sitelerden kalkar.',
+            takenOffText(view.emailSends),
+          ]
+            .filter(Boolean)
+            .join(' '),
       content: <NoteField label="Not" onChange={(value) => (note.value = value)} />,
       actionLabel: restore ? 'Arşivden çıkar' : 'Arşivle',
       destructive: !restore,
@@ -986,11 +1386,12 @@ export function NewsEditor({
   const leaderDecision = Boolean(can.forward && pending?.state === 'leader_review');
   const missingAlt = galleryWithoutAlt(form);
   const selectedSurfaces = form.surfaces;
+  const listedSurfaces = surfaceOptions(news);
   const surfaceChoices = [
-    ...news.surfaces,
+    ...listedSurfaces,
     ...selectedSurfaces
-      .filter((key) => !news.surfaces.some((surface) => surface.key === key))
-      .map((key) => ({ key, name: key })),
+      .filter((key) => !listedSurfaces.some((surface) => surface.key === key))
+      .map((key) => ({ key, name: surfaceName(key) })),
   ];
   // The Teams a new record is written for: those the person writes for; YK and ADMIN
   // (news:manage) every Team besides (core's createAccess)
@@ -1012,10 +1413,21 @@ export function NewsEditor({
       .map((id) => ({ value: id, label: 'Başka ekip' })),
   ];
   const lastDecided = view?.lastDecided;
+  const teamName = teamNamer(options.teams, view?.emailTeams);
+  const pendingMail = mails ? versionEmail(pending) : null;
+  const mailRequest = pendingMail ? (
+    <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
+      {pending?.approval ? 'Onaylanan e-posta' : 'E-posta istiyor'}:{' '}
+      {[
+        audienceText(pendingMail.audience, teamName),
+        formatText(pendingMail.format, news.email?.summary ? undefined : 'full'),
+      ].join(' · ')}
+    </p>
+  ) : null;
 
   const notices = (
     <>
-      {flash ? <Notice tone="warning" title={flash} /> : null}
+      {flash ? <FlashNotice flash={flash} /> : null}
       {stopped ? (
         <Notice
           tone="danger"
@@ -1058,6 +1470,7 @@ export function NewsEditor({
       {view?.draft && pending && editable ? (
         <Notice tone="info" title="Onaydaki sürüm duruyor">
           <p className={TEXT_SECONDARY}>Bu taslağı gönderirsen onun yerine geçer.</p>
+          {mailRequest}
         </Notice>
       ) : null}
     </>
@@ -1084,6 +1497,7 @@ export function NewsEditor({
               Değişiklik notu: {pending.changeNote}
             </p>
           ) : null}
+          {mailRequest}
           {!leaderDecision && isOwn(pending, userId) ? (
             <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
               Kendi onayın olarak kaydedilecek.
@@ -1167,6 +1581,7 @@ export function NewsEditor({
   const archives = Boolean(can.archive && view?.publication !== 'archived' && !view?.trashedAt);
   const unarchives = Boolean(can.unarchive && view?.publication === 'archived');
   const removesImage = removable.length > 0;
+  const sharesLive = Boolean(onSurfaces && view?.live);
   const commands =
     view &&
     (can.withdraw ||
@@ -1175,8 +1590,16 @@ export function NewsEditor({
       archives ||
       unarchives ||
       removesImage ||
+      sharesLive ||
       can.trash) ? (
       <CommandBar label={`${KIND_LABEL[kind]} komutları`}>
+        {sharesLive ? (
+          <Command
+            icon={ImageDown}
+            label="Instagram için hazırla"
+            onClick={() => setInstagram(true)}
+          />
+        ) : null}
         {can.withdraw ? <Command icon={Undo2} label="Geri çek" onClick={askWithdraw} /> : null}
         {restricts ? <Command icon={ListFilter} label="Kısıtla" onClick={askRestrict} /> : null}
         {unpublishes ? (
@@ -1195,6 +1618,11 @@ export function NewsEditor({
       </CommandBar>
     ) : null;
 
+  const instagramDrawer =
+    view && sharesLive ? (
+      <NewsInstagramDrawer newsId={view.id} open={instagram} onClose={() => setInstagram(false)} />
+    ) : null;
+
   const statusRow = (
     <div className="flex flex-wrap items-center gap-2">
       {statuses.map((status) => (
@@ -1209,6 +1637,31 @@ export function NewsEditor({
       </span>
     </div>
   );
+
+  const sends = view?.emailSends?.length ? (
+    <NewsEmailSends
+      sends={view.emailSends}
+      teamName={teamName}
+      linked={news.canApprove || news.canManage || news.canReadAll}
+      stillGoing={sendsOn(view)}
+      onRefresh={onRefreshSends}
+      onWithdraw={canWithdrawEmail(view) ? askWithdrawEmail : undefined}
+    />
+  ) : null;
+
+  const siteRequests = view ? (
+    <NewsSiteRequests
+      view={view}
+      news={news}
+      surfaceName={surfaceName}
+      onAnswered={(answer) => {
+        onSiteAnswer(answer);
+        return sitesChanged();
+      }}
+      onStale={(message) => sitesChanged(message)}
+      onRefresh={() => sitesChanged()}
+    />
+  ) : null;
 
   const previewPane = preview ? (
     preview.error ? (
@@ -1229,7 +1682,9 @@ export function NewsEditor({
         {commands}
         {statusRow}
         {notices}
-        {decisionPanel}
+        {decisionPanel ?? mailRequest}
+        {siteRequests}
+        {sends}
         {previewPane ?? (
           <ReadOnlyPreview
             view={view}
@@ -1239,6 +1694,7 @@ export function NewsEditor({
           />
         )}
         {confirmDialog}
+        {instagramDrawer}
       </div>
     );
   }
@@ -1248,7 +1704,9 @@ export function NewsEditor({
       {commands}
       {statusRow}
       {notices}
-      {decisionPanel}
+      {view?.draft ? null : mailRequest}
+      {siteRequests}
+      {sends}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-4">
           {previewPane ?? (
@@ -1377,7 +1835,11 @@ export function NewsEditor({
                 <Select
                   aria-label="Ekip"
                   value={ownerTeamId}
-                  onChange={(event) => setOwnerTeamId(event.target.value)}
+                  onChange={(event) => {
+                    setOwnerTeamId(event.target.value);
+                    // Who may be mailed follows the Team written for
+                    updateEmail({ all: false, teamIds: [] });
+                  }}
                 >
                   {news.canManage ? <option value="">SKY LAB (kulüp)</option> : null}
                   {ownerChoices.map((team) => (
@@ -1392,24 +1854,35 @@ export function NewsEditor({
               <legend className="text-muted-foreground mb-1 text-[13px]/5 font-medium">
                 Yayın yeri
               </legend>
-              {surfaceChoices.map((surface) => (
-                <label
-                  key={surface.key}
-                  className="text-secondary-foreground flex items-center gap-2 text-sm"
-                >
-                  <Checkbox
-                    checked={selectedSurfaces.includes(surface.key)}
-                    onCheckedChange={(checked) =>
-                      update({
-                        surfaces: checked
-                          ? [...selectedSurfaces, surface.key]
-                          : selectedSurfaces.filter((key) => key !== surface.key),
-                      })
-                    }
-                  />
-                  {surface.name}
-                </label>
-              ))}
+              {surfaceChoices.map((surface) => {
+                const asks = asksSite(surface.key, news, view ? view.ownerTeamId : ownerTeamId);
+                return (
+                  <div key={surface.key}>
+                    <label className="text-secondary-foreground flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={selectedSurfaces.includes(surface.key)}
+                        aria-describedby={asks ? `${ids}-asks-${surface.key}` : undefined}
+                        onCheckedChange={(checked) =>
+                          update({
+                            surfaces: checked
+                              ? [...selectedSurfaces, surface.key]
+                              : selectedSurfaces.filter((key) => key !== surface.key),
+                          })
+                        }
+                      />
+                      {surface.name}
+                    </label>
+                    {asks ? (
+                      <p
+                        id={`${ids}-asks-${surface.key}`}
+                        className={`text-subtle-foreground pl-6 ${TEXT_SECONDARY}`}
+                      >
+                        Ekibin Lideri kabul ederse yayımlanır.
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
               {!view && !selectedSurfaces.length ? (
                 <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
                   Seçmezsen ekibin siteleri, ana site ve SkyApp seçilir.
@@ -1445,6 +1918,24 @@ export function NewsEditor({
               </>
             ) : null}
           </SideSection>
+          {mails ? (
+            <SideSection title="E-posta">
+              <NewsEmailFields
+                value={form.email}
+                role={emailRole}
+                held={emailHeld}
+                teams={emailTeams(news, emailRole, options.teams)}
+                named={view?.emailTeams}
+                own={versionEmail(shownVersion(view))?.audience}
+                newsId={view?.id ?? null}
+                title={payload.title}
+                summarySends={news.email?.summary === true}
+                error={emailError}
+                prepare={savedForTest}
+                onChange={updateEmail}
+              />
+            </SideSection>
+          ) : null}
           <SideSection title="Kapak">
             <NewsCoverField
               value={form.cover}
@@ -1630,6 +2121,7 @@ export function NewsEditor({
         ) : null}
       </div>
       {confirmDialog}
+      {instagramDrawer}
       {leaving.dialog}
     </div>
   );

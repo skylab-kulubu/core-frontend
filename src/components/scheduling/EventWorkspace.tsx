@@ -37,6 +37,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { certificatesApi, type CertificateEventSummary } from '@/lib/api/certificates';
 import { competitorsApi, type Competitor } from '@/lib/api/competitors';
+import { ProblemError } from '@/lib/api/core';
 import { eventDaysApi, type EventDay } from '@/lib/api/eventDays';
 import { eventsApi, type CoreEvent, type EventViewer } from '@/lib/api/events';
 import type { Person } from '@/lib/api/identity';
@@ -115,6 +116,8 @@ export type EventPermissions = Readonly<{
   /** Cancelling a ticket and taking it back: who edits the event (core), never DK. */
   canCancelTickets: boolean;
   canDesk: boolean;
+  /** `canDesk` whatever the event's status: a cancelled event's screen links can still be revoked. */
+  canDoor: boolean;
   canCertificates: boolean;
   canReadIssuedCertificates: boolean;
   canIssueCertificate: boolean;
@@ -137,6 +140,7 @@ export function eventPermissions(
     canAssign: canAssignEventTicket(groups, team),
     canCancelTickets: canCancelEventTicket(groups, team),
     canDesk: canDeskCheckIn(groups, team) || doorAccess,
+    canDoor: canDeskCheckIn(groups, team) || doorAccess,
     // Who edits the event sets its certificate rule and template there too
     canCertificates:
       canUseCertificateWorkspace(groups, roles, team) || canWriteEvent(groups, team, 'update'),
@@ -172,6 +176,7 @@ export function withTeamCapabilities(
     canAssign: team('ticket.assign', can.canAssign),
     canCancelTickets: team('event.update', can.canCancelTickets),
     canDesk: doorAccess || team('door.checkIn', can.canDesk),
+    canDoor: doorAccess || team('door.checkIn', can.canDoor),
     // The tab: any certificate decision of the team, or editing the event (its rule and template)
     canCertificates:
       team('certificate.read', can.canCertificates) ||
@@ -243,6 +248,8 @@ export type EventEditorState = {
   save: (values: EventFormState, options?: { notifyTicketHolders: boolean }) => Promise<void>;
   /** A card says whether it holds unsaved work: leaving the page asks first, Yayınla waits. */
   markDirty: (card: string, dirty: boolean) => void;
+  /** The cards that hold unsaved work, by id. */
+  dirtyCards: ReadonlySet<string>;
   /** Leaves for `href`, asking first while a card holds unsaved work. */
   leave: (href: string) => void;
 };
@@ -260,7 +267,7 @@ export type EventWorkspaceValue = EventPermissions & {
   error: string | null;
   /** The tickets could not be read: the Katılımcılar tab says so with a retry. */
   ticketsFailed: boolean;
-  /** The competitors could not be read. */
+  /** The competitors could not be read; false for a reader core lets see none (403). */
   competitorsFailed: boolean;
   /** The event's certificate figures for its overview; null until read, or when not readable. */
   certificateSummary: CertificateSummaryRead;
@@ -452,7 +459,13 @@ export function EventWorkspace({
     }));
     // Awaited once the event is read: its failure then fails the load, as before
     programRead.catch(() => undefined);
-    const competitorsRead = settled(competitorsApi.listByEvent(id));
+    // 403 says the reader has none to see, not that the read failed
+    const competitorsRead = settled(
+      competitorsApi.listByEvent(id).catch((err: unknown) => {
+        if (err instanceof ProblemError && err.status === 403) return [];
+        throw err;
+      }),
+    );
     // YK and ADMIN read every event's certificates: their figures start with the event
     const summaryFirst = privileged ? readCertificateSummary(id) : null;
     const optionsRead: OptionReads = {
@@ -776,13 +789,10 @@ export function EventWorkspace({
   async function mailApplicants(ticketIds?: string[]) {
     setMailing(true);
     try {
-      await openEventMail(
-        current.id,
-        (eventId) => eventsApi.syncMailList(eventId, ticketIds),
-        (href) => {
-          window.open(href, '_blank', 'noopener,noreferrer');
-        },
+      const unopened = await openEventMail(current.id, (eventId) =>
+        eventsApi.syncMailList(eventId, ticketIds),
       );
+      if (unopened) notify.unopenedTab("SkyNotify'da aç", unopened);
     } catch (err) {
       setError(coreProblemMessage(err, 'E-posta listesi hazırlanamadı'));
     } finally {
@@ -820,6 +830,7 @@ export function EventWorkspace({
       void load();
     },
     markDirty,
+    dirtyCards,
     leave: guard.leave,
   };
 
@@ -853,7 +864,11 @@ export function EventWorkspace({
   const pages = {
     participants: can.canTickets,
     // ADMIN, YK and DK read the competitions of every Event; who manages them, its own
-    competition: showsCompetitionTab(can.canCompetitors || privileged, competitors.length),
+    competition: showsCompetitionTab(
+      can.canCompetitors || privileged,
+      competitors.length,
+      competitorsFailed,
+    ),
     door: can.canDesk,
     // Kapı: its layout and staff for who edits the event, its scanning and QR for the door
     // Its counts (who wrote what, the entries day by day) for who reads the tickets too (DK)

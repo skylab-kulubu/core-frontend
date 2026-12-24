@@ -125,8 +125,8 @@ function useRecordSearch(
 }
 
 /**
- * The search box of the top bar: a wide box with Ctrl/⌘ K from md, a magnifier on
- * phones (`variant="icon"`). It only opens the palette; any number can be drawn.
+ * The search box of the top bar: a wide box with Ctrl/⌘ K from lg, a magnifier under
+ * it (`variant="icon"`). It only opens the palette; any number can be drawn.
  */
 export function SearchTrigger({ variant = 'box' }: { variant?: 'box' | 'icon' }) {
   const open = useOpenSearch();

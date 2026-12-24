@@ -11,6 +11,7 @@ import type {
   NewsVersion,
 } from '@/lib/api/news';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
+import type { NewsEmailPayload } from '@/lib/news-email';
 
 /** core's limits (core `news` model.go), for the counters and the lists' caps. */
 export const NEWS_LIMITS = {
@@ -261,6 +262,7 @@ export type NewsPayload = Omit<
   | 'relatedTeamIds'
   | 'tags'
   | 'surfaces'
+  | 'email'
 > & {
   bodyImages: string[];
   gallery: NewsGalleryImage[];
@@ -270,6 +272,8 @@ export type NewsPayload = Omit<
   tags: string[];
   surfaces: string[];
   featuredUntil?: string | null;
+  /** Left out while News e-mails are off, or while the request cannot be written yet. */
+  email?: NewsEmailPayload;
 };
 
 const blank = (value: string) => value.trim() || null;
@@ -350,6 +354,7 @@ export function createBody(
   if (!payload.surfaces.length) delete body.surfaces;
   if (!payload.expiresAt) delete body.expiresAt;
   if (body.featuredUntil === null) delete body.featuredUntil;
+  if (body.email === null) delete body.email;
   return body;
 }
 

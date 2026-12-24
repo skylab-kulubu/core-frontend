@@ -34,6 +34,8 @@ type DatePickerProps = {
    */
   label?: string;
   'aria-label'?: string;
+  /** A line of the form about the value, such as when it may be. */
+  'aria-describedby'?: string;
 };
 
 /** The calendar button beside the field: the picker's own trigger, icon only. */
@@ -63,6 +65,7 @@ export function DatePicker({
   id,
   label: visibleLabel,
   'aria-label': ariaLabel,
+  'aria-describedby': describedBy,
 }: DatePickerProps) {
   const label = ariaLabel ?? visibleLabel;
   const fallbackId = useId();
@@ -126,7 +129,7 @@ export function DatePicker({
           inputMode="numeric"
           autoComplete="off"
           aria-label={ariaLabel}
-          aria-describedby={invalid ? hintId : undefined}
+          aria-describedby={[invalid && hintId, describedBy].filter(Boolean).join(' ') || undefined}
           className="min-w-0 flex-1 tabular-nums"
         />
         {mode === 'date' ? (

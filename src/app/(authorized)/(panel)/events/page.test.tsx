@@ -42,6 +42,10 @@ jest.mock('@/lib/api/events', () => ({
 }));
 jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listByEvent: jest.fn() } }));
 jest.mock('@/lib/api/identity', () => ({ identityApi: { getUser: jest.fn() } }));
+jest.mock('@/lib/api/competitions', () => ({
+  ...jest.requireActual('@/lib/api/competitions'),
+  competitionsApi: { mineStaff: () => Promise.resolve([]) },
+}));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/dashboard', () => ({ dashboardApi: { summary: jest.fn() } }));
 
@@ -379,9 +383,20 @@ describe('Etkinlikler listesi', () => {
     await user.click(within(dialog).getByRole('checkbox'));
     await user.click(within(dialog).getByRole('button', { name: 'İptal et' }));
     expect(eventsApi.cancel).toHaveBeenCalledWith('u', { notifyTicketHolders: false });
-    expect(
-      await screen.findByRole('button', { name: 'Katılımcılara haber ver' }),
-    ).toBeInTheDocument();
+    const tell = await screen.findByRole('button', { name: 'Katılımcılara haber ver' });
+
+    // A blocked SkyNotify tab is said, with the address to open by hand
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    (eventsApi.syncMailList as jest.Mock).mockResolvedValue({ mailListId: 'l1' });
+    await user.click(tell);
+    expect(await screen.findByText('Sekme açılamadı.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: "SkyNotify'da aç" }));
+    expect(open).toHaveBeenLastCalledWith(
+      'https://notify.yildizskylab.com/mail-tasks/create?mail_list_id=l1',
+      '_blank',
+      'noopener,noreferrer',
+    );
+    open.mockRestore();
   });
 
   it('undoes a mailed cancellation with "tekrar bildir" ticked by default', async () => {

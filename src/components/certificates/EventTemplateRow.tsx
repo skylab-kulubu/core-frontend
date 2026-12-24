@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@skylab-kulubu/skylcn-ui';
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, FileBadge, FileText, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -16,6 +17,7 @@ import {
 import { ProblemError } from '@/lib/api/core';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { eventCertificateTemplateHref } from '@/lib/event-workspace';
+import { openPdf, samplePdfName } from '@/lib/open-pdf';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useNotify } from '@/lib/ui/use-notify';
 
@@ -76,7 +78,7 @@ export function useEventTemplateState(
 const CLUB_TEAMS = new Set(['', 'YK', 'DK', 'ADMIN']);
 
 /** "GECEKODU ekip şablonu", "SKY LAB varsayılanı", "Kulüp şablonu". */
-function templateKind(template: { ownerTeam: string; system: boolean }): string {
+export function templateKind(template: { ownerTeam: string; system: boolean }): string {
   if (template.system) return 'SKY LAB varsayılanı';
   if (CLUB_TEAMS.has(template.ownerTeam)) return 'Kulüp şablonu';
   return `${template.ownerTeam} ekip şablonu`;
@@ -121,12 +123,14 @@ export function draftLine(view: EventTemplateView): string | null {
     : 'Taslak · yayınlanmadı';
 }
 
-async function openEventPreview(eventId: string, onError: (message: string) => void) {
+async function openEventPreview(
+  eventId: string,
+  eventName: string,
+  onError: (message: string) => void,
+) {
   try {
     const blob = await certificatesApi.previewEvent(eventId);
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank', 'noopener,noreferrer');
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    openPdf(blob, samplePdfName('sertifika', eventName));
   } catch (cause) {
     onError(coreProblemMessage(cause, 'Önizleme üretilemedi'));
   }
@@ -158,6 +162,7 @@ export async function createEventTemplate(
  */
 export function EventTemplateRow({
   eventId,
+  eventName,
   view,
   canEdit,
   canPick,
@@ -166,6 +171,8 @@ export function EventTemplateRow({
   onPick,
 }: {
   eventId: string;
+  /** Names the sample's file. */
+  eventName: string;
   view: EventTemplateView;
   /** Who may create and edit the Event's own template: who edits the Event, or the template rule. */
   canEdit: boolean;
@@ -234,11 +241,54 @@ export function EventTemplateRow({
         <Command
           icon={Eye}
           label="Örnek PDF"
-          onClick={() => void openEventPreview(eventId, setError)}
+          onClick={() => void openEventPreview(eventId, eventName, setError)}
         />
       </CommandBar>
     </div>
   );
+}
+
+/** Published templates to choose one of; `disabled`: `line` says why it cannot be. */
+export function TemplateOptions({
+  name,
+  rows,
+  value,
+  onChange,
+}: {
+  name: string;
+  rows: ReadonlyArray<{ id: string; name: string; line: string; disabled?: boolean }>;
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return rows.map((row) => (
+    <label
+      key={row.id}
+      className={cn(
+        'border-border-subtle has-[:checked]:border-skylab-600/60 flex items-center gap-3 rounded-md border p-2',
+        row.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+      )}
+    >
+      <input
+        type="radio"
+        name={name}
+        checked={value === row.id}
+        disabled={row.disabled}
+        onChange={() => onChange(row.id)}
+        className="accent-skylab-400"
+      />
+      <span className="min-w-0">
+        <span
+          className={cn(
+            'block truncate text-sm',
+            row.disabled ? 'text-subtle-foreground' : 'text-foreground',
+          )}
+        >
+          {row.name}
+        </span>
+        <span className={`text-subtle-foreground block ${TEXT_SECONDARY}`}>{row.line}</span>
+      </span>
+    </label>
+  ));
 }
 
 /**
@@ -314,24 +364,12 @@ export function TemplateBindingDialog({
         {rows.length === 0 ? (
           <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>Yayınlanmış şablon yok.</p>
         ) : null}
-        {rows.map((row) => (
-          <label
-            key={row.id}
-            className="border-border-subtle has-[:checked]:border-skylab-600/60 flex cursor-pointer items-center gap-3 rounded-md border p-2"
-          >
-            <input
-              type="radio"
-              name="event-template"
-              checked={templateId === row.id}
-              onChange={() => setTemplateId(row.id)}
-              className="accent-skylab-400"
-            />
-            <span className="min-w-0">
-              <span className="text-foreground block truncate text-sm">{row.name}</span>
-              <span className={`text-subtle-foreground block ${TEXT_SECONDARY}`}>{row.line}</span>
-            </span>
-          </label>
-        ))}
+        <TemplateOptions
+          name="event-template"
+          rows={rows}
+          value={templateId}
+          onChange={setTemplateId}
+        />
       </fieldset>
       {error ? (
         <p role="alert" className="text-destructive text-sm">

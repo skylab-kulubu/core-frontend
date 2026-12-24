@@ -30,6 +30,16 @@ export function clearCoreReads(): void {
 }
 
 /**
+ * Drops the kept answers of one thing: of `path` itself and of what is under it. For a "Yenile" of
+ * its page; the other pages keep theirs.
+ */
+export function dropCoreReads(path: string): void {
+  for (const key of kept.keys()) {
+    if (key === path || key.startsWith(`${path}/`) || key.startsWith(`${path}?`)) kept.delete(key);
+  }
+}
+
+/**
  * The answer for `key`: the running or recent read's, else a new `read()`. Only a 2xx answer is
  * kept; a failed read is tried again by the next caller.
  */

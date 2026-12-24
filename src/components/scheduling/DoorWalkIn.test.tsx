@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { ProblemError } from '@/lib/api/core';
+import { problemFromResponse, ProblemError } from '@/lib/api/core';
 import { DoorDesk } from '@/components/scheduling/DoorDesk';
 import { DoorWalkIn, phoneShapeOk } from '@/components/scheduling/DoorWalkIn';
 import { eventDaysApi } from '@/lib/api/eventDays';
@@ -292,6 +292,17 @@ describe('DoorWalkIn', () => {
       'bg-destructive/15',
     ],
     [new ProblemError(404, 'Not Found'), 'Etkinlik bulunamadı.', 'bg-destructive/15'],
+    // The same two from a core that codes every refusal
+    [
+      problemFromResponse(403, '{"title":"Forbidden","code":"forbidden"}'),
+      'Bu etkinlikte kapıda kayıt yetkin yok.',
+      'bg-destructive/15',
+    ],
+    [
+      problemFromResponse(404, '{"title":"Not Found","code":"not_found"}'),
+      'Etkinlik bulunamadı.',
+      'bg-destructive/15',
+    ],
   ])('says core’s refusal %#, keeping the form', async (err, text, tone) => {
     (ticketsApi.walkIn as jest.Mock).mockRejectedValue(err);
     const user = userEvent.setup();
@@ -528,6 +539,7 @@ describe('DoorDesk’s Kapıda kayıt', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    window.history.replaceState(null, '', '/events/e1/door');
     (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([door]);
     (eventDaysApi.listByEvent as jest.Mock).mockResolvedValue([
       { id: 'd1', eventId: 'e1', name: 'Gün' },

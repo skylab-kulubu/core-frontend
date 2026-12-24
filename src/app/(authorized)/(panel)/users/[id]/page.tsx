@@ -9,6 +9,7 @@ import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { useAccountCommands } from '@/components/identity/AccountCommands';
 import { AccountHistory, AccountSecurity } from '@/components/identity/AccountSecurity';
+import { PersonAccessHistory } from '@/components/identity/PersonAccessHistory';
 import { PersonTickets } from '@/components/identity/PersonTickets';
 import { CardSection, UserCardView } from '@/components/identity/UserCardView';
 import { useMemberAdd } from '@/components/identity/use-member-add';
@@ -50,6 +51,9 @@ export default function UserDetailPage() {
   // The person's Tickets: whoever reads Tickets in some team scope (ADMIN, YK, DK, a Leader);
   // core answers only the Events the reader may read
   const canReadTickets = useAnyTeamCan()('ticket.read');
+  // Only on core's word: no group stands in for its audit role
+  const canReadAudit = useAppCan(false)('audit.read');
+  const [cardVersion, setCardVersion] = useState(0);
   const [card, setCard] = useState<UserCard | null>(null);
   const [account, setAccount] = useState<UserAccount | null>(null);
   const [accountError, setAccountError] = useState<string | null>(null);
@@ -80,6 +84,7 @@ export default function UserDetailPage() {
   async function load() {
     try {
       setCard(await identityApi.getUser(params.id));
+      setCardVersion((version) => version + 1);
       setError(null);
     } catch (err) {
       setError(coreProblemMessage(err, 'Yüklenemedi'));
@@ -269,6 +274,9 @@ export default function UserDetailPage() {
           )
         }
         tickets={canReadTickets ? <PersonTickets userId={cardId} email={card.email} /> : undefined}
+        accessHistory={
+          canReadAudit ? <PersonAccessHistory userId={cardId} version={cardVersion} /> : undefined
+        }
         history={
           !canReadAccount ? undefined : account ? (
             <AccountHistory account={account} />

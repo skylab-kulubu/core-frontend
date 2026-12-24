@@ -11,6 +11,7 @@ import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { COMPETITOR_CONFLICT, coreProblemMessage } from '@/lib/core-problems';
+import { parsePoints, pointsProblem, pointsText } from '@/lib/api/competitions';
 import { competitorsApi, type Competitor } from '@/lib/api/competitors';
 import { eventsApi, type CoreEvent } from '@/lib/api/events';
 import { canManageCompetitors } from '@/lib/auth/groups';
@@ -51,7 +52,7 @@ export default function EditCompetitorPage({
         }
         setRow(got);
         setUserId(got.userId);
-        setScore(got.score === undefined ? '' : String(got.score));
+        setScore(pointsText(got.score ?? null));
         setIsWinner(got.isWinner);
         const ev = await eventsApi.get(got.eventId).catch(() => null);
         setEvent(ev);
@@ -66,6 +67,7 @@ export default function EditCompetitorPage({
     viewerDecision(event, 'competitor.update') ??
     decide(ownerTeam, 'competitor.update', canManageCompetitors(groups, ownerTeam));
   const back = eventTabHref(eventId, 'competition');
+  const savedScore = pointsText(row?.score ?? null);
   useChromeCrumbName(`/events/${eventId}`, event?.name);
 
   if (error) return <p className="text-destructive text-sm">{error}</p>;
@@ -79,8 +81,14 @@ export default function EditCompetitorPage({
         onSubmit={async (e) => {
           e.preventDefault();
           if (!canManage || !userId) return;
-          const parsed = score.trim() === '' ? undefined : Number(score);
+          // Left as it was, the score goes back exactly: an old one may have more decimals
+          const kept = score === savedScore;
+          const parsed = kept ? row.score : (parsePoints(score) ?? undefined);
           setSaveError(null);
+          if (!kept && score.trim() && parsed === undefined) {
+            setSaveError(pointsProblem(score));
+            return;
+          }
           try {
             await competitorsApi.update(id, {
               userId,
@@ -98,7 +106,12 @@ export default function EditCompetitorPage({
         <PersonPick valueId={userId} onChange={setUserId} />
         <label className="block space-y-1">
           <FieldLabel>Puan</FieldLabel>
-          <Field type="number" value={score} onChange={(e) => setScore(e.target.value)} />
+          <Field
+            inputMode="decimal"
+            autoComplete="off"
+            value={score}
+            onChange={(e) => setScore(e.target.value)}
+          />
         </label>
         <Switch checked={isWinner} onChange={setIsWinner} label="Kazanan" />
         {saveError ? (

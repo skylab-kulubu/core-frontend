@@ -32,6 +32,8 @@ export type SidebarNavigationContext = Readonly<{
    * işlerim, and Ekibim for its members too.
    */
   workspaceVisible?: boolean;
+  /** ADMIN, YK and DK read every Team side by side, with a core that serves it (readsClubOverview). */
+  clubOverviewVisible?: boolean;
   /**
    * core's `news` capabilities with the switch on: the person writes some Team's News, approves,
    * manages or reads every one (Haberler ve duyurular).
@@ -39,8 +41,22 @@ export type SidebarNavigationContext = Readonly<{
   newsVisible?: boolean;
   /** Onay bekleyenler: a Leader, YK and ADMIN who decide, DK reading (news-ui showsQueue). */
   newsQueueVisible?: boolean;
+  /** Sitemiz: a Team's site's Leaders, YK and ADMIN (news-ui showsSites). */
+  newsSitesVisible?: boolean;
   /** Yayın durumu: YK and ADMIN, DK reading (news-ui showsHealth). */
   newsHealthVisible?: boolean;
+  /**
+   * core's access requests are on and the person reads Groups or leads a Team (Katılma
+   * talepleri); `accessRequestsWaiting` is how many of them they may decide.
+   */
+  accessRequestsVisible?: boolean;
+  accessRequestsWaiting?: number;
+  /**
+   * An open access review is the person's to answer, or the reviews are on and they read every
+   * Group (Erişim gözden geçirme); `accessReviewsWaiting` is how many items wait for them.
+   */
+  accessReviewsVisible?: boolean;
+  accessReviewsWaiting?: number;
   /** core's `group.read` or a led Team: the management membership terms (Dönem devri). */
   managementTermsVisible?: boolean;
   /** core's `subjectRequest.manage`: the KVKK md. 11 register (ADMIN and YK, never DK). */
@@ -50,6 +66,15 @@ export type SidebarNavigationContext = Readonly<{
    * (ADMIN and YK, never DK).
    */
   mapRegionsVisible?: boolean;
+  /**
+   * core has Series, and the person works with some Team's Competitions: a Leader, or a member
+   * the Team's setting gives them to (series-view worksWithSeries). The Privileged read them all.
+   */
+  seriesVisible?: boolean;
+  /** The person is staff of a Competition: Etkinlikler lists theirs, whatever else is in it. */
+  hasStaffedCompetition?: boolean;
+  /** core has Series (it sends `series.manage`, yes or no); an older one has no page for them. */
+  seriesKnown?: boolean;
   /** "Siteyi düzenle": the editor sign-in of each site the person may edit (external links). */
   editSites?: readonly SidebarNavLink[];
   /** core's capabilities and the door list have both answered, or failed: nothing more to wait for. */
@@ -70,7 +95,7 @@ type Section = 'club' | 'settings';
 
 type NavigationLink = SidebarNavLink & {
   /** Kulüp yönetimi or the closed Ayarlar; none for the day's work at the top. */
-  section?: Section;
+  section?: Section | ((facts: NavigationFacts) => Section | undefined);
   /** More words Ctrl+K finds the page by, such as its old name. */
   keywords?: string;
   visibleWhen: (facts: NavigationFacts) => boolean;
@@ -81,6 +106,8 @@ type NavigationLink = SidebarNavLink & {
   inSidebar?: (facts: NavigationFacts) => boolean;
   /** The sidebar link that stays current on this page when the sidebar does not draw it. */
   under?: string;
+  /** How many wait there for the person; nothing is drawn for none. */
+  waiting?: (facts: NavigationFacts) => number | undefined;
 };
 
 /** Runs events: Privileged, a Leader, a GECEKODU member (core's event write rule). */
@@ -112,7 +139,19 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     keywords: 'yoklama kodu toplantı',
     visibleWhen: ({ context }) => context.workspaceVisible === true,
   },
-  { href: '/events', label: 'Etkinlikler', visibleWhen: seesEvents },
+  {
+    href: '/events',
+    label: 'Etkinlikler',
+    visibleWhen: (facts) => seesEvents(facts) || facts.context.hasStaffedCompetition === true,
+  },
+  // The standing tables of the Competitions run in the events
+  {
+    href: '/series',
+    label: 'Seriler',
+    keywords: 'yarışma sıralama puan tablosu dönem',
+    visibleWhen: ({ privileged, context }) =>
+      context.seriesVisible === true || (privileged && context.seriesKnown === true),
+  },
   // One item for both kinds, as the certificate pages: Haberler and Duyurular are its tabs,
   // each with its own address that Ctrl+K finds. The day's work of the Leaders who write them
   // as much as YK's, so not under Kulüp yönetimi
@@ -135,6 +174,14 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     label: 'Onay bekleyen haberler',
     keywords: 'onay kuyruğu ön onay haber duyuru',
     visibleWhen: ({ context }) => context.newsQueueVisible === true,
+    inSidebar: () => false,
+    under: '/news',
+  },
+  {
+    href: '/news/site',
+    label: 'Ekip sitesindeki haberler',
+    keywords: 'sitemiz ekip siteleri sabitle siteden kaldır haber duyuru',
+    visibleWhen: ({ context }) => context.newsSitesVisible === true,
     inSidebar: () => false,
     under: '/news',
   },
@@ -162,6 +209,14 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: ({ groups, context }) =>
       !isAdminOrYk(groups) &&
       (context.managedTeamsVisible === true || context.workspaceVisible === true),
+  },
+  // core's mails open this address too
+  {
+    href: '/my-teams/requests',
+    label: 'Katılma talepleri',
+    keywords: 'talep onay ekip üyelik',
+    visibleWhen: ({ context }) => context.accessRequestsVisible === true,
+    waiting: ({ context }) => context.accessRequestsWaiting,
   },
   {
     href: '/certificates/templates',
@@ -206,6 +261,13 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     keywords: 'ekipler',
     visibleWhen: ({ privileged }) => privileged,
   },
+  {
+    href: '/teams/overview',
+    label: 'Ekip panosu',
+    section: 'club',
+    keywords: 'ekip durumu devam uyarı',
+    visibleWhen: ({ context }) => context.clubOverviewVisible === true,
+  },
   // A Leader hands over their team's terms from the team's page (Ekibim), the club's in here
   {
     href: '/management-memberships',
@@ -214,6 +276,15 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: ({ context }) => context.managementTermsVisible === true,
     inSidebar: ({ privileged }) => privileged,
     under: '/my-teams',
+  },
+  // Beside Dönem devri; a Leader, who has no Kulüp yönetimi, answers it as the day's work
+  {
+    href: '/access-reviews',
+    label: 'Erişim gözden geçirme',
+    section: ({ privileged }) => (privileged ? 'club' : undefined),
+    keywords: 'kalsın çıksın üyelik dönem',
+    visibleWhen: ({ context }) => context.accessReviewsVisible === true,
+    waiting: ({ context }) => context.accessReviewsWaiting,
   },
   {
     href: '/seasons',
@@ -249,7 +320,11 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
 
 const SECTION_LABELS: Record<Section, string> = { club: 'Kulüp yönetimi', settings: 'Ayarlar' };
 
-type VisibleLink = NavigationLink & { drawn: boolean };
+type VisibleLink = Omit<NavigationLink, 'section'> & {
+  section?: Section;
+  drawn: boolean;
+  count?: number;
+};
 
 function visibleLinks(user: UserDto, context: SidebarNavigationContext): VisibleLink[] {
   const groups = user.groups ?? [];
@@ -263,7 +338,9 @@ function visibleLinks(user: UserDto, context: SidebarNavigationContext): Visible
   };
   return NAVIGATION_LINKS.filter((item) => item.visibleWhen(facts)).map((item) => ({
     ...item,
+    section: typeof item.section === 'function' ? item.section(facts) : item.section,
     drawn: item.inSidebar?.(facts) ?? true,
+    count: item.waiting?.(facts),
   }));
 }
 
@@ -287,9 +364,18 @@ export function buildSidebarNavigation(
 ): SidebarNavSection[] {
   const links = visibleLinks(user, context);
   const drawn = links.filter((link) => link.drawn);
-  const item = ({ href, label }: NavigationLink): SidebarNavItem => {
+  const item = ({ href, label, count }: VisibleLink): SidebarNavItem => {
     const also = links.filter((link) => !link.drawn && link.under === href).map((l) => l.href);
-    return also.length ? { href, label, also } : { href, label };
+    // Without Ekibim of their own, a reader reaches a Team's pages from the club's board
+    if (href === '/teams/overview' && !links.some((link) => link.href === '/my-teams')) {
+      also.push('/my-teams');
+    }
+    return {
+      href,
+      label,
+      ...(also.length ? { also } : {}),
+      ...(count ? { waiting: count } : {}),
+    };
   };
   const sections: SidebarNavSection[] = [
     { id: 'daily', links: drawn.filter((link) => !link.section).map(item) },
@@ -308,6 +394,10 @@ export function buildSidebarNavigation(
   return sections.filter((section) => section.links.length > 0);
 }
 
+/** Whether the menu has Etkinlikler by the person's groups and roles, before core answers. */
+export const showsEvents = (user: UserDto) =>
+  visibleLinks(user, {}).some((link) => link.href === '/events');
+
 /**
  * Where the panel opens for this person: the first page of their menu. Özet heads the menu
  * of ADMIN, YK, DK and the Leaders; anyone else lands on their one job (a member with short
@@ -324,11 +414,18 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   appsVisible: true,
   managedTeamsVisible: true,
   workspaceVisible: true,
+  accessRequestsVisible: true,
+  accessReviewsVisible: true,
+  clubOverviewVisible: true,
   managementTermsVisible: true,
   subjectRequestsVisible: true,
   mapRegionsVisible: true,
+  seriesVisible: true,
+  seriesKnown: true,
+  hasStaffedCompetition: true,
   newsVisible: true,
   newsQueueVisible: true,
+  newsSitesVisible: true,
   newsHealthVisible: true,
 };
 

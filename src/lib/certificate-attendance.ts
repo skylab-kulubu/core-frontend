@@ -119,6 +119,7 @@ export function mailReason(
   if (code === 'skynotify_400' || code === 'skynotify_422') return 'Notify reddetti';
   if (code.startsWith('skynotify_')) return 'Notify hata verdi';
   if (code === 'mail_unconfigured') return 'Posta ayarı yok';
+  if (code === 'award_mail_off') return 'Posta kapalı';
   if (code === 'no_recipient') return 'Adres yok';
   if (code === 'expired') return 'Süresi doldu';
   if (code === 'revoked') return 'Sertifika iptal';

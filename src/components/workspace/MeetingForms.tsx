@@ -79,7 +79,7 @@ export function ScopePicker({
   );
 }
 
-function initialScope(summary: WorkspaceSummary, scope?: readonly string[]): string[] {
+export function initialScope(summary: WorkspaceSummary, scope?: readonly string[]): string[] {
   if (scope) return scope.filter((id) => id !== summary.team.id);
   if (summary.can.manage) return [];
   const first = summary.subTeams.find((team) => team.canManage);

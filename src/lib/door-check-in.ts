@@ -115,6 +115,17 @@ export function doorSessionTiming(
   return null;
 }
 
+/** How long after its end a session named in the address is still the one the staff are at. */
+const KEPT_AFTER_END_MS = 12 * 3600_000;
+
+/**
+ * Whether a session ended too long ago to go on with after a reload: late attendance the same
+ * day goes on, a tab or a link of the day before does not write to yesterday's session.
+ */
+export function doorSessionLongOver(session: DoorSession, now = new Date()): boolean {
+  return now.getTime() - sessionMs(session.endTime) > KEPT_AFTER_END_MS;
+}
+
 export function resolveDoorTicket(args: {
   tickets: readonly Ticket[];
   people: Map<string, Person>;

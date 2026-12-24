@@ -1,0 +1,33 @@
+{
+  "_comment": "Kopya: core'un dış sonuç aktarırken yazabildiği bütün ret, atlama ve uyarı kodları (openapi.json'da competition.ImportRefusal, ImportSkip ve ImportWarning şemalarının code listesi). result-import.test.ts her birinin okunur metni olduğunu ve panelde fazladan kod kalmadığını denetler; kaynak değişince bu dosya yeniden kopyalanır ve source satırı güncellenir.",
+  "source": "skylab-kulubu/core-backend 4865773a internal/openapi/openapi.json",
+  "refused": [
+    "entrant_not_found",
+    "not_entrant",
+    "entrant_ambiguous",
+    "email_ambiguous",
+    "entrant_inactive",
+    "own_entrant",
+    "duplicate_entrant",
+    "score_exists",
+    "verdict_changed",
+    "revoked_before",
+    "points_invalid",
+    "rank_invalid",
+    "time_invalid",
+    "verdict_unknown",
+    "unknown_item",
+    "verdict_outside_stage",
+    "verdict_in_future",
+    "verdict_time_required"
+  ],
+  "skipped": ["already_recorded", "not_contestant"],
+  "warnings": [
+    "file_imported",
+    "submissions_same_minute",
+    "rejected_without_subtasks",
+    "external_rank_unused",
+    "external_rank_contradicts",
+    "entrants_missing"
+  ]
+}

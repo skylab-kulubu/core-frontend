@@ -1,7 +1,12 @@
 export type SidebarNavLink = Readonly<{ href: string; label: string }>;
 
 /** A sidebar link, with the pages opened from it that keep it current (such as its tabs). */
-export type SidebarNavItem = SidebarNavLink & Readonly<{ also?: readonly string[] }>;
+export type SidebarNavItem = SidebarNavLink &
+  Readonly<{
+    also?: readonly string[];
+    /** How many wait there for the person, drawn after the label. */
+    waiting?: number;
+  }>;
 
 /**
  * One block of the sidebar, as Forms draws its own: the day's work with no title, Kulüp

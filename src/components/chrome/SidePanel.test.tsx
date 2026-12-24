@@ -54,6 +54,16 @@ describe('SidePanel', () => {
     expect(next).toHaveBeenCalledTimes(2);
   });
 
+  it('has the one close button every drawer has', async () => {
+    const onClose = jest.fn();
+    renderPanel({ onClose });
+    const panel = await screen.findByRole('dialog', { name: 'Bahar şenliği' });
+    const closes = within(panel).getAllByRole('button', { name: /kapat/i });
+    expect(closes).toHaveLength(1);
+    await userEvent.click(closes[0]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves the arrows to a field, a menu and the page outside the panel', async () => {
     const pointer = userEvent.setup();
     const { next } = renderPanel();

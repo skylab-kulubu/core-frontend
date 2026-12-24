@@ -5,6 +5,7 @@ import {
   panelHome,
   panelHomeBeforeAnswers,
   searchPages,
+  showsEvents,
 } from './sidebar-nav';
 import type { SidebarNavigationContext } from './sidebar-nav';
 import type { UserDto } from '@/types/api';
@@ -26,6 +27,8 @@ const CORE_PRIVILEGED: SidebarNavigationContext = {
   mapRegionsVisible: true,
   managementTermsVisible: true,
   newsVisible: true,
+  seriesKnown: true,
+  seriesVisible: true,
 };
 
 /** Each block of the sidebar as [its title, its links]; the day's work has no title. */
@@ -39,7 +42,17 @@ function shape(user: UserDto, context: SidebarNavigationContext = {}) {
 describe('buildSidebarNavigation', () => {
   it('puts the day’s work on top, Kulüp yönetimi under it and Ayarlar at the foot (ADMIN)', () => {
     expect(shape(person(['/ADMIN']), CORE_PRIVILEGED)).toEqual([
-      [null, ['Özet', 'Etkinlikler', 'Haberler ve duyurular', 'Sertifika şablonları', 'Kısa link']],
+      [
+        null,
+        [
+          'Özet',
+          'Etkinlikler',
+          'Seriler',
+          'Haberler ve duyurular',
+          'Sertifika şablonları',
+          'Kısa link',
+        ],
+      ],
       [
         'Kulüp yönetimi',
         ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Sezonlar', 'KVKK başvuruları'],
@@ -73,6 +86,20 @@ describe('buildSidebarNavigation', () => {
     expect(hrefs).not.toContain('/subject-requests');
     // Creating events is an action on the events page, never a menu link
     expect(hrefs).not.toContain('/events/new');
+  });
+
+  it('lists Seriler for who works with Competitions, and for a reader (DK) once core has them', () => {
+    const lists = (groups: string[], context: SidebarNavigationContext) =>
+      searchPages(person(groups), context).some((page) => page.href === '/series');
+    const dk = ['/UYELER/DK'];
+    const member = ['/UYELER/ARGE/WEBLAB'];
+    expect(lists(dk, { seriesKnown: true })).toBe(true);
+    expect(lists(member, { seriesKnown: true })).toBe(false);
+    // The Team's setting gives its Competitions to all its members
+    expect(lists(member, { seriesKnown: true, seriesVisible: true })).toBe(true);
+    // A core before Series
+    expect(lists(dk, {})).toBe(false);
+    expect(lists(['/ADMIN'], {})).toBe(false);
   });
 
   it('keeps an event’s pages out of the sidebar: they are its tabs', () => {
@@ -182,6 +209,21 @@ describe('buildSidebarNavigation', () => {
     expect(leader({ managedTeamsVisible: true })).toContain('/my-teams');
   });
 
+  it('lists Ekip panosu in Kulüp yönetimi once core says the person reads every Team', () => {
+    const dk = person(['/DK']);
+    const club = (context: SidebarNavigationContext) =>
+      buildSidebarNavigation(dk, context).find((section) => section.id === 'club')?.links ?? [];
+    expect(club({}).map((link) => link.href)).not.toContain('/teams/overview');
+    const board = (context: SidebarNavigationContext) =>
+      club({ clubOverviewVisible: true, ...context }).find(
+        (link) => link.href === '/teams/overview',
+      );
+    expect(board({})?.label).toBe('Ekip panosu');
+    // A Team opened from it keeps it current, unless Ekibim is there to be
+    expect(board({})?.also).toEqual(['/my-teams']);
+    expect(board({ workspaceVisible: true })?.also ?? []).toEqual([]);
+  });
+
   it('lists Dönem devri under Kulüp yönetimi once core says the person reads Groups', () => {
     const hrefs = (context: SidebarNavigationContext) =>
       filterSidebarNavForUser(person(['/UYELER/YK']), context).map((link) => link.href);
@@ -241,6 +283,13 @@ describe('panelHome', () => {
   it('opens the door for door staff and the events for a GECEKODU member', () => {
     expect(panelHome(person(['/UYELER/ARGE/WEBLAB']), { hasDoorAssignment: true })).toBe('/qr');
     expect(panelHome(person(['/UYELER/ORGANIZASYON/GECEKODU']))).toBe('/events');
+  });
+
+  it('opens the events for a member who is staff of a Competition, once core says so', () => {
+    const member = person(['/UYELER/ARGE/WEBLAB']);
+    expect(panelHome(member, { hasStaffedCompetition: true })).toBe('/events');
+    expect(panelHomeBeforeAnswers(member)).toBeUndefined();
+    expect(showsEvents(member)).toBe(false);
   });
 
   it('opens nothing for a member the panel gives no page', () => {
@@ -375,10 +424,80 @@ describe('Haberler ve duyurular', () => {
     );
   });
 
-  it('puts it after Etkinlikler in the day’s work, not under Kulüp yönetimi', () => {
+  it('finds the Team’s own site only for who answers for one', () => {
+    const page = expect.objectContaining({
+      href: '/news/site',
+      label: 'Ekip sitesindeki haberler',
+    });
+    expect(searchPages(leader, { newsVisible: true, newsSitesVisible: true })).toContainEqual(page);
+    expect(searchPages(leader, { newsVisible: true })).not.toContainEqual(page);
+  });
+
+  it('puts it with the events in the day’s work, not under Kulüp yönetimi', () => {
     expect(shape(person(['/UYELER/YK']), { ...CORE_PRIVILEGED })[0]).toEqual([
       null,
-      ['Özet', 'Etkinlikler', 'Haberler ve duyurular', 'Sertifika şablonları', 'Kısa link'],
+      [
+        'Özet',
+        'Etkinlikler',
+        'Seriler',
+        'Haberler ve duyurular',
+        'Sertifika şablonları',
+        'Kısa link',
+      ],
     ]);
+  });
+});
+
+describe('Katılma talepleri', () => {
+  const waits = (user: UserDto, context: SidebarNavigationContext) =>
+    buildSidebarNavigation(user, context)[0]?.links.find(
+      (link) => link.href === '/my-teams/requests',
+    );
+
+  it('shows only while core’s access requests are on, with how many wait', () => {
+    const yk = person(['/UYELER/YK']);
+    expect(waits(yk, CORE_PRIVILEGED)).toBeUndefined();
+    expect(waits(yk, { accessRequestsVisible: true, accessRequestsWaiting: 3 })).toEqual({
+      href: '/my-teams/requests',
+      label: 'Katılma talepleri',
+      waiting: 3,
+    });
+    expect(waits(yk, { accessRequestsVisible: true, accessRequestsWaiting: 0 })).toEqual({
+      href: '/my-teams/requests',
+      label: 'Katılma talepleri',
+    });
+  });
+
+  it('comes right after Ekibim for a Leader, and Ctrl+K finds it', () => {
+    const leader = person(['/UYELER/ARGE/WEBLAB/LIDERLER']);
+    const context = { managedTeamsVisible: true, accessRequestsVisible: true };
+    const labels = filterSidebarNavForUser(leader, context).map((link) => link.label);
+    expect(labels.indexOf('Katılma talepleri')).toBe(labels.indexOf('Ekibim') + 1);
+    expect(searchPages(leader, context).map((page) => page.href)).toContain('/my-teams/requests');
+  });
+});
+
+describe('Erişim gözden geçirme', () => {
+  const context = { accessReviewsVisible: true, accessReviewsWaiting: 4 };
+  const link = { href: '/access-reviews', label: 'Erişim gözden geçirme', waiting: 4 };
+  const section = (user: UserDto, id: string) =>
+    buildSidebarNavigation(user, { ...context, managementTermsVisible: true }).find(
+      (row) => row.id === id,
+    )?.links ?? [];
+
+  it('stands beside Dönem devri for YK, and in the day’s work of a Leader', () => {
+    const yk = section(person(['/UYELER/YK']), 'club');
+    expect(yk).toContainEqual(link);
+    expect(yk.findIndex((row) => row.href === link.href)).toBe(
+      yk.findIndex((row) => row.href === '/management-memberships') + 1,
+    );
+    const leader = person(['/UYELER/ARGE/WEBLAB/LIDERLER']);
+    expect(section(leader, 'daily')).toContainEqual(link);
+    expect(section(leader, 'club')).toEqual([]);
+  });
+
+  it('is not there while core’s reviews are off', () => {
+    const hrefs = filterSidebarNavForUser(person(['/UYELER/YK']), CORE_PRIVILEGED);
+    expect(hrefs.map((row) => row.href)).not.toContain('/access-reviews');
   });
 });

@@ -1,10 +1,11 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import MapRegionsPage, { REGION_POLL_MS } from '@/app/(authorized)/(panel)/map-regions/page';
+import MapRegionsPage from '@/app/(authorized)/(panel)/map-regions/page';
 import { ProblemError } from '@/lib/api/core';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { mapRegionsApi, type MapRegion } from '@/lib/api/map-regions';
+import { REGION_POLL_MS } from '@/lib/map-regions-ui';
 import { sceneTitle } from '@/test/error-scenes';
 
 // The address is the list's state (the open row too): the hook writes history, this reads it back

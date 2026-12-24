@@ -72,7 +72,7 @@ function usePanelKeys(
 /**
  * A list row's details beside the list (Microsoft 365 "Active users"): opens from
  * the right, "Tam sayfa" leads to the row's own page, ↑/↓ and the arrows step
- * through the rows. On phones it takes nearly the whole screen. Keep the open row
+ * through the rows. On phones it takes the whole screen but the strip that closes it. Keep the open row
  * in the address (`useListParams().panel`) so a link or reload opens it again.
  * With unsaved typing (`dirty`), closing and stepping to another row ask first.
  * Put the row's facts in ObjectCard / ObjectEssentials, as on an object's overview.
@@ -169,7 +169,8 @@ export function SidePanel({
       dirty={dirty}
       finalFocus={finalFocus}
       actions={actions}
-      className="w-[min(100vw,480px)] sm:w-[min(92vw,480px)]"
+      // The strip every drawer is closed by stands beside this width (skylcn-ui's w-5)
+      className="w-[min(calc(100vw-1.25rem),480px)] sm:w-[min(92vw,480px)]"
     >
       <div ref={content} className="flex flex-col gap-3">
         {children}
