@@ -181,11 +181,14 @@ export default function MembershipsPage() {
           subtitle={
             <span className={TEXT_SECONDARY}>
               {row.email}
-              {/* A phone has no room for the columns: the row tells them itself */}
+              {/* What a narrow screen has no column for, the row tells itself */}
               <span className="block md:hidden">
                 {formatDay(row.receivedOn)} · {METHOD_LABELS[row.method]}, {nameOr(row.receivedBy)}
               </span>
-              <span className="block md:hidden">
+              <span className="hidden md:block xl:hidden">
+                Parayı alan: {nameOr(row.receivedBy)}
+              </span>
+              <span className="block xl:hidden">
                 {recordedOwn(row) ? 'Kendi kaydını işledi' : `İşleyen: ${nameOr(row.recordedBy)}`}
               </span>
             </span>
@@ -218,7 +221,7 @@ export default function MembershipsPage() {
     {
       id: 'receiver',
       width: '9rem',
-      from: 'md',
+      from: 'xl',
       header: 'Parayı alan',
       cell: (row) => (
         <span className="text-secondary-foreground truncate text-[13px]/5">
@@ -229,7 +232,7 @@ export default function MembershipsPage() {
     {
       id: 'recorder',
       width: '10rem',
-      from: 'lg',
+      from: 'xl',
       header: 'İşleyen',
       cell: (row) => (
         <span className="text-secondary-foreground truncate text-[13px]/5">
