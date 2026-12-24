@@ -1,6 +1,6 @@
 'use client';
 
-import { Checkbox } from '@skylab-kulubu/skylcn-ui';
+import { Checkbox, Notice } from '@skylab-kulubu/skylcn-ui';
 import { useId, type Ref } from 'react';
 import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
@@ -53,22 +53,31 @@ export function MessageForm({
   counts,
   sending,
   problem,
+  again,
+  held,
+  notice,
   titleRef,
   onSend,
 }: {
   draft: EventMessageDraft;
   onDraft: (draft: EventMessageDraft) => void;
-  /** How many each choice has now; undefined where the list could not be read. */
+  /** How many Tickets each choice has now; undefined where the list could not be read. */
   counts: Record<EventMessageGroup, number | undefined>;
   sending: boolean;
   problem: string | null;
+  /** How many people have this message from its first sending and get it once more. */
+  again: number | null;
+  /** Nothing can be sent until an earlier message's fate is known. */
+  held: boolean;
+  /** What is known of that earlier message. */
+  notice: string | null;
   titleRef: Ref<HTMLInputElement>;
   onSend: () => void;
 }) {
   const id = useId();
-  // The waiting list is a choice only while somebody waits
+  // The waiting list is no choice while nobody waits; one that could not be read stays a choice
   const groups = (Object.keys(AUDIENCE_LABELS) as EventMessageGroup[]).filter(
-    (group) => group === 'active' || counts[group] || draft.audience.includes(group),
+    (group) => group === 'active' || counts[group] !== 0 || draft.audience.includes(group),
   );
   const ready =
     messageTextFits(draft.title, MESSAGE_TITLE_MAX) &&
@@ -82,7 +91,7 @@ export function MessageForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !sending) onSend();
+        if (ready && !sending && !held) onSend();
       }}
     >
       <div className="space-y-1">
@@ -135,7 +144,7 @@ export function MessageForm({
             label={
               counts[group] === undefined
                 ? AUDIENCE_LABELS[group]
-                : `${AUDIENCE_LABELS[group]} (${counts[group]})`
+                : `${AUDIENCE_LABELS[group]} (${counts[group]} bilet)`
             }
             checked={draft.audience.includes(group)}
             onChange={(checked) =>
@@ -157,8 +166,12 @@ export function MessageForm({
       <p className={`text-muted-foreground ${TEXT_SECONDARY}`}>
         Uygulamada görünür; e-posta ve telefon bildirimi kişinin tercihine göre gider.
       </p>
+      {again ? (
+        <Notice tone="warning" title={`${again} kişi bu mesajı almıştı, yeniden alır.`} />
+      ) : null}
+      {notice ? <Notice tone="warning" title={notice} role="alert" /> : null}
       {problem ? <DrawerProblem>{problem}</DrawerProblem> : null}
-      <SaveButton pending={sending} disabled={!ready || sending}>
+      <SaveButton pending={sending} disabled={!ready || sending || held}>
         Gönder
       </SaveButton>
     </form>

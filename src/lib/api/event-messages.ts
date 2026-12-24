@@ -1,4 +1,5 @@
-import { coreFetch } from './core';
+import { noteServerTime } from '@/lib/server-clock';
+import { coreFetch, coreFetchResponse } from './core';
 
 /** Whom a message goes to: the active Tickets, the waiting list. */
 export type EventMessageGroup = 'active' | 'waitlisted';
@@ -35,6 +36,13 @@ export type EventMessage = EventMessageCreated & {
   counts?: { people: number; guests: number; emailOff: number };
 };
 
+/** The answer's body; its `Date` tells the clock a message's `sendsAt` is measured by. */
+async function timed<T>(answer: Promise<Response>): Promise<T> {
+  const response = await answer;
+  noteServerTime(response.headers.get('Date'));
+  return (await response.json()) as T;
+}
+
 /** core docs/event-messages.md; without EVENT_MESSAGES core has none of these routes (404). */
 export const eventMessagesApi = {
   /**
@@ -42,16 +50,20 @@ export const eventMessagesApi = {
    * who reads every Event is one for this page.
    */
   list: (eventId: string) =>
-    coreFetch<{ items: EventMessage[] }>(`/v1/events/${encodeURIComponent(eventId)}/messages`, {
-      cache: 'no-store',
-    }).then((answer) => answer?.items ?? []),
-  /** `key`: a repeat with the same key after a lost answer sends once. */
+    timed<{ items: EventMessage[] }>(
+      coreFetchResponse(`/v1/events/${encodeURIComponent(eventId)}/messages`, {
+        cache: 'no-store',
+      }),
+    ).then((answer) => answer.items ?? []),
+  /** `key`: a repeat with the same key after a lost answer sends once and answers the first one. */
   send: (eventId: string, draft: EventMessageDraft, key: string) =>
-    coreFetch<EventMessageCreated>(`/v1/events/${encodeURIComponent(eventId)}/messages`, {
-      method: 'POST',
-      headers: { 'Idempotency-Key': key },
-      body: JSON.stringify(draft),
-    }),
+    timed<EventMessageCreated>(
+      coreFetchResponse(`/v1/events/${encodeURIComponent(eventId)}/messages`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': key },
+        body: JSON.stringify(draft),
+      }),
+    ),
   cancel: (eventId: string, messageId: string) =>
     coreFetch<void>(
       `/v1/events/${encodeURIComponent(eventId)}/messages/${encodeURIComponent(messageId)}/cancel`,

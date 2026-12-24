@@ -14,6 +14,7 @@ import { ExportMenu } from '@/components/scheduling/exports/ExportMenu';
 import { RespondentList, useRespondents } from '@/components/scheduling/roster/RespondentList';
 import { eventHasEnded, ticketCancelQuestions } from '@/components/scheduling/roster/ticket-cancel';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { dropCoreReads } from '@/lib/api/core-read-cache';
 import { ticketsApi } from '@/lib/api/tickets';
 import { messagesShut } from '@/lib/event-messages';
 import { eventStatusOf } from '@/lib/events-view';
@@ -238,7 +239,12 @@ export default function EventParticipantsPage() {
           !draft && (canMessage || readsMessages)
             ? {
                 label: canMessage && !shut ? 'Mesaj gönder' : 'Mesajlar',
-                onOpen: () => setMessagesOpen(true),
+                onOpen: () => {
+                  setMessagesOpen(true);
+                  // The counts beside the choices are as old as the page
+                  dropCoreReads(`/v1/events/${encodeURIComponent(event.id)}/tickets`);
+                  void Promise.all([reload(), readWaitlisted()]);
+                },
               }
             : undefined
         }

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import type { EventMessage } from '@/lib/api/event-messages';
 import { audienceLine, MESSAGE_STATUS, messageReach } from '@/lib/event-messages';
+import { serverNow } from '@/lib/server-clock';
 import { formatApplicantWhen } from '@/lib/tickets-ui';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -16,24 +17,22 @@ function secondsLeft(message: EventMessage, now: number): number {
 
 function MessageRow({
   message,
-  clockOffset,
   focusUndo,
   onUndo,
   onRewrite,
 }: {
   message: EventMessage;
-  clockOffset: number;
   focusUndo: boolean;
   onUndo?: (message: EventMessage) => Promise<void>;
   onRewrite?: (message: EventMessage) => void;
 }) {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(serverNow);
   const [undoing, setUndoing] = useState(false);
-  const left = onUndo ? secondsLeft(message, now + clockOffset) : 0;
+  const left = onUndo ? secondsLeft(message, now) : 0;
   const counting = left > 0;
   useEffect(() => {
     if (!counting) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(timer);
   }, [counting]);
 
@@ -94,14 +93,11 @@ function MessageRow({
 /** The Event's messages, newest first: each one's state, whom it reached, and its way back. */
 export function MessageLog({
   messages,
-  clockOffset,
   justSent,
   onUndo,
   onRewrite,
 }: {
   messages: readonly EventMessage[];
-  /** What to add to this device's clock to read core's. */
-  clockOffset: number;
   /** The message sent from this drawer now. */
   justSent: string | null;
   /** Taking back; not given to who only reads. */
@@ -115,7 +111,6 @@ export function MessageLog({
         <MessageRow
           key={message.id}
           message={message}
-          clockOffset={clockOffset}
           focusUndo={message.id === justSent}
           onUndo={onUndo}
           onRewrite={onRewrite}

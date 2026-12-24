@@ -13,12 +13,20 @@ import {
   type EventMessageDraft,
   type EventMessageGroup,
 } from '@/lib/api/event-messages';
-import { isMessageLog, messageMoves, messageProblem } from '@/lib/event-messages';
-import { requestKeys } from '@/lib/team-minutes';
+import {
+  findLost,
+  isMessageLog,
+  LOST_FOR_MS,
+  messageMoves,
+  messageProblem,
+  sameMessage,
+  sendLeftOpen,
+  type LostMessage,
+} from '@/lib/event-messages';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 
-/** How often the list is read again while a message is on its way. */
+/** How often the list is read again while a message is on its way, or its answer was lost. */
 const FOLLOW_MS = 15_000;
 
 const EMPTY: EventMessageDraft = {
@@ -29,6 +37,14 @@ const EMPTY: EventMessageDraft = {
 };
 
 const written = (draft: EventMessageDraft) => draft.title.trim() !== '' || draft.body.trim() !== '';
+
+/** What to do after an answer was lost. */
+function lostNotice(absent: boolean, held: boolean): string {
+  if (absent) return 'Mesaj gönderilmedi. Yeniden gönderebilirsin.';
+  return held
+    ? 'Önceki mesaj gönderilmiş olabilir, aşağıya bak. Belli olana kadar (en çok 2 dakika) başka mesaj gönderilemez.'
+    : 'Gönderilmiş olabilir, aşağıya bak. Listede yoksa aynı metni yeniden gönder; iki kez gitmez.';
+}
 
 /** Katılımcılara mesaj: writing one, taking it back in its first minute, and the ones sent. */
 export function EventMessagesDrawer({
@@ -56,33 +72,65 @@ export function EventMessagesDrawer({
   const [logProblem, setLogProblem] = useState<string | null>(null);
   const [messages, setMessages] = useState<EventMessage[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [clockOffset, setClockOffset] = useState(0);
   const [justSent, setJustSent] = useState<string | null>(null);
-  const [keys] = useState(() => requestKeys());
+  // How many already have the failed message being written again
+  const [again, setAgain] = useState<number | null>(null);
+  // The one read by the callbacks as it is now, the other drawn
+  const lostNow = useRef<LostMessage | null>(null);
+  const [lost, setLost] = useState<LostMessage | null>(null);
   const title = useRef<HTMLInputElement>(null);
 
+  const mark = useCallback((next: LostMessage | null) => {
+    lostNow.current = next;
+    setLost(next);
+  }, []);
+
   const read = useCallback(async () => {
+    const startedAt = Date.now();
     try {
-      const rows = await eventMessagesApi.list(eventId);
-      setMessages(isMessageLog(rows) ? rows : []);
+      const answer = await eventMessagesApi.list(eventId);
+      const rows = isMessageLog(answer) ? answer : [];
+      setMessages(rows);
       setFailed(null);
+      const missing = lostNow.current;
+      if (!missing) return;
+      if (findLost(rows, missing)) {
+        mark(null);
+        setProblem(null);
+        setAgain(null);
+        setDraft((typed) => (sameMessage(typed, missing.draft) ? EMPTY : typed));
+        notify.success('Mesaj gönderime alınmış', 'Aşağıdaki listede.');
+      } else if (!missing.absent && startedAt - missing.lastAt >= LOST_FOR_MS) {
+        mark({ ...missing, absent: true });
+      }
     } catch (err) {
       setFailed(messageProblem(err, 'Mesajlar yüklenemedi.'));
     }
-  }, [eventId]);
+  }, [eventId, mark, notify]);
   useEffect(() => {
     if (open) void read();
   }, [open, read]);
 
-  const following = open && Boolean(messages?.some(messageMoves));
+  const unsure = lost !== null && !lost.absent;
+  const following = open && (unsure || Boolean(messages?.some(messageMoves)));
   useEffect(() => {
     if (!following) return;
     const timer = setInterval(() => void read(), FOLLOW_MS);
     return () => clearInterval(timer);
   }, [following, read]);
 
+  function write(next: EventMessageDraft) {
+    setDraft(next);
+    if (!written(next)) setAgain(null);
+  }
+
   function close() {
-    setDraft(EMPTY);
+    // Until its fate is known the text stays: only it may be sent again
+    if (!unsure) {
+      setDraft(EMPTY);
+      setAgain(null);
+      mark(null);
+    }
     setProblem(null);
     setLogProblem(null);
     setJustSent(null);
@@ -91,23 +139,58 @@ export function EventMessagesDrawer({
 
   async function send() {
     const body = { ...draft, title: draft.title.trim(), body: draft.body.trim() };
+    const earlier = lostNow.current;
+    const repeat = earlier !== null && sameMessage(earlier.draft, body);
+    if (earlier && !earlier.absent && !repeat) return;
+    const at = Date.now();
+    const attempt: LostMessage = repeat
+      ? { ...earlier, lastAt: at, absent: false }
+      : {
+          key: crypto.randomUUID(),
+          draft: body,
+          known: new Set(messages?.map((message) => message.id)),
+          firstAt: at,
+          lastAt: at,
+          absent: false,
+        };
     setSending(true);
     setProblem(null);
     try {
-      const created = await eventMessagesApi.send(eventId, body, keys.keyFor(body));
-      keys.settle();
-      setClockOffset(Date.parse(created.createdAt) - Date.now());
+      const created = await eventMessagesApi.send(eventId, body, attempt.key);
+      mark(null);
+      setAgain(null);
       setMessages((rows) => [created, ...(rows ?? []).filter((row) => row.id !== created.id)]);
       setJustSent(created.id);
       setDraft(EMPTY);
       notify.success('Mesaj sıraya alındı', 'Bir dakika içinde geri alabilirsin.');
       await read();
     } catch (err) {
-      keys.settle(err);
-      setProblem(messageProblem(err, 'Mesaj gönderilemedi. Tekrar dene.'));
+      if (sendLeftOpen(err, repeat)) {
+        mark(attempt);
+        await read();
+      } else {
+        mark(null);
+        setProblem(messageProblem(err, 'Mesaj gönderilemedi. Tekrar dene.'));
+      }
     } finally {
       setSending(false);
     }
+  }
+
+  function askSend() {
+    if (!again) {
+      void send();
+      return;
+    }
+    confirm({
+      title: `${again} kişi bu mesajı ikinci kez alsın mı?`,
+      description: 'Mesaj yalnız ulaşmayanlara gönderilemez, seçtiğin herkese gider.',
+      actionLabel: 'Yine de gönder',
+      destructive: false,
+      onConfirm: () => {
+        void send();
+      },
+    });
   }
 
   async function undo(message: EventMessage) {
@@ -124,6 +207,7 @@ export function EventMessagesDrawer({
   function rewrite(message: EventMessage) {
     const take = () => {
       setDraft({ ...EMPTY, title: message.title, body: message.body, audience: message.audience });
+      setAgain((message.status === 'failed' && message.counts?.people) || null);
       setProblem(null);
       title.current?.focus();
     };
@@ -140,22 +224,26 @@ export function EventMessagesDrawer({
   }
 
   const writes = canSend && !shut;
+  const held = lost !== null && unsure && written(draft) && !sameMessage(lost.draft, draft);
   return (
     <Drawer
       open={open}
       onClose={close}
       title={writes ? 'Katılımcılara mesaj' : 'Mesajlar'}
-      dirty={writes && written(draft)}
+      dirty={writes && written(draft) && !unsure}
     >
       {writes ? (
         <MessageForm
           draft={draft}
-          onDraft={setDraft}
+          onDraft={write}
           counts={counts}
           sending={sending}
           problem={problem}
+          again={again}
+          held={held}
+          notice={lost ? lostNotice(lost.absent, held) : null}
           titleRef={title}
-          onSend={() => void send()}
+          onSend={askSend}
         />
       ) : null}
       {canSend && shut ? <Notice tone="info" title={shut} /> : null}
@@ -170,7 +258,6 @@ export function EventMessagesDrawer({
         ) : messages.length ? (
           <MessageLog
             messages={messages}
-            clockOffset={clockOffset}
             justSent={justSent}
             onUndo={canSend ? undo : undefined}
             onRewrite={writes ? rewrite : undefined}
