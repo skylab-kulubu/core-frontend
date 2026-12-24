@@ -42,7 +42,7 @@ function kindOf(error: unknown): ModuleErrorKind {
   if (/^(refused: |panel module script refused)/.test(message)) return 'refused';
   if (name === 'TimeoutError' || / no answer in \d+ ms$/.test(message)) return 'timeout';
   // Module Federation's words for the entry, and the bundler's for a file after it
-  if (/ScriptNetworkError.*timed out/s.test(message)) return 'timeout';
+  if (/ScriptNetworkError.*timed out/.test(message)) return 'timeout';
   if (message.includes('ScriptExecutionError')) return 'code';
   if (name === 'ChunkLoadError' || /RUNTIME-00[18]/.test(message)) return 'script';
   return /^(Type|Reference|Range|Syntax)Error$/.test(name) ? 'code' : 'other';
