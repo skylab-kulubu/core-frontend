@@ -222,6 +222,7 @@ describe('upstreamFor: skynotify', () => {
     ['POST', '/v1/mail_tasks/scheduled/list'],
     ['POST', '/v1/mail_tasks/scheduled/single'],
     ['GET', '/v1/mail_tasks/summary'],
+    ['GET', '/v1/mail_tasks/report'],
     ['GET', '/v1/mail_tasks/tracking-mode'],
     ['GET', `/v1/mail_tasks/${ID}`],
     ['GET', `/v1/mail_tasks/${ID}/events`],
@@ -319,6 +320,19 @@ describe('upstreamFor: skynotify', () => {
   });
 
   it.each([
+    [
+      '/v1/mail_tasks/report',
+      `?kind=bulk&template_id=${ID}&from=2026-11-01&to=2026-11-30&_sort=open_rate&_order=asc&_start=0&_end=25`,
+    ],
+    ['/v1/mail_tasks.csv', `?kind=bulk&template_id=${ID}&from=2026-11-01&to=2026-11-30`],
+  ])('passes the filters of the reports page on to %s', (path, search) => {
+    expect(upstreamFor('GET', at(path), search, CORE)).toEqual({
+      api: 'skynotify',
+      url: `${API}${path}${search}`,
+    });
+  });
+
+  it.each([
     // Open to every person SkyNotify accepts a token from, and no screen of the module's
     ['GET', '/v1/me/inbox'],
     ['POST', '/v1/me/inbox/read-all'],
@@ -344,6 +358,9 @@ describe('upstreamFor: skynotify', () => {
     ['GET', '/v1/mail_tasks/1'],
     ['GET', '/v1/mail_tasksxcsv'],
     ['GET', '/v1/mail_tasks.json'],
+    ['GET', '/v1/mail_tasks/report.csv'],
+    ['GET', `/v1/mail_tasks/report/${ID}`],
+    ['GET', `/v1/mail_tasks/${ID}/report`],
     ['GET', '/v1/mail_tasks/1/recipients.csv'],
     ['POST', '/v1/mail_tasks/scheduled'],
     ['PATCH', '/v1/mail_tasks/1/schedule'],
@@ -393,6 +410,7 @@ describe('upstreamFor: skynotify', () => {
     ['GET', `/v1/mail_tasks/${ID}/cancel`, ['POST']],
     ['GET', '/v1/mail_tasks/scheduled/list', ['POST']],
     ['GET', '/v1/mail_tasks/test', ['POST']],
+    ['POST', '/v1/mail_tasks/report', ['GET', 'HEAD']],
     ['POST', `/v1/mail_tasks/${ID}/schedule`, ['PATCH']],
     ['POST', '/v1/csv_downloads', ['GET', 'HEAD']],
     ['POST', '/v1/mail_test_sends', ['GET', 'HEAD']],
