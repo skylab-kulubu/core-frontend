@@ -7,13 +7,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { EmptyState } from '@/components/chrome/PageState';
 import { TodoCard, TodoLine, WeekCard } from '@/components/dashboard/HomeSections';
+import { ModuleHealthLine } from '@/components/dashboard/ModuleHealthLine';
 import { NoPanelAccess } from '@/components/layout/NoPanelAccess';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useChromeNavigation } from '@/components/layout/use-navigation-context';
 import { useAuth } from '@/context/AuthContext';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
 import { newsApi, type NewsListView, type NewsSummary } from '@/lib/api/news';
-import { canSeeSchedulingNav, isPrivileged } from '@/lib/auth/groups';
+import { canSeeSchedulingNav, isAdmin, isPrivileged } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { homeView } from '@/lib/dashboard/home';
 import { panelHome, panelHomeBeforeAnswers } from '@/lib/navigation/sidebar-nav';
@@ -223,6 +224,8 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+
+      {user && isAdmin(user.groups ?? []) ? <ModuleHealthLine userId={user.id} /> : null}
 
       {state.kind === 'ok' && view && now ? (
         <HomeCharts

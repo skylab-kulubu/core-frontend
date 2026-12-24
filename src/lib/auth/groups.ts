@@ -21,6 +21,11 @@ export function isPrivileged(groups: readonly string[]): boolean {
   return groups.some((g) => /^\/(UYELER\/)?(ADMIN|YK|DK)(\/|$)/.test(g));
 }
 
+/** In ADMIN itself: the people who run the platform. */
+export function isAdmin(groups: readonly string[]): boolean {
+  return groups.some((g) => /^\/(UYELER\/)?ADMIN(\/|$)/.test(g));
+}
+
 /** In ADMIN or YK (not DK): the people who run every team. */
 export function isAdminOrYk(groups: readonly string[]): boolean {
   return groups.some((g) => /^\/(UYELER\/)?(ADMIN|YK)(\/|$)/.test(g));
