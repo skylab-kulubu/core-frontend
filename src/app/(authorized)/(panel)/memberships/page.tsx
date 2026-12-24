@@ -1,0 +1,436 @@
+'use client';
+
+import { DataListTitle, MenuItem, Notice, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
+import { Mail, RefreshCw, UserPlus } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { DataList } from '@/components/chrome/DataList';
+import { ListPage, RowMenu, SummaryStrip } from '@/components/chrome/ListPage';
+import { ListToolbar } from '@/components/chrome/ListToolbar';
+import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { PageSkeleton } from '@/components/chrome/PageSkeleton';
+import { EmptyState, Forbidden } from '@/components/chrome/PageState';
+import { Select } from '@/components/chrome/Select';
+import { StatusChip } from '@/components/chrome/StatusChip';
+import { dropCoreReads } from '@/lib/api/core-read-cache';
+import {
+  membershipsApi,
+  type Membership,
+  type MembershipPage,
+  type MembershipYearSummary,
+} from '@/lib/api/memberships';
+import { useCapabilities } from '@/lib/capabilities-context';
+import {
+  lira,
+  membershipProblem,
+  METHOD_LABELS,
+  nameOr,
+  recordedOwn,
+  STATE_CHIPS,
+  yearName,
+} from '@/lib/club-membership';
+import { formatDay, todayInTurkey } from '@/lib/subject-requests';
+import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { useConfirm } from '@/lib/ui/use-confirm';
+import { useListParams } from '@/lib/ui/use-list-params';
+import { useNotify } from '@/lib/ui/use-notify';
+import { useAppCan } from '@/lib/use-app-can';
+import { RecordDrawer } from './_parts/RecordDrawer';
+
+const TITLE = 'Üyelik';
+const YEAR_PARAM = 'yil';
+
+const VIEWS = ['active', 'unlinked', 'duplicate', 'cancelled'] as const;
+type View = (typeof VIEWS)[number];
+
+const EMPTY: Record<View, string> = {
+  active: 'Bu yıl için kayıt yok',
+  unlinked: 'Hesabını açmamış üye yok',
+  duplicate: 'Çift kayıt yok',
+  cancelled: 'İptal edilen kayıt yok',
+};
+
+const NOT_OPENED = 'Üyelik yılı açılmadı.';
+const WAITS_FOR_YK = 'YK açınca kayıt yapabilirsin.';
+
+/** The year is in the address like the list's search, so a link opens the same list. */
+function writeYear(seasonId: string) {
+  const url = new URL(window.location.href);
+  if (seasonId) url.searchParams.set(YEAR_PARAM, seasonId);
+  else url.searchParams.delete(YEAR_PARAM);
+  url.searchParams.delete('page');
+  window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+}
+
+/** When and by whom a record was cancelled: "26.12.2026 · Elif Kaya". */
+const cancelledLine = (row: Membership) =>
+  row.cancelledAt
+    ? `${formatDay(todayInTurkey(new Date(row.cancelledAt)))} · ${nameOr(row.cancelledBy)}`
+    : '';
+
+/**
+ * Üyelik (core docs/club-membership.md): who paid a year's fee, and to whom. Whoever records the
+ * payments writes them here; ADMIN, YK and DK also see how much each receiver took.
+ */
+export default function MembershipsPage() {
+  const capabilities = useCapabilities();
+  const can = useAppCan(false);
+  const canRead = can('membership.read');
+  const canRecord = can('membership.record');
+  const canManage = can('membership.manage');
+  const notify = useNotify();
+  const [confirm, confirmDialog] = useConfirm();
+  const [params, setParams] = useListParams({ view: 'active' });
+  const view = VIEWS.find((one) => one === params.view) ?? 'active';
+  const asked = useSearchParams()?.get(YEAR_PARAM) ?? '';
+
+  const [years, setYears] = useState<MembershipYearSummary[] | null>(null);
+  const [yearsFailed, setYearsFailed] = useState<string | null>(null);
+  const [list, setList] = useState<{ of: string; page: MembershipPage } | null>(null);
+  const [listFailed, setListFailed] = useState<{ of: string; message: string } | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [round, setRound] = useState(0);
+  const reload = useCallback(() => {
+    dropCoreReads('/v1/memberships');
+    setRound((n) => n + 1);
+  }, []);
+  const yearsTurn = useRef(0);
+
+  useEffect(() => {
+    if (!canRead) return;
+    yearsTurn.current += 1;
+    const turn = yearsTurn.current;
+    membershipsApi
+      .years()
+      .then((read) => {
+        if (turn !== yearsTurn.current) return;
+        setYears(read);
+        setYearsFailed(null);
+      })
+      .catch((error: unknown) => {
+        if (turn !== yearsTurn.current) return;
+        setYearsFailed(membershipProblem(error, 'Üyelik yılları yüklenemedi.').message);
+      });
+  }, [canRead, round]);
+
+  const started = (years ?? []).filter((year) => year.state !== 'upcoming');
+  const current = started.find((year) => year.state === 'current');
+  const year = started.find((one) => one.seasonId === asked) ?? current;
+  const seasonId = year?.seasonId ?? '';
+  const { q, page, size } = params;
+  // What the rows on screen answer; the same question asked again keeps them meanwhile
+  const wanted = JSON.stringify([seasonId, view, q, page, size]);
+
+  useEffect(() => {
+    if (!seasonId) return;
+    let left = false;
+    membershipsApi
+      .list({ seasonId, state: view, q, page, size })
+      .then((read) => {
+        if (left) return;
+        const last = Math.max(1, Math.ceil(read.total / size));
+        // The page's last row was taken from it: back to the last page there is
+        if (page > last) {
+          setParams({ page: last });
+          return;
+        }
+        setList({ of: wanted, page: read });
+        setListFailed(null);
+      })
+      .catch((error: unknown) => {
+        if (left) return;
+        setListFailed({
+          of: wanted,
+          message: membershipProblem(error, 'Kayıtlar yüklenemedi.').message,
+        });
+      });
+    return () => {
+      left = true;
+    };
+  }, [seasonId, view, q, page, size, wanted, round, setParams]);
+
+  if (capabilities.status === 'loading') return <PageSkeleton />;
+  if (!canRead) return <Forbidden pageTitle={TITLE} />;
+
+  const shown = list?.of === wanted ? list.page : null;
+  const failed = yearsFailed ?? (listFailed?.of === wanted ? listFailed.message : null);
+  const loading = years === null || (Boolean(year) && !shown);
+
+  function resend(row: Membership) {
+    confirm({
+      title: `${nameOr(row)}: hesap açma postası yeniden gönderilsin mi?`,
+      description: row.email,
+      actionLabel: 'Gönder',
+      destructive: false,
+      failure: (error) => membershipProblem(error, 'Posta gönderilemedi. Yeniden dene.').message,
+      onConfirm: async () => {
+        await membershipsApi.resendMail(row.id);
+        notify.success('Posta gönderiliyor');
+      },
+    });
+  }
+
+  const columns: DataListColumn<Membership>[] = [
+    {
+      id: 'name',
+      width: 'minmax(0,1fr)',
+      header: 'Ad',
+      cell: (row) => (
+        <DataListTitle
+          title={nameOr(row)}
+          subtitle={
+            <span className={TEXT_SECONDARY}>
+              {row.email}
+              {/* A phone has no room for the columns: the row tells them itself */}
+              <span className="block md:hidden">
+                {formatDay(row.receivedOn)} · {METHOD_LABELS[row.method]}, {nameOr(row.receivedBy)}
+              </span>
+              <span className="block md:hidden">
+                {recordedOwn(row) ? 'Kendi kaydını işledi' : `İşleyen: ${nameOr(row.recordedBy)}`}
+              </span>
+            </span>
+          }
+        />
+      ),
+    },
+    {
+      id: 'day',
+      width: '6rem',
+      from: 'md',
+      header: 'Gün',
+      cell: (row) => (
+        <span className="text-secondary-foreground text-[13px]/5 tabular-nums">
+          {formatDay(row.receivedOn)}
+        </span>
+      ),
+    },
+    {
+      id: 'payment',
+      width: '8rem',
+      from: 'md',
+      header: 'Ödeme',
+      cell: (row) => (
+        <span className="text-secondary-foreground text-[13px]/5 tabular-nums">
+          {METHOD_LABELS[row.method]} · {lira(row.amountKurus)}
+        </span>
+      ),
+    },
+    {
+      id: 'receiver',
+      width: '9rem',
+      from: 'md',
+      header: 'Parayı alan',
+      cell: (row) => (
+        <span className="text-secondary-foreground truncate text-[13px]/5">
+          {nameOr(row.receivedBy)}
+        </span>
+      ),
+    },
+    {
+      id: 'recorder',
+      width: '10rem',
+      from: 'lg',
+      header: 'İşleyen',
+      cell: (row) => (
+        <span className="text-secondary-foreground truncate text-[13px]/5">
+          {recordedOwn(row) ? 'Kendi kaydını işledi' : nameOr(row.recordedBy)}
+        </span>
+      ),
+    },
+    {
+      id: 'state',
+      width: { base: 'auto', sm: view === 'cancelled' ? '12rem' : '9rem' },
+      align: 'end',
+      header: 'Durum',
+      cell: (row) => (
+        <div className="flex flex-col items-end gap-0.5">
+          <StatusChip kind={STATE_CHIPS[row.state].kind} label={STATE_CHIPS[row.state].label} />
+          {row.state === 'cancelled' ? (
+            <span className="text-subtle-foreground text-xs">{cancelledLine(row)}</span>
+          ) : null}
+        </div>
+      ),
+    },
+    ...(canRecord
+      ? [
+          {
+            id: 'actions',
+            width: '2.5rem',
+            align: 'end' as const,
+            label: 'Eylemler',
+            interactive: true,
+            cell: (row: Membership) =>
+              row.state === 'unlinked' && row.email ? (
+                <RowMenu rowName={nameOr(row)}>
+                  <MenuItem icon={Mail} onClick={() => resend(row)}>
+                    Postayı yeniden gönder
+                  </MenuItem>
+                </RowMenu>
+              ) : null,
+          },
+        ]
+      : []),
+  ];
+
+  const summary = year ? (
+    <div className="flex flex-col gap-2">
+      <SummaryStrip
+        items={[
+          {
+            key: 'members',
+            label: 'Üye',
+            value: year.members,
+            active: view === 'active',
+            onSelect: () => setParams({ view: 'active' }),
+          },
+          { key: 'amount', label: 'Toplam', value: lira(year.amountKurus) },
+          {
+            key: 'unlinked',
+            label: 'Hesabını açmamış',
+            value: year.unlinked,
+            active: view === 'unlinked',
+            onSelect: () => setParams({ view: 'unlinked' }),
+          },
+        ]}
+      />
+      {/* The desk sees who took each payment; how much each took is for YK, ADMIN and DK */}
+      {(canManage || !canRecord) && year.receivers.length ? (
+        <SummaryStrip
+          label="Parayı alana göre toplam"
+          items={year.receivers.map(({ receiver, payments, amountKurus }) => ({
+            key: receiver?.id ?? 'erased',
+            label: nameOr(receiver),
+            value: lira(amountKurus),
+            hint: `${payments} ödeme`,
+          }))}
+        />
+      ) : null}
+    </div>
+  ) : null;
+
+  const content = failed ? (
+    <EmptyState kind="failed" title={failed} onRetry={reload} />
+  ) : years && !started.length ? (
+    <EmptyState
+      kind="first-use"
+      title={NOT_OPENED}
+      action={
+        canRecord && !canManage ? (
+          <p className={`text-muted-foreground ${TEXT_SECONDARY}`}>{WAITS_FOR_YK}</p>
+        ) : null
+      }
+    />
+  ) : years && !year ? (
+    <EmptyState kind="first-use" title="Listeyi görmek için yıl seç" />
+  ) : shown && !shown.items.length ? (
+    q.trim() ? (
+      <EmptyState kind="no-results" onClear={() => setParams({ q: '' })} />
+    ) : (
+      <EmptyState kind="first-use" title={EMPTY[view]} />
+    )
+  ) : (
+    <DataList
+      columns={columns}
+      rows={shown?.items ?? []}
+      getRowId={(row) => row.id}
+      rowLabel={(row) => nameOr(row)}
+      loading={loading}
+      skeletonRows={6}
+    />
+  );
+
+  return (
+    <ListPage
+      title={TITLE}
+      commands={
+        <CommandBar label="Üyelik komutları">
+          {canRecord && started.length ? (
+            <Command
+              primary
+              icon={UserPlus}
+              label="Üye kaydet"
+              onClick={() => setRecording(true)}
+            />
+          ) : null}
+          <Command icon={RefreshCw} label="Yenile" onClick={reload} />
+        </CommandBar>
+      }
+      summary={
+        started.length && !current ? (
+          <div className="flex flex-col gap-3">
+            <Notice tone="warning" title="Bu yılın üyeliği açılmadı.">
+              {canRecord && !canManage ? WAITS_FOR_YK : null}
+            </Notice>
+            {summary}
+          </div>
+        ) : (
+          summary
+        )
+      }
+      toolbar={
+        started.length ? (
+          <ListToolbar
+            query={q}
+            onQuery={(next) => setParams({ q: next })}
+            commitDelay={250}
+            placeholder="Ad, e-posta"
+            searchLabel="Üye ara"
+            viewsLabel="Kayıtlar"
+            views={
+              year
+                ? [
+                    { value: 'active', label: 'Üyeler', count: year.members },
+                    { value: 'unlinked', label: 'Hesabını açmamış', count: year.unlinked },
+                    { value: 'duplicate', label: 'Çift kayıt', count: year.duplicates },
+                    { value: 'cancelled', label: 'İptal edilen', count: year.cancelled },
+                  ]
+                : undefined
+            }
+            view={view}
+            onView={(next) => setParams({ view: next })}
+          >
+            <Select
+              size="sm"
+              aria-label="Üyelik yılı"
+              className="w-40"
+              value={seasonId}
+              onChange={(change) => {
+                const chosen = change.target.value;
+                writeYear(chosen === current?.seasonId ? '' : chosen);
+              }}
+            >
+              {year ? null : <option value="">Yıl seç</option>}
+              {started.map((one) => (
+                <option key={one.seasonId} value={one.seasonId}>
+                  {yearName(one)}
+                </option>
+              ))}
+            </Select>
+          </ListToolbar>
+        ) : null
+      }
+      paging={
+        year && !failed
+          ? {
+              total: shown?.total ?? 0,
+              page,
+              pageSize: size,
+              onPage: (next) => setParams({ page: next }),
+              onPageSize: (next) => setParams({ size: next }),
+            }
+          : undefined
+      }
+    >
+      {content}
+      {canRecord ? (
+        <RecordDrawer
+          open={recording}
+          years={started}
+          onClose={() => setRecording(false)}
+          onRecorded={reload}
+        />
+      ) : null}
+      {confirmDialog}
+    </ListPage>
+  );
+}

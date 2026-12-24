@@ -59,6 +59,7 @@ const PAGES: { path: string; press?: string }[] = [
   { path: '/certificates/fonts' },
   { path: '/map-regions' },
   { path: '/handoff-targets' },
+  { path: '/memberships' },
   { path: '/access-reviews' },
   { path: `/access-reviews?panel=${TEAM}` },
   { path: '/my-teams/requests' },

@@ -176,6 +176,8 @@ jobs:
       - name: Playwright, Puan tablosunu kim görür
         # On a phone and a desktop, in both themes, by keyboard and with axe
         run: pnpm exec playwright test tests/e2e/table-visibility.spec.ts --project=chromium --workers=1
+      - name: Playwright, Üyelik
+        run: pnpm exec playwright test tests/e2e/memberships.spec.ts --project=chromium --workers=1
       - name: Playwright, Ekip sitesindeki haberler
         run: pnpm exec playwright test tests/e2e/news-sites.spec.ts --project=chromium --workers=1
       - name: Specs

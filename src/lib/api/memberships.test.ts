@@ -1,0 +1,46 @@
+/** @jest-environment node */
+
+import { membershipsApi } from '@/lib/api/memberships';
+
+type Sent = { method: string; path: string; key: string | null; body?: unknown };
+
+let sent: Sent[];
+beforeEach(() => {
+  sent = [];
+  global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    sent.push({
+      method: init?.method ?? 'GET',
+      path: String(input).replace(/^\/api\/bff\/core/, ''),
+      key: new Headers(init?.headers).get('Idempotency-Key'),
+      ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}),
+    });
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+});
+
+describe('membershipsApi', () => {
+  it('reads a year’s list with the search trimmed, and without an empty one', async () => {
+    const page = { seasonId: 's 1', state: 'active', page: 2, size: 25 } as const;
+    await membershipsApi.list({ ...page, q: ' ayşe & can ' });
+    await membershipsApi.list({ ...page, q: ' ' });
+    await membershipsApi.people('ayş');
+    expect(sent.map((call) => call.path)).toEqual([
+      '/v1/memberships?seasonId=s+1&state=active&page=2&size=25&q=ay%C5%9Fe+%26+can',
+      '/v1/memberships?seasonId=s+1&state=active&page=2&size=25',
+      '/v1/memberships/people?q=ay%C5%9F',
+    ]);
+  });
+
+  it('records with the key it is given', async () => {
+    const entry = { seasonId: 's1', userId: 'u1', method: 'cash' } as const;
+    await membershipsApi.record(entry, 'k1');
+    await membershipsApi.record(entry, 'k1');
+    const once = { method: 'POST', path: '/v1/memberships', key: 'k1', body: entry };
+    expect(sent).toEqual([once, once]);
+  });
+
+  it('sends the mail of one record again', async () => {
+    await membershipsApi.resendMail('m1');
+    expect(sent).toEqual([{ method: 'POST', path: '/v1/memberships/m1/resend-mail', key: null }]);
+  });
+});

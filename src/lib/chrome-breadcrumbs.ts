@@ -3,6 +3,7 @@ import { EVENT_SETTINGS_PAGES } from '@/lib/event-workspace';
 export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/dashboard': 'Özet',
   '/users': 'Kullanıcılar',
+  '/memberships': 'Üyelik',
   '/groups': 'Gruplar',
   '/apps': 'Uygulamalar',
   '/news': 'Haberler',
