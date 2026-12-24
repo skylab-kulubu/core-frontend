@@ -1,7 +1,13 @@
 import { ProblemError } from '@/lib/api/core';
-import type { EventMessage, EventMessageGroup, EventMessageStatus } from '@/lib/api/event-messages';
+import type {
+  EventMessage,
+  EventMessageDraft,
+  EventMessageGroup,
+  EventMessageStatus,
+} from '@/lib/api/event-messages';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { eventEndsAt, eventStatusOf, type DatedEvent } from '@/lib/events-view';
+import { serverNow } from '@/lib/server-clock';
 import type { StatusChipKind } from '@/lib/status-chip';
 
 /** core's limits, in characters as it counts them (an emoji is one). */
@@ -82,6 +88,67 @@ export function messageReach(message: Pick<EventMessage, 'status' | 'counts'>): 
 /** Whether core's answer is a list for this page, not a Ticket holder's own messages. */
 export const isMessageLog = (messages: readonly Partial<EventMessage>[]) =>
   messages.every((message) => message.status !== undefined);
+
+/** A message sent without an answer: core may have it, may still get it, or never will. */
+export type LostMessage = {
+  /** The request's Idempotency-Key: the same text goes again only with it. */
+  key: string;
+  draft: EventMessageDraft;
+  /** The messages the list had before it was sent. */
+  known: ReadonlySet<string>;
+  /** When it was first and last sent, by this device's clock. */
+  firstAt: number;
+  lastAt: number;
+  /** The list, read LOST_FOR_MS after the last try, does not have it. */
+  absent: boolean;
+};
+
+/** Longer than the panel's server waits for core (100 s): a request this old arrives no more. */
+export const LOST_FOR_MS = 2 * 60_000;
+
+/** Between the two clocks, and the seconds an answer's `Date` leaves out. */
+const CLOCK_SLACK_MS = 5_000;
+
+const sorted = (audience: readonly EventMessageGroup[]) => [...audience].sort().join();
+
+/** Whether `a` and `b` are one message: the same words to the same people. */
+export const sameMessage = (
+  a: Pick<EventMessageDraft, 'title' | 'body' | 'audience'>,
+  b: Pick<EventMessageDraft, 'title' | 'body' | 'audience'>,
+) =>
+  a.title.trim() === b.title.trim() &&
+  a.body.trim() === b.body.trim() &&
+  sorted(a.audience) === sorted(b.audience);
+
+/** The lost message in a list read now, or undefined; an older one with the same words is not it. */
+export function findLost(
+  messages: readonly EventMessage[],
+  lost: LostMessage,
+): EventMessage | undefined {
+  const since = lost.firstAt + (serverNow() - Date.now()) - CLOCK_SLACK_MS;
+  return messages.find(
+    (message) =>
+      !lost.known.has(message.id) &&
+      Date.parse(message.createdAt) >= since &&
+      sameMessage(message, lost.draft),
+  );
+}
+
+/**
+ * Whether a failed send leaves open if core has the message. `retried`: an earlier try of the same
+ * message is open too, and only a refusal core gives after looking for that one closes it.
+ */
+export function sendLeftOpen(error: unknown, retried: boolean): boolean {
+  if (!(error instanceof ProblemError)) return true;
+  if (retried) {
+    return !(
+      error.status === 400 ||
+      error.status === 409 ||
+      error.code === 'event_message_rate_limited'
+    );
+  }
+  return error.status >= 500 && error.code !== 'event_message_directory_unavailable';
+}
 
 const FIELD_REASONS: Record<string, string> = {
   title: `Başlık tek satır ve en çok ${MESSAGE_TITLE_MAX} karakter olmalı.`,

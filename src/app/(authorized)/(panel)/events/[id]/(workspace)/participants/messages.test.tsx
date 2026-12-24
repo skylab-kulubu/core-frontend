@@ -6,6 +6,7 @@ import { ProblemError } from '@/lib/api/core';
 import { eventMessagesApi, type EventMessage } from '@/lib/api/event-messages';
 import { eventsApi } from '@/lib/api/events';
 import { ticketsApi } from '@/lib/api/tickets';
+import { noteServerTime } from '@/lib/server-clock';
 import {
   guestTicket,
   primeEventWorkspace,
@@ -110,6 +111,8 @@ async function write(user: ReturnType<typeof userEvent.setup>, drawer: HTMLEleme
 const sendButton = (drawer: HTMLElement) => within(drawer).getByRole('button', { name: 'Gönder' });
 
 beforeEach(() => {
+  jest.clearAllMocks();
+  noteServerTime(new Date().toISOString());
   primeEventWorkspace();
   signInAs(LEADER);
   eventAnswers(EDITS);
@@ -196,7 +199,7 @@ describe('writing a message', () => {
     expect(await within(drawer).findByText('Henüz mesaj gönderilmedi.')).toBeVisible();
     expect(sendButton(drawer)).toBeDisabled();
     // Nobody waits: the waiting list is no choice
-    expect(within(drawer).getByRole('checkbox', { name: 'Kayıtlılar (1)' })).toBeChecked();
+    expect(within(drawer).getByRole('checkbox', { name: 'Kayıtlılar (1 bilet)' })).toBeChecked();
     expect(within(drawer).queryByRole('checkbox', { name: /Bekleme listesi/ })).toBeNull();
 
     const created = message({ status: 'queued', createdAt: inSeconds(0), sendsAt: inSeconds(60) });
@@ -232,6 +235,7 @@ describe('writing a message', () => {
   it('counts the way back by core\u2019s clock', async () => {
     const { user, drawer } = await openDrawer();
     // This device runs an hour ahead of core
+    noteServerTime(inSeconds(-3600));
     const created = message({
       status: 'queued',
       createdAt: inSeconds(-3600),
@@ -269,6 +273,100 @@ describe('writing a message', () => {
     expect(keys[2]).not.toBe(keys[1]);
   });
 
+  it('offers no way back when a late repeat answers a message whose minute is over', async () => {
+    const { user, drawer } = await openDrawer();
+    const created = message({
+      status: 'queued',
+      createdAt: inSeconds(-90),
+      sendsAt: inSeconds(-30),
+    });
+    send.mockResolvedValue(created);
+    list.mockResolvedValue([created]);
+    await write(user, drawer);
+    await user.click(sendButton(drawer));
+    expect(await within(drawer).findByText('Sırada')).toBeVisible();
+    expect(within(drawer).queryByRole('button', { name: 'Geri al' })).toBeNull();
+  });
+
+  it('shows a message whose answer was lost, with its way back', async () => {
+    const { user, drawer } = await openDrawer();
+    send.mockRejectedValue(new TypeError('Failed to fetch'));
+    await write(user, drawer);
+    list.mockResolvedValue([
+      message({ status: 'queued', createdAt: inSeconds(0), sendsAt: inSeconds(60) }),
+    ]);
+    await user.click(sendButton(drawer));
+    expect(await within(drawer).findByRole('button', { name: 'Geri al' })).toBeVisible();
+    expect(within(drawer).queryByRole('alert')).toBeNull();
+    expect(within(drawer).getByLabelText('Başlık')).toHaveValue('');
+  });
+
+  it('sends no other text while a lost message may still arrive', async () => {
+    const old = message({ id: 'old' });
+    list.mockResolvedValue([old]);
+    const { user, drawer } = await openDrawer();
+    send.mockRejectedValue(new ProblemError(502, 'Bad Gateway'));
+    await write(user, drawer);
+    await user.click(sendButton(drawer));
+    // An earlier message with the same words is not the lost one
+    expect(await within(drawer).findByText(/Gönderilmiş olabilir, aşağıya bak/)).toBeVisible();
+    await user.type(within(drawer).getByLabelText('Başlık'), '!');
+    expect(within(drawer).getByText(/başka mesaj gönderilemez/)).toBeVisible();
+    expect(sendButton(drawer)).toBeDisabled();
+    await user.type(within(drawer).getByLabelText('Başlık'), '{Enter}');
+    expect(send).toHaveBeenCalledTimes(1);
+
+    // The same text goes again, with the same key also after a refusal that says nothing of it
+    await user.type(within(drawer).getByLabelText('Başlık'), '{Backspace}');
+    send.mockRejectedValueOnce(new ProblemError(401, 'Unauthorized'));
+    await user.click(sendButton(drawer));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(sendButton(drawer)).toBeEnabled());
+    await user.click(sendButton(drawer));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+    expect(new Set(send.mock.calls.map(([, , key]) => key)).size).toBe(1);
+  });
+
+  it('takes another text once the lost message can arrive no more', async () => {
+    jest.useFakeTimers();
+    try {
+      await renderEventTab(<EventParticipantsPage />, '/events/e1/participants');
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await user.click(screen.getByRole('button', { name: 'Mesaj gönder' }));
+      const drawer = await screen.findByRole('dialog');
+      send.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await write(user, drawer);
+      await user.click(sendButton(drawer));
+      await user.type(within(drawer).getByLabelText('Başlık'), '!');
+      await act(async () => jest.advanceTimersByTime(60_000));
+      expect(sendButton(drawer)).toBeDisabled();
+      await act(async () => jest.advanceTimersByTime(75_000));
+      expect(within(drawer).getByText(/Mesaj gönderilmedi/)).toBeInTheDocument();
+      expect(sendButton(drawer)).toBeEnabled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps the waiting list a choice when it could not be read', async () => {
+    (ticketsApi.listByEvent as jest.Mock).mockImplementation((_id: string, status?: string) =>
+      status === 'waitlisted'
+        ? Promise.reject(new ProblemError(503, 'Service Unavailable'))
+        : Promise.resolve(status ? [] : [guestTicket]),
+    );
+    const { drawer } = await openDrawer();
+    expect(within(drawer).getByRole('checkbox', { name: 'Bekleme listesi' })).toBeVisible();
+  });
+
+  it('counts the tickets again when it opens', async () => {
+    await renderList();
+    (ticketsApi.listByEvent as jest.Mock).mockImplementation((_id: string, status?: string) =>
+      Promise.resolve(status ? [] : [guestTicket, { ...guestTicket, id: 't-new' }]),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Mesaj gönder' }));
+    expect(await screen.findByRole('checkbox', { name: 'Kayıtlılar (2 bilet)' })).toBeVisible();
+  });
+
   it('lets the waiting list be chosen when somebody waits, and wants one of the two', async () => {
     (ticketsApi.listByEvent as jest.Mock).mockImplementation((_id: string, status?: string) =>
       Promise.resolve(
@@ -282,9 +380,9 @@ describe('writing a message', () => {
     const { user, drawer } = await openDrawer();
     await write(user, drawer);
     expect(sendButton(drawer)).toBeEnabled();
-    await user.click(within(drawer).getByRole('checkbox', { name: 'Kayıtlılar (1)' }));
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Kayıtlılar (1 bilet)' }));
     expect(sendButton(drawer)).toBeDisabled();
-    await user.click(within(drawer).getByRole('checkbox', { name: 'Bekleme listesi (1)' }));
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Bekleme listesi (1 bilet)' }));
     expect(sendButton(drawer)).toBeEnabled();
   });
 });
@@ -316,6 +414,38 @@ describe('the sent messages', () => {
     expect(within(drawer).getByLabelText('Mesaj')).toHaveValue('B-204 numaralı salondayız.');
     // Said again for each message
     expect(within(drawer).getByRole('checkbox', { name: /tanıtım içermiyor/ })).not.toBeChecked();
+  });
+
+  it('says who gets a half-sent message twice, and asks before it goes', async () => {
+    list.mockResolvedValue([
+      message({ status: 'failed', counts: { people: 31, guests: 2, emailOff: 0 } }),
+    ]);
+    const { user, drawer } = await openDrawer();
+    await user.click(await within(drawer).findByRole('button', { name: 'Yeniden yaz' }));
+    expect(within(drawer).getByText('31 kişi bu mesajı almıştı, yeniden alır.')).toBeVisible();
+    await user.click(within(drawer).getByRole('checkbox', { name: /tanıtım içermiyor/ }));
+    await user.click(sendButton(drawer));
+    expect(await screen.findByText('31 kişi bu mesajı ikinci kez alsın mı?')).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
+    send.mockResolvedValue(message({ id: 'm9', status: 'queued', createdAt: inSeconds(0) }));
+    await user.click(screen.getByRole('button', { name: 'Yine de gönder' }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(within(drawer).queryByText('31 kişi bu mesajı almıştı, yeniden alır.')).toBeNull(),
+    );
+  });
+
+  it('asks nothing for a failed message that reached nobody', async () => {
+    list.mockResolvedValue([
+      message({ status: 'failed', counts: { people: 0, guests: 0, emailOff: 0 } }),
+    ]);
+    const { user, drawer } = await openDrawer();
+    await user.click(await within(drawer).findByRole('button', { name: 'Yeniden yaz' }));
+    expect(within(drawer).queryByText(/yeniden alır/)).toBeNull();
+    await user.click(within(drawer).getByRole('checkbox', { name: /tanıtım içermiyor/ }));
+    send.mockResolvedValue(message({ id: 'm9', status: 'queued' }));
+    await user.click(sendButton(drawer));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   });
 
   it('says a late undo came too late and reads the list again', async () => {
