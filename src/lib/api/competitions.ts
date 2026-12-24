@@ -130,6 +130,11 @@ export type LeaderboardRow = {
   rawScore?: number | null;
   /** What the live penalties and bonuses add up to; absent without any. */
   adjustments?: number;
+  /**
+   * It shares its rank in a tie whose decision no longer counts: it has to be decided again.
+   * Absent from an older core.
+   */
+  tieReopened?: boolean;
   /** The live score's Entry: what a correction replaces; null in a Stage scored by verdicts. */
   entryId: string | null;
 } & QuestionScore;
@@ -182,6 +187,11 @@ export type Adjustment = {
   points?: number;
   /** The Entrants a tiebreak puts its own ahead of. */
   aheadOf?: string[];
+  /**
+   * A tiebreak that no longer counts though not revoked: somebody else reached the tie, or a later
+   * one replaced it. Worked out at each read; absent from an older core.
+   */
+  lapsed?: boolean;
   reason: string;
   recordedAt: string;
   revokedAt?: string;

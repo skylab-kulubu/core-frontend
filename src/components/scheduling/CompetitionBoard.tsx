@@ -1231,6 +1231,22 @@ export function CompetitionBoard({
             <span className="block leading-[18px] break-words">{row.displayName}</span>
             {isTeam(row) ? <MemberNames members={row.members} /> : null}
             {hiddenNote(entrantOf(row.entrantId))}
+            {row.tieReopened ? (
+              <span className={cn('text-warning block', TEXT_SECONDARY)}>
+                Eşitlik kararı düştü
+                {editable && adjustable ? (
+                  <Button
+                    className={cn('mt-1 flex', BUTTON_TEXT)}
+                    size="sm"
+                    variant="outline"
+                    aria-label={`${row.displayName}: yeniden karar ver`}
+                    onClick={() => setAdjusting({ of: 'tie', entrantId: row.entrantId })}
+                  >
+                    Yeniden karar ver
+                  </Button>
+                ) : null}
+              </span>
+            ) : null}
             {byQuestions ? <QuestionChips items={row.items} className="md:hidden" /> : null}
           </span>
           {row.rank === 1 ? (
@@ -2055,6 +2071,7 @@ export function CompetitionBoard({
           nameOf={nameOf}
           onClose={() => setAdjusting(null)}
           onChanged={refresh}
+          focusAfter={(id) => rowOf(id)?.querySelector('button') ?? null}
         />
       ) : null}
       {current && withResults ? (

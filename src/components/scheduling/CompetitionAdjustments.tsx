@@ -235,13 +235,25 @@ function adjustmentLabel(row: Adjustment, nameOf: NameOf): string {
   return over ? `Eşitlik kararı, önüne geçtiği: ${over}` : 'Eşitlik kararı';
 }
 
+/** Why a tie decision that nobody took back no longer counts; null of any other correction. */
+function lapsedText(one: Adjustment, rows: LeaderboardRow[]): string | null {
+  if (!one.lapsed || one.revokedAt) return null;
+  const between = [one.entrantId, ...(one.aheadOf ?? [])];
+  return rows.some((row) => row.tieReopened && between.includes(row.entrantId))
+    ? 'Karar düştü: aynı puana yeni yarışmacı geldi'
+    : 'Karar düştü: yerine yeni karar yazıldı';
+}
+
 function AdjustmentList({
   items,
+  rows,
   nameOf,
   named,
   onRevoke,
 }: {
   items: Adjustment[];
+  /** The ranking: whether the tie of a lapsed decision is open again. */
+  rows: LeaderboardRow[];
   nameOf: NameOf;
   /** Says whose each is: not in a list of one person's. */
   named: boolean;
@@ -253,10 +265,11 @@ function AdjustmentList({
       {[...items].reverse().map((row) => {
         const label = adjustmentLabel(row, nameOf);
         const who = nameOf(row.entrantId);
+        const lapsed = lapsedText(row, rows);
         return (
           <li key={row.id} className="flex items-center gap-3 py-2 text-sm">
             <div className="min-w-0 flex-1 break-words">
-              <p className={row.revokedAt ? 'text-subtle-foreground' : 'text-foreground'}>
+              <p className={row.revokedAt || lapsed ? 'text-subtle-foreground' : 'text-foreground'}>
                 <span className={cn(row.revokedAt && 'line-through')}>
                   {named ? `${who}: ${label}` : label}
                 </span>
@@ -264,6 +277,7 @@ function AdjustmentList({
               <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
                 {row.reason} · {when(row.recordedAt)}
               </p>
+              {lapsed ? <p className={cn('text-warning', TEXT_SECONDARY)}>{lapsed}</p> : null}
               {row.revokedAt ? (
                 <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
                   Geri alındı{row.revokeReason ? `: ${row.revokeReason}` : ''}
@@ -361,6 +375,7 @@ export function AdjustmentDrawer({
   nameOf,
   onClose,
   onChanged,
+  focusAfter,
 }: {
   competitionId: string;
   /** Null: closed. */
@@ -372,6 +387,8 @@ export function AdjustmentDrawer({
   onClose: () => void;
   /** Reads the ranking again. */
   onChanged: () => Promise<unknown>;
+  /** Where the keyboard goes from a written tie decision: the button that asked for it goes. */
+  focusAfter?: (entrantId: string) => HTMLElement | null;
 }) {
   const notify = useNotify();
   const { add } = useToast();
@@ -389,10 +406,12 @@ export function AdjustmentDrawer({
   const opening = useRef(0);
   // Each content's key while the drawer is open: a new opening shows what was written before
   const keys = useRef(new Map<string, string>());
+  const decided = useRef<string | null>(null);
   const outcomeId = useId();
   const noteId = useId();
   useEffect(() => {
     keys.current.clear();
+    if (target) decided.current = null;
     return () => {
       opening.current += 1;
     };
@@ -466,7 +485,10 @@ export function AdjustmentDrawer({
         ? 'eşitlik kararı yazıldı'
         : `${kind === 'penalty' ? 'ceza' : 'ek puan'} ${formatChange(change as number)}`;
       notify.success(`${who}: ${what}`);
-      if (here()) onClose();
+      if (here()) {
+        if (tie) decided.current = entrantId;
+        onClose();
+      }
       void onChanged();
     } catch (err) {
       const code = err instanceof ProblemError ? err.code : undefined;
@@ -503,6 +525,7 @@ export function AdjustmentDrawer({
       onClose={onClose}
       title={tie ? `${name}: eşitlik kararı` : `${name}: ceza ya da ek puan`}
       dirty={!saving && Boolean(points.trim() || reason.trim())}
+      finalFocus={() => (decided.current ? (focusAfter?.(decided.current) ?? null) : null)}
     >
       <section
         ref={place}
@@ -522,7 +545,13 @@ export function AdjustmentDrawer({
             <PageSkeleton variant="list" />
           )
         ) : own.length ? (
-          <AdjustmentList items={own} nameOf={nameOf} named={false} onRevoke={askRevoke} />
+          <AdjustmentList
+            items={own}
+            rows={rows}
+            nameOf={nameOf}
+            named={false}
+            onRevoke={askRevoke}
+          />
         ) : (
           <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Yok</p>
         )}
@@ -830,6 +859,7 @@ export function CompetitionRecord({
             ) : adjustments.found.length ? (
               <AdjustmentList
                 items={adjustments.found}
+                rows={board?.rows ?? []}
                 nameOf={nameOf}
                 named
                 onRevoke={canRevoke ? askRevoke : undefined}
