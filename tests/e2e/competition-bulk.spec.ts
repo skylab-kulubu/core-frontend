@@ -97,8 +97,9 @@ for (const theme of ['dark', 'light'] as const) {
       rows: people.map(([entrantId, displayName]) => {
         const score = scores.get(entrantId) ?? null;
         const tied = score === 40;
+        const above = people.filter(([id]) => (scores.get(id) ?? 0) > (score ?? 0)).length;
         return {
-          rank: score === null ? null : tied && decided && decided !== entrantId ? 2 : 1,
+          rank: score === null ? null : above + (tied && decided && decided !== entrantId ? 2 : 1),
           entrantId,
           kind: 'individual',
           displayName,
