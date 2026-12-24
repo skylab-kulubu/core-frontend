@@ -1,20 +1,12 @@
 'use client';
 
 import { Button, MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
-import {
-  Archive,
-  ArchiveRestore,
-  CircleStop,
-  ListPlus,
-  Pencil,
-  RefreshCw,
-  Settings,
-} from 'lucide-react';
+import { Archive, ArchiveRestore, CircleStop, ListPlus, Pencil, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { RowMenu } from '@/components/chrome/ListPage';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -263,7 +255,7 @@ export default function PollPage() {
         {manages && archived ? (
           <Command icon={ArchiveRestore} label="Arşivden çıkar" onClick={() => void restore()} />
         ) : null}
-        <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+        <RefreshCommand onClick={() => void load()} />
       </CommandBar>
       {error ? <EmptyState kind="failed" title={error} onRetry={() => void load()} /> : null}
       {actionError ? (

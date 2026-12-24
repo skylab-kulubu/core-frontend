@@ -1,11 +1,11 @@
 'use client';
 
 import { DescriptionList, Notice } from '@skylab-kulubu/skylcn-ui';
-import { RefreshCw, RotateCcw, SearchCheck } from 'lucide-react';
+import { RotateCcw, SearchCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { StateCard } from '@/components/chrome/StateCard';
@@ -200,7 +200,7 @@ export function NewsHealth() {
               />
             </>
           ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+          <RefreshCommand onClick={() => void load()} />
         </CommandBar>
       </div>
 
