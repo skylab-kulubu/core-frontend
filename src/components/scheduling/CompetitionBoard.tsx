@@ -1184,6 +1184,8 @@ export function CompetitionBoard({
   const words = entrantWords(current?.entrantMode ?? 'individual');
   const takesPeople = current?.entrantMode !== 'team';
   const takesTeams = current !== null && current.entrantMode !== 'individual';
+  // Beside "Takım ekle" or "Gönderim yaz" the line has no room for it: it is in the menu there
+  const arrivalsInLine = !takesTeams && !byQuestions;
   // A core without teams answers no limits; asked before there is a competition to tell it by,
   // where the Series it came after are there
   const known = competitions?.[0] ?? archived[0];
@@ -1459,14 +1461,14 @@ export function CompetitionBoard({
                       label="Takım ekle"
                       onClick={() => setTeam({ entrantId: null })}
                     />
-                  ) : (
-                    // Beside "Takım ekle" the line has no room for it: it is in the menu there
+                  ) : null}
+                  {arrivalsInLine ? (
                     <Command
                       icon={UserCheck}
                       label="Gelenleri ekle…"
                       onClick={() => askArrivals('checked_in')}
                     />
-                  )}
+                  ) : null}
                 </>
               ) : null}
               {publishable(current) ? (
@@ -1508,7 +1510,7 @@ export function CompetitionBoard({
                   items={[
                     ...(manages && takesEntrants(current.status) && takesPeople
                       ? [
-                          takesTeams ? (
+                          arrivalsInLine ? null : (
                             <MenuItem
                               key="arrivals"
                               icon={UserCheck}
@@ -1516,7 +1518,7 @@ export function CompetitionBoard({
                             >
                               Gelenleri ekle…
                             </MenuItem>
-                          ) : null,
+                          ),
                           <MenuItem
                             key="everyone"
                             icon={UserPlus}

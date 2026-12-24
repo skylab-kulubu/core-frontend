@@ -129,6 +129,18 @@ describe('adding who came', () => {
     expect(await offered({}, false)).toBe(false);
   });
 
+  it('is in the menu where questions score, whose line is full', async () => {
+    const stage = { id: 'st1', position: 1, strategy: 'problems', config: {}, configVersion: 1 };
+    const can = { publish: true, attachSeries: true, assignStaff: true, archive: true };
+    api.listByEvent.mockResolvedValue([{ ...competition, stages: [stage], can }]);
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await screen.findByText('Grace Hopper');
+    expect(screen.queryByRole('button', { name: 'Gelenleri ekle…' })).not.toBeInTheDocument();
+    await pickCommand(user, 'Gelenleri ekle…');
+    expect(await screen.findByRole('alertdialog')).toBeVisible();
+  });
+
   it('is in the menu where teams enter too, and says who enters alone joins none later', async () => {
     api.listByEvent.mockResolvedValue([{ ...competition, entrantMode: 'both' }]);
     const user = userEvent.setup();
