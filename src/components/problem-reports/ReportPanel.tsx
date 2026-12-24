@@ -41,6 +41,13 @@ type Loaded =
 
 const CHANGED =
   'Bildirim bu arada değişti, yazdığın kaydedilmedi. Güncel hâline bakıp yeniden kaydet.';
+/** The same when nothing typed is at stake: only its closing or opening again was refused. */
+const MOVED = 'Bildirim bu arada değişti. Güncel hâline bakıp yeniden dene.';
+
+/** Whether the report already is as `change` asks: an earlier try whose answer was lost went through. */
+const holds = (report: ProblemReport, change: ProblemReportChange) =>
+  (change.status === undefined || report.status === change.status) &&
+  (change.answer === undefined || report.answer === change.answer);
 
 /** One report beside the list: its text, the device, the screenshots, and the answer to it. */
 export function ReportPanel({
@@ -74,9 +81,9 @@ export function ReportPanel({
   }, [dirty, onDirty]);
 
   // Read by the callbacks below as they are now, not as they were when a request left
-  const now = useRef({ report, dirty });
+  const now = useRef({ report, dirty, answer });
   useEffect(() => {
-    now.current = { report, dirty };
+    now.current = { report, dirty, answer };
   });
 
   const gone = useCallback(() => {
@@ -86,22 +93,29 @@ export function ReportPanel({
     onChanged(id, null);
   }, [id, onChanged]);
 
-  /** Shows what core has now; a typed answer stays, with a word that the report moved on. */
+  /**
+   * Shows what core has now; a typed answer core does not have stays, with a word that the report
+   * moved on. Says whether one stayed.
+   */
   const accept = useCallback((next: ProblemReport) => {
-    const { report: shown, dirty: typed } = now.current;
+    const { report: shown, dirty, answer: typed } = now.current;
+    const unsaved = dirty && typed !== (next.answer ?? '').trim();
     setState({ kind: 'ready', report: next });
-    if (!typed) setDraft(next.answer ?? '');
+    if (!unsaved) setDraft(next.answer ?? '');
     else if (shown && shown.updatedAt !== next.updatedAt) setProblem(CHANGED);
+    return unsaved;
   }, []);
 
   const read = useCallback(async () => {
     try {
-      accept(await problemReportsApi.get(id));
+      const next = await problemReportsApi.get(id);
+      return { next, unsaved: accept(next) };
     } catch (err) {
       if (reportGone(err)) gone();
       // What was read before stays: only a first read that failed has nothing to show
       else if (!now.current.report)
         setState({ kind: 'failed', text: reportProblem(err, 'Bildirim yüklenemedi.') });
+      return null;
     }
   }, [id, accept, gone]);
   useEffect(() => {
@@ -122,9 +136,21 @@ export function ReportPanel({
       onChanged(id, next);
       notify.success(said);
     } catch (err) {
-      const stale = err instanceof ProblemError && err.code === 'problem_report_changed';
-      setProblem(stale ? CHANGED : reportProblem(err, 'Kaydedilemedi. Tekrar dene.'));
-      if (stale || reportGone(err)) await read();
+      if (!(err instanceof ProblemError && err.code === 'problem_report_changed')) {
+        setProblem(reportProblem(err, 'Kaydedilemedi. Tekrar dene.'));
+        if (reportGone(err)) await read();
+        return;
+      }
+      setProblem(change.answer === undefined ? MOVED : CHANGED);
+      const fresh = await read();
+      if (!fresh) return;
+      onChanged(id, fresh.next);
+      if (holds(fresh.next, change)) {
+        setProblem(null);
+        notify.success(said);
+      } else if (!fresh.unsaved) {
+        setProblem(MOVED);
+      }
     } finally {
       setSaving(null);
     }
@@ -208,8 +234,11 @@ export function ReportPanel({
             Yanıt yalnız bildirene e-postayla gider, uygulamadaki kutusuna da haber düşer. Yanıtı
             değiştirirsen yeniden gider.
           </p>
-          {problem === CHANGED ? <Notice tone="warning" title={CHANGED} role="alert" /> : null}
-          {problem && problem !== CHANGED ? <DrawerProblem>{problem}</DrawerProblem> : null}
+          {problem === CHANGED || problem === MOVED ? (
+            <Notice tone="warning" title={problem} role="alert" />
+          ) : problem ? (
+            <DrawerProblem>{problem}</DrawerProblem>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <SaveButton pending={saving === 'answer'} disabled={!changed || saving !== null}>
               {open ? 'Yanıtı kaydet' : 'Yeniden aç ve yanıtı kaydet'}

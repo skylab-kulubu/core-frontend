@@ -116,7 +116,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
     let cancelled = false;
     const count = () => {
       readProblemReports('open').then(
-        (rows) => {
+        ({ rows }) => {
           if (!cancelled) setOpenReports(rows.length);
         },
         // The page itself says what could not be read

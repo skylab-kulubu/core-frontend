@@ -4,6 +4,7 @@ import React from 'react';
 import ProblemReportsPage from '@/app/(authorized)/(panel)/problem-reports/page';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
+import { keptRead, keptReadCount } from '@/lib/api/core-read-cache';
 import {
   problemReportsApi,
   type ProblemReport,
@@ -142,6 +143,25 @@ describe('the list', () => {
   });
 });
 
+describe('refreshing and the longest list', () => {
+  it('reads core again on Yenile, not the answers kept a moment ago', async () => {
+    const user = await renderPage();
+    await screen.findByText('Bildirim a');
+    await keptRead('/v1/problem-reports?limit=100', async () => ({ status: 200, text: '{}' }));
+    await keptRead('/v1/events', async () => ({ status: 200, text: '[]' }));
+    const before = keptReadCount();
+    await user.click(screen.getByRole('button', { name: 'Yenile' }));
+    expect(keptReadCount()).toBe(before - 1);
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+  });
+
+  it('says when core has more reports than it lists', async () => {
+    api.list.mockResolvedValue({ items: [summary('a')], nextCursor: 'next' });
+    await renderPage();
+    expect(await screen.findByText('İlk 2000 bildirim gösteriliyor.')).toBeVisible();
+  });
+});
+
 describe('a report', () => {
   it('shows the whole text, the device and who sent it', async () => {
     const { panel } = await openReport();
@@ -235,6 +255,40 @@ describe('a report', () => {
     expect(api.update).toHaveBeenLastCalledWith('a', theirs.updatedAt, {
       answer: 'Benim yanıtım',
     });
+  });
+
+  it('says nothing of a typed answer when only the closing was refused', async () => {
+    const { user, panel } = await openReport();
+    api.update.mockRejectedValueOnce(refusal(409, 'problem_report_changed'));
+    api.get.mockResolvedValue(
+      detail({ answer: 'Onun yanıtı', updatedAt: '2026-12-20T11:00:00.654321Z' }),
+    );
+    await user.click(within(panel).getByRole('button', { name: 'Bildirimi kapat' }));
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(
+      'Bildirim bu arada değişti. Güncel hâline bakıp yeniden dene.',
+    );
+    expect(within(panel).queryByText(/yazdığın kaydedilmedi/)).toBeNull();
+  });
+
+  it('takes a repeat for done when the first try went through and its answer was lost', async () => {
+    const { user, panel } = await openReport();
+    api.update
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(refusal(409, 'problem_report_changed'));
+    await user.type(within(panel).getByLabelText('Yanıt'), 'Düzelttik.');
+    await user.click(within(panel).getByRole('button', { name: 'Yanıtı kaydet ve kapat' }));
+    expect(await within(panel).findByRole('alert')).toBeVisible();
+    api.get.mockResolvedValue(
+      detail({
+        answer: 'Düzelttik.',
+        status: 'closed',
+        updatedAt: '2026-12-20T11:00:00.654321Z',
+      }),
+    );
+    await user.click(within(panel).getByRole('button', { name: 'Yanıtı kaydet ve kapat' }));
+    expect(await within(panel).findByRole('button', { name: 'Yeniden aç' })).toBeVisible();
+    expect(within(panel).queryByRole('alert')).toBeNull();
+    expect(within(panel).getByLabelText('Yanıt')).toHaveValue('Düzelttik.');
   });
 
   it('clears the report once core no longer shows it', async () => {

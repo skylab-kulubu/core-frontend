@@ -23,9 +23,18 @@ it('reads every page once, a report that moved between two pages too', async () 
     .spyOn(problemReportsApi, 'list')
     .mockResolvedValueOnce({ items: [row('a'), row('b')], nextCursor: 'c1' })
     .mockResolvedValueOnce({ items: [row('b'), row('c')], nextCursor: '' });
-  const rows = await readProblemReports('open');
+  const { rows, more } = await readProblemReports('open');
+  expect(more).toBe(false);
   expect(rows.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
   expect(list).toHaveBeenLastCalledWith({ status: 'open', cursor: 'c1', limit: 100 });
+});
+
+it('stops after 2000 and says there are more', async () => {
+  const list = jest
+    .spyOn(problemReportsApi, 'list')
+    .mockResolvedValue({ items: [row('a')], nextCursor: 'next' });
+  expect((await readProblemReports()).more).toBe(true);
+  expect(list).toHaveBeenCalledTimes(20);
 });
 
 it('lists the versions newest first', () => {

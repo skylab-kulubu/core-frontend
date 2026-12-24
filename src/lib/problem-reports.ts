@@ -44,20 +44,26 @@ export function reportWhen(raw: string): string {
 /** At most this many pages of 100 a list reads (core's page is 100 at most). */
 const MAX_PAGES = 20;
 
-/** Every report core gives this person: the open ones first, then the closed, newest first. */
+/** The most reports a list shows. */
+export const REPORTS_MAX = MAX_PAGES * 100;
+
+/**
+ * Every report core gives this person: the open ones first, then the closed, newest first. `more`:
+ * core has more than the list reads.
+ */
 export async function readProblemReports(
   status?: ProblemReportStatus,
-): Promise<ProblemReportSummary[]> {
+): Promise<{ rows: ProblemReportSummary[]; more: boolean }> {
   // By id: a report closed between two pages comes on both
   const byId = new Map<string, ProblemReportSummary>();
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const answer = await problemReportsApi.list({ status, cursor, limit: 100 });
     for (const row of answer.items ?? []) byId.set(row.id, row);
-    if (!answer.nextCursor) break;
+    if (!answer.nextCursor) return { rows: [...byId.values()], more: false };
     cursor = answer.nextCursor;
   }
-  return [...byId.values()];
+  return { rows: [...byId.values()], more: true };
 }
 
 /** The versions among the reports, the newest first ("2.10.0" before "2.9.1"). */

@@ -13,6 +13,7 @@ import { Select } from '@/components/chrome/Select';
 import { panelNeighbours, SidePanel } from '@/components/chrome/SidePanel';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { ReportPanel } from '@/components/problem-reports/ReportPanel';
+import { dropCoreReads } from '@/lib/api/core-read-cache';
 import type { ProblemReport, ProblemReportSummary } from '@/lib/api/problem-reports';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { matchesQuery, paginateRows } from '@/lib/list-query';
@@ -22,6 +23,7 @@ import {
   readProblemReports,
   REPORT_KIND,
   REPORT_STATUS,
+  REPORTS_MAX,
   reportPlatform,
   reportProblem,
   reportVersions,
@@ -49,6 +51,7 @@ export default function ProblemReportsPage() {
   const canRead = can('problemReport.read');
   const canManage = can('problemReport.manage');
   const [rows, setRows] = useState<ProblemReportSummary[] | null>(null);
+  const [more, setMore] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [version, setVersion] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -59,7 +62,9 @@ export default function ProblemReportsPage() {
     setRows(null);
     setFailed(null);
     try {
-      setRows(await readProblemReports());
+      const read = await readProblemReports();
+      setRows(read.rows);
+      setMore(read.more);
     } catch (err) {
       setRows([]);
       setFailed(reportProblem(err, 'Bildirimler yüklenemedi.'));
@@ -151,11 +156,19 @@ export default function ProblemReportsPage() {
             icon={RefreshCw}
             label="Yenile"
             onClick={() => {
+              dropCoreReads('/v1/problem-reports');
               void load();
               window.dispatchEvent(new Event(PROBLEM_REPORTS_CHANGED));
             }}
           />
         </CommandBar>
+      }
+      summary={
+        more ? (
+          <p className={`text-muted-foreground ${TEXT_SECONDARY}`}>
+            İlk {REPORTS_MAX} bildirim gösteriliyor.
+          </p>
+        ) : null
       }
       toolbar={
         <ListToolbar
@@ -177,6 +190,7 @@ export default function ProblemReportsPage() {
             <Select
               aria-label="Uygulama sürümü"
               className="w-40"
+              size="sm"
               value={picked}
               onChange={(change) => {
                 setVersion(change.target.value);
