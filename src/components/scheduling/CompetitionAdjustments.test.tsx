@@ -543,6 +543,26 @@ describe('corrections of a competition', () => {
       expect(screen.queryByText(/aynı puana yeni yarışmacı/)).not.toBeInTheDocument();
     });
 
+    it('names a later decision of another only where one counts, not a ranking read too early', async () => {
+      // A third one reached the tie since the ranking was read: its rows do not say so yet
+      const later = { ...decision, id: 'a6', entrantId: 'n3', aheadOf: ['n2'], lapsed: false };
+      const drawerWith = async (...others: Adjustment[]) => {
+        api.adjustments.mockResolvedValue([decision, ...others]);
+        const user = userEvent.setup();
+        const { unmount } = render(<CompetitionBoard eventId="e1" canManage />);
+        await user.click(await screen.findByRole('button', { name: 'Linus Torvalds: eylemler' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Ceza ya da ek puan…' }));
+        const text = (await screen.findByText(/^Karar düştü/)).textContent;
+        unmount();
+        return text;
+      };
+      expect(await drawerWith()).toBe('Karar düştü');
+      expect(await drawerWith({ ...later, lapsed: true })).toBe('Karar düştü');
+      expect(await drawerWith({ ...later, revokedAt: '2026-12-23T10:00:00Z' })).toBe('Karar düştü');
+      expect(await drawerWith({ ...later, entrantId: 'n1', aheadOf: ['n5'] })).toBe('Karar düştü');
+      expect(await drawerWith(later)).toBe('Karar düştü: yerine yeni karar yazıldı');
+    });
+
     it('gives no reason when the ranking that tells it could not be read again', async () => {
       api.adjustments.mockResolvedValue([late, { ...decision, lapsed: false }]);
       api.revokeAdjustment.mockResolvedValue({ ...late, revokedAt: '2026-12-23T10:00:00Z' });

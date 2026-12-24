@@ -19,6 +19,7 @@ jest.mock('@/lib/api/competitions', () => ({
   SCORES_MAX: 4,
   competitionsApi: {
     listByEvent: jest.fn(),
+    get: jest.fn(),
     leaderboard: jest.fn(),
     entrants: jest.fn(),
     addArrivals: jest.fn(),
@@ -129,7 +130,9 @@ describe('adding who came', () => {
     render(<CompetitionBoard eventId="e1" canManage />);
     const question = await ask(user);
     await user.click(within(question).getByRole('button', { name: 'Gelenleri ekle' }));
-    expect(await within(question).findByRole('alert')).toHaveTextContent('henüz sunucuda yok');
+    expect(await within(question).findByRole('alert')).toHaveTextContent(
+      'Yarışma arşivlenmiş ya da bu işlem henüz sunucuda yok; sayfayı yenile.',
+    );
   });
 
   it('is there where people enter, for who manages it, until it is over', async () => {
@@ -274,6 +277,50 @@ describe('one score for everyone without one', () => {
     expect(second).toEqual(first);
   });
 
+  it('takes back what it said of a write that failed after it was closed, once one is written', async () => {
+    let fail: (err: unknown) => void = () => undefined;
+    api.scoreMany.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    api.scoreMany.mockResolvedValueOnce([]);
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    await user.type(within(await open(user)).getByLabelText('Puan'), '30{Enter}');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    fail(refused(403, [{ index: 0, code: 'own_entrant' }]));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Toplu puan yazılmadı. Grace');
+    const drawer = await open(user);
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Grace Hopper' }));
+    await user.type(within(drawer).getByLabelText('Puan'), '30{Enter}');
+    expect(await screen.findByText('2 kişiye 30 puan yazıldı')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Toplu puan yazılmadı/)).not.toBeInTheDocument());
+  });
+
+  it('stays open with why when the competition was cancelled meanwhile, then leaves the keyboard on the page', async () => {
+    const kept = { ...competition, publicResults: false };
+    api.listByEvent.mockResolvedValue([kept]);
+    api.get.mockResolvedValue({ ...kept, status: 'cancelled' });
+    api.scoreMany.mockRejectedValue(
+      new ProblemError(409, 'Conflict', { code: 'competition_status' }),
+    );
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    const drawer = await open(user);
+    await user.type(within(drawer).getByLabelText('Puan'), '30{Enter}');
+    expect(await within(drawer).findByRole('alert')).toHaveTextContent('Yarışmanın durumu');
+    expect(drawer).toContainElement(document.activeElement as HTMLElement);
+    await user.clear(within(drawer).getByLabelText('Puan'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Puansızlara puan ver' })).not.toBeInTheDocument();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+    expect(document.activeElement).toContainElement(screen.getByText('Sıralama'));
+  });
+
   it('picks as many as one request takes, and says so when there are more', async () => {
     const many = Array.from({ length: 5 }, (_, n) => row(`m${n}`, `Kişi ${n + 1}`));
     api.leaderboard.mockResolvedValue(boardOf(...many));
@@ -291,7 +338,10 @@ describe('one score for everyone without one', () => {
   });
 
   it.each([
-    [new ProblemError(404, 'Not Found'), 'henüz sunucuda yok'],
+    [
+      new ProblemError(404, 'Not Found'),
+      'Yarışma arşivlenmiş ya da bu işlem henüz sunucuda yok; sayfayı yenile.',
+    ],
     [new ProblemError(409, 'Conflict', { code: 'competition_status' }), 'Yarışmanın durumu'],
     [
       new ProblemError(400, 'Bad Request', {

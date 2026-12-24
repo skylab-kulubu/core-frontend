@@ -31,9 +31,9 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 export const unscoredOf = (rows: LeaderboardRow[]) =>
   rows.filter((row) => row.entryId === null && rawScoreOf(row) === null);
 
-/** What to say of a 404: the Competition is gone, or an older core has no such route. */
+/** What to say of a 404: the Competition is archived, or an older core has no such route. */
 export const NO_ROUTE = {
-  404: 'Yarışma silinmiş ya da bu işlem henüz sunucuda yok; sayfayı yenile.',
+  404: 'Yarışma arşivlenmiş ya da bu işlem henüz sunucuda yok; sayfayı yenile.',
 };
 
 const LIMIT_NOTE = `Bir seferde en çok ${SCORES_MAX}`;
@@ -76,6 +76,7 @@ export function BulkScoresDrawer({
   open,
   onClose,
   onChanged,
+  onWritten,
   onLateFailure,
   focusAfter,
 }: {
@@ -87,9 +88,11 @@ export function BulkScoresDrawer({
   onClose: () => void;
   /** Reads the ranking again. */
   onChanged: () => Promise<unknown>;
+  /** A write that went through: what was said of an earlier one is over. */
+  onWritten: () => void;
   /** A write that failed after its drawer was closed: said on the page. */
   onLateFailure: (message: string) => void;
-  /** Where the keyboard goes once written: the button that opened it may be gone. */
+  /** Where the keyboard goes when the button that opened it is gone. */
   focusAfter: () => HTMLElement | null;
 }) {
   const notify = useNotify();
@@ -164,6 +167,7 @@ export function BulkScoresDrawer({
     try {
       await competitionsApi.scoreMany(competition.id, items, key);
       notify.success(`${chosen.length} ${words.to} ${formatPoints(amount)} puan yazıldı`);
+      onWritten();
       if (here()) {
         written.current = true;
         onClose();
@@ -206,7 +210,11 @@ export function BulkScoresDrawer({
       onClose={onClose}
       title="Puansızlara puan ver"
       dirty={!saving && Boolean(points.trim())}
-      finalFocus={() => (written.current ? focusAfter() : null)}
+      finalFocus={() =>
+        written.current || !unscored.length || competition.status === 'cancelled'
+          ? focusAfter()
+          : null
+      }
     >
       <form
         className="space-y-3"

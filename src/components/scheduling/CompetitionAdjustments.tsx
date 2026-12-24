@@ -235,24 +235,44 @@ function adjustmentLabel(row: Adjustment, nameOf: NameOf): string {
   return over ? `Eşitlik kararı, önüne geçtiği: ${over}` : 'Eşitlik kararı';
 }
 
+const betweenOf = (one: Adjustment) => [one.entrantId, ...(one.aheadOf ?? [])];
+
 /** Why a tie decision that nobody took back no longer counts; null of any other correction. */
-function lapsedText(one: Adjustment, rows: LeaderboardRow[] | null): string | null {
+function lapsedText(
+  one: Adjustment,
+  all: Adjustment[],
+  rows: LeaderboardRow[] | null,
+): string | null {
   if (!one.lapsed || one.revokedAt) return null;
-  if (!rows) return 'Karar düştü';
-  const between = [one.entrantId, ...(one.aheadOf ?? [])];
-  return rows.some((row) => row.tieReopened && between.includes(row.entrantId))
-    ? 'Karar düştü: aynı puana yeni yarışmacı geldi'
-    : 'Karar düştü: yerine yeni karar yazıldı';
+  const between = betweenOf(one);
+  if (rows?.some((row) => row.tieReopened && between.includes(row.entrantId))) {
+    return 'Karar düştü: aynı puana yeni yarışmacı geldi';
+  }
+  // Oldest first. The ranking may be older than this list: only a later decision that counts
+  // between the same ones says that this one was replaced
+  const replaced = all
+    .slice(all.indexOf(one) + 1)
+    .some(
+      (later) =>
+        later.kind === 'tiebreak' &&
+        !later.revokedAt &&
+        !later.lapsed &&
+        betweenOf(later).filter((id) => between.includes(id)).length > 1,
+    );
+  return replaced ? 'Karar düştü: yerine yeni karar yazıldı' : 'Karar düştü';
 }
 
 function AdjustmentList({
   items,
+  all,
   rows,
   nameOf,
   named,
   onRevoke,
 }: {
   items: Adjustment[];
+  /** Every correction of the competition, oldest first: another's may have replaced one of these. */
+  all: Adjustment[];
   /** The ranking: whether the tie of a lapsed decision is open again. Null when it was not read. */
   rows: LeaderboardRow[] | null;
   nameOf: NameOf;
@@ -266,7 +286,7 @@ function AdjustmentList({
       {[...items].reverse().map((row) => {
         const label = adjustmentLabel(row, nameOf);
         const who = nameOf(row.entrantId);
-        const lapsed = lapsedText(row, rows);
+        const lapsed = lapsedText(row, all, rows);
         return (
           <li key={row.id} className="flex items-center gap-3 py-2 text-sm">
             <div className="min-w-0 flex-1 break-words">
@@ -551,6 +571,7 @@ export function AdjustmentDrawer({
         ) : own.length ? (
           <AdjustmentList
             items={own}
+            all={found ?? []}
             rows={stale ? null : rows}
             nameOf={nameOf}
             named={false}
@@ -866,6 +887,7 @@ export function CompetitionRecord({
             ) : adjustments.found.length ? (
               <AdjustmentList
                 items={adjustments.found}
+                all={adjustments.found}
                 rows={stale ? null : (board?.rows ?? null)}
                 nameOf={nameOf}
                 named

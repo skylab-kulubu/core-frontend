@@ -634,7 +634,11 @@ export function CompetitionBoard({
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
   // A write that failed, with its competition: another may be on screen by the time it is known
-  const [writeError, setWriteError] = useState<{ of: Competition; message: string } | null>(null);
+  const [writeError, setWriteError] = useState<{
+    of: Competition;
+    message: string;
+    bulk?: boolean;
+  } | null>(null);
   const [adding, setAdding] = useState(false);
   const [team, setTeam] = useState<TeamTarget | null>(null);
   const [importing, setImporting] = useState(false);
@@ -1895,7 +1899,8 @@ export function CompetitionBoard({
               void refresh();
             }}
           />
-          {editable && !byQuestions ? (
+          {/* Cancelled while it is open, it stays to say why nothing was written */}
+          {manages && !byQuestions ? (
             <BulkScoresDrawer
               key={`toplu-puan-${current.id}`}
               competition={current}
@@ -1904,7 +1909,10 @@ export function CompetitionBoard({
               open={bulkScoring}
               onClose={() => setBulkScoring(false)}
               onChanged={refresh}
-              onLateFailure={(message) => setWriteError({ of: current, message })}
+              onWritten={() =>
+                setWriteError((shown) => (shown?.bulk && shown.of.id === current.id ? null : shown))
+              }
+              onLateFailure={(message) => setWriteError({ of: current, message, bulk: true })}
               focusAfter={() => boardFocus.place.current}
             />
           ) : null}
