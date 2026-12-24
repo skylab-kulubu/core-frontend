@@ -47,6 +47,13 @@ jest.mock('@/lib/api/event-messages', () => ({
   eventMessagesApi: { list: jest.fn(), send: jest.fn(), cancel: jest.fn() },
 }));
 
+// jsdom has no PointerEvent; base-ui's Checkbox sends one on a click
+beforeAll(() => {
+  if (!('PointerEvent' in window)) {
+    Object.defineProperty(window, 'PointerEvent', { value: MouseEvent, configurable: true });
+  }
+});
+
 const list = jest.mocked(eventMessagesApi.list);
 const send = jest.mocked(eventMessagesApi.send);
 const cancel = jest.mocked(eventMessagesApi.cancel);
