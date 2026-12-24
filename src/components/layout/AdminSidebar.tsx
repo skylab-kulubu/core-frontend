@@ -80,7 +80,7 @@ export function AdminSidebar({
   const closest = Math.max(0, ...sections.flatMap((section) => section.links).map(matched));
   const active = (link: SidebarNavItem) => closest > 0 && matched(link) === closest;
 
-  const item = (link: SidebarNavItem) => (
+  const row = (link: SidebarNavItem) => (
     <SidebarItem
       key={link.href}
       href={link.href}
@@ -98,6 +98,19 @@ export function AdminSidebar({
       }
     />
   );
+
+  // A long name beside a count goes on to a second line; on the icon rail it takes none
+  const item = (link: SidebarNavItem) =>
+    link.waiting ? (
+      <div
+        key={link.href}
+        className="contents [&_.truncate]:whitespace-normal group-data-collapsed/sidebar:[&_.truncate]:whitespace-nowrap"
+      >
+        {row(link)}
+      </div>
+    ) : (
+      row(link)
+    );
 
   // The account, the theme and the sites the person edits are in the top bar's account menu
   return (

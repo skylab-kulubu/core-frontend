@@ -181,7 +181,7 @@ export const PenaltyTime = ({
       ceza süresi{' '}
       {penaltyTime === undefined
         ? clockText(penaltySeconds ?? 0)
-        : `${formatPoints(penaltyTime)} dk`}
+        : `${formatPoints(penaltyTime)}\u00a0dk`}
     </span>
   );
 

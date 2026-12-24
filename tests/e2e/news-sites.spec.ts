@@ -188,6 +188,11 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(side.getByText('Sergi bir hafta açık kaldı.')).toBeVisible();
     await expect(side.getByRole('link')).toHaveCount(0);
     await clean(page, '[role=dialog]');
+    const close = side.getByRole('button', { name: 'Paneli kapat' });
+    await expect(close).toBeInViewport({ ratio: 0.99 });
+    await close.click();
+    await expect(side).toBeHidden();
+    await row.press('Enter');
 
     // Refused without a reason, and what is typed stays when the version changed no further
     await side.getByRole('button', { name: 'Geri çevir' }).press('Enter');
@@ -284,7 +289,9 @@ for (const theme of ['dark', 'light'] as const) {
     };
     await question.getByRole('button', { name: 'Sabitle', exact: true }).press('Enter');
     await expect(page.getByText('ARTLAB: 1/3 sabit haber')).toBeVisible();
-    await expect(page.getByText('Sabit · 30 Ara 2026')).toBeVisible();
+    await expect(page.getByText('Sabit · 30 Ara 2026').filter({ visible: true })).toHaveCount(1);
+    const name = page.locator('[data-slot=data-list-title] p', { hasText: REQUEST.title });
+    expect(await name.evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
     await expect(menu).toBeFocused();
     expect(Object.keys(writes[0].body as object)).toEqual(['until']);
     await clean(page, 'main');

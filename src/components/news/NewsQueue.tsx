@@ -252,7 +252,19 @@ export function NewsQueue() {
   );
 
   const text = 'text-secondary-foreground truncate text-[13px]/5';
-  const columns: DataListColumn<QueueRow>[] = [
+  const names = {
+    submitter: (row: QueueRow) => (row.type === 'news' ? row.news.pending?.submittedBy : undefined),
+    reviewer: (row: QueueRow) =>
+      row.type === 'news' ? row.news.pending?.leaderReviewedBy : undefined,
+  };
+  // A Leader's list may name nobody (sites' requests alone, versions no one passed on yet): its
+  // title takes the room of a column of dashes
+  const namesNobody = (id: string) =>
+    !bothKinds &&
+    shown.length > 0 &&
+    (id === 'submitter' || id === 'reviewer') &&
+    !shown.some(names[id]);
+  const allColumns: DataListColumn<QueueRow>[] = [
     {
       id: 'title',
       width: 'minmax(0,1fr)',
@@ -278,7 +290,7 @@ export function NewsQueue() {
       header: 'Gönderen',
       cell: (row) => (
         <span className={text}>
-          {row.type === 'site' ? '—' : personName(people, row.news.pending?.submittedBy)}
+          {row.type === 'site' ? '—' : personName(people, names.submitter(row))}
         </span>
       ),
     },
@@ -289,9 +301,7 @@ export function NewsQueue() {
       header: 'Ön onaylayan',
       cell: (row) => (
         <span className={text}>
-          {row.type === 'news' && row.news.pending?.leaderReviewedBy
-            ? personName(people, row.news.pending.leaderReviewedBy)
-            : '—'}
+          {names.reviewer(row) ? personName(people, names.reviewer(row)) : '—'}
         </span>
       ),
     },
@@ -352,6 +362,7 @@ export function NewsQueue() {
       },
     },
   ];
+  const columns = allColumns.filter(({ id }) => !namesNobody(id));
 
   const filtered = Boolean(params.q.trim()) || filter !== 'all';
   const nothing = shown.length === 0;

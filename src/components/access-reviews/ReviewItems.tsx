@@ -2,7 +2,7 @@
 
 import { Button, DataListTitle, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { ArrowLeft, Check, X } from 'lucide-react';
-import { useRef } from 'react';
+import { Fragment, useRef } from 'react';
 import type { ReviewFrame } from '@/components/access-reviews/ReviewTargets';
 import { DataList } from '@/components/chrome/DataList';
 import {
@@ -123,7 +123,17 @@ export function ReviewItems({
                 </span>
               ) : null}
               <span className={`${TEXT_SECONDARY} block break-words`}>
-                {item.email}
+                {item.email?.split('@').map((part, at) => (
+                  // A narrow line breaks after the @, not inside the domain
+                  <Fragment key={at}>
+                    {at ? (
+                      <>
+                        @<wbr />
+                      </>
+                    ) : null}
+                    {part}
+                  </Fragment>
+                ))}
                 {item.ytuLinked || !item.email ? null : (
                   <span className="text-warning"> · {UNVERIFIED_MARK}</span>
                 )}

@@ -415,7 +415,7 @@ export function VerdictDrawer({
             </Select>
           </label>
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col items-start gap-1">
           <FieldLabel>Sonuç</FieldLabel>
           <FilterPills
             aria-label="Sonuç"
@@ -455,7 +455,7 @@ export function VerdictDrawer({
         ) : null}
         <div className="space-y-2">
           {nowTaken || again ? (
-            <div className="space-y-1">
+            <div className="flex flex-col items-start gap-1">
               <FieldLabel>Zaman</FieldLabel>
               <FilterPills
                 aria-label="Zaman"

@@ -279,6 +279,18 @@ export function NewsSites() {
     });
   }
 
+  const chips = (row: NewsSiteItem) => (
+    <>
+      {row.pinnedUntil ? (
+        <StatusChip kind="featured" label={`Sabit · ${day(row.pinnedUntil)}`} />
+      ) : null}
+      <StatusChip
+        kind={NEWS_STATUS[row.live ? 'live' : 'scheduled'].chip}
+        label={NEWS_STATUS[row.live ? 'live' : 'scheduled'].label}
+      />
+    </>
+  );
+
   const columns: DataListColumn<NewsSiteItem>[] = [
     {
       id: 'title',
@@ -286,10 +298,15 @@ export function NewsSites() {
       header: 'Başlık',
       cell: (row) => (
         <DataListTitle
+          // On phones the whole title is read, over the chips
+          className="max-sm:[&_p]:break-words max-sm:[&_p]:whitespace-normal"
           title={titleOf(row)}
           subtitle={
-            <span className={TEXT_SECONDARY}>
-              {KIND_LABEL[row.kind]} · {teamLabel(row.ownerTeam)}
+            <span className="min-w-0">
+              <span className={`${TEXT_SECONDARY} block`}>
+                {KIND_LABEL[row.kind]} · {teamLabel(row.ownerTeam)}
+              </span>
+              <span className="mt-1 flex flex-wrap gap-1 sm:hidden">{chips(row)}</span>
             </span>
           }
         />
@@ -308,18 +325,11 @@ export function NewsSites() {
     },
     {
       id: 'status',
-      width: { base: 'auto', sm: '15rem' },
+      width: '15rem',
+      from: 'sm',
       label: 'Durum',
       cell: (row) => (
-        <span className="flex flex-wrap items-center justify-end gap-1">
-          {row.pinnedUntil ? (
-            <StatusChip kind="featured" label={`Sabit · ${day(row.pinnedUntil)}`} />
-          ) : null}
-          <StatusChip
-            kind={NEWS_STATUS[row.live ? 'live' : 'scheduled'].chip}
-            label={NEWS_STATUS[row.live ? 'live' : 'scheduled'].label}
-          />
-        </span>
+        <span className="flex flex-wrap items-center justify-end gap-1">{chips(row)}</span>
       ),
     },
     ...(data?.canManage

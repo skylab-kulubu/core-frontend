@@ -471,6 +471,12 @@ describe('another Team’s site', () => {
     expect(text('accepted', true)).toBe('Bu site artık haber alamıyor, burada yayımlanmaz.');
     expect(text('not_asked', true)).toBe('Bu siteye sorulmadı. Kabul etmezsen burada yayımlanmaz.');
     expect(text('declined', true)).toContain('Gerekçe: Konu dışı');
+    const declined = (note: string) =>
+      outcomeText({ answer: 'declined', drops: true }, { state: 'declined', note });
+    expect(declined('Afiş uymuyor; yenisini gönderin.')).toBe(
+      'Site geri çevirdi (Gerekçe: Afiş uymuyor; yenisini gönderin). Onaylarsan burada yayımlanmaz.',
+    );
+    expect(declined('Bekliyoruz...')).toContain('(Gerekçe: Bekliyoruz...). Onaylarsan');
     const outcomes: NewsSurfaceOutcome[] = [
       { surface: 'artlab', answer: 'waiting', drops: true, canAnswer: true },
       { surface: 'arge', answer: 'not_asked', drops: true, canAnswer: true },

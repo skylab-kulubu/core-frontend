@@ -974,7 +974,8 @@ export function outcomeText(
     case 'waiting':
       return 'Siteden yanıt bekleniyor. Şimdi onaylarsan burada yayımlanmaz.';
     case 'declined': {
-      const reason = request ? siteRequestReason(request) : null;
+      // Its own full stop would stand before the bracket's end
+      const reason = request ? siteRequestReason(request)?.replace(/([^.])\.$/, '$1') : null;
       return `Site geri çevirdi${reason ? ` (${reason})` : ''}. Onaylarsan burada yayımlanmaz.`;
     }
     case 'not_asked':

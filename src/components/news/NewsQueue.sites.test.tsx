@@ -115,6 +115,10 @@ describe('What a Team’s site is asked', () => {
     expect(screen.queryByText('Onay bekleyen haber ya da duyuru yok')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Site istekleri/ })).toHaveTextContent('1');
     expect(screen.queryByRole('link', { name: /Hackathon/ })).not.toBeInTheDocument();
+    // Neither is told of a request: the title has their room
+    expect(screen.queryByText('Gönderen')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ön onaylayan')).not.toBeInTheDocument();
+    expect(screen.getByText('Yayın yeri')).toBeInTheDocument();
     await user.click(row);
     search = window.location.search;
     expect(new URLSearchParams(search).get('panel')).toBe('n1:arge');

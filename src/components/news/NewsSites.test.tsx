@@ -114,7 +114,8 @@ describe('Sitemiz', () => {
     expect(screen.getByText('ARTLAB: 1/3 sabit haber')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Sergi açıldı' })).toHaveAttribute('href', '/news/n2');
     expect(screen.queryByRole('link', { name: 'Hackathon sonuçları' })).not.toBeInTheDocument();
-    expect(screen.getByText('Zamanlandı')).toBeInTheDocument();
+    // Beside the row, and under its title on phones
+    expect(screen.getAllByText('Zamanlandı')).toHaveLength(2);
     const tabs = screen.getByRole('navigation', { name: 'Haberler ve duyurular' });
     expect(within(tabs).getByRole('link', { name: 'Sitemiz' })).toBeInTheDocument();
   });
