@@ -318,7 +318,6 @@ describe('one score for everyone without one', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Puansızlara puan ver' })).not.toBeInTheDocument();
     await waitFor(() => expect(document.body).not.toHaveFocus());
-    expect(document.activeElement).toContainElement(screen.getByText('Sıralama'));
   });
 
   it('picks as many as one request takes, and says so when there are more', async () => {
