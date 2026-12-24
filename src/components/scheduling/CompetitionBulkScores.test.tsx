@@ -15,6 +15,8 @@ jest.mock('@/lib/api/competition-awards', () => ({
 }));
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
+  // Few enough to draw one more
+  SCORES_MAX: 4,
   competitionsApi: {
     listByEvent: jest.fn(),
     leaderboard: jest.fn(),
@@ -78,9 +80,12 @@ describe('adding who came', () => {
     render(<CompetitionBoard eventId="e1" canManage />);
     const question = await ask(user);
     expect(question).not.toHaveTextContent('takıma');
+    expect(question).not.toHaveTextContent('Toplu geri alınmaz');
     await user.click(within(question).getByRole('button', { name: 'Gelenleri ekle' }));
     expect(await screen.findByText('2 kişi eklendi')).toBeInTheDocument();
-    expect(screen.getByText('3 kayıt atlandı')).toBeInTheDocument();
+    expect(
+      screen.getByText('3 kayıt atlandı: zaten yarışmaya eklenmiş ya da hesabı silinmiş.'),
+    ).toBeInTheDocument();
     expect(api.addArrivals).toHaveBeenCalledTimes(1);
     expect(api.addArrivals).toHaveBeenCalledWith('c1', 'checked_in');
     expect(api.leaderboard).toHaveBeenCalledTimes(2);
@@ -93,6 +98,7 @@ describe('adding who came', () => {
     await screen.findByText('Grace Hopper');
     await pickCommand(user, 'Kayıtlıların hepsini ekle…');
     const question = await screen.findByRole('alertdialog');
+    expect(question).toHaveTextContent('Toplu geri alınmaz');
     await user.click(within(question).getByRole('button', { name: 'Kayıtlıları ekle' }));
     expect(await screen.findByText('Eklenecek yeni kişi yok')).toBeInTheDocument();
     expect(api.addArrivals).toHaveBeenCalledWith('c1', 'all');
@@ -108,10 +114,22 @@ describe('adding who came', () => {
     const add = within(question).getByRole('button', { name: 'Gelenleri ekle' });
     await user.click(add);
     expect(await within(question).findByRole('alert')).toHaveTextContent('Yanıt gelmedi');
+    // They may have been added all the same: the ranking behind the question shows it
+    expect(api.leaderboard).toHaveBeenCalledTimes(2);
     await user.click(add);
     await waitFor(() =>
       expect(within(question).getByRole('alert')).toHaveTextContent('Yarışmanın durumu'),
     );
+    expect(api.leaderboard).toHaveBeenCalledTimes(3);
+  });
+
+  it('says it may be missing over a core without the route', async () => {
+    api.addArrivals.mockRejectedValue(new ProblemError(404, 'Not Found'));
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    const question = await ask(user);
+    await user.click(within(question).getByRole('button', { name: 'Gelenleri ekle' }));
+    expect(await within(question).findByRole('alert')).toHaveTextContent('henüz sunucuda yok');
   });
 
   it('is there where people enter, for who manages it, until it is over', async () => {
@@ -196,9 +214,15 @@ describe('one score for everyone without one', () => {
     const save = within(drawer).getByRole('button', { name: '3 kişiye yaz' });
     await user.click(save);
     expect(within(drawer).getByRole('alert')).toHaveTextContent('Puan gerekli.');
-    await user.type(within(drawer).getByLabelText('Puan'), '1.250');
+    const points = within(drawer).getByLabelText('Puan');
+    expect(points).toBeInvalid();
+    expect(points).toHaveAccessibleDescription('Puan gerekli.');
+    await user.type(points, '1.250');
+    expect(points).toBeValid();
+    expect(within(drawer).queryByRole('alert')).not.toBeInTheDocument();
     await user.click(save);
     expect(within(drawer).getByRole('alert')).toHaveTextContent('Binlikse 1250');
+    expect(points).toBeInvalid();
     await user.click(within(drawer).getByRole('button', { name: 'Seçimi kaldır' }));
     expect(within(drawer).getByRole('button', { name: 'Kişi seç' })).toHaveAttribute(
       'aria-disabled',
@@ -222,6 +246,8 @@ describe('one score for everyone without one', () => {
     api.leaderboard.mockResolvedValue(boardOf(ADA, row('n4', 'Linus Torvalds', 40), GRACE, KEN));
     await user.click(within(drawer).getByRole('button', { name: '3 kişiye yaz' }));
     expect(await within(drawer).findByRole('alert')).toHaveTextContent('Hiç puan yazılmadı.');
+    // The points were not at fault
+    expect(within(drawer).getByLabelText('Puan')).toBeValid();
     const grace = within(drawer).getByRole('checkbox', { name: 'Grace Hopper' });
     expect(grace).not.toBeChecked();
     expect(grace).toHaveAccessibleDescription(/Kendi puanını yazamazsın/);
@@ -246,6 +272,56 @@ describe('one score for everyone without one', () => {
     await waitFor(() => expect(api.scoreMany).toHaveBeenCalledTimes(2));
     const [first, second] = api.scoreMany.mock.calls;
     expect(second).toEqual(first);
+  });
+
+  it('picks as many as one request takes, and says so when there are more', async () => {
+    const many = Array.from({ length: 5 }, (_, n) => row(`m${n}`, `Kişi ${n + 1}`));
+    api.leaderboard.mockResolvedValue(boardOf(...many));
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    const drawer = await open(user);
+    expect(within(drawer).getByText(/5 puansız kişi, 4 seçili/)).toHaveTextContent(
+      '5 puansız kişi, 4 seçili. Bir seferde en çok 4 kişiye yazılır.',
+    );
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Kişi 5' }));
+    await user.type(within(drawer).getByLabelText('Puan'), '30{Enter}');
+    expect(within(drawer).getByRole('alert')).toHaveTextContent('seçimi azalt');
+    expect(within(drawer).getByLabelText('Puan')).toBeValid();
+    expect(api.scoreMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new ProblemError(404, 'Not Found'), 'henüz sunucuda yok'],
+    [new ProblemError(409, 'Conflict', { code: 'competition_status' }), 'Yarışmanın durumu'],
+    [
+      new ProblemError(400, 'Bad Request', {
+        code: 'competition_invalid',
+        fields: { reason: 'stage_not_manual' },
+      }),
+      'elle puan yazılmaz',
+    ],
+  ])('keeps the points and the picks over a refusal of the whole: %s', async (err, text) => {
+    api.scoreMany.mockRejectedValue(err);
+    const user = userEvent.setup();
+    render(<CompetitionBoard eventId="e1" canManage />);
+    const drawer = await open(user);
+    await user.type(within(drawer).getByLabelText('Puan'), '30{Enter}');
+    expect(await within(drawer).findByRole('alert')).toHaveTextContent(text);
+    expect(within(drawer).getByLabelText('Puan')).toHaveValue('30');
+    expect(within(drawer).getByRole('button', { name: '3 kişiye yaz' })).toBeEnabled();
+  });
+
+  it.each([
+    ['draft', {}],
+    ['closed', {}],
+    [
+      'closed',
+      { latestResult: { version: 1, publishedAt: '2026-10-02T19:00:00Z' }, publicResults: true },
+    ],
+  ])('is there in every status that takes a score: %s %j', async (status, change) => {
+    api.listByEvent.mockResolvedValue([{ ...competition, status, ...change } as never]);
+    render(<CompetitionBoard eventId="e1" canManage />);
+    expect(await screen.findByRole('button', { name: 'Puansızlara puan ver' })).toBeEnabled();
   });
 
   it('is not there for who only reads, or in a cancelled competition', async () => {

@@ -236,8 +236,9 @@ function adjustmentLabel(row: Adjustment, nameOf: NameOf): string {
 }
 
 /** Why a tie decision that nobody took back no longer counts; null of any other correction. */
-function lapsedText(one: Adjustment, rows: LeaderboardRow[]): string | null {
+function lapsedText(one: Adjustment, rows: LeaderboardRow[] | null): string | null {
   if (!one.lapsed || one.revokedAt) return null;
+  if (!rows) return 'Karar düştü';
   const between = [one.entrantId, ...(one.aheadOf ?? [])];
   return rows.some((row) => row.tieReopened && between.includes(row.entrantId))
     ? 'Karar düştü: aynı puana yeni yarışmacı geldi'
@@ -252,8 +253,8 @@ function AdjustmentList({
   onRevoke,
 }: {
   items: Adjustment[];
-  /** The ranking: whether the tie of a lapsed decision is open again. */
-  rows: LeaderboardRow[];
+  /** The ranking: whether the tie of a lapsed decision is open again. Null when it was not read. */
+  rows: LeaderboardRow[] | null;
   nameOf: NameOf;
   /** Says whose each is: not in a list of one person's. */
   named: boolean;
@@ -371,6 +372,7 @@ export function AdjustmentDrawer({
   competitionId,
   target,
   rows,
+  stale,
   words = entrantWords('individual'),
   nameOf,
   onClose,
@@ -381,6 +383,8 @@ export function AdjustmentDrawer({
   /** Null: closed. */
   target: AdjustTarget | null;
   rows: LeaderboardRow[];
+  /** The ranking's last read failed: `rows` are older than the corrections. */
+  stale: boolean;
   /** What its entrants are called. */
   words?: EntrantWords;
   nameOf: NameOf;
@@ -547,7 +551,7 @@ export function AdjustmentDrawer({
         ) : own.length ? (
           <AdjustmentList
             items={own}
-            rows={rows}
+            rows={stale ? null : rows}
             nameOf={nameOf}
             named={false}
             onRevoke={askRevoke}
@@ -787,6 +791,7 @@ function eventText(
 export function CompetitionRecord({
   competition,
   board,
+  stale,
   adjustable,
   canRevoke,
   nameOf,
@@ -798,6 +803,8 @@ export function CompetitionRecord({
 }: {
   competition: Competition;
   board: Leaderboard | null;
+  /** Its last read failed: `board` is older than the corrections. */
+  stale: boolean;
   /** Whether core keeps corrections; null when the ranking is empty, so cannot tell. */
   adjustable: boolean | null;
   canRevoke: boolean;
@@ -859,7 +866,7 @@ export function CompetitionRecord({
             ) : adjustments.found.length ? (
               <AdjustmentList
                 items={adjustments.found}
-                rows={board?.rows ?? []}
+                rows={stale ? null : (board?.rows ?? null)}
                 nameOf={nameOf}
                 named
                 onRevoke={canRevoke ? askRevoke : undefined}

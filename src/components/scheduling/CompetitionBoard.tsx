@@ -99,7 +99,11 @@ import {
 } from '@/components/scheduling/CompetitionAdjustments';
 import type { AwardCertificateRights } from '@/components/scheduling/CompetitionAwardCertificates';
 import { CompetitionAwards } from '@/components/scheduling/CompetitionAwards';
-import { BulkScoresDrawer, unscoredOf } from '@/components/scheduling/CompetitionBulkScores';
+import {
+  BulkScoresDrawer,
+  NO_ROUTE,
+  unscoredOf,
+} from '@/components/scheduling/CompetitionBulkScores';
 import { CandidateList, useCandidates } from '@/components/scheduling/CompetitionCandidates';
 import {
   EntrantsOut,
@@ -1024,7 +1028,7 @@ export function CompetitionBoard({
     const target = current;
     const all = scope === 'all';
     const who = all
-      ? 'Etkinliğe kayıtlı, henüz katılımcı olmayan herkes eklenir.'
+      ? 'Etkinliğe kayıtlı, henüz katılımcı olmayan herkes eklenir. Toplu geri alınmaz; yanlış eklenen tek tek yarışmadan çekilir.'
       : 'Girişi alınmış, henüz katılımcı olmayan herkes eklenir.';
     confirm({
       title: all
@@ -1036,11 +1040,15 @@ export function CompetitionBoard({
       failure: (err) =>
         unanswered(err)
           ? 'Yanıt gelmedi. Yeniden dene; kimse iki kez eklenmez.'
-          : coreProblemMessage(err, 'Katılımcılar eklenemedi'),
+          : coreProblemMessage(err, 'Katılımcılar eklenemedi', NO_ROUTE),
       onConfirm: async () => {
-        const { added, skipped } = await competitionsApi.addArrivals(target.id, scope);
-        await refresh();
-        const left = skipped ? `${skipped} kayıt atlandı` : undefined;
+        // Read again after a failure too: core may have added them before the answer was lost
+        const { added, skipped } = await competitionsApi
+          .addArrivals(target.id, scope)
+          .finally(refresh);
+        const left = skipped
+          ? `${skipped} kayıt atlandı: zaten yarışmaya eklenmiş ya da hesabı silinmiş.`
+          : undefined;
         notify.success(
           added.length ? `${added.length} kişi eklendi` : 'Eklenecek yeni kişi yok',
           left,
@@ -1241,10 +1249,10 @@ export function CompetitionBoard({
                     className={cn('mt-1 flex', BUTTON_TEXT)}
                     size="sm"
                     variant="outline"
-                    aria-label={`${row.displayName}: yeniden karar ver`}
+                    aria-label={`${row.displayName}: öne geçir`}
                     onClick={() => setAdjusting({ of: 'tie', entrantId: row.entrantId })}
                   >
-                    Yeniden karar ver
+                    Öne geçir…
                   </Button>
                 ) : null}
               </span>
@@ -1864,6 +1872,7 @@ export function CompetitionBoard({
               key={`gecmis-${current.id}`}
               competition={current}
               board={board}
+              stale={boardError !== null}
               adjustable={board && !rows.length ? null : adjustable}
               canRevoke={editable}
               nameOf={nameOf}
@@ -2069,6 +2078,7 @@ export function CompetitionBoard({
           competitionId={current.id}
           target={adjusting}
           rows={rows}
+          stale={boardError !== null}
           words={words}
           nameOf={nameOf}
           onClose={() => setAdjusting(null)}

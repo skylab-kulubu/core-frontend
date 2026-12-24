@@ -31,6 +31,13 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 export const unscoredOf = (rows: LeaderboardRow[]) =>
   rows.filter((row) => row.entryId === null && rawScoreOf(row) === null);
 
+/** What to say of a 404: the Competition is gone, or an older core has no such route. */
+export const NO_ROUTE = {
+  404: 'Yarışma silinmiş ya da bu işlem henüz sunucuda yok; sayfayı yenile.',
+};
+
+const LIMIT_NOTE = `Bir seferde en çok ${SCORES_MAX}`;
+
 /** Why core took no score for one of them. */
 function refusalText({ code, current }: ScoreRefusal, row: LeaderboardRow): string {
   switch (code) {
@@ -89,7 +96,8 @@ export function BulkScoresDrawer({
   const [points, setPoints] = useState('');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = useState<ReturnType<typeof refusedOf>>([]);
-  const [error, setError] = useState<string | null>(null);
+  // `typed`: it is about the points in the box, not the write
+  const [error, setError] = useState<{ text: string; typed?: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   // A second press in the same moment, before the button shows as disabled
   const sending = useRef(false);
@@ -128,15 +136,20 @@ export function BulkScoresDrawer({
   const chosen = unscored.filter((row) => picked.has(row.entrantId));
   const presets = competition.scorePresets ?? [];
 
+  function type(next: string) {
+    setPoints(next);
+    if (error?.typed) setError(null);
+  }
+
   async function send() {
     if (sending.current || !chosen.length) return;
     const amount = parsePoints(points);
     if (amount === null) {
-      setError(points.trim() ? pointsProblem(points) : 'Puan gerekli.');
+      setError({ text: points.trim() ? pointsProblem(points) : 'Puan gerekli.', typed: true });
       return;
     }
     if (chosen.length > SCORES_MAX) {
-      setError(`Bir seferde en çok ${SCORES_MAX} ${words.to} yazılır.`);
+      setError({ text: `${LIMIT_NOTE} ${words.to} yazılır; seçimi azalt.` });
       return;
     }
     const items = chosen.map(({ entrantId }) => ({ entrantId, points: amount }));
@@ -163,8 +176,8 @@ export function BulkScoresDrawer({
       const message = found.length
         ? `Hiç puan yazılmadı. Yazılamayan ${found.length} ${words.of} seçimi kalktı; kalanlar için yeniden dene.`
         : unanswered(err)
-          ? 'Yanıt gelmedi; tablo yenilendi. Listede kalanlar için yeniden dene.'
-          : coreProblemMessage(err, 'Puanlar yazılamadı');
+          ? 'Yanıt gelmedi; puanlar yazılmış olabilir. Listede kalan varsa yeniden dene.'
+          : coreProblemMessage(err, 'Puanlar yazılamadı', NO_ROUTE);
       if (!here()) {
         const [first] = found;
         onLateFailure(
@@ -178,7 +191,7 @@ export function BulkScoresDrawer({
       setPicked(
         (now) => new Set([...now].filter((id) => !found.some((one) => one.row.entrantId === id))),
       );
-      setError(message);
+      setError({ text: message });
     } finally {
       if (here()) {
         sending.current = false;
@@ -209,9 +222,10 @@ export function BulkScoresDrawer({
             <FieldLabel>Puan</FieldLabel>
             <Field
               inputMode="decimal"
-              aria-describedby={error ? errorId : undefined}
+              aria-invalid={error?.typed ?? false}
+              aria-describedby={error?.typed ? errorId : undefined}
               value={points}
-              onChange={(typed) => setPoints(typed.target.value)}
+              onChange={(change) => type(change.target.value)}
               className="w-32 tabular-nums"
             />
           </label>
@@ -224,7 +238,7 @@ export function BulkScoresDrawer({
                   variant="outline"
                   className={cn(BUTTON_TEXT, 'tabular-nums')}
                   aria-pressed={parsePoints(points) === preset}
-                  onClick={() => setPoints(pointsText(preset))}
+                  onClick={() => type(pointsText(preset))}
                 >
                   {formatPoints(preset)}
                 </Button>
@@ -232,7 +246,7 @@ export function BulkScoresDrawer({
             </div>
           ) : null}
         </div>
-        {error ? <DrawerProblem id={errorId}>{error}</DrawerProblem> : null}
+        {error ? <DrawerProblem id={errorId}>{error.text}</DrawerProblem> : null}
         <SaveButton focusableWhenDisabled disabled={saving || !chosen.length}>
           {saving
             ? 'Yazılıyor…'
@@ -243,6 +257,7 @@ export function BulkScoresDrawer({
         <div className="flex min-h-8 items-center justify-between gap-2">
           <p className={cn('text-secondary-foreground tabular-nums', TEXT_SECONDARY)}>
             {unscored.length} puansız {words.one}, {chosen.length} seçili
+            {unscored.length > SCORES_MAX ? `. ${LIMIT_NOTE} ${words.to} yazılır.` : null}
           </p>
           {unscored.length ? (
             <Button

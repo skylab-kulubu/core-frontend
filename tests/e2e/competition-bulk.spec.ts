@@ -210,7 +210,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(drawer).toBeHidden();
       await expect(page.getByLabel('Deniz Uzunsoyadlı Örnekoğlu: puan')).toHaveValue('62,5');
 
-      await page.getByRole('button', { name: 'Bora Örnek: yeniden karar ver' }).press('Enter');
+      await page.getByRole('button', { name: 'Bora Örnek: öne geçir' }).press('Enter');
       // By its slot: the notice of the written decision has the same name and is a dialog too
       const tie = page.locator('[data-slot="drawer-content"]');
       await expect(tie).toHaveAccessibleName('Bora Örnek: eşitlik kararı');

@@ -514,9 +514,9 @@ describe('corrections of a competition', () => {
       render(<CompetitionBoard eventId="e1" canManage />);
       expect(await screen.findAllByText('Eşitlik kararı düştü')).toHaveLength(3);
       expect(
-        screen.queryByRole('button', { name: 'Ada Lovelace: yeniden karar ver' }),
+        screen.queryByRole('button', { name: 'Ada Lovelace: öne geçir' }),
       ).not.toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Linus Torvalds: yeniden karar ver' }));
+      await user.click(screen.getByRole('button', { name: 'Linus Torvalds: öne geçir' }));
       const drawer = await screen.findByRole('dialog', { name: 'Linus Torvalds: eşitlik kararı' });
       expect(
         await within(drawer).findByText('Karar düştü: aynı puana yeni yarışmacı geldi'),
@@ -543,11 +543,30 @@ describe('corrections of a competition', () => {
       expect(screen.queryByText(/aynı puana yeni yarışmacı/)).not.toBeInTheDocument();
     });
 
+    it('gives no reason when the ranking that tells it could not be read again', async () => {
+      api.adjustments.mockResolvedValue([late, { ...decision, lapsed: false }]);
+      api.revokeAdjustment.mockResolvedValue({ ...late, revokedAt: '2026-12-23T10:00:00Z' });
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      await screen.findByLabelText('Linus Torvalds: puan');
+      await pickCommand(user, 'Geçmiş');
+      await user.click(
+        await screen.findByRole('button', { name: 'Ada Lovelace: Ceza −10, geri al' }),
+      );
+      const dialog = await screen.findByRole('alertdialog');
+      await user.type(within(dialog).getByLabelText('Neden'), 'İtiraz');
+      api.leaderboard.mockRejectedValue(new ProblemError(503, 'Service Unavailable'));
+      api.adjustments.mockResolvedValue([decision]);
+      await user.click(within(dialog).getByRole('button', { name: 'Geri al' }));
+      expect(await screen.findByText('Karar düştü')).toBeInTheDocument();
+      expect(screen.queryByText(/yerine yeni karar/)).not.toBeInTheDocument();
+    });
+
     it('is told to who only reads, without the button', async () => {
       api.leaderboard.mockResolvedValue(boardOf(again(LINUS), again(KEN)));
       render(<CompetitionBoard eventId="e1" />);
       expect(await screen.findAllByText('Eşitlik kararı düştü')).toHaveLength(2);
-      expect(screen.queryByRole('button', { name: /yeniden karar ver/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /öne geçir/ })).not.toBeInTheDocument();
     });
 
     it('says nothing over a core that does not tell', async () => {
