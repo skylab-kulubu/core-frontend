@@ -307,28 +307,6 @@ test.describe('Soru bazlı yarışma', () => {
     });
   }
 
-  test('1280: yalnız kişilerin yarıştığı yarışmada da komutlar bir satıra sığar', async ({
-    page,
-    baseURL,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 900 });
-    const people = {
-      ...COMPETITION,
-      status: 'running',
-      latestResult: { version: 1, publishedAt: '2026-10-02T19:00:00Z' },
-    };
-    await start(page, baseURL!, 'light', {
-      '/v1/events/e1/competitions': (query: URLSearchParams) =>
-        query.get('lifecycle') ? [] : [people],
-      '/v1/competitions/c1': people,
-    });
-    await page.goto('/events/e1/competition');
-    const bar = page.getByRole('group', { name: 'Yarışma komutları' });
-    for (const name of ['Gönderim yaz', 'Gelenleri ekle…', 'Yeniden ilan et…'])
-      await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
-    await commandsFit(page);
-  });
-
   test('1280: komutlar bir satıra sığar, geçmiş ve yenileme menüden', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     // The most commands at once: people and teams, submissions, the end and another publishing

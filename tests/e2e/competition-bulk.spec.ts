@@ -4,6 +4,7 @@ import type http from 'node:http';
 import {
   APP_ALL,
   close,
+  commandsFit,
   listen,
   prefer,
   settle,
@@ -76,6 +77,12 @@ const PEOPLE: [string, string, number | null][] = [
   ['n5', 'Emre Örnek', null],
 ];
 const ME = 'n5';
+const YK = {
+  id: 'aaaaaaaa-0000-4000-8000-000000000071',
+  first: 'Yasemin',
+  last: 'Kurul',
+  groups: ['/UYELER/YK'],
+};
 
 for (const theme of ['dark', 'light'] as const) {
   test(`gelenler, toplu puan, düşen karar; 375, klavyeyle, ${theme}`, async ({ page, baseURL }) => {
@@ -180,12 +187,7 @@ for (const theme of ['dark', 'light'] as const) {
 
       await page.setViewportSize({ width: 375, height: 812 });
       await prefer(page, theme);
-      await signIn(page, baseURL!, {
-        id: 'aaaaaaaa-0000-4000-8000-000000000071',
-        first: 'Yasemin',
-        last: 'Kurul',
-        groups: ['/UYELER/YK'],
-      });
+      await signIn(page, baseURL!, YK);
       await page.goto('/events/e1/competition');
       await expect(page.getByText('Eşitlik kararı düştü')).toHaveCount(3);
       await sound(page);
@@ -208,7 +210,9 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(page.getByLabel('Deniz Uzunsoyadlı Örnekoğlu: puan')).toHaveValue('62,5');
 
       await page.getByRole('button', { name: 'Bora Örnek: yeniden karar ver' }).press('Enter');
-      const tie = page.getByRole('dialog', { name: 'Bora Örnek: eşitlik kararı' });
+      // By its slot: the notice of the written decision has the same name and is a dialog too
+      const tie = page.locator('[data-slot="drawer-content"]');
+      await expect(tie).toHaveAccessibleName('Bora Örnek: eşitlik kararı');
       await tie.getByLabel('Neden').fill('Yeni tur');
       await sound(page, '[role=dialog]');
       await tie.getByRole('button', { name: 'Kararı yaz' }).press('Enter');
@@ -227,3 +231,42 @@ for (const theme of ['dark', 'light'] as const) {
     }
   });
 }
+
+test('1280: komutlar bir satıra sığar', async ({ page, baseURL }) => {
+  // The most commands at once where people alone enter and points are written by hand
+  const latestResult = { version: 1, publishedAt: '2026-10-02T19:00:00Z' };
+  const widest = { ...COMPETITION, latestResult };
+  const core = standInCore({
+    '/v1/users/me/capabilities': {
+      can: APP_ALL,
+      otherTeams: { can: TEAM_ALL },
+      noOwnerTeam: { can: TEAM_ALL },
+    },
+    '/v1/users/me': {},
+    '/v1/users/me/shell': { products: [] },
+    '/v1/events': [EVENT],
+    '/v1/events/e1': EVENT,
+    '/v1/events/e1/competitions': (query: URLSearchParams) =>
+      query.get('lifecycle') ? [] : [widest],
+    '/v1/competitions/c1': widest,
+    '/v1/competitions/c1/leaderboard': {
+      competitionId: 'c1',
+      stageId: 'st1',
+      strategy: 'manual',
+      rows: [],
+    },
+  });
+  await listen(core, PORT);
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await prefer(page, 'light');
+    await signIn(page, baseURL!, YK);
+    await page.goto('/events/e1/competition');
+    const bar = page.getByRole('group', { name: 'Yarışma komutları' });
+    for (const name of ['Katılımcı ekle', 'Gelenleri ekle…', 'Yeniden ilan et…'])
+      await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
+    await commandsFit(page);
+  } finally {
+    await close(core);
+  }
+});
