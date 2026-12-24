@@ -5,6 +5,7 @@ import type {
   MembershipState,
   MembershipYear,
 } from '@/lib/api/memberships';
+import { locativeAfterTime } from '@/lib/certificate-attendance';
 import { coreProblemMessage } from '@/lib/core-problems';
 import type { StatusChipKind } from '@/lib/status-chip';
 import { formatDay } from '@/lib/subject-requests';
@@ -157,3 +158,107 @@ export function membershipProblem(
 /** "03.10.2026 · işleyen: Elif Kaya", for a record that stands already. */
 export const standingLine = (row: StandingRecord) =>
   [formatDay(row.receivedOn), `işleyen: ${row.recordedBy}`].filter(Boolean).join(' · ');
+
+/** What a fee box holds, in kuruş: `20`, `20,50`. Null for what is no such amount. */
+export function parseLira(text: string): number | null {
+  const match = /^(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(text.trim().replace(/\s*TL$/i, ''));
+  if (!match) return null;
+  const kurus = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  return kurus > 0 ? kurus : null;
+}
+
+/** Kuruş as the fee box is typed in: `20`, `20,50`. */
+export const liraText = (kurus: number) =>
+  kurus % 100 === 0 ? String(kurus / 100) : (kurus / 100).toFixed(2).replace('.', ',');
+
+const LONG_DAY = new Intl.DateTimeFormat('tr-TR', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** YYYY-MM-DD as a sentence says when: "1 Eylül 2027'de". */
+export function onDay(day: string): string {
+  const [year] = day.split('-').map(Number);
+  // A year is read by its last two digits, like a minute: 2027'de, 2026'da
+  return `${LONG_DAY.format(new Date(`${day}T00:00:00Z`))}${locativeAfterTime(20, year % 100)}`;
+}
+
+function addDays(day: string, days: number): string {
+  const at = new Date(`${day}T00:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + days);
+  return at.toISOString().slice(0, 10);
+}
+
+/**
+ * What a year not opened yet is offered as: from the day after the last one, to the 31 August
+ * after that, at the last one's fee. The first year has no first day to offer.
+ */
+export function suggestedYear(years: readonly MembershipYear[], today: string) {
+  const last = years.reduce<MembershipYear | null>(
+    (latest, year) => (latest && latest.endsOn > year.endsOn ? latest : year),
+    null,
+  );
+  const startsOn = last ? addDays(last.endsOn, 1) : '';
+  const from = startsOn > today ? startsOn : today;
+  const august = `${from.slice(0, 4)}-08-31`;
+  return {
+    startsOn,
+    endsOn: from <= august ? august : `${Number(from.slice(0, 4)) + 1}-08-31`,
+    fee: last ? liraText(last.feeKurus) : '',
+    note: last?.paymentNote ?? '',
+  };
+}
+
+/** How long before a year ends the next one is asked for. */
+const REMIND_DAYS = 30;
+
+/** "2027–2028 yılı" while the current year is about to end and no year follows it; else null. */
+export function missingNextYear(years: readonly MembershipYear[], today: string): string | null {
+  const current = years.find((year) => year.state === 'current');
+  if (!current || addDays(today, REMIND_DAYS) < current.endsOn) return null;
+  if (years.some((year) => year.startsOn > current.endsOn)) return null;
+  const next = suggestedYear(years, today);
+  const [from, to] = [next.startsOn.slice(0, 4), next.endsOn.slice(0, 4)];
+  return yearName({ label: from === to ? from : `${from}–${to}` });
+}
+
+/** The fields of a year's settings, as core names them. */
+export type YearField = 'startsOn' | 'endsOn' | 'feeKurus' | 'paymentNote';
+
+const YEAR_REASONS: Record<YearField, Partial<Record<string, string>> & { any: string }> = {
+  startsOn: { any: 'İlk günü yaz.' },
+  endsOn: { range: 'Son gün ilk günden önce olamaz.', any: 'Son günü yaz.' },
+  feeKurus: { any: 'Ücreti 20 ya da 20,50 gibi yaz.' },
+  paymentNote: { too_long: 'En çok 300 karakter yaz.', any: 'Metinde yazılamayan karakter var.' },
+};
+
+/** Why core did not take a year's settings, and the field it is about. */
+export function yearProblem(error: unknown): { message: string; field?: YearField } {
+  if (!(error instanceof ProblemError)) {
+    return { message: 'Yanıt gelmedi. Yeniden dene.' };
+  }
+  if (error.code === 'membership_invalid') {
+    const field = String(error.fields.field) as YearField;
+    const reasons = YEAR_REASONS[field];
+    if (reasons) return { field, message: reasons[String(error.fields.reason)] ?? reasons.any };
+  }
+  if (error.code === 'membership_year_closed') {
+    return { field: 'endsOn', message: 'Son gün bugünden önce olamaz; biten yıl değişmez.' };
+  }
+  if (error.code === 'membership_year_has_payments') {
+    return { field: 'startsOn', message: 'Bu yılda kayıt var; ilk gün ileri alınamaz.' };
+  }
+  if (error.code === 'membership_year_overlap') {
+    return { field: 'startsOn', message: 'Bu günler başka bir yılla çakışıyor.' };
+  }
+  return {
+    message: coreProblemMessage(error, 'Kaydedilemedi. Yeniden dene.', {
+      403: 'Buna yetkin yok.',
+      404: 'Yıl kaydı bulunamadı. Sayfayı yenile.',
+    }),
+  };
+}
+
+export const feeProblem = { field: 'feeKurus' as const, message: YEAR_REASONS.feeKurus.any };

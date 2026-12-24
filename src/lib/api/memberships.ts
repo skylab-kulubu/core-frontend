@@ -91,6 +91,14 @@ export type NewMembership = {
  */
 export type RecordedMembership = { membership: Membership; replayed: boolean };
 
+/** A year's settings (PUT /v1/seasons/{id}/membership); the whole of them is written each time. */
+export type MembershipYearSettings = {
+  startsOn: string;
+  endsOn: string;
+  feeKurus: number;
+  paymentNote?: string;
+};
+
 const one = (id: string) => `/v1/memberships/${encodeURIComponent(id)}`;
 
 /** core docs/club-membership.md; without CLUB_MEMBERSHIP core has none of these routes (404). */
@@ -122,6 +130,15 @@ export const membershipsApi = {
       method: 'POST',
       headers: { 'Idempotency-Key': key },
       body: JSON.stringify(entry),
+      signal,
+    }),
+  /** Takes back a record entered by mistake; the row stays, and nothing brings it back. */
+  cancel: (id: string) => coreFetch<Membership>(`${one(id)}/cancel`, { method: 'POST' }),
+  /** Opens a year on a Season, or changes it; the records there are keep their amount. */
+  setYear: (seasonId: string, settings: MembershipYearSettings, signal?: AbortSignal) =>
+    coreFetch<MembershipYear>(`/v1/seasons/${encodeURIComponent(seasonId)}/membership`, {
+      method: 'PUT',
+      body: JSON.stringify(settings),
       signal,
     }),
   /** The "open your account" mail of a person without one, once more. */

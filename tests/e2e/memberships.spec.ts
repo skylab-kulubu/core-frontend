@@ -27,6 +27,7 @@ test.describe('Üyelik (telefon, klavye, axe)', () => {
       '/v1/memberships/people': [
         { id: PERSON, name: NAME, email: 'a***@example.com', yearMember: false },
       ],
+      '/v1/seasons': [{ id: MEMBERSHIP_YEARS[0].seasonId, name: '2026-2027' }],
     });
     await listen(core, PORT);
     await signIn(page, baseURL!, ADMIN);
@@ -125,4 +126,47 @@ test.describe('Üyelik (telefon, klavye, axe)', () => {
       await expect(page.getByRole('button', { name: 'Üye kaydet' })).toBeFocused();
     });
   }
+
+  test('yıl ayarı ve kayıt iptali klavyeyle sorulur', async ({ page }) => {
+    await prefer(page, 'light');
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'GET') writes.push(new URL(request.url()).pathname);
+    });
+    await page.goto('/memberships');
+    await page.getByRole('button', { name: 'Yıl ayarı' }).focus();
+    await page.keyboard.press('Enter');
+    const drawer = page.getByRole('dialog', { name: 'Yıl ayarı' });
+    await expect(drawer.getByRole('combobox', { name: 'Yıl kaydı' })).toHaveValue(
+      MEMBERSHIP_YEARS[0].seasonId,
+    );
+    const last = drawer.getByRole('textbox', { name: 'Son gün' });
+    const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    await last.fill(soon.split('-').reverse().join('.'));
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    expect(await problems(page, '[role=dialog]')).toEqual([]);
+    await drawer.getByRole('button', { name: 'Kaydet' }).focus();
+    await page.keyboard.press('Enter');
+    const question = page.getByRole('alertdialog');
+    await expect(question).toContainText(/^4 kişinin üyeliği .+ biter\. Kaydedilsin mi\?/);
+    expect(await problems(page, '[role=alertdialog]')).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(question).toBeHidden();
+    await page.keyboard.press('Escape');
+    // The day typed is not saved: leaving asks
+    await question.getByRole('button', { name: 'Değişiklikleri sil' }).click();
+    await expect(drawer).toBeHidden();
+
+    const menu = page.getByRole('button', { name: `${NAME}: eylemler` });
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: 'Yanlış kaydı iptal et' }).press('Enter');
+    await expect(question).toContainText('Yalnız yanlış girilen kayıt için.');
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    expect(await problems(page, '[role=alertdialog]')).toEqual([]);
+    await question.getByRole('button', { name: 'Vazgeç' }).press('Enter');
+    await expect(question).toBeHidden();
+    await expect(menu).toBeFocused();
+    expect(writes.filter((path) => /membership/.test(path))).toEqual([]);
+  });
 });

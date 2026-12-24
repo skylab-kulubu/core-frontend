@@ -11,6 +11,7 @@ import {
   ME,
   membership,
   MERT,
+  NEXT_YEAR,
   THIS_YEAR,
 } from '@/test/club-memberships';
 import { sceneTitle } from '@/test/error-scenes';
@@ -476,6 +477,294 @@ describe('Üyelik: years', () => {
     render(<MembershipsPage />);
     const choice = await screen.findByRole('combobox', { name: 'Üyelik yılı' });
     expect(within(choice).getAllByRole('option')).toHaveLength(1);
+  });
+});
+
+describe('Üyelik: the year’s settings', () => {
+  const settings = (core: ReturnType<typeof clubMembershipsCore>) =>
+    core.calls.flatMap((call) => (call.settings ? [{ path: call.path, ...call.settings }] : []));
+  const box = (within_: HTMLElement, name: string) =>
+    within(within_).getByRole('textbox', { name });
+  async function fill(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, text: string) {
+    await user.clear(field);
+    await user.type(field, text);
+  }
+  beforeEach(() => as('yk'));
+
+  it('opens the first year, its last day offered as 31 August', async () => {
+    const core = clubMembershipsCore([]);
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    expect(await screen.findByText('Üyelik yılı açılmadı.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Yıl aç' }));
+    const form = await screen.findByRole('dialog', { name: 'Yıl aç' });
+    // The one season record there is needs no choosing
+    await waitFor(() =>
+      expect(within(form).getByRole('combobox', { name: 'Yıl kaydı' })).toHaveDisplayValue(
+        '2026-2027',
+      ),
+    );
+    expect(within(form).getByText('Yönetim görevlerinin bitişi ayrı bir tarihtir.')).toBeVisible();
+    expect(box(form, 'İlk gün')).toHaveValue('');
+    expect((box(form, 'Son gün') as HTMLInputElement).value).toMatch(/^31\.08\.\d{4}$/);
+    const press = within(form).getByRole('button', { name: 'Yılı aç' });
+    expect(press).toHaveAttribute('aria-disabled', 'true');
+    await fill(user, box(form, 'Ücret (TL)'), 'yirmi');
+    await user.type(box(form, 'İlk gün'), formatDay(dayAt(-10)));
+    await fill(user, box(form, 'Son gün'), formatDay(dayAt(200)));
+    await user.type(box(form, 'Nasıl ödenir'), 'Stantta elden');
+    await user.click(press);
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Ücreti 20 ya da 20,50 gibi');
+    expect(settings(core)).toEqual([]);
+    await waitFor(() => expect(box(form, 'Ücret (TL)')).toHaveFocus());
+    await fill(user, box(form, 'Ücret (TL)'), '20,50');
+    await user.click(press);
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: /^Yıl (aç|ayarı)$/ })).toBeNull(),
+    );
+    expect(settings(core)).toEqual([
+      {
+        path: '/v1/seasons/s-now/membership',
+        startsOn: dayAt(-10),
+        endsOn: dayAt(200),
+        feeKurus: 2050,
+        paymentNote: 'Stantta elden',
+      },
+    ]);
+    // The button that opened it is gone with the empty page
+    expect(await screen.findByRole('button', { name: 'Üye kaydet' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yenile' })).toHaveFocus());
+  });
+
+  it('changes the fee during the year; the records keep theirs', async () => {
+    const core = clubMembershipsCore([{ ...THIS_YEAR, members: 1, paymentNote: 'Elden' }]);
+    core.rows.push(membership({}));
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    await user.click(await screen.findByRole('button', { name: 'Yıl ayarı' }));
+    const form = await screen.findByRole('dialog', { name: 'Yıl ayarı' });
+    expect(box(form, 'Ücret (TL)')).toHaveValue('20');
+    expect(within(form).getByText('Yeni ücret sonraki kayıtlar içindir.')).toBeInTheDocument();
+    await fill(user, box(form, 'Ücret (TL)'), '30{Enter}');
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: /^Yıl (aç|ayarı)$/ })).toBeNull(),
+    );
+    expect(settings(core)).toEqual([
+      {
+        path: '/v1/seasons/s-now/membership',
+        startsOn: THIS_YEAR.startsOn,
+        endsOn: THIS_YEAR.endsOn,
+        feeKurus: 3000,
+        paymentNote: 'Elden',
+      },
+    ]);
+    expect(await screen.findByText('Elden · 20 TL')).toBeInTheDocument();
+  });
+
+  it('asks how many memberships an earlier last day ends', async () => {
+    const core = clubMembershipsCore([{ ...THIS_YEAR, members: 48 }]);
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    await user.click(await screen.findByRole('button', { name: 'Yıl ayarı' }));
+    const form = await screen.findByRole('dialog', { name: 'Yıl ayarı' });
+    await fill(user, box(form, 'Son gün'), formatDay(dayAt(30)));
+    await user.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    let question = await screen.findByRole('alertdialog');
+    expect(question).toHaveTextContent(/^48 kişinin üyeliği \d+ \S+ \d{4}'[dt][ea] biter/);
+    await user.click(within(question).getByRole('button', { name: 'Vazgeç' }));
+    expect(settings(core)).toEqual([]);
+    await user.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    question = await screen.findByRole('alertdialog');
+    await user.click(within(question).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(settings(core)).toMatchObject([{ endsOn: dayAt(30) }]));
+  });
+
+  it('puts core’s refusal of a day under that day', async () => {
+    const core = clubMembershipsCore([THIS_YEAR, LAST_YEAR]);
+    core.rows.push(membership({}));
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    await user.click(await screen.findByRole('button', { name: 'Yıl ayarı' }));
+    const form = await screen.findByRole('dialog', { name: 'Yıl ayarı' });
+    const first = box(form, 'İlk gün');
+    await fill(user, first, formatDay(dayAt(-300)));
+    await user.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('başka bir yılla çakışıyor');
+    expect(first).toHaveAccessibleDescription(/çakışıyor/);
+    await waitFor(() => expect(first).toHaveFocus());
+    await fill(user, first, formatDay(dayAt(-20)));
+    await user.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('ilk gün ileri alınamaz');
+    expect(first).toHaveValue(formatDay(dayAt(-20)));
+  });
+
+  it('prepares the next year from the end of this one, before it begins', async () => {
+    const soon = { ...THIS_YEAR, endsOn: dayAt(20), paymentNote: 'Elden' };
+    const core = clubMembershipsCore([soon, LAST_YEAR]);
+    core.seasons = [
+      { id: 's-next', name: '2027-2028' },
+      { id: 's-now', name: '2026-2027' },
+      { id: 's-old', name: '2025-2026' },
+    ];
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    expect(await screen.findByText(/^\d{4}(–\d{4})? yılı açılmadı\.$/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Yıl aç' }));
+    const form = await screen.findByRole('dialog', { name: 'Yıl aç' });
+    const choice = within(form).getByRole('combobox', { name: 'Yıl kaydı' });
+    await waitFor(() => expect(choice).toHaveDisplayValue('2027-2028'));
+    // The year that is over does not change
+    expect(within(choice).queryByRole('option', { name: /2025-2026/ })).toBeNull();
+    expect(box(form, 'İlk gün')).toHaveValue(formatDay(dayAt(21)));
+    expect(box(form, 'Ücret (TL)')).toHaveValue('20');
+    expect(box(form, 'Nasıl ödenir')).toHaveValue('Elden');
+    expect(within(form).getByText(/başlar\. O güne kadar kayıt alınmaz\./)).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Yılı aç' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: /^Yıl (aç|ayarı)$/ })).toBeNull(),
+    );
+    expect(settings(core)).toMatchObject([
+      { path: '/v1/seasons/s-next/membership', startsOn: dayAt(21) },
+    ]);
+    await waitFor(() => expect(screen.queryByText(/yılı açılmadı\.$/)).toBeNull());
+  });
+
+  it('says when a year set ahead begins, to YK alone', async () => {
+    clubMembershipsCore([NEXT_YEAR]);
+    render(<MembershipsPage />);
+    expect(await screen.findByText(/^2027–2028 yılı .+ başlar\.$/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yıl aç' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Yıl ayarı' })).toBeInTheDocument();
+  });
+
+  it('points to the season records when there is none to open', async () => {
+    const core = clubMembershipsCore([]);
+    core.seasons = [];
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    await user.click(await screen.findByRole('button', { name: 'Yıl aç' }));
+    const form = await screen.findByRole('dialog', { name: 'Yıl aç' });
+    expect(await within(form).findByRole('link', { name: 'yıl kaydı oluştur' })).toHaveAttribute(
+      'href',
+      '/seasons',
+    );
+    expect(within(form).queryByRole('textbox')).toBeNull();
+  });
+
+  it('lets DK read them, and shows the recorder neither', async () => {
+    clubMembershipsCore([{ ...THIS_YEAR, paymentNote: 'Stantta elden' }]);
+    as('dk');
+    const user = userEvent.setup();
+    const { unmount } = render(<MembershipsPage />);
+    await user.click(await screen.findByRole('button', { name: 'Yıl ayarı' }));
+    const read = await screen.findByRole('dialog', { name: 'Yıl ayarı' });
+    expect(read).toHaveTextContent('Ücret20 TL');
+    expect(read).toHaveTextContent(`Son gün${formatDay(THIS_YEAR.endsOn)}`);
+    expect(read).toHaveTextContent('Stantta elden');
+    expect(within(read).queryByRole('textbox')).toBeNull();
+    expect(within(read).queryByRole('button', { name: 'Kaydet' })).toBeNull();
+    unmount();
+    as('recorder');
+    render(<MembershipsPage />);
+    expect(await screen.findByRole('button', { name: 'Üye kaydet' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Yıl/ })).toBeNull();
+  });
+});
+
+describe('Üyelik: a record entered by mistake', () => {
+  beforeEach(() => as('yk'));
+  async function ask(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(await screen.findByRole('button', { name: `${name}: eylemler` }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Yanlış kaydı iptal et' }));
+    return screen.findByRole('alertdialog');
+  }
+
+  it('is cancelled after its warning, stays in the list, and the person can be recorded again', async () => {
+    const core = clubMembershipsCore();
+    core.rows.push(membership({}));
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    const question = await ask(user, 'Ayşe Yılmaz');
+    expect(question).toHaveTextContent('Ayşe Yılmaz: kayıt iptal edilsin mi?');
+    expect(question).toHaveTextContent(
+      'Artık 2026–2027 yılı üyesi sayılmaz; 20 TL toplamdan düşer',
+    );
+    expect(question).toHaveTextContent(
+      'Yalnız yanlış girilen kayıt için. Vazgeçen kişi için kullanma: ücret geri verilmez, yıl sonuna kadar üye kalır.',
+    );
+    await user.click(within(question).getByRole('button', { name: 'Kaydı iptal et' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(await screen.findByText('Bu yıl için kayıt yok')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Üye kaydet' })).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: /İptal edilen/ }));
+    expect(await screen.findByText(`${formatDay(todayInTurkey())} · ${ME.name}`)).toBeVisible();
+    // Nothing brings it back, or cancels it twice
+    expect(screen.queryByRole('button', { name: /eylemler/ })).toBeNull();
+
+    const box = await openDrawer(user);
+    await pick(user, box, 'Ayşe Yılmaz');
+    await user.click(within(box).getByRole('radio', { name: 'Elden' }));
+    await user.click(save(box));
+    await within(box).findByText(/Ayşe Yılmaz kaydedildi/);
+    expect(core.rows.map((row) => row.state)).toEqual(['active', 'cancelled']);
+  });
+
+  it('is done when the first try’s answer was lost and core says it is cancelled', async () => {
+    const core = clubMembershipsCore();
+    core.rows.push(membership({}));
+    core.lose = true;
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    const question = await ask(user, 'Ayşe Yılmaz');
+    await user.click(within(question).getByRole('button', { name: 'Kaydı iptal et' }));
+    expect(await within(question).findByRole('alert')).toHaveTextContent('iptal edilmiş olabilir');
+    await user.click(within(question).getByRole('button', { name: 'Kaydı iptal et' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(core.calls.filter((call) => call.path.endsWith('/cancel'))).toHaveLength(2);
+  });
+
+  it('is told from the record it repeats, one above the other', async () => {
+    const core = clubMembershipsCore([{ ...THIS_YEAR, members: 3, duplicates: 1 }]);
+    core.rows = [
+      membership({
+        id: 'm3',
+        name: 'Ayşe Y',
+        userId: undefined,
+        state: 'duplicate',
+        duplicateOf: 'm1',
+      }),
+      membership({ id: 'm2', name: 'Deniz Er', userId: 'u-deniz' }),
+      membership({}),
+    ];
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    await user.click(await screen.findByRole('button', { name: /Çift kayıt/ }));
+    await waitFor(() => expect(screen.queryByText('Deniz Er')).toBeNull());
+    const [, original, repeated] = screen.getAllByRole('row');
+    expect(original).toHaveTextContent('Ayşe Yılmaz');
+    expect(repeated).toHaveTextContent('Ayşe Y');
+    const question = await ask(user, 'Ayşe Y');
+    expect(question).toHaveTextContent('Öteki kaydı kalır, üyeliği sürer; 20 TL toplamdan düşer');
+    await user.click(within(question).getByRole('button', { name: 'Kaydı iptal et' }));
+    expect(await screen.findByText('Çift kayıt yok')).toBeInTheDocument();
+    expect(core.rows.map((row) => [row.id, row.state])).toEqual([
+      ['m3', 'cancelled'],
+      ['m2', 'active'],
+      ['m1', 'active'],
+    ]);
+  });
+
+  it('cannot be cancelled by who records or reads', async () => {
+    for (const role of ['recorder', 'dk'] as const) {
+      const core = clubMembershipsCore();
+      core.rows.push(membership({}));
+      as(role);
+      const { unmount } = render(<MembershipsPage />);
+      expect(await screen.findByText('Ayşe Yılmaz')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /eylemler/ })).toBeNull();
+      unmount();
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 import type {
   Membership,
   MembershipCandidate,
+  MembershipYearSettings,
   MembershipYearSummary,
   NewMembership,
 } from '@/lib/api/memberships';
@@ -41,6 +42,14 @@ export const LAST_YEAR = year({
   state: 'past',
 });
 
+export const NEXT_YEAR = year({
+  seasonId: 's-next',
+  label: '2027–2028',
+  startsOn: dayAt(201),
+  endsOn: dayAt(500),
+  state: 'upcoming',
+});
+
 export const membership = (over: Partial<Membership>): Membership => ({
   id: 'm1',
   seasonId: 's-now',
@@ -63,7 +72,13 @@ const PEOPLE: MembershipCandidate[] = [
   { id: MERT.id, name: MERT.name, email: 'm***@example.test', yearMember: false },
 ];
 
-type Call = { method: string; path: string; body?: NewMembership; key?: string };
+type Call = {
+  method: string;
+  path: string;
+  body?: NewMembership;
+  settings?: MembershipYearSettings;
+  key?: string;
+};
 
 /**
  * core's membership routes over `fetch` (docs/club-membership.md): one record per key, one per
@@ -76,6 +91,8 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
     rows: [] as Membership[],
     calls: [] as Call[],
     people: PEOPLE,
+    /** GET /v1/seasons */
+    seasons: [{ id: 's-now', name: '2026-2027' }],
     lose: false,
     refuse: null as { status: number; body: Record<string, unknown> } | null,
     /** The accounts of verified addresses. */
@@ -139,6 +156,46 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
     return { status: 201, body: { membership: row, replayed: false } };
   }
 
+  function cancel(id: string) {
+    const row = core.rows.find((one) => one.id === id);
+    if (!row) return { status: 404, body: {} };
+    if (row.state === 'cancelled') {
+      return { status: 409, body: { code: 'membership_already_cancelled' } };
+    }
+    Object.assign(row, {
+      state: 'cancelled',
+      cancelledAt: new Date().toISOString(),
+      cancelledBy: ME,
+    });
+    return { status: 200, body: row };
+  }
+
+  function setYear(seasonId: string, settings: MembershipYearSettings) {
+    const { startsOn, endsOn } = settings;
+    const old = core.years.find((one) => one.seasonId === seasonId);
+    const others = core.years.filter((one) => one !== old);
+    const today = todayInTurkey();
+    const closed = endsOn < today || (old && old.endsOn < today);
+    const later = old && startsOn > old.startsOn;
+    const code = closed
+      ? 'membership_year_closed'
+      : later && core.rows.some((row) => row.seasonId === seasonId)
+        ? 'membership_year_has_payments'
+        : others.some((one) => startsOn <= one.endsOn && one.startsOn <= endsOn)
+          ? 'membership_year_overlap'
+          : null;
+    if (code) return { status: 409, body: { code } };
+    const written = {
+      ...(old ?? { ...THIS_YEAR, seasonId }),
+      paymentNote: undefined,
+      ...settings,
+      label: `${startsOn.slice(0, 4)}–${endsOn.slice(0, 4)}`,
+      state: startsOn > today ? ('upcoming' as const) : ('current' as const),
+    };
+    core.years = [written, ...others].sort((a, b) => (a.startsOn < b.startsOn ? 1 : -1));
+    return { status: 200, body: written };
+  }
+
   async function answer(call: Call, url: URL): Promise<{ status: number; body: unknown }> {
     if (call.path === '/v1/memberships/years') return { status: 200, body: core.years };
     if (call.path === '/v1/memberships/people') {
@@ -146,6 +203,7 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
       const found = core.people.filter((one) => one.name.toLocaleLowerCase('tr').includes(q));
       return { status: 200, body: found };
     }
+    if (call.path === '/v1/seasons') return { status: 200, body: core.seasons };
     if (call.path.endsWith('/resend-mail')) return core.resend;
     if (call.method === 'GET') {
       const state = url.searchParams.get('state');
@@ -162,7 +220,12 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
       core.refuse = null;
       return refused;
     }
-    const written = record(call.body!, call.key!);
+    const [, , , id] = call.path.split('/');
+    const written = call.settings
+      ? setYear(id, call.settings)
+      : call.path.endsWith('/cancel')
+        ? cancel(id)
+        : record(call.body!, call.key!);
     if (core.lose) {
       core.lose = false;
       throw new TypeError('Failed to fetch');
@@ -176,7 +239,9 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
     const call: Call = {
       method: init?.method ?? 'GET',
       path: url.pathname,
-      ...(init?.body ? { body: JSON.parse(String(init.body)) as NewMembership } : {}),
+      ...(init?.body
+        ? { [init.method === 'PUT' ? 'settings' : 'body']: JSON.parse(String(init.body)) }
+        : {}),
       key: headers.get('Idempotency-Key') ?? undefined,
     };
     core.calls.push(call);
