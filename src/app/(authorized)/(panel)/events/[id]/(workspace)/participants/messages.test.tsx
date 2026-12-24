@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import EventParticipantsPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/participants/page';
@@ -433,6 +433,53 @@ describe('the sent messages', () => {
     await waitFor(() =>
       expect(within(drawer).queryByText('31 kişi bu mesajı almıştı, yeniden alır.')).toBeNull(),
     );
+  });
+
+  it.each([
+    ['while it is on its way', () => new Promise<EventMessage>(() => undefined)],
+    ['after a quick answer', () => Promise.resolve(message({ id: 'm9', status: 'queued' }))],
+  ])('sends once when the question is agreed to twice, %s', async (_name, answer) => {
+    list.mockResolvedValue([
+      message({ status: 'failed', counts: { people: 31, guests: 2, emailOff: 0 } }),
+    ]);
+    const { user, drawer } = await openDrawer();
+    await user.click(await within(drawer).findByRole('button', { name: 'Yeniden yaz' }));
+    await user.click(within(drawer).getByRole('checkbox', { name: /tanıtım içermiyor/ }));
+    await user.click(sendButton(drawer));
+    const agree = await screen.findByRole('button', { name: 'Yine de gönder' });
+    send.mockImplementation(answer);
+    // jsdom animates nothing: here the closing never ends, so the dialog's button stays
+    const closing = { finished: new Promise(() => undefined), playState: 'running' };
+    Object.assign(Element.prototype, { getAnimations: () => [closing] });
+    try {
+      await act(async () => fireEvent.click(agree));
+      expect(agree).toBeInTheDocument();
+      await act(async () => fireEvent.click(agree));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'getAnimations');
+    }
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends once and takes back once on a double click', async () => {
+    const queued = message({ status: 'queued', createdAt: inSeconds(0), sendsAt: inSeconds(60) });
+    const { user, drawer } = await openDrawer();
+    await write(user, drawer);
+    send.mockResolvedValue(queued);
+    list.mockResolvedValue([queued]);
+    const form = sendButton(drawer).closest('form')!;
+    await act(async () => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    cancel.mockResolvedValue(undefined);
+    const undo = await within(drawer).findByRole('button', { name: 'Geri al' });
+    await act(async () => {
+      fireEvent.click(undo);
+      fireEvent.click(undo);
+    });
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 
   it('asks nothing for a failed message that reached nobody', async () => {

@@ -68,6 +68,9 @@ export function EventMessagesDrawer({
   const [confirm, confirmDialog] = useConfirm();
   const [draft, setDraft] = useState(EMPTY);
   const [sending, setSending] = useState(false);
+  // A second click before the button is drawn as busy sends, or takes back, nothing more
+  const sendingNow = useRef(false);
+  const undoingNow = useRef(new Set<string>());
   const [problem, setProblem] = useState<string | null>(null);
   const [logProblem, setLogProblem] = useState<string | null>(null);
   const [messages, setMessages] = useState<EventMessage[] | null>(null);
@@ -138,6 +141,7 @@ export function EventMessagesDrawer({
   }
 
   async function send() {
+    if (sendingNow.current) return;
     const body = { ...draft, title: draft.title.trim(), body: draft.body.trim() };
     const earlier = lostNow.current;
     const repeat = earlier !== null && sameMessage(earlier.draft, body);
@@ -153,6 +157,7 @@ export function EventMessagesDrawer({
           lastAt: at,
           absent: false,
         };
+    sendingNow.current = true;
     setSending(true);
     setProblem(null);
     try {
@@ -173,6 +178,7 @@ export function EventMessagesDrawer({
         setProblem(messageProblem(err, 'Mesaj gönderilemedi. Tekrar dene.'));
       }
     } finally {
+      sendingNow.current = false;
       setSending(false);
     }
   }
@@ -182,18 +188,24 @@ export function EventMessagesDrawer({
       void send();
       return;
     }
+    // The button stays clickable while the question closes, also after a quick answer
+    let agreed = false;
     confirm({
       title: `${again} kişi bu mesajı ikinci kez alsın mı?`,
       description: 'Mesaj yalnız ulaşmayanlara gönderilemez, seçtiğin herkese gider.',
       actionLabel: 'Yine de gönder',
       destructive: false,
       onConfirm: () => {
+        if (agreed) return;
+        agreed = true;
         void send();
       },
     });
   }
 
   async function undo(message: EventMessage) {
+    if (undoingNow.current.has(message.id)) return;
+    undoingNow.current.add(message.id);
     setLogProblem(null);
     try {
       await eventMessagesApi.cancel(eventId, message.id);
@@ -202,6 +214,7 @@ export function EventMessagesDrawer({
       setLogProblem(messageProblem(err, 'Mesaj geri alınamadı. Tekrar dene.'));
     }
     await read();
+    undoingNow.current.delete(message.id);
   }
 
   function rewrite(message: EventMessage) {
