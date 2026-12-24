@@ -27,6 +27,7 @@ import {
   SlidersHorizontal,
   Trophy,
   Undo2,
+  UserCheck,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -64,6 +65,7 @@ import {
   rawScoreOf,
   takesEntrants,
   tiedWith,
+  type ArrivalScope,
   type Competition,
   type CompetitionEntry,
   type EntrantSettings,
@@ -97,6 +99,7 @@ import {
 } from '@/components/scheduling/CompetitionAdjustments';
 import type { AwardCertificateRights } from '@/components/scheduling/CompetitionAwardCertificates';
 import { CompetitionAwards } from '@/components/scheduling/CompetitionAwards';
+import { BulkScoresDrawer, unscoredOf } from '@/components/scheduling/CompetitionBulkScores';
 import { CandidateList, useCandidates } from '@/components/scheduling/CompetitionCandidates';
 import {
   EntrantsOut,
@@ -333,6 +336,9 @@ function ScoreCell({
   );
 }
 
+/** Where both people and teams enter. */
+const ALONE_NOTE = 'Tek başına eklenen kişi bu yarışmada sonradan takıma alınamaz.';
+
 function RetryButton({ onClick }: { onClick: () => void }) {
   return (
     <Button className={BUTTON_TEXT} size="sm" variant="outline" onClick={onClick}>
@@ -432,9 +438,7 @@ function AddEntrants({
     >
       <div ref={candidates.place} tabIndex={-1} className="space-y-3 outline-hidden">
         {competition.entrantMode === 'both' ? (
-          <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-            Tek başına eklenen kişi bu yarışmada sonradan takıma alınamaz.
-          </p>
+          <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>{ALONE_NOTE}</p>
         ) : null}
         <CandidateList
           candidates={candidates}
@@ -641,6 +645,7 @@ export function CompetitionBoard({
   const [adjusting, setAdjusting] = useState<AdjustTarget | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [scoring, setScoring] = useState(false);
+  const [bulkScoring, setBulkScoring] = useState(false);
   const [judging, setJudging] = useState<VerdictTarget | null>(null);
   const [archivedError, setArchivedError] = useState<string | null>(null);
   const [archivedFailed, setArchivedFailed] = useState(false);
@@ -730,6 +735,7 @@ export function CompetitionBoard({
     setAdjusting(null);
     setPublishing(false);
     setScoring(false);
+    setBulkScoring(false);
     setJudging(null);
     setTeam(null);
     setImporting(false);
@@ -1008,6 +1014,37 @@ export function CompetitionBoard({
       onConfirm: async () => {
         if (!reason.current.trim()) throw new Error(REASON_REQUIRED);
         replaceCompetition(await competitionsApi.cancel(current.id, reason.current.trim()));
+      },
+    });
+  }
+
+  /** Everyone of the scope who is not in the competition yet, by one request. */
+  function askArrivals(scope: ArrivalScope) {
+    if (!current) return;
+    const target = current;
+    const all = scope === 'all';
+    const who = all
+      ? 'Etkinliğe kayıtlı, henüz katılımcı olmayan herkes eklenir.'
+      : 'Girişi alınmış, henüz katılımcı olmayan herkes eklenir.';
+    confirm({
+      title: all
+        ? 'Kayıtlıların hepsi yarışmaya eklensin mi?'
+        : 'Gelenlerin hepsi yarışmaya eklensin mi?',
+      description: target.entrantMode === 'both' ? `${who} ${ALONE_NOTE}` : who,
+      actionLabel: all ? 'Kayıtlıları ekle' : 'Gelenleri ekle',
+      destructive: false,
+      failure: (err) =>
+        unanswered(err)
+          ? 'Yanıt gelmedi. Yeniden dene; kimse iki kez eklenmez.'
+          : coreProblemMessage(err, 'Katılımcılar eklenemedi'),
+      onConfirm: async () => {
+        const { added, skipped } = await competitionsApi.addArrivals(target.id, scope);
+        await refresh();
+        const left = skipped ? `${skipped} kayıt atlandı` : undefined;
+        notify.success(
+          added.length ? `${added.length} kişi eklendi` : 'Eklenecek yeni kişi yok',
+          left,
+        );
       },
     });
   }
@@ -1406,7 +1443,14 @@ export function CompetitionBoard({
                       label="Takım ekle"
                       onClick={() => setTeam({ entrantId: null })}
                     />
-                  ) : null}
+                  ) : (
+                    // Beside "Takım ekle" the line has no room for it: it is in the menu there
+                    <Command
+                      icon={UserCheck}
+                      label="Gelenleri ekle…"
+                      onClick={() => askArrivals('checked_in')}
+                    />
+                  )}
                 </>
               ) : null}
               {publishable(current) ? (
@@ -1446,6 +1490,26 @@ export function CompetitionBoard({
                 <CommandMenu
                   busy={busy ? 'Yenileniyor…' : undefined}
                   items={[
+                    ...(manages && takesEntrants(current.status) && takesPeople
+                      ? [
+                          takesTeams ? (
+                            <MenuItem
+                              key="arrivals"
+                              icon={UserCheck}
+                              onClick={() => askArrivals('checked_in')}
+                            >
+                              Gelenleri ekle…
+                            </MenuItem>
+                          ) : null,
+                          <MenuItem
+                            key="everyone"
+                            icon={UserPlus}
+                            onClick={() => askArrivals('all')}
+                          >
+                            Kayıtlıların hepsini ekle…
+                          </MenuItem>,
+                        ]
+                      : []),
                     ...(manages && takesEntrants(current.status) && takesTeams
                       ? [
                           <MenuItem key="import" icon={ListPlus} onClick={() => setImporting(true)}>
@@ -1584,7 +1648,21 @@ export function CompetitionBoard({
                   !byQuestions && '@2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
                 )}
               >
-                <ObjectCard title="Sıralama">
+                <ObjectCard
+                  title="Sıralama"
+                  action={
+                    editable && !byQuestions && unscoredOf(rows).length ? (
+                      <Button
+                        className={BUTTON_TEXT}
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setBulkScoring(true)}
+                      >
+                        Puansızlara puan ver
+                      </Button>
+                    ) : undefined
+                  }
+                >
                   <TableVisibilityBar
                     key={`tablo-${current.id}`}
                     competition={current}
@@ -1790,6 +1868,19 @@ export function CompetitionBoard({
               void refresh();
             }}
           />
+          {editable && !byQuestions ? (
+            <BulkScoresDrawer
+              key={`toplu-puan-${current.id}`}
+              competition={current}
+              rows={rows}
+              words={words}
+              open={bulkScoring}
+              onClose={() => setBulkScoring(false)}
+              onChanged={refresh}
+              onLateFailure={(message) => setWriteError({ of: current, message })}
+              focusAfter={() => boardFocus.place.current}
+            />
+          ) : null}
           {editable && stage && knowsQuestions(methods) ? (
             <ScoringDrawer
               key={`puanlama-${current.id}`}
