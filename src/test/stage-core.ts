@@ -147,7 +147,7 @@ export function stageCore(
       writable();
       const stageId = body.stageId ?? competition.stages[0].id;
       if (!inStage(stageId).some((one) => one.entrantId === body.entrantId))
-        refuse(400, 'entrant_not_in_stage');
+        refuse(400, 'competition_invalid', 'entrant_not_in_stage');
       const old = entries.find(
         (one) => one.stageId === stageId && one.entrantId === body.entrantId && !one.revokedAt,
       );

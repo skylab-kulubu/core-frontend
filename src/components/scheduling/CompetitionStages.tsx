@@ -565,7 +565,11 @@ export function useStageCommands({
           written={rows.some((row) => row.score !== null)}
           open={form.open}
           onClose={() => setForm((shown) => ({ ...shown, open: false }))}
-          onSaved={onSaved}
+          onSaved={(next) => {
+            onSaved(next);
+            // Other times may rank its submissions otherwise
+            if (edited) void onChanged();
+          }}
           onAdded={stages.pick}
           onRefused={onChanged}
         />

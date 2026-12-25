@@ -49,6 +49,8 @@ function refusalText({ code, current }: ScoreRefusal, row: LeaderboardRow): stri
         : 'Puanı bu arada değişti.';
     case 'unknown_entrant':
       return 'Artık yarışmada değil.';
+    case 'entrant_not_in_stage':
+      return 'Artık bu aşamada değil.';
     default:
       return 'Puan yazılamadı.';
   }
