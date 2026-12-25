@@ -435,6 +435,21 @@ describe('the teams of a competition', () => {
     );
   });
 
+  it('leads to Katılımcılar from an empty search, not once a reason is typed', async () => {
+    show({ canReadTickets: true });
+    const { user, drawer } = await editTeam('Kediler');
+    api.candidates.mockResolvedValue([]);
+    await user.type(within(drawer).getByLabelText('Kayıt ara'), 'yok');
+    const note = await within(drawer).findByText(/Kaydı olmayan kişiyi önce/);
+    expect(within(note).getByRole('link', { name: 'Katılımcılar' })).toHaveAttribute(
+      'href',
+      '/events/e1/participants',
+    );
+    await user.type(within(drawer).getByLabelText('Neden (isteğe bağlı)'), 'Geç geldi');
+    expect(within(note).queryByRole('link')).not.toBeInTheDocument();
+    expect(note).toHaveTextContent('Katılımcılar’dan');
+  });
+
   it('renames a team and moves its members in one write', async () => {
     api.changeTeam.mockResolvedValue(KEDILER);
     show();

@@ -248,6 +248,8 @@ export function TeamDrawer({
   const newName = name.trim().replace(/\s+/g, ' ');
   const renamed = newName !== (team?.displayName ?? '');
   const changed = renamed || added.length > 0 || out.length > 0;
+  // Closing asks first, and no link leaves the drawer meanwhile
+  const unsaved = changed || Boolean(reason.trim());
 
   /** Leaves out whom core no longer takes, and says who and why; null when it could not be read. */
   async function leaveOutTaken(): Promise<string | null> {
@@ -330,7 +332,7 @@ export function TeamDrawer({
       open={target !== null}
       onClose={onClose}
       title={fresh ? 'Takım ekle' : `${team?.displayName ?? 'Takım'}: düzenle`}
-      dirty={!saving && (changed || Boolean(reason.trim()))}
+      dirty={!saving && unsaved}
       actions={
         <SaveButton
           type="button"
@@ -430,7 +432,7 @@ export function TeamDrawer({
               setPicked(next);
             }}
             participantsHref={
-              canReadTickets && !changed
+              canReadTickets && !unsaved
                 ? eventTabHref(competition.eventId, 'participants')
                 : undefined
             }
