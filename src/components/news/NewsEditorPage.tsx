@@ -12,6 +12,8 @@ import type { Flash } from '@/components/news/FlashNotice';
 import { NewsEditor } from '@/components/news/NewsEditor';
 import { NewsHistory } from '@/components/news/NewsHistory';
 import { readNewsRows } from '@/components/news/NewsList';
+import { NewsResults } from '@/components/news/NewsResults';
+import { useRecordMeasures } from '@/components/news/use-news-measures';
 import { useAuth } from '@/context/AuthContext';
 import { ProblemError } from '@/lib/api/core';
 import { newsApi, type NewsKind, type NewsView } from '@/lib/api/news';
@@ -34,6 +36,10 @@ import {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Where each of a record's tabs is, after the record's own address. */
+const SECTION_PATH = { content: '', history: '/history', results: '/results' } as const;
+type NewsSection = keyof typeof SECTION_PATH;
+
 /** The record with where its e-mails stand as `read` says it: the sends, their Teams, the way back. */
 function withSends(view: NewsView, read: NewsView): NewsView {
   return {
@@ -48,7 +54,8 @@ function withSends(view: NewsView, read: NewsView): NewsView {
  * A haber's or a duyuru's page: a new one (`id` left out) or core's record. An old address
  * that names the record by its slug (the announcement editor's, before core) opens it too.
  * A record has two tabs: İçerik (the editor, or the version to decide) and Geçmiş (its
- * versions, their differences and the audit record).
+ * versions, their differences and the audit record); one that was published has Sonuçlar too
+ * (what came of it), once core counts something of it.
  */
 export function NewsEditorPage({
   kind,
@@ -57,7 +64,7 @@ export function NewsEditorPage({
 }: {
   kind: NewsKind;
   id?: string;
-  section?: 'content' | 'history';
+  section?: NewsSection;
 }) {
   const router = useRouter();
   // The router for the reads below, which must not start again when it is drawn anew
@@ -91,17 +98,13 @@ export function NewsEditorPage({
         const rows = await readNewsRows(listViewsFor(caps));
         const found = rows.find((row) => row.slug === recordId);
         if (found)
-          routerRef.current.replace(
-            `${newsBase(found.kind)}/${found.id}${section === 'history' ? '/history' : ''}`,
-          );
+          routerRef.current.replace(`${newsBase(found.kind)}/${found.id}${SECTION_PATH[section]}`);
         else setMissing(true);
         return;
       }
       const next = await newsApi.get(recordId);
       if (next.kind !== kind) {
-        routerRef.current.replace(
-          `${newsBase(next.kind)}/${next.id}${section === 'history' ? '/history' : ''}`,
-        );
+        routerRef.current.replace(`${newsBase(next.kind)}/${next.id}${SECTION_PATH[section]}`);
         return;
       }
       setView(next);
@@ -168,6 +171,8 @@ export function NewsEditorPage({
     [],
   );
 
+  const results = useRecordMeasures(view?.live ? view.id : null);
+
   const latest = view ? (view.draft ?? view.pending ?? view.live) : null;
   const title = view ? latest?.title || KIND_UNTITLED[kind] : KIND_NEW[kind];
   useChromeCrumbName(`${base}/${recordId ?? 'new'}`, view ? title : null);
@@ -186,6 +191,10 @@ export function NewsEditorPage({
   if (error) return <EmptyState kind="failed" title={error} onRetry={() => void load()} />;
   if (recordId && !view) return <PageSkeleton variant="detail" />;
 
+  const hasResults =
+    results.status === 'ready' ||
+    results.status === 'failed' ||
+    (section === 'results' && results.status === 'loading');
   const tabs =
     view && recordId ? (
       <TabsNav
@@ -193,8 +202,9 @@ export function NewsEditorPage({
         items={[
           { href: `${base}/${view.id}`, label: 'İçerik' },
           { href: `${base}/${view.id}/history`, label: 'Geçmiş' },
+          ...(hasResults ? [{ href: `${base}/${view.id}/results`, label: 'Sonuçlar' }] : []),
         ]}
-        activeHref={section === 'history' ? `${base}/${view.id}/history` : `${base}/${view.id}`}
+        activeHref={`${base}/${view.id}${SECTION_PATH[section]}`}
       />
     ) : null;
 
@@ -213,6 +223,16 @@ export function NewsEditorPage({
             void load();
           }}
         />
+      </div>
+    );
+  }
+
+  if (section === 'results' && view) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title={title} />
+        {tabs}
+        <NewsResults results={results} />
       </div>
     );
   }
