@@ -1,7 +1,7 @@
 'use client';
 
 import { DataListTitle, useToast, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
-import { Check, RefreshCw, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { DataList } from '@/components/chrome/DataList';
@@ -12,7 +12,7 @@ import {
   useRowSelection,
 } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { StateCard } from '@/components/chrome/StateCard';
 import { UNVERIFIED_MARK } from '@/components/identity/use-member-add';
@@ -342,7 +342,7 @@ export function AccessRequestList() {
             </SelectionBar>
           ) : (
             <CommandBar label="Talep komutları">
-              <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+              <RefreshCommand onClick={() => void load()} />
             </CommandBar>
           )}
         </div>

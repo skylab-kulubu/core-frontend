@@ -1,14 +1,14 @@
 'use client';
 
 import { DataListTitle, cn } from '@skylab-kulubu/skylcn-ui';
-import { Plus, RefreshCw, Vote } from 'lucide-react';
+import { Plus, Vote } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { ListBody, useListFitsScreen } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { PollDrawer } from '@/components/workspace/PollForms';
@@ -154,7 +154,7 @@ export default function PollsPage() {
         {manages && summary ? (
           <Command primary icon={Plus} label="Oylama aç" onClick={() => setAdding(true)} />
         ) : null}
-        <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+        <RefreshCommand onClick={() => void load()} />
       </CommandBar>
 
       <ListToolbar<View>
