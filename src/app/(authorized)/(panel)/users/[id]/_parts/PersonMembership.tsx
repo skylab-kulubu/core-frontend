@@ -93,7 +93,13 @@ export function PersonMembership({ person }: { person: PickedPerson }) {
   const data = read.status === 'ready' ? read.data : null;
   const rows = data ? rowsOf(data) : [];
   return (
-    <div ref={place} tabIndex={-1} className="min-w-0 self-start outline-hidden">
+    <div
+      ref={place}
+      role="group"
+      aria-label="Üyelik"
+      tabIndex={-1}
+      className="min-w-0 self-start outline-hidden"
+    >
       <CardSection
         title="Üyelik"
         actions={

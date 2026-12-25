@@ -887,7 +887,7 @@ describe('Üyelik on the person card', () => {
     expect(await within(card).findByText('Üye')).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: 'Üye kaydet' })).toBeNull();
     // The button is gone: focus stays on the card
-    await waitFor(() => expect(card.parentElement).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Üyelik' })).toHaveFocus());
   });
 
   it('says who recorded them meanwhile and writes nothing more', async () => {
@@ -905,6 +905,29 @@ describe('Üyelik on the person card', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await within(card).findByText('Üye')).toBeInTheDocument();
     expect(core.rows).toHaveLength(1);
+  });
+
+  it('says that a payment written with their address is on its way to the account', async () => {
+    const core = clubMembershipsCore();
+    const user = userEvent.setup();
+    render(<UserDetailPage />);
+    const card = await section();
+    await user.click(await within(card).findByRole('button', { name: 'Üye kaydet' }));
+    const box = await screen.findByRole('dialog', { name: 'Üye kaydet' });
+    const { id, name, receivedOn, recordedAt, recordedBy } = membership({ state: 'unlinked' });
+    core.refuse = {
+      status: 409,
+      body: {
+        code: 'membership_exists',
+        membership: { id, name, receivedOn, recordedAt, recordedBy },
+      },
+    };
+    await user.click(within(box).getByRole('radio', { name: 'Elden' }));
+    await user.click(within(box).getByRole('button', { name: 'Kaydet' }));
+    const alert = await within(box).findByRole('alert');
+    expect(alert).toHaveTextContent('Bu kişinin kaydı var; hesabına bağlanıyor.');
+    expect(alert).toHaveTextContent('Yeni kayıt yazılmadı.');
+    expect(alert).not.toHaveTextContent('zaten üye');
   });
 
   it('only shows it to whoever may not record', async () => {
