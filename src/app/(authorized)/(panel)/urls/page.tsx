@@ -69,6 +69,7 @@ const VIEW_LABELS: Record<LinkView, string> = {
   personal: 'Kişisel',
   form: 'Form',
   event: 'Etkinlik',
+  news: 'Haber',
 };
 
 export default function UrlsPage() {
@@ -149,7 +150,10 @@ export default function UrlsPage() {
   // A link opened from an address that is not on this page still opens
   const openRow = open.row ?? rows.find((row) => row.id === params.panel) ?? null;
   const filtered = Boolean(params.q.trim()) || view !== 'mine';
-  const viewOptions: LinkView[] = moderate ? ['mine', 'all', 'form', 'event'] : ['mine'];
+  // An older core tells of no News link: its view comes with the first
+  const viewOptions: LinkView[] = moderate
+    ? ['mine', 'all', 'form', 'event', ...(rows.some((row) => row.newsId) ? ['news' as const] : [])]
+    : ['mine'];
   const top = moderate ? mostClicked(rows) : null;
 
   function reloadOnManaged(err: unknown) {
@@ -249,7 +253,7 @@ export default function UrlsPage() {
 
   if (!allowed) return <Forbidden pageTitle="Kısa link" />;
 
-  /** The row's less used actions; a Form or Event link says why it stays closed. */
+  /** The row's less used actions; a Form, Event or News link says why it stays closed. */
   function rowMenuItems(row: ShortUrl) {
     const managed = isManaged(row);
     const note = managedNote(row);

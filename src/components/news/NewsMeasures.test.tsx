@@ -10,6 +10,7 @@ import type { NewsMeasures } from '@/lib/api/news-measures';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
 import { coreCallUrl } from '@/test/core-call';
 import { FEW, QUIET, USUAL, inList } from '@/test/news-measures';
+import { SHARED_LINK } from '@/test/news-short-link';
 
 const ID = '11111111-2222-3333-4444-555555555555';
 const SEEN_KEY = 'skylab.admin.news.measured';
@@ -25,9 +26,11 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'yk', groups: [], roles: [] } }),
 }));
+const mockCan: Record<string, boolean> = {};
 const mockCapabilities: CapabilitiesState = {
   status: 'ready',
   data: {
+    can: mockCan,
     news: {
       mode: 'on',
       writableTeams: [],
@@ -67,7 +70,11 @@ jest.mock('@skylab-kulubu/skylcn-ui/charts', () => ({
 /** The stand-in core's answer to a read of the measures. */
 let answer: () => Promise<{ status: number; body: unknown }>;
 let asked: URL[];
+/** Its answer to a read of the shared Short link, and to a request to open one. */
+let link: { GET: typeof answer; PUT: typeof answer };
+let linkAsked: string[];
 const says = (status: number, body: unknown) => () => Promise.resolve({ status, body });
+const noLink = says(404, { status: 404, title: 'Not Found', code: 'news_no_short_link' });
 const items = (...measures: NewsMeasures[]) => says(200, { items: measures.map(inList) });
 
 function row(id: string, title: string, live = true): NewsSummary {
@@ -117,10 +124,17 @@ beforeEach(() => {
   window.localStorage.clear();
   mockSearch = '';
   asked = [];
+  linkAsked = [];
+  mockCan['url.create'] = false;
   answer = items(USUAL, QUIET);
-  global.fetch = jest.fn(async (input: RequestInfo | URL) => {
-    asked.push(coreCallUrl(input));
-    const { status, body } = await answer();
+  link = { GET: noLink, PUT: says(201, SHARED_LINK) };
+  global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = coreCallUrl(input);
+    const method = init?.method === 'PUT' ? 'PUT' : 'GET';
+    const isLink = url.pathname === `/v1/news/${ID}/short-link`;
+    if (isLink) linkAsked.push(method);
+    else asked.push(url);
+    const { status, body } = await (isLink ? link[method] : answer)();
     return { status, ok: status < 400, text: async () => JSON.stringify(body) } as Response;
   });
   (newsApi.list as jest.Mock).mockResolvedValue({
@@ -241,7 +255,7 @@ describe('Sonuçlar', () => {
     expect(within(clicked).getAllByText('31')).not.toHaveLength(0);
     // Of those whose clicks are counted, not of everyone it went to
     expect(clicked).toHaveTextContent('Takip edilen 180 kişide %17');
-    const link = await card('Kısa bağlantı tıklaması');
+    const link = await card('Kısa link tıklaması');
     expect(within(link).getAllByText('1.340')).not.toHaveLength(0);
     expect(link).toHaveTextContent('QR: 25');
     expect(screen.getByText('Açan: 96. Eksik sayılır.')).toBeInTheDocument();
@@ -266,8 +280,8 @@ describe('Sonuçlar', () => {
     expect(none).toHaveTextContent('Takip edilen 41 kişide %0');
     expect(await card('Ulaşmayan')).toHaveTextContent('Bilinmiyor');
     // Nothing was clicked: the card says so, and no empty chart is drawn
-    expect(await card('Kısa bağlantı tıklaması')).toHaveTextContent('QR: 0');
-    expect(screen.queryByRole('heading', { name: 'Kısa bağlantı' })).toBeNull();
+    expect(await card('Kısa link tıklaması')).toHaveTextContent('QR: 0');
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Kısa link' })).toBeNull());
     unmount();
 
     answer = says(200, FEW);
@@ -284,7 +298,7 @@ describe('Sonuçlar', () => {
     const links = { total: 40, scans: null, automated: 0, smallGroup: true };
     answer = says(200, { ...USUAL, links: { ...links, daily: null, sources: null } });
     render(<NewsResultsPage />);
-    expect(await card('Kısa bağlantı tıklaması')).toHaveTextContent('QR: Gösterilmiyor');
+    expect(await card('Kısa link tıklaması')).toHaveTextContent('QR: Gösterilmiyor');
     for (const title of ['Günlük tıklama', 'Kanal']) {
       expect(screen.getByText(title).parentElement).toHaveTextContent(`${title}Gösterilmiyor`);
     }
@@ -317,7 +331,7 @@ describe('Sonuçlar', () => {
     render(<NewsResultsPage />);
     expect(await card('Gönderilen')).toHaveTextContent('E-posta gönderilmedi');
     expect(screen.queryByText('Ulaşmayan')).toBeNull();
-    expect(screen.queryByText(/Kısa bağlantı/)).toBeNull();
+    expect(screen.queryByText(/Kısa link/)).toBeNull();
     expect(screen.queryByText(/E-posta sayıları/)).toBeNull();
   });
 
@@ -333,6 +347,130 @@ describe('Sonuçlar', () => {
     expect(tabs()).toEqual(['İçerik', 'Geçmiş']);
   });
 
+  describe('the Short link its sharers use', () => {
+    const uncounted = says(200, { newsId: ID, email: null, links: null });
+    const button = () => screen.queryByRole('button', { name: 'Kısa link oluştur' });
+
+    it.each([true, false])('is copied for a channel (may create: %s)', async (may) => {
+      mockCan['url.create'] = may;
+      answer = says(200, USUAL);
+      link.GET = says(200, SHARED_LINK);
+      const user = userEvent.setup();
+      render(<NewsResultsPage />);
+      const address = await screen.findByLabelText('Adres');
+      expect(address).toHaveValue('https://skyl.app/bahar-2/ig');
+      const channel = screen.getByRole('combobox', { name: 'Kanal' });
+      expect(
+        within(channel)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual(['Instagram', 'WhatsApp', 'LinkedIn', 'YouTube', 'E-posta']);
+      await user.selectOptions(channel, 'WhatsApp');
+      expect(address).toHaveValue('https://skyl.app/bahar-2/wa');
+      await user.click(screen.getByRole('button', { name: 'Linki kopyala' }));
+      await expect(navigator.clipboard.readText()).resolves.toBe('https://skyl.app/bahar-2/wa');
+      expect(button()).toBeNull();
+      // In one card with its clicks
+      expect(screen.getAllByRole('heading', { name: 'Kısa link' })).toHaveLength(1);
+      expect(linkAsked).toEqual(['GET']);
+    });
+
+    it('goes without a channel when core names none', async () => {
+      answer = says(200, USUAL);
+      link.GET = says(200, { ...SHARED_LINK, channels: undefined });
+      render(<NewsResultsPage />);
+      expect(await screen.findByLabelText('Adres')).toHaveValue('https://skyl.app/bahar-2');
+      expect(screen.queryByRole('combobox', { name: 'Kanal' })).toBeNull();
+    });
+
+    it('is opened by the button alone, before anything is counted', async () => {
+      mockCan['url.create'] = true;
+      answer = uncounted;
+      const { unmount } = render(<NewsHistoryPage />);
+      await screen.findByRole('link', { name: 'Sonuçlar' });
+      expect(linkAsked).toEqual([]);
+      unmount();
+      render(<NewsResultsPage />);
+      await screen.findByRole('button', { name: 'Kısa link oluştur' });
+      expect(linkAsked).toEqual(['GET']);
+      await userEvent.click(button()!);
+      expect(await screen.findByLabelText('Adres')).toHaveFocus();
+      expect(linkAsked).toEqual(['GET', 'PUT']);
+    });
+
+    it('is not offered to who may not open one', async () => {
+      answer = uncounted;
+      render(<NewsResultsPage />);
+      expect(await screen.findByText('Henüz sonuç yok')).toBeInTheDocument();
+      expect(button()).toBeNull();
+      expect(tabs()).toEqual(['İçerik', 'Geçmiş']);
+    });
+
+    it.each(['expired', 'unpublished', 'archived'] as const)(
+      'is neither copied nor opened for a News off the sites (%s), its counts staying',
+      async (publication) => {
+        mockCan['url.create'] = true;
+        answer = says(200, USUAL);
+        link.GET = says(200, SHARED_LINK);
+        (newsApi.get as jest.Mock).mockResolvedValue(record({ publication }));
+        render(<NewsResultsPage />);
+        expect(await screen.findByText('Haber yayında değil')).toBeInTheDocument();
+        expect(within(await card('Kısa link tıklaması')).getAllByText('1.340')).not.toHaveLength(0);
+        expect(await screen.findByRole('figure')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Adres')).toBeNull();
+        expect(button()).toBeNull();
+        expect(linkAsked).toEqual([]);
+      },
+    );
+
+    it('does not hold the counts back, and comes below them', async () => {
+      answer = says(200, USUAL);
+      let tell: (told: { status: number; body: unknown }) => void = () => undefined;
+      link.GET = () => new Promise((resolve) => (tell = resolve));
+      render(<NewsResultsPage />);
+      expect(await card('Ulaşmayan')).toBeInTheDocument();
+      const days = await screen.findByRole('figure');
+      expect(screen.getByRole('status', { name: 'Yükleniyor' })).toBeInTheDocument();
+      await act(async () => tell({ status: 200, body: SHARED_LINK }));
+      const address = await screen.findByLabelText('Adres');
+      expect(screen.queryByRole('status', { name: 'Yükleniyor' })).toBeNull();
+      expect(days.compareDocumentPosition(address)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it("says whose clicks they are when only the sharers' own links have them", async () => {
+      const note = 'Haberin bütün kısa linkleri sayılır.';
+      answer = says(200, USUAL);
+      const { unmount } = render(<NewsResultsPage />);
+      expect(await screen.findByText(note)).toBeInTheDocument();
+      unmount();
+      link.GET = says(200, SHARED_LINK);
+      render(<NewsResultsPage />);
+      await screen.findByLabelText('Adres');
+      expect(screen.queryByText(note)).toBeNull();
+    });
+
+    it('is left out with an older core, the counts as they were', async () => {
+      mockCan['url.create'] = true;
+      answer = says(200, { ...USUAL, links: null });
+      link.GET = says(404, { status: 404, title: 'Not Found' });
+      render(<NewsResultsPage />);
+      expect(await card('Ulaşmayan')).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Kısa link' })).toBeNull());
+    });
+
+    it('is read again after a failure, the counts staying', async () => {
+      answer = says(200, USUAL);
+      link.GET = says(503, { status: 503, title: 'Meşgul' });
+      render(<NewsResultsPage />);
+      expect(await screen.findByText('Kısa link okunamadı')).toBeInTheDocument();
+      expect(await card('Ulaşmayan')).toBeInTheDocument();
+      link.GET = says(200, SHARED_LINK);
+      await userEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+      expect(await screen.findByLabelText('Adres')).toBeInTheDocument();
+      expect(linkAsked).toEqual(['GET', 'GET']);
+    });
+  });
+
   it('does not ask about a News that was never out', async () => {
     (newsApi.get as jest.Mock).mockResolvedValue(
       record({ live: null, draft: VERSION, state: 'draft', publication: 'none' }),
@@ -340,7 +478,7 @@ describe('Sonuçlar', () => {
     render(<NewsResultsPage />);
     expect(await screen.findByText('Henüz sonuç yok')).toBeInTheDocument();
     expect(tabs()).toEqual(['İçerik', 'Geçmiş']);
-    expect(asked).toHaveLength(0);
+    expect([...asked, ...linkAsked]).toHaveLength(0);
   });
 
   it('asks again after a failure', async () => {
