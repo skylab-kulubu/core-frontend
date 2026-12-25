@@ -190,6 +190,19 @@ describe('buildSidebarNavigation', () => {
     expect(hrefs({ mapRegionsVisible: true })).toContain('/map-regions');
   });
 
+  it('lists Sorun bildirimleri with the open ones where core lets the person read them', () => {
+    const link = (groups: string[], context: SidebarNavigationContext) =>
+      buildSidebarNavigation(person(groups), context)
+        .flatMap((section) => section.links.map((item) => ({ section: section.id, ...item })))
+        .find((item) => item.href === '/problem-reports');
+    const reads = { problemReportsVisible: true, openProblemReports: 4 };
+    expect(link(['/ADMIN'], {})).toBeUndefined();
+    expect(link(['/UYELER/DK'], reads)).toMatchObject({ section: 'club', waiting: 4 });
+    // A member of the app's Team has no Kulüp yönetimi: it is their day's work
+    expect(link(['/UYELER/ARGE/MOBILAB'], reads)).toMatchObject({ section: 'daily' });
+    expect(link(['/ADMIN'], { ...reads, openProblemReports: 0 })).not.toHaveProperty('waiting');
+  });
+
   it('gives one teams item: Gruplar to ADMIN and YK, Ekibim to a Leader (DK too)', () => {
     const yk = filterSidebarNavForUser(person(['/UYELER/YK']), { managedTeamsVisible: true });
     expect(yk.map((link) => link.href)).toContain('/groups');
