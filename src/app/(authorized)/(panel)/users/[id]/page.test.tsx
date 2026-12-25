@@ -907,27 +907,18 @@ describe('Üyelik on the person card', () => {
     expect(core.rows).toHaveLength(1);
   });
 
-  it('says that a payment written with their address is on its way to the account', async () => {
+  it('shows a member whose payment is not on the account yet, and records no second one', async () => {
     const core = clubMembershipsCore();
-    const user = userEvent.setup();
+    core.rows = [membership({ userId: ID, state: 'cancelled' })];
+    core.linking = [ID];
     render(<UserDetailPage />);
-    const card = await section();
-    await user.click(await within(card).findByRole('button', { name: 'Üye kaydet' }));
-    const box = await screen.findByRole('dialog', { name: 'Üye kaydet' });
-    const { id, name, receivedOn, recordedAt, recordedBy } = membership({ state: 'unlinked' });
-    core.refuse = {
-      status: 409,
-      body: {
-        code: 'membership_exists',
-        membership: { id, name, receivedOn, recordedAt, recordedBy },
-      },
-    };
-    await user.click(within(box).getByRole('radio', { name: 'Elden' }));
-    await user.click(within(box).getByRole('button', { name: 'Kaydet' }));
-    const alert = await within(box).findByRole('alert');
-    expect(alert).toHaveTextContent('Bu kişinin kaydı var; hesabına bağlanıyor.');
-    expect(alert).toHaveTextContent('Yeni kayıt yazılmadı.');
-    expect(alert).not.toHaveTextContent('zaten üye');
+    const rows = await within(await section()).findAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      '2026–2027 yılıÜyeKayıt hesabına bağlanıyor.',
+      expect.stringContaining('İptal edildi'),
+    ]);
+    expect(screen.queryByText('Üye değil')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Üye kaydet' })).toBeNull();
   });
 
   it('only shows it to whoever may not record', async () => {

@@ -29,7 +29,7 @@ type Read =
 
 type Row = { key: string; year: string; kind: StatusChipKind; label: string; detail?: string };
 
-/** This year first when it is not paid, then each payment, newest year first. */
+/** This year first when no payment on the account says it, then each payment, newest year first. */
 function rowsOf({ status, year, items }: PersonMemberships): Row[] {
   const rows: Row[] = items.map((item) => {
     const chip =
@@ -51,6 +51,16 @@ function rowsOf({ status, year, items }: PersonMemberships): Row[] {
   });
   if (status === 'not_member' && year) {
     rows.unshift({ key: 'now', year: yearName(year), kind: 'pending', label: 'Üye değil' });
+  }
+  // Paid with their address: core puts the payment itself on the account a little later
+  const onAccount = items.some((i) => i.state === 'active' && i.seasonId === year?.seasonId);
+  if (status === 'member' && year && !onAccount) {
+    rows.unshift({
+      key: 'now',
+      year: yearName(year),
+      ...STATE_CHIPS.active,
+      detail: 'Kayıt hesabına bağlanıyor.',
+    });
   }
   return rows;
 }

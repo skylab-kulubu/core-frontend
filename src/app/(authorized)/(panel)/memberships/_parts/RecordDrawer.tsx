@@ -67,22 +67,8 @@ const EMPTY: Form = {
 type Attempt = { entry: NewMembership; key: string; who: string; yearLabel: string };
 
 type Answer =
-  | {
-      kind: 'standing';
-      record: StandingRecord;
-      who: string;
-      yearLabel: string;
-      /** It was written with their address, and core has not put it on the account yet. */
-      linking: boolean;
-    }
+  | { kind: 'standing'; record: StandingRecord; who: string; yearLabel: string }
   | { kind: 'account'; person: { id: string; name: string } };
-
-/** Whether the record a person has is not among their account's yet: their card does not show it. */
-const isLinking = (personId: string, recordId: string) =>
-  membershipsApi.of(personId).then(
-    ({ items }) => items.every((item) => item.id !== recordId),
-    () => false,
-  );
 
 /**
  * "Üye kaydet": finds the person, takes how they paid, and stays open for the next one. core
@@ -223,9 +209,7 @@ export function RecordDrawer({
       if (record) {
         // The card still says they are no member
         if (only) onRecorded();
-        const { who, yearLabel } = attempt;
-        const linking = only ? await isLinking(only.id, record.id) : false;
-        setAnswer({ kind: 'standing', record, who, yearLabel, linking });
+        setAnswer({ kind: 'standing', record, who: attempt.who, yearLabel: attempt.yearLabel });
         return;
       }
       if (account) {
@@ -443,11 +427,7 @@ export function RecordDrawer({
           <Notice
             role="alert"
             tone="warning"
-            title={
-              answer.linking
-                ? 'Bu kişinin kaydı var; hesabına bağlanıyor.'
-                : `${answer.record.name || answer.who} zaten üye`
-            }
+            title={`${answer.record.name || answer.who} zaten üye`}
             action={
               <Button className={BUTTON_TEXT} size="sm" onClick={next}>
                 {only ? 'Kapat' : 'Sıradaki kişi'}

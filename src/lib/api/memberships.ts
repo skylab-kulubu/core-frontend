@@ -93,7 +93,10 @@ export type RecordedMembership = { membership: Membership; replayed: boolean };
 
 /** One person's records, newest year first, the cancelled ones too. */
 export type PersonMemberships = {
-  /** Of the year today is in; `no_year` when there is none. */
+  /**
+   * Of the year today is in; `no_year` when there is none. A `member` whose payment is not on the
+   * account yet has no item for it.
+   */
   status: 'member' | 'not_member' | 'no_year';
   year?: MembershipYear;
   items: (Membership & { year: MembershipYear })[];

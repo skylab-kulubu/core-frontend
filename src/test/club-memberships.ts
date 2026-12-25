@@ -96,6 +96,8 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
     lose: false,
     /** The person has no open account, or the memberships are off. */
     off: false,
+    /** Whose payment waits for its link: a member already, the payment not among theirs. */
+    linking: [] as string[],
     refuse: null as { status: number; body: Record<string, unknown> } | null,
     /** The accounts of verified addresses. */
     accounts: {} as Record<string, { id: string; name: string }>,
@@ -118,7 +120,11 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
     const paid = items.some(
       (row) => row.seasonId === year?.seasonId && !['cancelled', 'duplicate'].includes(row.state),
     );
-    return { status: !year ? 'no_year' : paid ? 'member' : 'not_member', year, items };
+    return {
+      status: !year ? 'no_year' : paid || core.linking.includes(userId) ? 'member' : 'not_member',
+      year,
+      items,
+    };
   }
 
   function record(entry: NewMembership, key: string) {
