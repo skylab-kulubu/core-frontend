@@ -183,6 +183,14 @@ describe('Groups as a tree', () => {
     expect(screen.getByRole('button', { name: /^Web Lab/ })).toBeInTheDocument();
   });
 
+  it.each(['', 'q=uyeler', 'q=kayıtlı'])('names the root Group in words (%s)', async (search) => {
+    mockSearch = search;
+    render(<GroupsPage />);
+    const named = await screen.findAllByRole('button', { name: /^Kayıtlı kişiler/ });
+    expect(named.length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^UYELER/ })).toBeNull();
+  });
+
   it('shows only the Teams in the Ekipler view, the former Ekipler page', async () => {
     mockSearch = 'view=teams';
     render(<GroupsPage />);

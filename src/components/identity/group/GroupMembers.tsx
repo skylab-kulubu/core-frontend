@@ -53,6 +53,7 @@ import { coreProblemMessage } from '@/lib/core-problems';
 import { memberSourceLabel } from '@/lib/group-members';
 import {
   addedDates,
+  groupCalled,
   memberRole,
   memberRoleLabel,
   personName,
@@ -395,7 +396,7 @@ export function GroupMembers() {
     // A retry from the question adds, and names, only the ones core refused the last time
     let left = people;
     confirmMembers({
-      ...unverifiedQuestion(people, unverified, group.name),
+      ...unverifiedQuestion(people, unverified, groupCalled(group)),
       actionLabel: UNVERIFIED_ADD_ACTION,
       destructive: false,
       onConfirm: async () => {
@@ -407,7 +408,7 @@ export function GroupMembers() {
       },
       failure: (err) =>
         err instanceof MembersRefused ? err.message : coreProblemMessage(err, 'Üye eklenemedi'),
-      afterFailure: () => unverifiedQuestion(left, unverified, group.name),
+      afterFailure: () => unverifiedQuestion(left, unverified, groupCalled(group)),
       closesDrawer: true,
     });
   }

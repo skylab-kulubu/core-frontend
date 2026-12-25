@@ -149,7 +149,6 @@ export function groupPlainName(group: {
   if (leader && parts.length >= 2) return { title: parts.at(-2)!, detail: leader };
   if (parts[0] === 'ROLLER' && parts.length > 1)
     return { title: groupTitle(group), detail: 'Rol grubu' };
-  if (parts.length === 1 && last === 'UYELER') return { title: 'Kayıtlı kişiler', detail: null };
   if (parts.length === 1 && last === 'ROLLER') return { title: 'Roller', detail: null };
   return { title: groupTitle(group), detail: null };
 }

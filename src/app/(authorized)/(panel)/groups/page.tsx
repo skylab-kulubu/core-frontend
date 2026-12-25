@@ -22,10 +22,12 @@ import { isAdminOrYk, isPrivileged } from '@/lib/auth/groups';
 import { coreProblemMessage, groupWriteProblemMessage } from '@/lib/core-problems';
 import {
   GROUP_KIND_LABELS,
+  groupCalled,
   groupKind,
   groupSectionHref,
   groupTitle,
   groupTreeRows,
+  isEveryone,
   type GroupKind,
 } from '@/lib/group-page';
 import { flattenManagedGroups, useManagedGroups } from '@/lib/managed-groups';
@@ -153,7 +155,7 @@ export default function GroupsPage() {
               type="button"
               className="text-muted-foreground hover:text-foreground -ms-1 rounded p-0.5"
               aria-expanded={!folded.has(group.path)}
-              aria-label={`${group.name}: ${folded.has(group.path) ? 'aç' : 'kapat'}`}
+              aria-label={`${groupCalled(group)}: ${folded.has(group.path) ? 'aç' : 'kapat'}`}
               onClick={() => toggle(group.path)}
             >
               {folded.has(group.path) ? (
@@ -402,7 +404,7 @@ export default function GroupsPage() {
                 setParentOpen(true);
               }}
             >
-              {parent ? parent.path : 'Kök'}
+              {parent ? (isEveryone(parent.path) ? groupTitle(parent) : parent.path) : 'Kök'}
             </button>
           </label>
           {createError ? (
@@ -424,8 +426,12 @@ export default function GroupsPage() {
         options={[
           { id: '', title: 'Kök' },
           ...groups
-            .filter((g) => pickerMatch(parentQuery, g.path, g.name))
-            .map((g) => ({ id: g.id, title: g.path, subtitle: g.name })),
+            .filter((g) => pickerMatch(parentQuery, g.path, g.name, groupTitle(g)))
+            .map((g) =>
+              isEveryone(g.path)
+                ? { id: g.id, title: groupTitle(g), subtitle: g.path }
+                : { id: g.id, title: g.path, subtitle: g.name },
+            ),
         ]}
         emptyMessage="Grup yok"
         onPick={(picked) => {

@@ -86,12 +86,21 @@ export const EVERYONE_LABEL = 'Kayıtlı kişiler';
 export const groupSectionLabel = (section: GroupSection, everyone = false): string =>
   section === 'members' && everyone ? 'Kişiler' : GROUP_SECTION_LABELS[section];
 
-/** The name a Group is shown by: its Turkish display name, else its code. */
-export function groupTitle(group: { name: string; attributes?: Record<string, string> }): string {
+/** The name a Group is shown by: its Turkish display name, else its code; the root's own words. */
+export function groupTitle(group: {
+  name: string;
+  path?: string;
+  attributes?: Record<string, string>;
+}): string {
+  if (group.path && isEveryone(group.path)) return EVERYONE_LABEL;
   return (
     group.attributes?.display_name_tr?.trim() || group.attributes?.displayName?.trim() || group.name
   );
 }
+
+/** The name a sentence says: the code a Team is known by; the root Group by its own words. */
+export const groupCalled = (group: { name: string; path: string }): string =>
+  isEveryone(group.path) ? EVERYONE_LABEL : group.name;
 
 /** What the reader may open beside the overview, and the counts written beside each page. */
 export type GroupPages = {

@@ -34,7 +34,6 @@ import { isAdminOrYk, isPrivileged, isTeamGroupPath } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
-  EVERYONE_LABEL,
   GROUP_KIND_LABELS,
   groupKind,
   groupMenuSections,
@@ -204,7 +203,7 @@ export function GroupWorkspace({
   }, [load, readLeaders]);
 
   const everyone = !!group && isEveryone(group.path);
-  const title = !group ? id : everyone ? EVERYONE_LABEL : groupTitle(group);
+  const title = group ? groupTitle(group) : id;
   useChromeCrumbName(`${base}/${id}`, group ? title : null);
 
   const value = useMemo<GroupWorkspaceValue | null>(
