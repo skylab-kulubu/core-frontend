@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
+import type { CompositeInput } from '@/lib/api/competition-stages';
 import type { Competition } from '@/lib/api/competitions';
 import { pickCommand } from '@/test/competition-menu';
 import { coreCallUrl } from '@/test/core-call';
@@ -881,6 +882,63 @@ describe('several Stages', () => {
       await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
       await waitFor(() => expect(bar()).toHaveTextContent('Sonuç: Eleme %50 + Final %50'));
       expect(calls('PUT /composite')).toHaveLength(1);
+    });
+
+    const weighted = (first: number, last: number): CompositeInput => ({
+      kind: 'weighted_sum',
+      normalization: 'max',
+      weights: [
+        { stageId: 'st1', weight: first },
+        { stageId: 'st2', weight: last },
+      ],
+      reason: 'x',
+    });
+    it.each<[string, CompositeInput, string]>([
+      ['weights', weighted(30, 70), 'Eleme %30 + Final %70. En yüksek puan 100 sayılır'],
+      ['kind', { kind: 'rank_points', rankPoints: [3, 2], reason: 'x' }, 'Sıra puanı 3 2'],
+      ['going back', { kind: 'last_stage', reason: 'x' }, 'Son aşama'],
+    ])('writes over the %s somebody else chose only once it is seen', async (_, theirs, text) => {
+      core.compose(weighted(40, 60));
+      const user = await show();
+      const drawer = await compose(user);
+      await weigh(user, drawer, { Eleme: '20', Final: '80' });
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      core.compose(theirs);
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      expect(await drawer.findByRole('alert')).toHaveTextContent(
+        'Kural sen açtıktan sonra değişti. Son hâline bakıp yeniden kaydet.',
+      );
+      expect(drawer.getByText(`Şimdi kayıtlı: ${text}`)).toBeInTheDocument();
+      expect(calls('PUT /composite')).toEqual([]);
+      // What was typed is still there
+      expect(drawer.getByLabelText('Eleme')).toHaveValue('20');
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(bar()).toHaveTextContent('Sonuç: Eleme %20 + Final %80'));
+      expect(calls('PUT /composite')).toHaveLength(1);
+    });
+
+    it('sends nothing where somebody else has saved the same rule meanwhile', async () => {
+      const user = await show();
+      const drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      core.compose(weighted(50, 50));
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(bar()).toHaveTextContent('Sonuç: Eleme %50 + Final %50'));
+      expect(calls('PUT /composite')).toEqual([]);
+    });
+
+    it('sends nothing while the rule of now cannot be read', async () => {
+      const user = await show();
+      const drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      instead['GET '] = 'unsent';
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      expect(await drawer.findByRole('alert')).toHaveTextContent('Sunucuya ulaşılamadı');
+      expect(calls('PUT /composite')).toEqual([]);
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(bar()).toHaveTextContent('Sonuç: Eleme %50 + Final %50'));
     });
 
     it('asks for the weight of a Stage added meanwhile', async () => {

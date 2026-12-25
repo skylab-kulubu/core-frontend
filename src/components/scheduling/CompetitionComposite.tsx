@@ -11,11 +11,13 @@ import { Select } from '@/components/chrome/Select';
 import {
   REASON_REQUIRED,
   ReasonField,
+  SavedNow,
   unanswered,
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
 import { stageName, stagesApi, type CompositeInput } from '@/lib/api/competition-stages';
 import {
+  competitionsApi,
   formatPoints,
   parsePoints,
   pointsProblem,
@@ -55,17 +57,19 @@ const RANK_POINTS_MAX = 100;
 export const isComposite = ({ composite }: Competition) =>
   composite !== undefined && composite.kind !== 'last_stage';
 
+/** "Eleme %40 + Final %60". */
+const weightsText = (stages: readonly { name?: string; weight?: number }[]) =>
+  stages
+    .map(({ name, weight = 0 }, at) => `${name || `${at + 1}. aşama`} %${formatPoints(weight)}`)
+    .join(' + ');
+
 /** What the result is made of: "Sonuç: Eleme %40 + Final %60"; null where the last Stage decides. */
 export function compositeText(
   composite: Composite | undefined,
   stages: readonly { name?: string; weight?: number }[],
 ): string | null {
   if (composite?.kind === 'rank_points') return 'Sonuç: her aşamadaki sıranın puanı toplanır.';
-  if (composite?.kind !== 'weighted_sum') return null;
-  const parts = stages.map(
-    ({ name, weight = 0 }, at) => `${name || `${at + 1}. aşama`} %${formatPoints(weight)}`,
-  );
-  return `Sonuç: ${parts.join(' + ')}`;
+  return composite?.kind === 'weighted_sum' ? `Sonuç: ${weightsText(stages)}` : null;
 }
 
 /**
@@ -100,6 +104,31 @@ type Form = {
   weights: Record<string, string>;
 };
 
+/** The form as the Competition has it. */
+function formOf({ composite, stages }: Competition): Form {
+  const weighed = composite?.kind === 'weighted_sum';
+  return {
+    kind: composite?.kind ?? 'last_stage',
+    normalization: composite?.normalization ?? 'max',
+    rankPoints: pointListText(composite?.rankPoints ?? []),
+    weights: Object.fromEntries(
+      stages.map(({ id, weight }, at) => [
+        id,
+        pointsText(weighed ? (weight ?? 0) : evenly(stages.length, at)),
+      ]),
+    ),
+  };
+}
+
+/** The rule in words, with all that tells it from another one of its kind. */
+function savedText(competition: Competition): string {
+  const { kind, normalization, rankPoints } = formOf(competition);
+  if (kind === 'last_stage') return 'Son aşama';
+  return kind === 'rank_points'
+    ? `Sıra puanı ${rankPoints}`
+    : `${weightsText(competition.stages)}. ${COUNTS[normalization]}`;
+}
+
 /** What of the form its rule sends: the boxes of another one change nothing. */
 const sentOf = ({ kind, normalization, rankPoints, weights }: Form) =>
   JSON.stringify([
@@ -107,6 +136,8 @@ const sentOf = ({ kind, normalization, rankPoints, weights }: Form) =>
     kind === 'rank_points' && rankPoints,
     kind === 'weighted_sum' && [normalization, weights],
   ]);
+
+const RULE_CHANGED = 'Kural sen açtıktan sonra değişti. Son hâline bakıp yeniden kaydet.';
 
 /** core's reason for a refused rule; what was typed was right when it was sent. */
 function compositeProblem(err: unknown): string {
@@ -136,21 +167,13 @@ export function CompositeDrawer({
 }) {
   const notify = useNotify();
   const totalId = useId();
+  const nowId = useId();
   const { stages, status } = competition;
-  const saved = competition.composite ?? { kind: 'last_stage' as const };
-  const weighed = saved.kind === 'weighted_sum';
-  const initial = (): Form => ({
-    kind: saved.kind,
-    normalization: saved.normalization ?? 'max',
-    rankPoints: pointListText(saved.rankPoints ?? []),
-    weights: Object.fromEntries(
-      stages.map(({ id, weight }, at) => [
-        id,
-        pointsText(weighed ? (weight ?? 0) : evenly(stages.length, at)),
-      ]),
-    ),
-  });
-  const [form, setForm] = useState(initial);
+  const saved = sentOf(formOf(competition));
+  const [form, setForm] = useState(() => formOf(competition));
+  // The rule the drawer opened with, and the last one the person was told of
+  const [base, setBase] = useState(saved);
+  const [told, setTold] = useState(saved);
   const [reason, setReason] = useState('');
   // core wants a reason: something is scored in a Stage
   const [asked, setAsked] = useState(false);
@@ -158,14 +181,16 @@ export function CompositeDrawer({
   if (open !== was) {
     setWas(open);
     if (open) {
-      setForm(initial());
+      setForm(formOf(competition));
+      setBase(saved);
+      setTold(saved);
       setReason('');
       setAsked(false);
     }
   }
   const { saving, error, setError, save } = useDrawerSave(open);
   const asks = asked || status === 'running' || status === 'closed';
-  const dirty = sentOf(form) !== sentOf(initial());
+  const dirty = sentOf(form) !== saved;
 
   // A Stage added meanwhile has none yet
   const weightOf = (id: string) => parsePoints(form.weights[id] ?? '');
@@ -221,23 +246,44 @@ export function CompositeDrawer({
       setError(REASON_REQUIRED);
       return;
     }
+    // Why nothing was sent
+    let kept: string | null = null;
     const done = await save(
       async () => {
-        try {
-          onSaved(
-            await stagesApi.setComposite(competition.id, {
-              ...body,
-              ...(asks ? { reason: reason.trim() } : {}),
-            }),
-          );
-        } catch (err) {
-          if (err instanceof ProblemError && err.code === 'reason_required') setAsked(true);
-          await onRefused();
+        // core takes a rule over any other: one of somebody else is not written over unseen
+        const now = await competitionsApi.get(competition.id).catch((err: unknown) => {
+          kept = coreProblemMessage(err, 'Kural kaydedilemedi');
           throw err;
+        });
+        const rule = sentOf(formOf(now));
+        if (rule === sentOf(form)) {
+          // Nothing is left to write
+          onSaved(now);
+        } else if (rule !== told) {
+          onSaved(now);
+          setTold(rule);
+          kept = RULE_CHANGED;
+          throw new Error(RULE_CHANGED);
+        } else {
+          try {
+            onSaved(
+              await stagesApi.setComposite(competition.id, {
+                ...body,
+                ...(asks ? { reason: reason.trim() } : {}),
+              }),
+            );
+          } catch (err) {
+            if (err instanceof ProblemError && err.code === 'reason_required') setAsked(true);
+            await onRefused();
+            throw err;
+          }
         }
         notify.success('Birleşik sonuç kuralı kaydedildi');
       },
-      { failed: `${competition.name}: birleşik sonuç kuralı kaydedilemedi`, why: compositeProblem },
+      {
+        failed: `${competition.name}: birleşik sonuç kuralı kaydedilemedi`,
+        why: (err) => kept ?? compositeProblem(err),
+      },
     );
     if (done) onClose();
   }
@@ -304,7 +350,10 @@ export function CompositeDrawer({
               >
                 {(Object.keys(COUNTS) as (keyof typeof COUNTS)[])
                   .filter(
-                    (one) => one !== 'none' || one === saved.normalization || sameScale(stages),
+                    (one) =>
+                      one !== 'none' ||
+                      one === competition.composite?.normalization ||
+                      sameScale(stages),
                   )
                   .map((one) => (
                     <option key={one} value={one}>
@@ -326,6 +375,7 @@ export function CompositeDrawer({
           </label>
         ) : null}
         {asks ? <ReasonField value={reason} onChange={setReason} /> : null}
+        {dirty && saved !== base ? <SavedNow id={nowId} text={savedText(competition)} /> : null}
         {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         <SaveButton focusableWhenDisabled disabled={saving}>
           {saving ? 'Kaydediliyor…' : 'Kaydet'}
