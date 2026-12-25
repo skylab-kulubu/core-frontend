@@ -81,10 +81,10 @@ import {
   methodsOf,
   questionsApi,
   restorableScores,
-  stageOf,
   type Question,
   type Strategy,
 } from '@/lib/api/competition-questions';
+import { stageName } from '@/lib/api/competition-stages';
 import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
@@ -136,6 +136,11 @@ import {
 import { useCompetitionSeries, type SeriesEvent } from '@/components/scheduling/CompetitionSeries';
 import { MoreRows } from '@/components/scheduling/CompetitionImportDrawer';
 import { useCompetitionImports } from '@/components/scheduling/CompetitionImports';
+import {
+  STAGE_PARAM,
+  useStageCommands,
+  useStages,
+} from '@/components/scheduling/CompetitionStages';
 import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
 import {
   TableVisibilityBar,
@@ -172,8 +177,12 @@ function writeOpen(id: string | null) {
   const url = new URL(window.location.href);
   if (id) url.searchParams.set(PARAM, id);
   else url.searchParams.delete(PARAM);
+  url.searchParams.delete(STAGE_PARAM);
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
 }
+
+/** What a ranking on screen is of; `stageId` only where the competition has several Stages. */
+const placeOf = (id: string | null, stageId?: string) => (stageId ? `${id}/${stageId}` : id);
 
 /** "Kendi puanını", or the reader's team's. */
 const ownScore = (row: LeaderboardRow) => (isTeam(row) ? 'Kendi takımının' : 'Kendi') + ' puanını';
@@ -633,9 +642,11 @@ export function CompetitionBoard({
   const [entries, setEntries] = useState<CompetitionEntry[] | null>(null);
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
-  // A write that failed, with its competition: another may be on screen by the time it is known
+  // A write that failed, with its competition and Stage: another may be on screen by the time it
+  // is known
   const [writeError, setWriteError] = useState<{
     of: Competition;
+    stageId?: string;
     message: string;
     bulk?: boolean;
   } | null>(null);
@@ -710,19 +721,26 @@ export function CompetitionBoard({
   }, [load]);
 
   const current = competitions?.find((row) => row.id === openId) ?? null;
+  // core's word on this one: its staff manage it without a right on the Event
+  const manages = canManage || current?.can?.publish === true;
+  const stages = useStages(current, manages);
+  const { named: stageNamed, ready: stageReady } = stages;
+  const here = placeOf(openId, stageNamed);
 
-  // The read whose answer the ranking shows, of the competition on screen; an older one that
-  // comes late, or a save that ends after another was picked, is left out
+  // The read whose answer the ranking shows, of the Stage on screen; an older one that comes
+  // late, or a save that ends after another was picked, is left out
   const boardRead = useRef(0);
   const boardOf = useRef<string | null>(null);
   const rule = useTableRule(current);
   const { asked: ruleAsked, answered: ruleAnswered } = rule;
   const loadBoard = useCallback(async () => {
-    if (!openId || boardOf.current !== openId) return;
+    if (!openId || !stageReady || boardOf.current !== here) return;
     const turn = ++boardRead.current;
     const by = ruleAsked();
     try {
-      const found = await competitionsApi.leaderboard(openId);
+      const found = await (stageNamed
+        ? competitionsApi.leaderboard(openId, stageNamed)
+        : competitionsApi.leaderboard(openId));
       if (turn !== boardRead.current) return;
       setBoard(found);
       setBoardError(null);
@@ -731,7 +749,7 @@ export function CompetitionBoard({
       if (turn !== boardRead.current) return;
       setBoardError(coreProblemMessage(err, 'Sıralama yüklenemedi'));
     }
-  }, [openId, ruleAsked, ruleAnswered]);
+  }, [openId, stageNamed, stageReady, here, ruleAsked, ruleAnswered]);
 
   useEffect(() => {
     setBoard(null);
@@ -747,17 +765,26 @@ export function CompetitionBoard({
     setJudging(null);
     setTeam(null);
     setImporting(false);
-    // Leaving a cell for another competition writes its score: that failure goes along, once
+    // Leaving a cell for another competition or Stage writes its score: that failure goes along,
+    // once
     const left = boardOf.current;
-    setWriteError((shown) => (shown && shown.of.id === left ? shown : null));
-    boardOf.current = openId;
+    setWriteError((shown) =>
+      shown && placeOf(shown.of.id, shown.stageId) === left ? shown : null,
+    );
+    boardOf.current = here;
     void loadBoard();
     return () => {
       boardRead.current += 1;
     };
-  }, [openId, loadBoard]);
+  }, [here, loadBoard]);
   useTableRereads(current, board, rule, loadBoard);
 
+  /** The rows of the Stage on screen; an older core has no other. */
+  const inStage = useCallback(
+    <T extends { stageId?: string }>(rows: T[]) =>
+      stageNamed ? rows.filter((row) => row.stageId === stageNamed) : rows,
+    [stageNamed],
+  );
   // The read whose answer the history shows; an older one that comes late is left out
   const entriesRead = useRef(0);
   const loadEntries = useCallback(async () => {
@@ -766,13 +793,13 @@ export function CompetitionBoard({
     try {
       const found = await competitionsApi.entries(openId);
       if (turn !== entriesRead.current) return;
-      setEntries(found);
+      setEntries(inStage(found));
       setEntriesError(null);
     } catch (err) {
       if (turn !== entriesRead.current) return;
       setEntriesError(coreProblemMessage(err, 'Puan geçmişi yüklenemedi'));
     }
-  }, [openId]);
+  }, [openId, inStage]);
 
   useEffect(() => {
     if (!history) return;
@@ -797,6 +824,7 @@ export function CompetitionBoard({
 
   // A score may leave the published result behind, and another organizer may have published
   const withResults = current !== null && keepsResults(current);
+  const readPast = stages.several ? stages.past.read : null;
   /** Whether the competition was read: what is on screen is what core has now. */
   const refresh = useCallback(async () => {
     const readCurrent = async () => {
@@ -811,9 +839,10 @@ export function CompetitionBoard({
         return false;
       }
     };
-    const [, read] = await Promise.all([loadBoard(), readCurrent()]);
+    // A score may change whom the rule of an advancement would take
+    const [, read] = await Promise.all([loadBoard(), readCurrent(), readPast?.()]);
     return read;
-  }, [openId, withResults, loadBoard, replaceCompetition]);
+  }, [openId, withResults, loadBoard, replaceCompetition, readPast]);
 
   function pick(id: string) {
     setOpenId(id);
@@ -845,12 +874,24 @@ export function CompetitionBoard({
     onRefused: () => readList().catch(() => undefined),
   });
 
-  // core's word on this one: its staff manage it without a right on the Event
-  const manages = canManage || current?.can?.publish === true;
   const archives = !onlyId && (current?.can?.archive ?? canArchive);
   const editable = manages && current !== null && current.status !== 'cancelled';
+  const words = entrantWords(current?.entrantMode ?? 'individual');
+  const stageCommands = useStageCommands({
+    competition: current,
+    stages,
+    manages,
+    board,
+    stale: boardError !== null,
+    words,
+    confirm,
+    onSaved: replaceCompetition,
+    onChanged: refresh,
+  });
   const imports = useCompetitionImports({
     competition: current,
+    stage: stages.stage,
+    stageId: stageNamed,
     turn: board,
     editable,
     canReadTickets,
@@ -860,7 +901,7 @@ export function CompetitionBoard({
       void refresh();
     },
     onChanged: refresh,
-    onFailure: (of, message) => setWriteError({ of, message }),
+    onFailure: (of, message) => setWriteError({ of, stageId: stageNamed, message }),
   });
   // Nothing else to do here: a menu would hide the two commands there are
   const readsOnly = !manages && !archives && !series.items.length;
@@ -868,7 +909,7 @@ export function CompetitionBoard({
   const toggleHistory = () => setHistory((shown) => !shown);
 
   // How it is scored: a core without `can`, or that scores by hand alone, has nothing to ask
-  const stage = current?.can ? stageOf(current) : null;
+  const stage = current?.can ? stages.stage : null;
   const strategies = useRead<Strategy[]>(questionsApi.strategies, stage !== null, stage?.id);
   const methods = Array.isArray(strategies.found) ? strategies.found : [];
   const byQuestions = asksQuestions(stage);
@@ -898,9 +939,12 @@ export function CompetitionBoard({
     `${stage?.strategy} ${configVersion}`,
   );
   const questions = { ...questionsRead, found: questionsRead.found?.list ?? null };
-  const loadLedger = useCallback(() => questionsApi.entries(openId ?? ''), [openId]);
+  const loadLedger = useCallback(
+    async () => inStage(await questionsApi.entries(openId ?? '')),
+    [openId, inStage],
+  );
   const ledger = useReadOf<CompetitionEntry[]>(
-    openId,
+    here,
     loadLedger,
     editable && (byQuestions || scoring),
     board,
@@ -935,12 +979,17 @@ export function CompetitionBoard({
       try {
         await competitionsApi.score(current.id, {
           entrantId: row.entrantId,
+          stageId: stageNamed,
           points,
           ...(row.entryId ? { replacesId: row.entryId, reason: why } : {}),
         });
         notify.success(`${row.displayName}: ${formatPoints(points)} puan`);
       } catch (err) {
-        setWriteError({ of: current, message: `${row.displayName}: ${scoreProblem(err, row)}` });
+        setWriteError({
+          of: current,
+          stageId: stageNamed,
+          message: `${row.displayName}: ${scoreProblem(err, row)}`,
+        });
       } finally {
         await refresh();
       }
@@ -1148,7 +1197,7 @@ export function CompetitionBoard({
         } finally {
           await refresh();
           // The ranking may not have been read, and the history says whether it was written
-          if (boardOf.current === current.id) await loadEntries();
+          if (boardOf.current === here) await loadEntries();
         }
         notify.success(`${row.displayName}: ${formatPoints(entry.points)} puan geri getirildi`);
       },
@@ -1193,7 +1242,6 @@ export function CompetitionBoard({
     ) : null;
   const hideItemOf = (who: Parameters<typeof askHide>[0]) =>
     canHide && hasShownName(who) ? hideItem(who, askHide) : null;
-  const words = entrantWords(current?.entrantMode ?? 'individual');
   const takesPeople = current?.entrantMode !== 'team';
   const takesTeams = current !== null && current.entrantMode !== 'individual';
   // Beside "Takım ekle" or "Gönderim yaz" the line has no room for it: it is in the menu there
@@ -1209,10 +1257,34 @@ export function CompetitionBoard({
     value: row.score ?? 0,
   }));
 
+  // Everybody comes in by the first Stage; into a later one they advance
+  const takesNew = manages && current !== null && takesEntrants(current.status) && stages.first;
+  // The result ranks who is in the last Stage: another one's ranking says nothing of its Awards
+  const lastId = stages.last ? undefined : stages.all.at(-1)?.id;
+  const loadLast = useCallback(
+    () => competitionsApi.leaderboard(openId ?? '', lastId),
+    [openId, lastId],
+  );
+  const lastBoard = useReadOf<Leaderboard>(
+    lastId && placeOf(openId, lastId),
+    loadLast,
+    withResults && lastId !== undefined && board !== null,
+    board,
+  );
+
   // Its ranking could not be read: no figures and no empty cards beside the failure
   const boardUnread = Boolean(boardError) && !board;
 
   if (competitions === null) return <PageSkeleton variant="list" />;
+
+  // Whose the failed write was, when another is on screen by now
+  const wroteTo = stages.all.find((one) => one.id === writeError?.stageId);
+  const wroteElsewhere =
+    writeError && writeError.of.id !== current?.id
+      ? writeError.of.name
+      : wroteTo && wroteTo !== stages.stage
+        ? stageName(stages.all, wroteTo)
+        : null;
 
   const add = canManage ? (
     <Command primary icon={Plus} label="Yarışma ekle" onClick={() => setForm('new')} />
@@ -1456,7 +1528,7 @@ export function CompetitionBoard({
                   onClick={() => setJudging({ entrantId: '' })}
                 />
               ) : null}
-              {manages && takesEntrants(current.status) ? (
+              {takesNew ? (
                 <>
                   {takesPeople ? (
                     <Command
@@ -1520,7 +1592,7 @@ export function CompetitionBoard({
                 <CommandMenu
                   busy={busy ? 'Yenileniyor…' : undefined}
                   items={[
-                    ...(manages && takesEntrants(current.status) && takesPeople
+                    ...(takesNew && takesPeople
                       ? [
                           arrivalsInLine ? null : (
                             <MenuItem
@@ -1540,7 +1612,7 @@ export function CompetitionBoard({
                           </MenuItem>,
                         ]
                       : []),
-                    ...(manages && takesEntrants(current.status) && takesTeams
+                    ...(takesNew && takesTeams
                       ? [
                           <MenuItem key="import" icon={ListPlus} onClick={() => setImporting(true)}>
                             Listeden takım ekle…
@@ -1572,6 +1644,7 @@ export function CompetitionBoard({
                           </MenuItem>,
                         ]
                       : []),
+                    ...stageCommands.items,
                     ...(canManage
                       ? [
                           <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
@@ -1615,6 +1688,7 @@ export function CompetitionBoard({
             </p>
           </div>
 
+          {stageCommands.bar}
           {boardUnread ? null : (
             <SummaryStrip
               items={[
@@ -1639,9 +1713,7 @@ export function CompetitionBoard({
           ) : null}
           {writeError ? (
             <p role="alert" className="text-destructive text-sm">
-              {writeError.of.id === current.id
-                ? writeError.message
-                : `${writeError.of.name} · ${writeError.message}`}
+              {wroteElsewhere ? `${wroteElsewhere} · ${writeError.message}` : writeError.message}
             </p>
           ) : null}
 
@@ -1657,7 +1729,7 @@ export function CompetitionBoard({
           ) : null}
           {stage && byQuestions ? (
             <CompetitionQuestions
-              key={`sorular-${current.id}`}
+              key={`sorular-${here}`}
               competition={current}
               stage={stage}
               strategies={methods}
@@ -1696,6 +1768,7 @@ export function CompetitionBoard({
                   <TableVisibilityBar
                     key={`tablo-${current.id}`}
                     competition={current}
+                    stage={stages.stage}
                     board={board}
                     reading={rule.stale ? (boardError ? 'failed' : 'again') : null}
                     onSaved={(next) => {
@@ -1715,7 +1788,7 @@ export function CompetitionBoard({
                     />
                   ) : board ? (
                     <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                      {entrants.out.length
+                      {entrants.out.length || !stages.first
                         ? 'Sıralamada kimse yok'
                         : `Henüz ${words.title.toLocaleLowerCase('tr-TR')} yok`}
                     </p>
@@ -1767,7 +1840,7 @@ export function CompetitionBoard({
             <CompetitionAwards
               key={`odul-${current.id}`}
               competition={current}
-              board={board}
+              board={lastId ? lastBoard.found : board}
               canManage={manages}
               certificateRights={certificateRights}
               nameOf={nameOf}
@@ -1873,8 +1946,9 @@ export function CompetitionBoard({
           ) : null}
           {history ? (
             <CompetitionRecord
-              key={`gecmis-${current.id}`}
+              key={`gecmis-${here}`}
               competition={current}
+              stageId={stageNamed}
               board={board}
               stale={boardError !== null}
               adjustable={board && !rows.length ? null : adjustable}
@@ -1902,23 +1976,28 @@ export function CompetitionBoard({
           {/* Cancelled while it is open, it stays to say why nothing was written */}
           {manages && !byQuestions ? (
             <BulkScoresDrawer
-              key={`toplu-puan-${current.id}`}
+              key={`toplu-puan-${here}`}
               competition={current}
+              stageId={stageNamed}
               rows={rows}
               words={words}
               open={bulkScoring}
               onClose={() => setBulkScoring(false)}
               onChanged={refresh}
               onWritten={() =>
-                setWriteError((shown) => (shown?.bulk && shown.of.id === current.id ? null : shown))
+                setWriteError((shown) =>
+                  shown?.bulk && placeOf(shown.of.id, shown.stageId) === here ? null : shown,
+                )
               }
-              onLateFailure={(message) => setWriteError({ of: current, message, bulk: true })}
+              onLateFailure={(message) =>
+                setWriteError({ of: current, stageId: stageNamed, message, bulk: true })
+              }
               focusAfter={() => boardFocus.place.current}
             />
           ) : null}
           {editable && stage && knowsQuestions(methods) ? (
             <ScoringDrawer
-              key={`puanlama-${current.id}`}
+              key={`puanlama-${here}`}
               competition={current}
               stage={stage}
               strategies={methods}
@@ -1937,7 +2016,7 @@ export function CompetitionBoard({
           ) : null}
           {editable && stage && byQuestions ? (
             <VerdictDrawer
-              key={`gonderim-${current.id}`}
+              key={`gonderim-${here}`}
               competition={current}
               stage={stage}
               method={methodOf(methodsOf(methods), stage)}
@@ -2082,8 +2161,9 @@ export function CompetitionBoard({
       />
       {current && editable && (adjustable || adjusting) ? (
         <AdjustmentDrawer
-          key={`duzeltme-${current.id}`}
+          key={`duzeltme-${here}`}
           competitionId={current.id}
+          stageId={stageNamed}
           target={adjusting}
           rows={rows}
           stale={boardError !== null}
@@ -2111,6 +2191,7 @@ export function CompetitionBoard({
           ))}
         </datalist>
       ) : null}
+      {stageCommands.drawers}
       {imports.drawer}
       {series.drawers}
       {confirmDialog}

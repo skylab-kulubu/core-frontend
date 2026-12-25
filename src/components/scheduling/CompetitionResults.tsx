@@ -24,6 +24,7 @@ import {
 } from '@/components/scheduling/CompetitionAdjustments';
 import { PenaltyTime, QuestionChips } from '@/components/scheduling/CompetitionQuestions';
 import { awardsApi, type Award, type AwardCertificates } from '@/lib/api/competition-awards';
+import { stageName } from '@/lib/api/competition-stages';
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
@@ -54,6 +55,8 @@ type Who = {
 };
 
 const PUBLISH_REASON_REQUIRED = 'Gerekçe gerekli.';
+const LAST_STAGE_EMPTY =
+  'Son aşamaya henüz kimse geçmedi; ilan edilecek sonuç yok. Önce geçiş yap ya da son aşamayı arşivle.';
 const REASON_REQUIRED = 'Neden gerekli.';
 const REASON_MAX = 1000;
 /** How many names a warning writes out before it only counts. */
@@ -169,6 +172,8 @@ function publishProblem(err: unknown): string {
         return 'Sonuç bu arada değişti; önizlemeyi denetleyip yeniden dene.';
       case 'nothing_to_publish':
         return 'İlan edilecek değişiklik yok.';
+      case 'last_stage_empty':
+        return LAST_STAGE_EMPTY;
       case 'competition_status':
         return 'Yarışmanın durumu ilana izin vermiyor.';
       case 'reason_required':
@@ -178,6 +183,9 @@ function publishProblem(err: unknown): string {
   if (unanswered(err)) return 'Yanıt gelmedi; sonuç ilan edilmiş olabilir. Sürümleri denetle.';
   return coreProblemMessage(err, 'Sonuç ilan edilemedi');
 }
+
+const lastStageEmpty = ({ warnings }: ResultPreview) =>
+  warnings.some((warning) => warning.code === 'last_stage_empty');
 
 /** What the organizer should know of the result before it is published. */
 function previewNotes(
@@ -191,6 +199,7 @@ function previewNotes(
     const ids = preview.warnings.find((warning) => warning.code === code)?.entrantIds ?? [];
     return ids.length ? { count: ids.length, names: namedList(ids.map(nameOf), one) } : null;
   };
+  if (lastStageEmpty(preview)) return [LAST_STAGE_EMPTY];
   if (preview.nothingToPublish)
     return [
       preview.version > 1
@@ -366,6 +375,9 @@ export function PublishDrawer({
       ].filter(Boolean)
     : [];
   const words = entrantWords(competition.entrantMode);
+  // Of several Stages the result is the last one's, whichever is on screen
+  const { stages } = competition;
+  const last = stages.length > 1 && preview && !lastStageEmpty(preview) ? stages.at(-1) : undefined;
   return (
     <Drawer
       open={open}
@@ -421,6 +433,11 @@ export function PublishDrawer({
             message={coreProblemMessage(unread, 'Önizleme yüklenemedi')}
             onRetry={retry}
           />
+        ) : null}
+        {last ? (
+          <p className={cn('text-secondary-foreground break-words', TEXT_SECONDARY)}>
+            Sonuç: {stageName(stages, last)}
+          </p>
         ) : null}
         {preview === null ? (
           unread ? null : (
