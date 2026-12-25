@@ -533,7 +533,33 @@ describe('Üyelik: the year’s settings', () => {
     await user.clear(field);
     await user.type(field, text);
   }
+  async function choose(user: ReturnType<typeof userEvent.setup>, form: HTMLElement, name: string) {
+    const choice = within(form).getByRole('combobox', { name: 'Yıl kaydı' });
+    await user.selectOptions(choice, await within(choice).findByRole('option', { name }));
+  }
   beforeEach(() => as('yk'));
+
+  it('chooses no season record by itself, and warns of one from other days', async () => {
+    const core = clubMembershipsCore([]);
+    core.seasons = [{ id: 's-old', name: '2024-2025' }];
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    await user.click(await screen.findByRole('button', { name: 'Yıl aç' }));
+    const form = await screen.findByRole('dialog', { name: 'Yıl aç' });
+    // An old record alone is no year to open: a new one can be made
+    expect(await within(form).findByRole('link', { name: 'yıl kaydı oluştur' })).toBeVisible();
+    expect(within(form).getByRole('combobox', { name: 'Yıl kaydı' })).toHaveDisplayValue('Seç');
+    expect(within(form).queryByRole('textbox')).toBeNull();
+    await choose(user, form, '2024-2025');
+    expect(within(form).getByRole('link', { name: 'yıl kaydı oluştur' })).toBeVisible();
+    expect(within(form).queryByText(/yıl kaydına uymuyor/)).toBeNull();
+    await user.type(box(form, 'İlk gün'), formatDay(dayAt(-10)));
+    expect(
+      await within(form).findByText('Günler 2024-2025 yıl kaydına uymuyor'),
+    ).toBeInTheDocument();
+    expect(within(form).getByText(/^2024-2025 yıl kaydı .+ açılır; geri alınmaz\.$/)).toBeVisible();
+    expect(settings(core)).toEqual([]);
+  });
 
   it('opens the first year, its last day offered as 31 August', async () => {
     const core = clubMembershipsCore([]);
@@ -542,21 +568,20 @@ describe('Üyelik: the year’s settings', () => {
     expect(await screen.findByText('Üyelik yılı açılmadı.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Yıl aç' }));
     const form = await screen.findByRole('dialog', { name: 'Yıl aç' });
-    // The one season record there is needs no choosing
-    await waitFor(() =>
-      expect(within(form).getByRole('combobox', { name: 'Yıl kaydı' })).toHaveDisplayValue(
-        '2026-2027',
-      ),
-    );
+    await choose(user, form, '2026-2027');
     expect(within(form).getByText('Yönetim görevlerinin bitişi ayrı bir tarihtir.')).toBeVisible();
     expect(box(form, 'İlk gün')).toHaveValue('');
     expect((box(form, 'Son gün') as HTMLInputElement).value).toMatch(/^31\.08\.\d{4}$/);
     const press = within(form).getByRole('button', { name: 'Yılı aç' });
     expect(press).toHaveAttribute('aria-disabled', 'true');
+    expect(within(form).queryByText(/günleriyle açılır/)).toBeNull();
     await fill(user, box(form, 'Ücret (TL)'), 'yirmi');
     await user.type(box(form, 'İlk gün'), formatDay(dayAt(-10)));
     await fill(user, box(form, 'Son gün'), formatDay(dayAt(200)));
     await user.type(box(form, 'Nasıl ödenir'), 'Stantta elden');
+    expect(press).toHaveAccessibleDescription(
+      `2026-2027 yıl kaydı ${formatDay(dayAt(-10))} – ${formatDay(dayAt(200))} günleriyle açılır; geri alınmaz.`,
+    );
     await user.click(press);
     expect(await within(form).findByRole('alert')).toHaveTextContent('Ücreti 20 ya da 20,50 gibi');
     expect(settings(core)).toEqual([]);
@@ -656,7 +681,7 @@ describe('Üyelik: the year’s settings', () => {
     await user.click(screen.getByRole('button', { name: 'Yıl aç' }));
     const form = await screen.findByRole('dialog', { name: 'Yıl aç' });
     const choice = within(form).getByRole('combobox', { name: 'Yıl kaydı' });
-    await waitFor(() => expect(choice).toHaveDisplayValue('2027-2028'));
+    await choose(user, form, '2027-2028');
     // The year that is over does not change
     expect(within(choice).queryByRole('option', { name: /2025-2026/ })).toBeNull();
     expect(box(form, 'İlk gün')).toHaveValue(formatDay(dayAt(21)));
@@ -733,6 +758,7 @@ describe('Üyelik: a record entered by mistake', () => {
     expect(question).toHaveTextContent(
       'Artık 2026–2027 yılı üyesi sayılmaz; 20 TL toplamdan düşer',
     );
+    expect(question).toHaveTextContent('Kişiye posta gider. İptal geri alınmaz.');
     expect(question).toHaveTextContent(
       'Yalnız yanlış girilen kayıt için. Vazgeçen kişi için kullanma: ücret geri verilmez, yıl sonuna kadar üye kalır.',
     );
@@ -788,7 +814,13 @@ describe('Üyelik: a record entered by mistake', () => {
     const [, original, repeated] = screen.getAllByRole('row');
     expect(original).toHaveTextContent('Ayşe Yılmaz');
     expect(repeated).toHaveTextContent('Ayşe Y');
-    const question = await ask(user, 'Ayşe Y');
+    // Either of the two leaves the other: the person stays a member, and is told nothing
+    let question = await ask(user, 'Ayşe Yılmaz');
+    expect(question).toHaveTextContent('Öteki kaydı kalır, üyeliği sürer; 20 TL toplamdan düşer');
+    expect(question).not.toHaveTextContent(/sayılmaz|posta/);
+    await user.click(within(question).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    question = await ask(user, 'Ayşe Y');
     expect(question).toHaveTextContent('Öteki kaydı kalır, üyeliği sürer; 20 TL toplamdan düşer');
     await user.click(within(question).getByRole('button', { name: 'Kaydı iptal et' }));
     expect(await screen.findByText('Çift kayıt yok')).toBeInTheDocument();
@@ -797,6 +829,27 @@ describe('Üyelik: a record entered by mistake', () => {
       ['m2', 'active'],
       ['m1', 'active'],
     ]);
+  });
+
+  it('does not say the membership ends when a duplicate is on another page', async () => {
+    const core = clubMembershipsCore([{ ...THIS_YEAR, members: 80, duplicates: 1 }]);
+    core.rows.push(membership({}));
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    const question = await ask(user, 'Ayşe Yılmaz');
+    expect(question).toHaveTextContent('Başka kaydı yoksa artık 2026–2027 yılı üyesi sayılmaz');
+    expect(question).toHaveTextContent('Üyeliği biterse kişiye posta gider.');
+  });
+
+  it('promises no mail while core sends none', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: { ...ROLES.yk, 'membership.mail': false },
+    });
+    const core = clubMembershipsCore();
+    core.rows.push(membership({}));
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    expect(await ask(user, 'Ayşe Yılmaz')).not.toHaveTextContent('posta');
   });
 
   it('cannot be cancelled by who records or reads', async () => {

@@ -213,14 +213,25 @@ export default function MembershipsPage() {
 
   function cancel(row: Membership) {
     const of = years?.find((one) => one.seasonId === row.seasonId);
+    const rows = shown?.items ?? [];
+    // The person stays a member by their other record: the one repeated, or the one repeating it
+    const other = row.state === 'duplicate' || rows.some((one) => one.duplicateOf === row.id);
+    // A duplicate that is not on this page may be this person's
+    const maybe =
+      !other && (of?.duplicates ?? 0) > rows.filter((one) => one.state === 'duplicate').length;
+    const member = `${of ? yearName(of) : 'bu yıl'} üyesi sayılmaz`;
+    const effect = other
+      ? 'Öteki kaydı kalır, üyeliği sürer'
+      : maybe
+        ? `Başka kaydı yoksa artık ${member}`
+        : `Artık ${member}`;
+    // core tells whoever stops being a member; an erased person has no address
+    const told = canMail && !other && Boolean(row.userId || row.email);
+    const mail = told ? `${maybe ? 'Üyeliği biterse kişiye' : 'Kişiye'} posta gider. ` : '';
     confirm({
       title: `${nameOr(row)}: kayıt iptal edilsin mi?`,
       description:
-        `${
-          row.state === 'duplicate'
-            ? 'Öteki kaydı kalır, üyeliği sürer'
-            : `Artık ${of ? yearName(of) : 'bu yıl'} üyesi sayılmaz`
-        }; ${lira(row.amountKurus)} toplamdan düşer. İptal geri alınmaz. ` +
+        `${effect}; ${lira(row.amountKurus)} toplamdan düşer. ${mail}İptal geri alınmaz. ` +
         'Yalnız yanlış girilen kayıt için. Vazgeçen kişi için kullanma: ücret geri verilmez, yıl sonuna kadar üye kalır.',
       actionLabel: 'Kaydı iptal et',
       failure: (error) =>

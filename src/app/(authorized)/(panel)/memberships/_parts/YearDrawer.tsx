@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Button } from '@skylab-kulubu/skylcn-ui';
+import { Button, Notice } from '@skylab-kulubu/skylcn-ui';
 import { Drawer } from '@/components/chrome/Drawer';
 import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
@@ -19,6 +19,7 @@ import {
   lira,
   liraText,
   onDay,
+  outsideSeason,
   parseLira,
   suggestedYear,
   yearName,
@@ -138,13 +139,20 @@ export function YearDrawer({
   const yearOf = (seasonId: string) => years.find((year) => year.seasonId === seasonId);
   const choices = (seasons ?? []).filter((season) => yearOf(season.id)?.state !== 'past');
   const unopened = choices.filter((season) => !yearOf(season.id));
-  // The only one left to open needs no choosing
-  const seasonId = chosen ?? (initial || (unopened.length === 1 ? unopened[0].id : ''));
+  // None is chosen for the person: a year opened on the wrong record cannot be taken back
+  const seasonId = chosen ?? initial;
+  const season = choices.find((one) => one.id === seasonId);
   const year = yearOf(seasonId);
   const start = startOf(year, years);
   const form = draft ?? start;
   const today = todayInTurkey();
   const ready = Boolean(seasonId && form.startsOn && form.endsOn && form.fee.trim());
+
+  // What "Yılı aç" does, before it is pressed
+  const opens =
+    season && !year && form.startsOn && form.endsOn
+      ? `${season.name} yıl kaydı ${formatDay(form.startsOn)} – ${formatDay(form.endsOn)} günleriyle açılır; geri alınmaz.`
+      : null;
 
   function set(change: Partial<Form>) {
     setDraft({ ...form, ...change });
@@ -275,9 +283,9 @@ export function YearDrawer({
               ))}
             </Select>
           </label>
-          {seasons && !unopened.length ? (
+          {seasons ? (
             <p className={`text-muted-foreground ${TEXT_SECONDARY}`}>
-              Yeni yıl için önce{' '}
+              {unopened.length ? 'Aradığın yıl yoksa' : 'Yeni yıl için önce'}{' '}
               <Link href="/seasons" className="text-foreground underline underline-offset-2">
                 yıl kaydı oluştur
               </Link>
@@ -361,12 +369,21 @@ export function YearDrawer({
             </div>
           </fieldset>
         ) : null}
+        {season && outsideSeason(season, form) ? (
+          <Notice tone="warning" title={`Günler ${season.name} yıl kaydına uymuyor`}>
+            Yanlış yıl kaydını seçmiş olabilirsin.
+          </Notice>
+        ) : null}
+        {opens ? (
+          <p id={`${id}-opens`} className="text-foreground text-sm">{opens}</p>
+        ) : null}
         {problem && !problem.field ? <DrawerProblem>{problem.message}</DrawerProblem> : null}
         <SaveButton
           className="w-full sm:w-auto"
           focusableWhenDisabled
           pending={saving}
           disabled={saving || !ready}
+          aria-describedby={opens ? `${id}-opens` : undefined}
         >
           {year ? 'Kaydet' : 'Yılı aç'}
         </SaveButton>

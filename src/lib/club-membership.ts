@@ -5,10 +5,11 @@ import type {
   MembershipState,
   MembershipYear,
 } from '@/lib/api/memberships';
+import type { Season } from '@/lib/api/seasons';
 import { locativeAfterTime } from '@/lib/certificate-attendance';
 import { coreProblemMessage } from '@/lib/core-problems';
 import type { StatusChipKind } from '@/lib/status-chip';
-import { formatDay } from '@/lib/subject-requests';
+import { formatDay, todayInTurkey } from '@/lib/subject-requests';
 
 export const METHOD_LABELS: Record<MembershipMethod, string> = {
   cash: 'Elden',
@@ -215,6 +216,25 @@ export function suggestedYear(years: readonly MembershipYear[], today: string) {
     fee: last ? liraText(last.feeKurus) : '',
     note: last?.paymentNote ?? '',
   };
+}
+
+/**
+ * Whether a year's days are mostly outside its season record, which is then likely the wrong one.
+ * A record without days is read by its name: "2026-2027".
+ */
+export function outsideSeason(
+  season: Pick<Season, 'name' | 'startDate' | 'endDate'>,
+  { startsOn, endsOn }: { startsOn: string; endsOn: string },
+): boolean {
+  const [, first, second] = /(\d{4})\D+(\d{4})/.exec(season.name) ?? [];
+  const dayOf = (at: string | undefined, named: string | undefined) =>
+    at ? todayInTurkey(new Date(at)) : named;
+  const from = dayOf(season.startDate, first && `${first}-09-01`);
+  const to = dayOf(season.endDate, second && `${second}-08-31`);
+  if (!startsOn || !endsOn || !from || !to) return false;
+  const shared =
+    Date.parse(endsOn < to ? endsOn : to) - Date.parse(startsOn > from ? startsOn : from);
+  return shared * 2 < Date.parse(endsOn) - Date.parse(startsOn);
 }
 
 /** How long before a year ends the next one is asked for. */

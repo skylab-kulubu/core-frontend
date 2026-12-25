@@ -5,6 +5,7 @@ import {
   membershipProblem,
   missingNextYear,
   onDay,
+  outsideSeason,
   parseLira,
   recordLeftOpen,
   suggestedYear,
@@ -110,6 +111,34 @@ describe('suggestedYear', () => {
     expect(missingNextYear([year], '2027-08-01')).toBe('2027–2028 yılı');
     const next = { ...year, startsOn: '2027-09-01', endsOn: '2028-08-31', state: 'upcoming' };
     expect(missingNextYear([next as never, year], '2027-08-01')).toBeNull();
+  });
+});
+
+describe('outsideSeason', () => {
+  const days = { startsOn: '2026-09-01', endsOn: '2027-08-31' };
+
+  it('reads the record’s own days, a school year inside the membership’s too', () => {
+    const season = (startDate: string, endDate: string) => ({ name: 'Kayıt', startDate, endDate });
+    expect(
+      outsideSeason(season('2026-09-28T00:00:00+03:00', '2027-05-31T23:59:00+03:00'), days),
+    ).toBe(false);
+    // An old one, though it ends in the new year's first days
+    expect(
+      outsideSeason(season('2025-09-15T00:00:00+03:00', '2026-09-14T00:00:00+03:00'), days),
+    ).toBe(true);
+  });
+
+  it('reads the name where the record has no days, and says nothing of what it cannot read', () => {
+    expect(outsideSeason({ name: '2026-2027' }, days)).toBe(false);
+    expect(outsideSeason({ name: '2024-2025' }, days)).toBe(true);
+    expect(outsideSeason({ name: 'Yeni' }, days)).toBe(false);
+    expect(outsideSeason({ name: '2024-2025' }, { startsOn: '', endsOn: '2027-08-31' })).toBe(
+      false,
+    );
+    // Opened in the middle of the year
+    expect(
+      outsideSeason({ name: '2026-2027' }, { startsOn: '2026-12-25', endsOn: '2027-08-31' }),
+    ).toBe(false);
   });
 });
 
