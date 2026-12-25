@@ -84,8 +84,8 @@ export function useNewsMeasures(ids: readonly string[]) {
 }
 
 export type RecordMeasures =
-  /** `none`: never published, nothing to tell yet, or an older core. */
-  { status: 'loading' | 'none' | 'failed' } | { status: 'ready'; measures: NewsMeasures };
+  /** `none`: never published, or nothing to tell yet; `older`: core has no such route. */
+  { status: 'loading' | 'none' | 'older' | 'failed' } | { status: 'ready'; measures: NewsMeasures };
 
 /** What came of one News; `id` is null for one that was never published. */
 export function useRecordMeasures(id: string | null): RecordMeasures & { retry: () => void } {
@@ -107,7 +107,7 @@ export function useRecordMeasures(id: string | null): RecordMeasures & { retry: 
         keep(
           measures?.email || measures?.links ? { status: 'ready', measures } : { status: 'none' },
         ),
-      (error) => keep({ status: noRoute(error) ? 'none' : 'failed' }),
+      (error) => keep({ status: noRoute(error) ? 'older' : 'failed' }),
     );
     return () => {
       cancelled = true;

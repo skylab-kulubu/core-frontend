@@ -342,8 +342,9 @@ test.describe('Instagram için hazırla', () => {
       req.on('end', () => {
         const create = req.method === 'POST' && path === '/v1/urls';
         if (create) made.push(JSON.parse(raw));
-        const status = create ? 201 : req.method === 'GET' ? 200 : 404;
-        res.writeHead(status, { 'Content-Type': 'application/json' });
+        // An older core: it keeps no shared link of the News
+        const known = req.method === 'GET' && !path.endsWith('/short-link');
+        res.writeHead(create ? 201 : known ? 200 : 404, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify(
             create ? { id: 'u1', ...JSON.parse(raw), clickCount: 0 } : (reads[path] ?? []),
