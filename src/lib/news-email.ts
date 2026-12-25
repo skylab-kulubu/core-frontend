@@ -321,7 +321,9 @@ const SEND_FAILURE: Record<string, string> = {
   record_unavailable: PASSING_FAULT,
   internal_error: PASSING_FAULT,
 };
-const REQUEST_AT_FAULT = 'Gönderim isteği hatalı; yöneticiye bildir.';
+/** The code is for whoever it is reported to. */
+const requestAtFault = (code?: string) =>
+  `Gönderim isteği hatalı; yöneticiye bildir.${code ? ` Kod: ${code}` : ''}`;
 
 /** core could not learn how a `sent` one ended, and asks no more: it may have gone. */
 const RESULT_UNKNOWN = 'result_unknown';
@@ -365,7 +367,7 @@ export function sendStatus(send: NewsEmailSend): SendStatus {
       return {
         label: 'Gönderilemedi',
         chip: 'cancelled',
-        lines: [(send.code && SEND_FAILURE[send.code]) || REQUEST_AT_FAULT, ...maybe],
+        lines: [(send.code && SEND_FAILURE[send.code]) || requestAtFault(send.code), ...maybe],
       };
     default:
       return sentStatus(send);

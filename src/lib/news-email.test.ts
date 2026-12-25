@@ -322,9 +322,9 @@ describe('where a send stands', () => {
     'news_send.idempotency_key_reused',
     'news_send.already_sent',
     'news_send.new_one',
-  ])('calls the request at fault without its code: %s', (code) => {
+  ])('calls the request at fault, with the code to report: %s', (code) => {
     expect(sendStatus(send({ state: 'failed', code })).lines).toEqual([
-      'Gönderim isteği hatalı; yöneticiye bildir.',
+      `Gönderim isteği hatalı; yöneticiye bildir.${code ? ` Kod: ${code}` : ''}`,
     ]);
   });
 
