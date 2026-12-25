@@ -11,6 +11,7 @@ export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/news/queue': 'Onay bekleyenler',
   '/news/site': 'Ekip sitesi',
   '/news/health': 'Yayın durumu',
+  '/news/results': 'Sonuçlar',
   '/announcements': 'Duyurular',
   '/announcements/new': 'Yeni duyuru',
   '/events': 'Etkinlikler',

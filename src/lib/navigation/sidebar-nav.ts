@@ -47,6 +47,8 @@ export type SidebarNavigationContext = Readonly<{
   newsSitesVisible?: boolean;
   /** Yayın durumu: YK and ADMIN, DK reading (news-ui showsHealth). */
   newsHealthVisible?: boolean;
+  /** Sonuçlar: whom core answers a year's results, once it did (news-ui readsYear). */
+  newsYearVisible?: boolean;
   /**
    * core's access requests are on and the person reads Groups or leads a Team (Katılma
    * talepleri); `accessRequestsWaiting` is how many of them they may decide.
@@ -198,6 +200,14 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     label: 'Haber yayın durumu',
     keywords: 'tutarlılık denetimi yayın bekliyor haber',
     visibleWhen: ({ context }) => context.newsHealthVisible === true,
+    inSidebar: () => false,
+    under: '/news',
+  },
+  {
+    href: '/news/results',
+    label: 'Haber sonuçları',
+    keywords: 'haber duyuru sonuçlar yıl ekip tıklama e-posta kısa link',
+    visibleWhen: ({ context }) => context.newsYearVisible === true,
     inSidebar: () => false,
     under: '/news',
   },
@@ -453,6 +463,7 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   newsQueueVisible: true,
   newsSitesVisible: true,
   newsHealthVisible: true,
+  newsYearVisible: true,
 };
 
 /**
