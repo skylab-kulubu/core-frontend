@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, FilterPills, cn } from '@skylab-kulubu/skylcn-ui';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Field } from '@/components/chrome/Field';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -81,6 +82,7 @@ export function CandidateList({
   picked,
   onPick,
   onPickAll,
+  participantsHref,
   children,
 }: {
   candidates: ReturnType<typeof useCandidates>;
@@ -88,10 +90,17 @@ export function CandidateList({
   onPick: (row: EntrantCandidate, on: boolean) => void;
   /** Picks everyone shown; not offered without it. */
   onPickAll?: (shown: EntrantCandidate[]) => void;
+  /**
+   * The event's Katılımcılar, for who may open it; left out while something is picked, as the
+   * link would leave the drawer without asking.
+   */
+  participantsHref?: string;
   /** Between the filter and the list: what is wrong with either. */
   children?: ReactNode;
 }) {
   const { free, shown, onlyIn } = candidates;
+  // Searched, and not among those who only did not come in either
+  const notFound = candidates.query.trim() !== '' && !free?.length;
   return (
     <>
       <Field
@@ -144,7 +153,23 @@ export function CandidateList({
         </ul>
       ) : candidates.error || !free ? null : (
         <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-          {onlyIn ? 'Kapıdan giren, eklenmemiş kayıt yok' : 'Eklenmemiş kayıt yok'}
+          {notFound ? (
+            <>
+              Eklenmemiş kayıt yok. Kaydı olmayan kişiyi önce{' '}
+              {participantsHref ? (
+                <Link href={participantsHref} className="text-skylab-300 hover:underline">
+                  Katılımcılar
+                </Link>
+              ) : (
+                'Katılımcılar'
+              )}
+              ’dan etkinliğin lideri ya da yönetim ekler.
+            </>
+          ) : onlyIn ? (
+            'Kapıdan giren, eklenmemiş kayıt yok'
+          ) : (
+            'Eklenmemiş kayıt yok'
+          )}
         </p>
       )}
     </>

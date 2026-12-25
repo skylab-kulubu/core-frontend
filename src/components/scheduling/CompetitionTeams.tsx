@@ -19,6 +19,7 @@ import {
   type EntrantSettings,
 } from '@/lib/api/competitions';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { eventTabHref } from '@/lib/event-workspace';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -182,6 +183,7 @@ export function TeamDrawer({
   competition,
   target,
   entrants,
+  canReadTickets,
   onClose,
   onChanged,
   onLateFailure,
@@ -190,6 +192,8 @@ export function TeamDrawer({
   /** Null: closed. */
   target: TeamTarget | null;
   entrants: Entrant[];
+  /** Whether the reader has the event's Katılımcılar. */
+  canReadTickets: boolean;
   onClose: () => void;
   /** Reads the ranking and the entrants again. */
   onChanged: () => Promise<unknown>;
@@ -425,6 +429,11 @@ export function TeamDrawer({
               else next.delete(row.ticketId);
               setPicked(next);
             }}
+            participantsHref={
+              canReadTickets && !changed
+                ? eventTabHref(competition.eventId, 'participants')
+                : undefined
+            }
           >
             {candidates.error ? (
               <ReadFailure message={candidates.error} onRetry={candidates.retry} />

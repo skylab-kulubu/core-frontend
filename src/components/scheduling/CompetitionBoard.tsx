@@ -87,6 +87,7 @@ import {
 } from '@/lib/api/competition-questions';
 import { stageName } from '@/lib/api/competition-stages';
 import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
+import { eventTabHref } from '@/lib/event-workspace';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   AdjustmentDrawer,
@@ -366,12 +367,15 @@ function RetryButton({ onClick }: { onClick: () => void }) {
 function AddEntrants({
   competition,
   open,
+  canReadTickets,
   onClose,
   onAdded,
   onLateFailure,
 }: {
   competition: Competition;
   open: boolean;
+  /** Whether the reader has the event's Katılımcılar. */
+  canReadTickets: boolean;
   onClose: () => void;
   onAdded: () => void;
   /** A save that failed after its drawer was closed: said on the page. */
@@ -465,6 +469,11 @@ function AddEntrants({
             pick(next);
           }}
           onPickAll={(shown) => pick(new Set(shown.map((row) => row.ticketId)))}
+          participantsHref={
+            canReadTickets && !picked.size
+              ? eventTabHref(competition.eventId, 'participants')
+              : undefined
+          }
         >
           {error ? (
             <p role="alert" className="text-destructive text-sm">
@@ -1976,6 +1985,7 @@ export function CompetitionBoard({
             key={current.id}
             competition={current}
             open={adding}
+            canReadTickets={canReadTickets}
             onClose={() => setAdding(false)}
             onLateFailure={(message) => setWriteError({ of: current, message })}
             onAdded={() => {
@@ -2048,6 +2058,7 @@ export function CompetitionBoard({
                 competition={current}
                 target={team}
                 entrants={entrants.all}
+                canReadTickets={canReadTickets}
                 onClose={() => setTeam(null)}
                 onChanged={() => Promise.all([refresh(), entrants.read()])}
                 onLateFailure={(message) => setWriteError({ of: current, message })}
