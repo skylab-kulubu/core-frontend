@@ -1807,6 +1807,8 @@ export function CompetitionBoard({
                   {leaders.length ? (
                     <BarList
                       highlightTop
+                      // Against the first; a score is no share of anything
+                      showPercent={false}
                       max={Math.max(...leaders.map((row) => row.value), 1)}
                       items={leaders.map((row) => ({ ...row, value: row.value }))}
                     />

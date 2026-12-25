@@ -60,6 +60,16 @@ export class ChartBoundary extends Component<
   }
 }
 
+/**
+ * An axis of small counts is written whole ("1.400"), as the figures beside it are; from 10.000
+ * the library's short form ("12 B") is left to it.
+ */
+function wholeCounts(data: readonly { count: number | null }[]) {
+  return data.every((row) => (row.count ?? 0) < 10_000)
+    ? (value: number) => value.toLocaleString('tr-TR')
+    : undefined;
+}
+
 function ChartPlaceholder({ height }: { height: number }) {
   return (
     <div className="space-y-3">
@@ -88,6 +98,7 @@ export function BarChart({
         data={data.map((row) => ({ label: row.label, count: row.count }))}
         x="label"
         series={{ count: { label: title } }}
+        formatValue={wholeCounts(data)}
         emptyMessage={empty}
       />
     </ChartBoundary>
@@ -115,6 +126,7 @@ export function LineChart({
         x="label"
         xLabel="Gün"
         series={{ count: { label: title } }}
+        formatValue={wholeCounts(data)}
         // A day alone between two gaps has no line to be on
         markers={data.length <= 14 || data.some((row) => row.count === null)}
       />
@@ -122,25 +134,28 @@ export function LineChart({
   );
 }
 
-/** Counts per label as horizontal bars, longest first as given. */
+/** Counts per label as horizontal bars, longest first as given; each is a share of the whole. */
 export function HorizontalBars({
   title,
   data,
+  total = 0,
   empty,
 }: {
   title: string;
   data: readonly NamedCount[];
+  /** The whole, when the rows are not all of it: a list cut short. */
+  total?: number;
   empty: string;
 }) {
-  const hasData = data.some((row) => row.count > 0);
+  const sum = data.reduce((all, row) => all + row.count, 0);
   return (
     <div>
       <PanelTitle>{title}</PanelTitle>
-      {hasData ? (
+      {sum > 0 ? (
         <BarList
           className="mt-3"
           highlightTop
-          max={Math.max(...data.map((row) => row.count))}
+          max={Math.max(total, sum)}
           items={data.map((row) => ({ key: row.label, label: row.label, value: row.count }))}
         />
       ) : (

@@ -89,4 +89,45 @@ describe('ListToolbar', () => {
     await pointer.selectOptions(screen.getByRole('combobox', { name: 'Sıralama' }), 'name');
     expect(onSort).toHaveBeenCalledWith('name');
   });
+
+  it('brings the chosen view into sight where the pills scroll', () => {
+    // A phone: the row ends at 300 px, "İptal edilen" from 320 to 400
+    const at: Record<string, [number, number]> = {
+      row: [0, 300],
+      Üyeler: [0, 80],
+      'İptal edilen': [320, 400],
+    };
+    const row = (el: Element) => el.closest<HTMLElement>('.overflow-x-auto');
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const moved = this.tagName === 'BUTTON' ? (row(this)?.scrollLeft ?? 0) : 0;
+      const [left, right] = at[this.tagName === 'BUTTON' ? (this.textContent ?? '') : 'row'];
+      return { left: left - moved, right: right - moved, top: 0, bottom: 20 } as DOMRect;
+    });
+    const toolbar = (view: 'active' | 'cancelled') => (
+      <ListToolbar
+        query=""
+        onQuery={jest.fn()}
+        placeholder="Ara"
+        searchLabel="Ara"
+        views={[
+          { value: 'active', label: 'Üyeler' },
+          { value: 'cancelled', label: 'İptal edilen' },
+        ]}
+        view={view}
+        onView={jest.fn()}
+      />
+    );
+    const { rerender } = render(toolbar('cancelled'));
+    const pills = row(screen.getByRole('button', { name: 'İptal edilen' }))!;
+    expect(pills.scrollLeft).toBe(124);
+    // Scrolled by hand, it stays so until another view is chosen
+    pills.scrollLeft = 90;
+    rerender(toolbar('cancelled'));
+    expect(pills.scrollLeft).toBe(90);
+    rerender(toolbar('active'));
+    expect(pills.scrollLeft).toBeLessThanOrEqual(0);
+    jest.restoreAllMocks();
+  });
 });

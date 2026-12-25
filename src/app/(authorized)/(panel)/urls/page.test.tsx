@@ -284,6 +284,8 @@ describe('Kısa link side panel', () => {
     expect(await within(panel).findByText('5 tıklama · 2 QR')).toBeInTheDocument();
     expect(within(panel).getByText('Instagram')).toBeInTheDocument();
     expect(within(panel).getByText('Doğrudan')).toBeInTheDocument();
+    expect(within(panel).getByText('Instagram').closest('li')).toHaveTextContent('3 · %60');
+    expect(within(panel).getByText('Doğrudan').closest('li')).toHaveTextContent('2 · %40');
   });
 
   it('says in the panel when the summary cannot be read', async () => {

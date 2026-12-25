@@ -301,7 +301,7 @@ describe('Sonuçlar', () => {
     answer = says(200, { ...USUAL, links: { ...links, daily: null, sources: null } });
     render(<NewsResultsPage />);
     expect(await card('Kısa link tıklaması')).toHaveTextContent('QR: Gösterilmiyor');
-    for (const title of ['Günlük tıklama', 'Kanal']) {
+    for (const title of ['Günlük tıklama', 'Kanala göre tıklama']) {
       expect(screen.getByText(title).parentElement).toHaveTextContent(`${title}Gösterilmiyor`);
     }
     expect(screen.queryByText(/10 kişiden az/)).toBeNull();
@@ -324,7 +324,9 @@ describe('Sonuçlar', () => {
     const days = await screen.findByRole('figure');
     expect(days).toHaveTextContent('20 Ara=41, 21 Ara=null, 22 Ara=null');
     expect(days).toHaveTextContent('· 2 gün gösterilmiyor');
-    expect(screen.getByText('Kanal').parentElement).toHaveTextContent('KanalGösterilmiyor');
+    expect(screen.getByText('Kanala göre tıklama').parentElement).toHaveTextContent(
+      'Kanala göre tıklamaGösterilmiyor',
+    );
   });
 
   it('says when the News was not e-mailed, and leaves out what core does not count', async () => {
@@ -361,7 +363,7 @@ describe('Sonuçlar', () => {
       render(<NewsResultsPage />);
       const address = await screen.findByLabelText('Adres');
       expect(address).toHaveValue('https://skyl.app/bahar-2/ig');
-      const channel = screen.getByRole('combobox', { name: 'Kanal' });
+      const channel = screen.getByRole('combobox', { name: 'Paylaşacağın kanal' });
       expect(
         within(channel)
           .getAllByRole('option')
@@ -372,6 +374,9 @@ describe('Sonuçlar', () => {
       await user.click(screen.getByRole('button', { name: 'Linki kopyala' }));
       await expect(navigator.clipboard.readText()).resolves.toBe('https://skyl.app/bahar-2/wa');
       expect(button()).toBeNull();
+      // The chart above says it is of the clicks, each channel as its share of them all
+      const chart = screen.getByText('Kanala göre tıklama').parentElement!;
+      expect(within(chart).getByText('Instagram').closest('li')).toHaveTextContent('1.190 · %88,8');
       // In one card with its clicks
       expect(screen.getAllByRole('heading', { name: 'Kısa link' })).toHaveLength(1);
       expect(linkAsked).toEqual(['GET']);
@@ -382,7 +387,7 @@ describe('Sonuçlar', () => {
       link.GET = says(200, { ...SHARED_LINK, channels: undefined });
       render(<NewsResultsPage />);
       expect(await screen.findByLabelText('Adres')).toHaveValue('https://skyl.app/bahar-2');
-      expect(screen.queryByRole('combobox', { name: 'Kanal' })).toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Paylaşacağın kanal' })).toBeNull();
     });
 
     it('is opened by the button alone, before anything is counted', async () => {
@@ -394,6 +399,7 @@ describe('Sonuçlar', () => {
       unmount();
       render(<NewsResultsPage />);
       await screen.findByRole('button', { name: 'Kısa link oluştur' });
+      expect(screen.getByText('Henüz sonuç yok')).toBeInTheDocument();
       expect(linkAsked).toEqual(['GET']);
       await userEvent.click(button()!);
       expect(await screen.findByLabelText('Adres')).toHaveFocus();

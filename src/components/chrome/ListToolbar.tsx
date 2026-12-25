@@ -1,7 +1,7 @@
 'use client';
 
 import { FilterPills as Pills, SearchInput } from '@skylab-kulubu/skylcn-ui';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Select } from '@/components/chrome/Select';
 
 export type ListView<T extends string = string> = {
@@ -91,9 +91,9 @@ export function ListToolbar<V extends string = string, S extends string = string
         />
       </div>
       {views && view !== undefined && onView ? (
-        <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1 sm:pb-0 [&_button]:whitespace-nowrap">
-          <Pills value={view} onValueChange={onView} options={views} aria-label={viewsLabel} />
-        </div>
+        <PillsRow>
+          <FilterPills value={view} onChange={onView} options={views} ariaLabel={viewsLabel} />
+        </PillsRow>
       ) : null}
       {children}
       {sort || columns ? (
@@ -115,6 +115,50 @@ export function ListToolbar<V extends string = string, S extends string = string
           {columns ? <div className="hidden lg:block">{columns}</div> : null}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Room left beside the chosen pill, so the next one is seen to go on. */
+const PILL_ROOM = 24;
+
+/**
+ * Pills that scroll sideways where they do not fit, on a phone. The chosen one is brought into
+ * sight (an address can open the list on the last of them), and again when their widths change:
+ * the counts come after the page.
+ */
+export function PillsRow({ children }: { children: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null);
+  const pills = useRef<HTMLDivElement>(null);
+  const shown = useRef<Element | null>(null);
+  const show = useCallback(() => {
+    const box = row.current;
+    const chosen = box?.querySelector('[aria-pressed="true"]');
+    if (!box || !chosen) return;
+    shown.current = chosen;
+    const at = box.getBoundingClientRect();
+    const pill = chosen.getBoundingClientRect();
+    // The row alone moves: scrollIntoView would take the page with it
+    if (pill.left < at.left) box.scrollLeft -= at.left - pill.left + PILL_ROOM;
+    else if (pill.right > at.right) box.scrollLeft += pill.right - at.right + PILL_ROOM;
+  }, []);
+  useEffect(() => {
+    if (row.current?.querySelector('[aria-pressed="true"]') !== shown.current) show();
+  });
+  useEffect(() => {
+    if (!pills.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(show);
+    observer.observe(pills.current);
+    return () => observer.disconnect();
+  }, [show]);
+  return (
+    <div
+      ref={row}
+      className="-mx-1 max-w-full overflow-x-auto px-1 pb-1 sm:pb-0 [&_button]:whitespace-nowrap"
+    >
+      <div ref={pills} className="w-max">
+        {children}
+      </div>
     </div>
   );
 }

@@ -296,7 +296,7 @@ for (const theme of ['dark', 'light'] as const) {
     const address = page.getByLabel('Adres', { exact: true });
     await expect(address).toBeFocused();
     await expect(address).toHaveValue('https://skyl.app/bahar-2/ig');
-    await page.getByRole('combobox', { name: 'Kanal' }).selectOption('WhatsApp');
+    await page.getByRole('combobox', { name: 'Paylaşacağın kanal' }).selectOption('WhatsApp');
     await expect(address).toHaveValue('https://skyl.app/bahar-2/wa');
     await page.getByRole('button', { name: 'Linki kopyala' }).press('Enter');
     await expect(page.getByText('Link kopyalandı')).toBeVisible();

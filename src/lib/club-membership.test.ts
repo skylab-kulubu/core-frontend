@@ -111,6 +111,10 @@ describe('suggestedYear', () => {
     expect(missingNextYear([year], '2027-08-01')).toBe('2027–2028 yılı');
     const next = { ...year, startsOn: '2027-09-01', endsOn: '2028-08-31', state: 'upcoming' };
     expect(missingNextYear([next as never, year], '2027-08-01')).toBeNull();
+    // Cut short in the winter: what is left until August is no "2027–2028"
+    expect(missingNextYear([{ ...year, endsOn: '2027-01-14' }], '2026-12-25')).toBe(
+      'Sonraki üyelik yılı',
+    );
   });
 });
 

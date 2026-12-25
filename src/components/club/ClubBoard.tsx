@@ -14,7 +14,7 @@ import { Download, Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FilterPills } from '@/components/chrome/ListToolbar';
+import { FilterPills, PillsRow } from '@/components/chrome/ListToolbar';
 import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { ChartBoundary } from '@/components/chrome/PanelChart';
@@ -168,7 +168,7 @@ export function ClubBoard() {
 
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {overview && overview.areas.length > 1 ? (
-          <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1 sm:pb-0 [&_button]:whitespace-nowrap">
+          <PillsRow>
             <FilterPills
               ariaLabel="Alan"
               value={area}
@@ -178,7 +178,7 @@ export function ClubBoard() {
                 ...overview.areas.map((row) => ({ value: row.id, label: workspaceTeamName(row) })),
               ]}
             />
-          </div>
+          </PillsRow>
         ) : null}
         <div className="flex min-w-0 items-center gap-2 sm:ml-auto">
           <Select

@@ -74,9 +74,9 @@ export function RosterCharts({ tickets }: { tickets: readonly Ticket[] }) {
           emptyMessage="Kayıt yok"
         />
       </ChartBoundary>
-      <ChartBoundary title="Misafir / hesabıyla">
+      <ChartBoundary title="Kayıt türü">
         <DonutChart
-          title={<ChartTitle>Misafir / hesabıyla</ChartTitle>}
+          title={<ChartTitle>Kayıt türü</ChartTitle>}
           framed={false}
           height={150}
           data={[

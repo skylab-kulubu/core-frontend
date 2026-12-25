@@ -40,6 +40,13 @@ export function lira(kurus: number): string {
 
 export const yearName = (year: Pick<MembershipYear, 'label'>) => `${year.label} yılı`;
 
+/**
+ * A year not opened yet. One that would begin and end in the same calendar year (the one before it
+ * was cut short) has no "2027–2028" to be called by.
+ */
+export const nextYearName = (label: string) =>
+  label.includes('–') ? yearName({ label }) : 'Sonraki üyelik yılı';
+
 /** Whether the person entered their own payment. */
 export const recordedOwn = (row: Membership) =>
   Boolean(row.userId) && row.recordedBy?.id === row.userId;
@@ -250,7 +257,7 @@ export function missingNextYear(years: readonly MembershipYear[], today: string)
   if (years.some((year) => year.startsOn > current.endsOn)) return null;
   const next = suggestedYear(years, today);
   const [from, to] = [next.startsOn.slice(0, 4), next.endsOn.slice(0, 4)];
-  return yearName({ label: from === to ? from : `${from}–${to}` });
+  return nextYearName(from === to ? from : `${from}–${to}`);
 }
 
 /** The fields of a year's settings, as core names them. */

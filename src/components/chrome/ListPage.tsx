@@ -324,6 +324,11 @@ export type ListPaging = {
   onPage: (page: number) => void;
   /** Offers 25 / 50 / 100 under the list. */
   onPageSize?: (size: number) => void;
+  /**
+   * What `total` counts, when the list shows rows beside them: "1 çift kayıt" over the two
+   * rows it is told apart by.
+   */
+  noun?: string;
 };
 
 /**
@@ -337,6 +342,7 @@ export function ListPager({
   pageSize,
   onPage,
   onPageSize,
+  noun,
   placement = 'bottom',
   className,
 }: ListPaging & { placement?: 'top' | 'bottom'; className?: string }) {
@@ -357,7 +363,9 @@ export function ListPager({
       )}
     >
       <p className="text-subtle-foreground text-xs whitespace-nowrap tabular-nums">
-        {`${from}–${to} / ${total}`}
+        {noun && totalPages === 1
+          ? `${total} ${noun}`
+          : [`${from}–${to} / ${total}`, noun].filter(Boolean).join(' ')}
       </p>
       <div className="flex flex-wrap items-center gap-3">
         {totalPages > 1 ? (

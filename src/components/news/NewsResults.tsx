@@ -44,11 +44,16 @@ export function shareText(part: number, whole: number): string {
   return part > 0 && part / whole < 0.01 ? "%1'den az" : percentText(part / whole);
 }
 
+/** The chart of the channels; the link's own choice of one is below it. */
+const BY_CHANNEL = 'Kanala göre tıklama';
+
 /** Whose clicks they are when there is no shared link: those of its sharers' own. */
 const ALL_LINKS: Record<NewsKind, string> = {
   haber: 'Haberin bütün kısa linkleri sayılır.',
   duyuru: 'Duyurunun bütün kısa linkleri sayılır.',
 };
+
+const NO_RESULTS = 'Henüz sonuç yok';
 
 /** Words in a card where its number would be. */
 export function InPlace({ children }: { children: ReactNode }) {
@@ -121,7 +126,7 @@ export function NewsResults({
     }
   };
   const link = linkPlace();
-  if (!email && !links && !link) return <EmptyState kind="first-use" title="Henüz sonuç yok" />;
+  if (!email && !links && !link) return <EmptyState kind="first-use" title={NO_RESULTS} />;
   return (
     <div className="space-y-4">
       {email || links ? (
@@ -135,7 +140,9 @@ export function NewsResults({
             />
           ) : null}
         </div>
-      ) : null}
+      ) : (
+        <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>{NO_RESULTS}</p>
+      )}
       {email && email.sends > 0 ? (
         <p
           className={`text-muted-foreground flex flex-wrap justify-between gap-x-4 ${TEXT_SECONDARY}`}
@@ -207,7 +214,8 @@ function LinkCharts({ links }: { links: NewsLinkMeasure }) {
       )}
       {links.sources?.length ? (
         <HorizontalBars
-          title="Kanal"
+          title={BY_CHANNEL}
+          total={links.total}
           data={links.sources.map((row) => ({
             label: sourceLabel(row.source),
             count: row.count,
@@ -215,7 +223,7 @@ function LinkCharts({ links }: { links: NewsLinkMeasure }) {
           empty="Kanal yok"
         />
       ) : (
-        <NotGiven title="Kanal" smallGroup={links.smallGroup} />
+        <NotGiven title={BY_CHANNEL} smallGroup={links.smallGroup} />
       )}
     </div>
   );

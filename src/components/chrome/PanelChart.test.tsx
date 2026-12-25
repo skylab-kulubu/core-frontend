@@ -58,4 +58,11 @@ describe('HorizontalBars', () => {
     expect(rows[2]).toHaveTextContent(/30 · %2,2$/);
     expect(share(rows[0])).toBeCloseTo((1190 / 1340) * 100, 3);
   });
+
+  it('takes the whole as given where the list is cut short', () => {
+    render(<HorizontalBars title="Kanal" empty="Kanal yok" data={channels} total={2380} />);
+    const [first] = screen.getAllByRole('listitem');
+    expect(first).toHaveTextContent(/1\.190 · %50$/);
+    expect(share(first)).toBe(50);
+  });
 });

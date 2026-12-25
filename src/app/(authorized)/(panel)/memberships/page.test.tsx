@@ -816,6 +816,9 @@ describe('Üyelik: a record entered by mistake', () => {
     const [, original, repeated] = screen.getAllByRole('row');
     expect(original).toHaveTextContent('Ayşe Yılmaz');
     expect(repeated).toHaveTextContent('Ayşe Y');
+    // One duplicate on two rows: the count is not a range of the rows
+    expect(screen.getAllByText('1 çift kayıt')).not.toHaveLength(0);
+    expect(screen.queryByText('1–1 / 1')).toBeNull();
     // Either of the two leaves the other: the person stays a member, and is told nothing
     let question = await ask(user, 'Ayşe Yılmaz');
     expect(question).toHaveTextContent('Öteki kaydı kalır, üyeliği sürer; 20 TL toplamdan düşer');

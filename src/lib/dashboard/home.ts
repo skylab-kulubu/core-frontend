@@ -7,7 +7,7 @@ import type {
   WeekSession,
 } from '@/lib/api/dashboard';
 import { canWriteEvent, isPrivileged } from '@/lib/auth/groups';
-import { onDay, yearName } from '@/lib/club-membership';
+import { nextYearName, onDay, yearName } from '@/lib/club-membership';
 
 const DAY = 24 * 60 * 60 * 1000;
 const ZONE = 'Europe/Istanbul';
@@ -103,7 +103,12 @@ export function todoRows(todo: DashboardHome['todo'], now = new Date()): TodoRow
   if (year) {
     rows.push({
       key: 'membership-year',
-      title: year.label ? `${yearName(year)} açılmadı` : 'Üyelik yılı açılmadı',
+      title:
+        year.state === 'ending'
+          ? `${nextYearName(year.label)} açılmadı`
+          : year.label
+            ? `${yearName(year)} açılmadı`
+            : 'Üyelik yılı açılmadı',
       detail: year.endsOn
         ? `Bu yıl ${onDay(year.endsOn)} bitiyor`
         : 'Yıl açılmadan üye kaydedilmez',

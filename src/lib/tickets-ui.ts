@@ -117,7 +117,7 @@ function ownerPerson(row: Ticket, people: Map<string, Person>): Person | undefin
 }
 
 export function ticketApplicantName(row: Ticket, people: Map<string, Person>): string {
-  if (row.ticketType === 'GUEST') return guestName(row) || row.guestEmail || row.id;
+  if (row.ticketType === 'GUEST') return guestName(row) || row.guestEmail || 'Adsız misafir';
   const owner = ownerPerson(row, people);
   if (owner) return personLabel(owner);
   return row.ownerId || row.id;
