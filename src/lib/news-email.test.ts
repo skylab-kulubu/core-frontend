@@ -342,6 +342,29 @@ describe('where a send stands', () => {
     },
   );
 
+  it('is still on its way while others wait behind the addresses that failed', () => {
+    const going = send({ delivery: delivery('failed', { sent: 80, waiting: 15, failed: 5 }) });
+    expect(sendStatus(going)).toEqual({
+      label: 'Gönderiliyor',
+      chip: 'upcoming',
+      lines: ['80 kişiye gönderildi · 15 sırada · 5 başarısız'],
+    });
+    expect(takenOffText([going])).toBe("SkyNotify'a verilen e-posta durmaz.");
+    expect(sendsOn({ publication: 'unpublished', emailSends: [going] })).toBe(true);
+    expect(sendStatus({ ...going, code: 'result_unknown' }).label).toBe('Sonucu bilinmiyor');
+  });
+
+  it.each([0, undefined])('failed once nobody waits (%s)', (waiting) => {
+    const failed = send({ delivery: delivery('failed', { sent: 95, waiting, failed: 5 }) });
+    expect(sendStatus(failed)).toEqual({
+      label: 'Gönderilemedi',
+      chip: 'cancelled',
+      lines: ['95 kişiye gönderildi · 5 başarısız'],
+    });
+    expect(takenOffText([failed])).toBe('');
+    expect(sendsOn({ publication: 'unpublished', emailSends: [failed] })).toBe(false);
+  });
+
   it.each(['sending', 'sent', 'failed'])(
     'says it is paused, whatever its status is (%s)',
     (status) => {
