@@ -1,4 +1,5 @@
 import type { DashboardHome, DashboardSummary, EventStat, Period } from '@/lib/api/dashboard';
+import { yearName } from '@/lib/club-membership';
 import { changeLabel } from './home';
 
 const ZONE = 'Europe/Istanbul';
@@ -123,6 +124,19 @@ export function kpis(summary: DashboardSummary, home: DashboardHome | undefined)
       value: summary.members.active,
       hint: 'Hesabı açık',
       href: '/users',
+    });
+  }
+  const year = summary.members?.yearMembers;
+  if (year) {
+    out.push({
+      key: 'year-members',
+      label: `${yearName(year)} üyesi`,
+      value: year.count,
+      hint:
+        year.teamNotMembers === null
+          ? 'Ödemesi kayıtlı'
+          : `Ekipte olup üye olmayan: ${fmt(year.teamNotMembers)}`,
+      href: '/memberships',
     });
   }
   return out;

@@ -90,6 +90,29 @@ describe('kpis', () => {
     expect(rows[4].hint).toBe('Önceki 30 gün: 12 · toplam 312');
   });
 
+  it('adds the year’s members beside the accounts, a year nobody has paid too', () => {
+    const withYear = (over: object) => ({
+      ...summary,
+      members: {
+        ...summary.members!,
+        active: 214,
+        yearMembers: { seasonId: 's', label: '2026–2027', count: 0, teamNotMembers: 58, ...over },
+      },
+    });
+    expect(kpis(withYear({}), home).slice(-2)).toEqual([
+      expect.objectContaining({ label: 'Kayıtlı kişi', value: 214 }),
+      {
+        key: 'year-members',
+        label: '2026–2027 yılı üyesi',
+        value: 0,
+        hint: 'Ekipte olup üye olmayan: 58',
+        href: '/memberships',
+      },
+    ]);
+    // Who is in a team could not be read
+    expect(kpis(withYear({ teamNotMembers: null }), home).at(-1)?.hint).toBe('Ödemesi kayıtlı');
+  });
+
   it('gives a reader with no Event in scope and no people no figures', () => {
     const member = { ...summary, ownerTeams: [], members: null };
     expect(kpis(member, { ...home, compare: null, certificates: null })).toEqual([]);
