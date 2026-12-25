@@ -2,8 +2,9 @@ import { coreFetch } from './core';
 
 /**
  * What came of a News, as core counts it. A section is null while it has no source or was never
- * read. In a section a null count with `smallGroup` is of fewer than ten people and not given,
- * a null count without it is not known, and 0 is really none.
+ * read. In a section a null count with `smallGroup` is not given (of people: fewer than ten; of
+ * clicks: it, or what is left without it, is fewer than ten), a null count without it is not
+ * known, and 0 is really none.
  */
 export type NewsMeasures = {
   newsId: string;

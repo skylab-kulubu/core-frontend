@@ -235,10 +235,12 @@ for (const theme of ['dark', 'light'] as const) {
     measures.record = [200, FEW];
     await open(page, baseURL!, theme, PHONE);
     await page.goto(`/news/${NEWS_ID}/results`);
-    await expect(page.getByText('10 kişiden az, gösterilmiyor', { exact: true })).toHaveCount(2);
-    await expect(page.getByText('QR: 10 kişiden az, gösterilmiyor')).toBeVisible();
+    // The people who clicked in the e-mail alone; the link's counts are of clicks
+    await expect(page.getByText('10 kişiden az, gösterilmiyor')).toHaveCount(1);
+    await expect(page.getByText('QR: Gösterilmiyor')).toBeVisible();
+    await expect(page.getByText('Gösterilmiyor', { exact: true })).toHaveCount(1);
     const chart = page.getByRole('figure').filter({ hasText: 'Günlük tıklama' });
-    await expect(chart.getByText(/Az tıklanan 2 gün gösterilmiyor/)).toBeVisible();
+    await expect(chart.getByText(/· 2 gün gösterilmiyor/)).toBeVisible();
     await expect(chart.locator('circle.recharts-dot')).toHaveCount(1);
     await clean(page);
     await chart.getByRole('button', { name: 'Tablo olarak göster' }).press('Enter');

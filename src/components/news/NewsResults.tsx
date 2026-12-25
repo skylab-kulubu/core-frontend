@@ -19,13 +19,24 @@ const READ_AT = new Intl.DateTimeFormat('tr-TR', {
   timeZone: 'Europe/Istanbul',
 });
 
-/** Why a count is not there: of too few people to give, or not known. */
-const withheld = (smallGroup: boolean) =>
+/** Why a count of people is not there: too few to give, or not known. */
+const withheldPeople = (smallGroup: boolean) =>
   smallGroup ? '10 kişiden az, gösterilmiyor' : 'Bilinmiyor';
 
-/** A card's count, or in its place, smaller, why there is none; 0 is a count. */
+/**
+ * Why a count of clicks is not there. core also withholds a large one that would give a small one
+ * away (31 QR clicks of 40 tell of the other nine), so this gives no size.
+ */
+const withheldClicks = (smallGroup: boolean) => (smallGroup ? 'Gösterilmiyor' : 'Bilinmiyor');
+
+/** A card's count of people, or in its place, smaller, why there is none; 0 is a count. */
 function count(value: number | null | undefined, smallGroup = false): ReactNode {
-  return typeof value === 'number' ? value : <InPlace>{withheld(smallGroup)}</InPlace>;
+  return typeof value === 'number' ? value : <InPlace>{withheldPeople(smallGroup)}</InPlace>;
+}
+
+/** A share that is not none never reads as "%0". */
+function shareText(part: number, whole: number): string {
+  return part > 0 && part / whole < 0.01 ? "%1'den az" : percentText(part / whole);
 }
 
 function InPlace({ children }: { children: ReactNode }) {
@@ -60,7 +71,7 @@ export function NewsResults({ results }: { results: RecordMeasures & { retry: ()
           <StatCard
             label="Kısa bağlantı tıklaması"
             value={links.total}
-            hint={`QR: ${links.scans?.toLocaleString('tr-TR') ?? withheld(links.smallGroup)}`}
+            hint={`QR: ${links.scans?.toLocaleString('tr-TR') ?? withheldClicks(links.smallGroup)}`}
           />
         ) : null}
       </div>
@@ -93,7 +104,7 @@ function EmailCards({ email }: { email: NewsEmailMeasure }) {
         value={count(clickers, email.smallGroup)}
         hint={
           clickers !== null && tracked
-            ? `Takip edilen ${tracked.toLocaleString('tr-TR')} kişide ${percentText(clickers / tracked)}`
+            ? `Takip edilen ${tracked.toLocaleString('tr-TR')} kişide ${shareText(clickers, tracked)}`
             : undefined
         }
       />
@@ -118,7 +129,7 @@ function LinkCharts({ links }: { links: NewsLinkMeasure }) {
             title="Günlük tıklama"
             description={[
               `En çok ${busiest.label}: ${busiest.count.toLocaleString('tr-TR')}`,
-              ...(hidden ? [`Az tıklanan ${hidden} gün gösterilmiyor`] : []),
+              ...(hidden ? [`${hidden} gün gösterilmiyor`] : []),
             ].join(' · ')}
             data={daily}
           />
@@ -146,7 +157,7 @@ function NotGiven({ title, smallGroup }: { title: string; smallGroup: boolean })
   return (
     <div className={TEXT_SECONDARY}>
       <p className="text-subtle-foreground font-medium">{title}</p>
-      <p className="text-secondary-foreground mt-1">{withheld(smallGroup)}</p>
+      <p className="text-secondary-foreground mt-1">{withheldClicks(smallGroup)}</p>
     </div>
   );
 }

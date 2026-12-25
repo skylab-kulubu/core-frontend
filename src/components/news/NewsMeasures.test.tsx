@@ -276,10 +276,30 @@ describe('Sonuçlar', () => {
     expect(few).toHaveTextContent('10 kişiden az, gösterilmiyor');
     expect(few).not.toHaveTextContent('%');
     expect(within(await card('Ulaşmayan')).getAllByText('0')).not.toHaveLength(0);
-    expect(await card('Kısa bağlantı tıklaması')).toHaveTextContent(
-      'QR: 10 kişiden az, gösterilmiyor',
-    );
     expect(screen.queryByText(/^Açan/)).toBeNull();
+  });
+
+  // core withholds 31 QR clicks of 40 as it does 9: the other part is the small one
+  it('gives no size to a withheld count of clicks', async () => {
+    const links = { total: 40, scans: null, automated: 0, smallGroup: true };
+    answer = says(200, { ...USUAL, links: { ...links, daily: null, sources: null } });
+    render(<NewsResultsPage />);
+    expect(await card('Kısa bağlantı tıklaması')).toHaveTextContent('QR: Gösterilmiyor');
+    for (const title of ['Günlük tıklama', 'Kanal']) {
+      expect(screen.getByText(title).parentElement).toHaveTextContent(`${title}Gösterilmiyor`);
+    }
+    expect(screen.queryByText(/10 kişiden az/)).toBeNull();
+    expect(screen.queryByRole('figure')).toBeNull();
+  });
+
+  it.each([
+    [1, 300, "%1'den az"],
+    [3, 300, '%1'],
+    [0, 300, '%0'],
+  ])('writes %i of %i as %s', async (clickers, tracked, share) => {
+    answer = says(200, { ...USUAL, email: { ...USUAL.email, clickers, tracked } });
+    render(<NewsResultsPage />);
+    expect(await screen.findByText(`Takip edilen ${tracked} kişide ${share}`)).toBeInTheDocument();
   });
 
   it('gives the line no count for a withheld day, and says how many there are', async () => {
@@ -287,19 +307,8 @@ describe('Sonuçlar', () => {
     render(<NewsResultsPage />);
     const days = await screen.findByRole('figure');
     expect(days).toHaveTextContent('20 Ara=41, 21 Ara=null, 22 Ara=null');
-    expect(days).toHaveTextContent('Az tıklanan 2 gün gösterilmiyor');
-    expect(screen.getByText('Kanal').parentElement).toHaveTextContent(
-      'Kanal10 kişiden az, gösterilmiyor',
-    );
-  });
-
-  it('writes why there are no days instead of drawing an empty chart', async () => {
-    answer = says(200, { ...FEW, links: { ...FEW.links, total: 6, daily: null } });
-    render(<NewsResultsPage />);
-    expect((await screen.findByText('Günlük tıklama')).parentElement).toHaveTextContent(
-      '10 kişiden az, gösterilmiyor',
-    );
-    expect(screen.queryByRole('figure')).toBeNull();
+    expect(days).toHaveTextContent('· 2 gün gösterilmiyor');
+    expect(screen.getByText('Kanal').parentElement).toHaveTextContent('KanalGösterilmiyor');
   });
 
   it('says when the News was not e-mailed, and leaves out what core does not count', async () => {
