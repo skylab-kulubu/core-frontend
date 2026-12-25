@@ -119,6 +119,14 @@ describe('ListToolbar', () => {
         onView={jest.fn()}
       />
     );
+    const watched = new Map<Element, () => void>();
+    global.ResizeObserver = class {
+      constructor(private readonly told: () => void) {}
+      observe(el: Element) {
+        watched.set(el, this.told);
+      }
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
     const { rerender } = render(toolbar('cancelled'));
     const pills = row(screen.getByRole('button', { name: 'İptal edilen' }))!;
     expect(pills.scrollLeft).toBe(124);
@@ -126,8 +134,13 @@ describe('ListToolbar', () => {
     pills.scrollLeft = 90;
     rerender(toolbar('cancelled'));
     expect(pills.scrollLeft).toBe(90);
+    // The phone is turned and the row gets narrower, the pills as wide as before
+    at.row = [0, 250];
+    watched.get(pills)!();
+    expect(pills.scrollLeft).toBe(174);
     rerender(toolbar('active'));
     expect(pills.scrollLeft).toBeLessThanOrEqual(0);
     jest.restoreAllMocks();
+    delete (global as { ResizeObserver?: unknown }).ResizeObserver;
   });
 });

@@ -34,7 +34,7 @@ const PAID = {
   reminder: false,
   payment: { amountKurus: 2000, method: 'cash', receivedOn: '2026-10-03' },
 };
-const TEXT = '2026–2027 yılı üyesi değilsin. Yıllık ücret 20 TL.';
+const TEXT = '2026–2027 üyeliğin yok.';
 
 function Chrome({ pathname = '/dashboard' }: { pathname?: string }) {
   return <MembershipStrip reminder={useMembershipReminder(pathname)} pathname={pathname} />;
@@ -57,7 +57,7 @@ describe('MembershipStrip', () => {
     // There from the start, empty: a reader announces what is added to it
     expect(region).toBeEmptyDOMElement();
     expect(await screen.findByText(TEXT)).toBeInTheDocument();
-    expect(region).toHaveTextContent(TEXT);
+    expect(region).toHaveTextContent('2026–2027 üyeliğin yok. Yıllık ücret 20 TL.');
     // One live region alone
     expect(within(region as HTMLElement).queryByRole('status')).toBeNull();
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([

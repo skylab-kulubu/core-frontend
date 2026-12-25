@@ -23,7 +23,8 @@ export function MembershipStrip({
 }) {
   // The page the drawer was opened on: another page closes it
   const [openedOn, setOpenedOn] = useState<string | null>(null);
-  const fee = reminder ? lira(reminder.feeKurus) : '';
+  // "20 TL" stays in one piece
+  const fee = reminder ? lira(reminder.feeKurus).replace(' ', '\u00a0') : '';
   return (
     <>
       <div aria-live="polite" aria-atomic="true">
@@ -36,7 +37,7 @@ export function MembershipStrip({
             action={
               reminder.note ? (
                 <Button
-                  variant="link"
+                  variant="outline"
                   size="sm"
                   className={`shrink-0 ${BUTTON_TEXT}`}
                   onClick={() => setOpenedOn(pathname)}
@@ -46,7 +47,11 @@ export function MembershipStrip({
               ) : null
             }
           >
-            {yearName(reminder)} üyesi değilsin. Yıllık ücret {fee}.
+            {/* A phone breaks the line between the two sentences, not inside one */}
+            <p>
+              <span className="inline-block">{reminder.label} üyeliğin yok.</span>{' '}
+              <span className="inline-block">Yıllık ücret {fee}.</span>
+            </p>
           </Banner>
         ) : null}
       </div>

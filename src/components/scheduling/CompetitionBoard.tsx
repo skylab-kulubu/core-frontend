@@ -35,6 +35,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
+import { PillsRow } from '@/components/chrome/ListToolbar';
 import { RowMenu, SummaryStrip } from '@/components/chrome/ListPage';
 import { Command, CommandBar, CommandMenu } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
@@ -1480,14 +1481,14 @@ export function CompetitionBoard({
         />
       ) : null}
       {competitions.length > 1 ? (
-        <div className="-mx-1 overflow-x-auto px-1 [&_button]:whitespace-nowrap">
+        <PillsRow>
           <FilterPills
             aria-label="Yarışma"
             value={openId ?? ''}
             onValueChange={pick}
             options={competitions.map((row) => ({ value: row.id, label: row.name }))}
           />
-        </div>
+        </PillsRow>
       ) : null}
       {current ? (
         <>

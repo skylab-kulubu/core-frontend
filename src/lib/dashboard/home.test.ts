@@ -118,6 +118,11 @@ describe('todoRows', () => {
       'Yıl açılmadan üye kaydedilmez',
     ],
     [
+      { state: 'missing', label: '2027', endsOn: null },
+      'Üyelik yılı açılmadı',
+      'Yıl açılmadan üye kaydedilmez',
+    ],
+    [
       { state: 'missing', label: '', endsOn: null },
       'Üyelik yılı açılmadı',
       'Yıl açılmadan üye kaydedilmez',

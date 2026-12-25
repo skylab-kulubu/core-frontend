@@ -59,6 +59,18 @@ describe('HorizontalBars', () => {
     expect(share(rows[0])).toBeCloseTo((1190 / 1340) * 100, 3);
   });
 
+  it('does not write a share that is not none as none', () => {
+    const rare = [
+      { label: 'Instagram', count: 2999 },
+      { label: 'QR', count: 1 },
+      { label: 'X', count: 0 },
+    ];
+    render(<HorizontalBars title="Kanal" empty="Kanal yok" data={rare} />);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[1]).toHaveTextContent(/1 · %1'den az$/);
+    expect(rows[2]).toHaveTextContent(/0 · %0$/);
+  });
+
   it('takes the whole as given where the list is cut short', () => {
     render(<HorizontalBars title="Kanal" empty="Kanal yok" data={channels} total={2380} />);
     const [first] = screen.getAllByRole('listitem');

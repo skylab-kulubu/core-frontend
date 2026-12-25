@@ -124,8 +124,8 @@ const PILL_ROOM = 24;
 
 /**
  * Pills that scroll sideways where they do not fit, on a phone. The chosen one is brought into
- * sight (an address can open the list on the last of them), and again when their widths change:
- * the counts come after the page.
+ * sight (an address can open the list on the last of them), and again when the widths change: the
+ * counts come after the page, and a phone is turned.
  */
 export function PillsRow({ children }: { children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
@@ -146,8 +146,9 @@ export function PillsRow({ children }: { children: ReactNode }) {
     if (row.current?.querySelector('[aria-pressed="true"]') !== shown.current) show();
   });
   useEffect(() => {
-    if (!pills.current || typeof ResizeObserver === 'undefined') return;
+    if (!row.current || !pills.current || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(show);
+    observer.observe(row.current);
     observer.observe(pills.current);
     return () => observer.disconnect();
   }, [show]);

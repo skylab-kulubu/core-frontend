@@ -180,7 +180,7 @@ test.describe('Üyelik (telefon, klavye, axe)', () => {
         (url) => url.pathname.endsWith('/v1/users/me/membership'),
         (route) => route.fulfill({ json: own }),
       );
-      const strip = page.getByText('2026–2027 yılı üyesi değilsin. Yıllık ücret 20 TL.');
+      const strip = page.getByText('2026–2027 üyeliğin yok. Yıllık ücret 20 TL.');
       await page.goto(`/groups/${TEAM}/members`);
       await expect(strip).toBeVisible();
       await expect(page.getByText('Üye değil', { exact: true })).toBeVisible();
@@ -190,6 +190,8 @@ test.describe('Üyelik (telefon, klavye, axe)', () => {
       const box = (await strip.boundingBox())!;
       const heading = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
       expect(box.y + box.height).toBeLessThanOrEqual(heading.y);
+      // Two lines at most, the button beside them
+      expect(box.height).toBeLessThanOrEqual(44);
 
       await page.getByRole('button', { name: 'Nasıl ödenir' }).focus();
       await page.keyboard.press('Enter');
@@ -227,7 +229,7 @@ test.describe('Üyelik (telefon, klavye, axe)', () => {
       (route) => route.fulfill({ json: OWN_UNPAID }),
     );
     await page.goto(`/groups/${TEAM}/members`);
-    await expect(page.getByText(/yılı üyesi değilsin/)).toBeVisible();
+    await expect(page.getByText(/üyeliğin yok/)).toBeVisible();
     await settle(page);
     const over = await page
       .getByRole('main')

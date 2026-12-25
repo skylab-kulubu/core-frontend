@@ -62,11 +62,12 @@ export class ChartBoundary extends Component<
 
 /**
  * An axis of small counts is written whole ("1.400"), as the figures beside it are; from 10.000
- * the library's short form ("12 B") is left to it.
+ * the library's short form ("12 B") is left to it. An axis of one or two would name halves, which get
+ * no label: counts are whole.
  */
 function wholeCounts(data: readonly { count: number | null }[]) {
   return data.every((row) => (row.count ?? 0) < 10_000)
-    ? (value: number) => value.toLocaleString('tr-TR')
+    ? (value: number) => (Number.isInteger(value) ? value.toLocaleString('tr-TR') : '')
     : undefined;
 }
 
@@ -148,6 +149,7 @@ export function HorizontalBars({
   empty: string;
 }) {
   const sum = data.reduce((all, row) => all + row.count, 0);
+  const whole = Math.max(total, sum);
   return (
     <div>
       <PanelTitle>{title}</PanelTitle>
@@ -155,8 +157,17 @@ export function HorizontalBars({
         <BarList
           className="mt-3"
           highlightTop
-          max={Math.max(total, sum)}
-          items={data.map((row) => ({ key: row.label, label: row.label, value: row.count }))}
+          max={whole}
+          items={data.map((row) => ({
+            key: row.label,
+            label: row.label,
+            value: row.count,
+            // The list rounds a share: one that is not none would read "%0"
+            detail:
+              row.count > 0 && row.count / whole < 0.01
+                ? `${row.count.toLocaleString('tr-TR')} · %1'den az`
+                : undefined,
+          }))}
         />
       ) : (
         <p className="text-subtle-foreground py-6 text-center text-[13px]/5">{empty}</p>
