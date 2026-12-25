@@ -179,6 +179,13 @@ const CODE_MESSAGES: Record<string, string> = {
   event_message_rate_limited:
     'Bu etkinlikte 24 saatte en çok 5 mesaj gönderilir. Daha sonra tekrar dene.',
   event_message_directory_unavailable: 'Alıcılar şu an okunamıyor. Biraz sonra tekrar dene.',
+  // The app's problem reports (core docs/problem-reports.md); see problem-reports.ts
+  problem_report_invalid: 'Gönderilen bilgiler geçersiz; alanları denetle.',
+  problem_report_app_unknown: 'Bu uygulama sorun bildirimi almıyor.',
+  problem_report_forbidden: 'Bu bildirim için yetkin yok.',
+  problem_report_not_found: 'Bildirim bulunamadı; silinmiş olabilir.',
+  problem_report_changed: 'Bildirim bu arada değişti. Güncel hâline bakıp yeniden kaydet.',
+  problem_report_unavailable: 'Bildirimler şu an okunamıyor. Biraz sonra tekrar dene.',
   // Kapıda kayıt (the door's walk-in): the three fields, a full event, too many at once
   guest_fields_required: 'Ad, soyad ve e-posta gerekli.',
   event_full: 'Kontenjan dolu.',
@@ -189,6 +196,8 @@ const CODE_MESSAGES: Record<string, string> = {
   // An upload, the ticket image, a raffle's member list
   media_name_invalid: 'Dosya adında geçersiz karakter var; dosyayı yeniden adlandırıp yükle.',
   media_busy: 'Sunucu şu an başka görselleri işliyor; biraz sonra tekrar yükle.',
+  media_link_invalid: 'Dosya bağlantısı geçersiz; yeniden dene.',
+  media_link_expired: 'Dosya bağlantısının süresi doldu; yeniden dene.',
   private_media_unavailable: 'Dosya deposuna şu an ulaşılamıyor; biraz sonra tekrar dene.',
   ticket_image_invalid:
     'Bilet görseli geçersiz: görseli yeniden seç, seçili alan görselin içinde kalsın.',
@@ -927,6 +936,9 @@ export function coreProblemMessage(
     case 'walk_in_rate_limited':
     case 'guest_apply_rate_limited':
       return `Çok fazla kayıt; ${tryAgain(fields)}`;
+    case 'problem_report_rate_limited':
+    case 'problem_report_image_status_rate_limited':
+      return `Çok fazla istek gönderildi; ${tryAgain(fields)}`;
     case 'ticket_preview_rate_limited':
       return `Çok fazla örnek bilet açıldı; ${tryAgain(fields)}`;
     case 'ticket_pdf_unavailable':

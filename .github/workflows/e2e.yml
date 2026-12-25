@@ -80,9 +80,11 @@ on:
       - 'src/app/(authorized)/(panel)/map-regions/**'
       - 'src/app/(authorized)/(panel)/handoff-targets/**'
       - 'src/app/(authorized)/(panel)/access-reviews/**'
+      - 'src/app/(authorized)/(panel)/problem-reports/**'
       - 'src/components/identity/**'
       - 'src/components/access-requests/**'
       - 'src/components/access-reviews/**'
+      - 'src/components/problem-reports/**'
       - 'src/components/workspace/**'
       - 'src/components/scheduling/roster/**'
       - 'src/app/globals.css'
@@ -185,7 +187,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
-          LISTS: ^src/(app/\(authorized\)/\(panel\)/(my-teams|certificates|apps|map-regions|handoff-targets|access-reviews)|components/(identity|access-requests|access-reviews|workspace|scheduling/roster))/
+          LISTS: ^src/(app/\(authorized\)/\(panel\)/(my-teams|certificates|apps|map-regions|handoff-targets|access-reviews|problem-reports)|components/(identity|access-requests|access-reviews|problem-reports|workspace|scheduling/roster))/
         run: |
           files=$(gh api --paginate "$FILES" --jq '.[].filename') || exit 0
           if [ -n "$files" ] && ! grep -qvE "$LISTS" <<< "$files"; then

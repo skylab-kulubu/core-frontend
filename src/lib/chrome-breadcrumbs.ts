@@ -26,6 +26,7 @@ export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/management-memberships': 'Dönem devri',
   '/access-reviews': 'Erişim gözden geçirme',
   '/subject-requests': 'KVKK başvuruları',
+  '/problem-reports': 'Sorun bildirimleri',
   '/qr': 'Kapı',
   '/urls': 'Kısa link',
   '/certificates': 'Sertifikalar',

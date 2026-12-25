@@ -12,6 +12,7 @@ export const EVENT = id('e1000000');
 export const SEASON = id('5e5e5e5e');
 export const MEETING = id('9f000000');
 export const TASK = id('7a000000');
+export const REPORT = id('4f000000');
 export const PERSON = id('aa000000', 2);
 export const ADMIN = {
   id: id('aa000000', 1),
@@ -370,7 +371,7 @@ export const READS: Record<string, unknown> = {
   '/v1/users/me': {},
   '/v1/users/me/shell': { products: [] },
   '/v1/users/me/capabilities': {
-    can: APP_ALL,
+    can: { ...APP_ALL, 'problemReport.read': true, 'problemReport.manage': true },
     permissions: ['audit:read'],
     teams: [{ team: 'AIRLAB', levels: ['LEADER'], can: TEAM_ALL }],
     otherTeams: { can: TEAM_ALL },
@@ -670,6 +671,42 @@ export const READS: Record<string, unknown> = {
       createdAt: at(-30),
     },
   ],
+  '/v1/problem-reports': {
+    items: [
+      'Etkinlik takvimini açınca uygulama kapanıyor, yeniden açınca da aynı sayfaya dönüp kapanıyor.',
+      'Yoklama kodunu girerken klavye kod alanının üstünü kapatıyor.',
+      'Bilet ekranı karanlık temada okunmuyor.',
+    ].map((preview, i) => ({
+      id: id('4f000000', i + 1),
+      app: 'skyapp',
+      kind: ['bug', 'suggestion', 'other'][i],
+      preview,
+      appVersion: `2.${4 - i}.1`,
+      platform: i ? 'android' : 'ios',
+      status: 'open',
+      createdAt: at(-i - 1),
+    })),
+    nextCursor: '',
+  },
+  [`/v1/problem-reports/${REPORT}`]: {
+    id: REPORT,
+    app: 'skyapp',
+    kind: 'bug',
+    description: 'Etkinlik takvimini açınca uygulama kapanıyor.',
+    context: {
+      appVersion: '2.4.1',
+      platform: 'ios',
+      osVersion: '19.1',
+      device: 'iPhone 15',
+      locale: 'tr-TR',
+      screen: 'takvim',
+    },
+    status: 'open',
+    answer: null,
+    createdAt: at(-1),
+    updatedAt: at(-1),
+    reporter: { id: PERSON, displayName: 'Deniz Örnek' },
+  },
   '/v1/map-regions': [
     {
       id: id('3a000000'),
