@@ -1,10 +1,10 @@
 'use client';
 
 import { Button, Progress, cn } from '@skylab-kulubu/skylcn-ui';
-import { Archive, ArchiveRestore, ListPlus, Pencil, RefreshCw } from 'lucide-react';
+import { Archive, ArchiveRestore, ListPlus, Pencil } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -174,7 +174,7 @@ export default function CoursePage() {
             onClick={() => void restore(() => setCourseArchived(false), 'Kurs arşivden çıktı')}
           />
         ) : null}
-        <Command icon={RefreshCw} label="Yenile" onClick={reload} />
+        <RefreshCommand onClick={reload} />
       </CommandBar>
       {error ? <EmptyState kind="failed" title={error} onRetry={reload} /> : null}
       {problem ? (

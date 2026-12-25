@@ -8,7 +8,8 @@ import { SESSION_RENEWED_EVENT } from '@/lib/auth/session-renewal';
  *
  * Every write through coreFetch (POST, PUT, PATCH, DELETE) drops all kept answers, so a page that
  * reloads after a save reads core again. So do coming back to the tab or window (another tab or
- * another person may have changed something) and a renewed session token (its groups may differ).
+ * another person may have changed something), a renewed session token (its groups may differ) and
+ * a page's "Yenile" (RefreshCommand).
  * A read that must not come from here (polling) passes `cache: 'no-store'`.
  */
 export const CORE_READ_MAX_AGE_MS = 30_000;
@@ -30,8 +31,8 @@ export function clearCoreReads(): void {
 }
 
 /**
- * Drops the kept answers of one thing: of `path` itself and of what is under it. For a "Yenile" of
- * its page; the other pages keep theirs.
+ * Drops the kept answers of one thing: of `path` itself and of what is under it. The other pages
+ * keep theirs.
  */
 export function dropCoreReads(path: string): void {
   for (const key of kept.keys()) {

@@ -1,10 +1,10 @@
 'use client';
 
 import { cn } from '@skylab-kulubu/skylcn-ui';
-import { Pencil, RefreshCw } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -73,7 +73,7 @@ export default function ResourcePage() {
     <div className="flex min-w-0 flex-col gap-4">
       <CommandBar label="Kaynak komutları">
         {writes ? <Command icon={Pencil} label="Düzenle" onClick={() => setEditing(true)} /> : null}
-        <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+        <RefreshCommand onClick={() => void load()} />
       </CommandBar>
       {error ? <EmptyState kind="failed" title={error} onRetry={() => void load()} /> : null}
       <ObjectCard

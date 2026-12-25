@@ -1,13 +1,13 @@
 'use client';
 
 import { DataListTitle, cn } from '@skylab-kulubu/skylcn-ui';
-import { ClipboardPlus, Plus, RefreshCw } from 'lucide-react';
+import { ClipboardPlus, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { ListBody, useListFitsScreen } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { TaskBar } from '@/components/workspace/TaskBar';
@@ -231,7 +231,7 @@ export default function TasksPage() {
         {manages && summary ? (
           <Command primary icon={Plus} label="Görev ekle" onClick={() => setAdding(true)} />
         ) : null}
-        <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+        <RefreshCommand onClick={() => void load()} />
       </CommandBar>
 
       <ListToolbar<View>

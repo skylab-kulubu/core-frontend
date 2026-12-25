@@ -1,7 +1,7 @@
 'use client';
 
 import { Notice } from '@skylab-kulubu/skylcn-ui';
-import { Hourglass, RefreshCw, Settings2, UserPlus } from 'lucide-react';
+import { Hourglass, Settings2, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import {
@@ -13,7 +13,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectPage, ObjectPageHeader } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { EmptyState } from '@/components/chrome/PageState';
@@ -327,7 +327,7 @@ export function GroupWorkspace({
                   href={groupSectionHref(base, id, 'settings')}
                 />
               ) : null}
-              <Command icon={RefreshCw} label="Yenile" onClick={() => void reload()} />
+              <RefreshCommand onClick={() => void reload()} />
             </CommandBar>
           )
         }

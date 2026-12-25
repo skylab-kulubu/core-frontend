@@ -324,10 +324,25 @@ test.describe('Modül', () => {
 
   test('özeti tutmayan dosya çalışmaz', async ({ page }) => {
     live = record(undefined, { integrity: digest(Buffer.from('başka bir dosya')) });
+    const reported = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/module-reports') &&
+        response.request().postDataJSON().stage === 'app',
+    );
     await page.goto('/notify');
     await expect(page.getByRole('alert').filter({ hasText: 'Notify yüklenemedi' })).toBeVisible();
     expect(asked.some((path) => path.endsWith('/remoteEntry.js'))).toBe(true);
     expect(await page.evaluate(() => 'skynotify' in globalThis)).toBe(false);
+    // The panel's server hears which build did not load, and why
+    const report = await reported;
+    expect(report.status()).toBe(204);
+    expect(report.request().postDataJSON()).toEqual({
+      module: 'notify',
+      version: 'sha-1b2c3d4',
+      stage: 'app',
+      ms: expect.any(Number),
+      error: 'script',
+    });
   });
 
   test('ürünün API’sine ulaşılamazsa menüsü kart olur, sonra yeniden denenir', async ({ page }) => {
