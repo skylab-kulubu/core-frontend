@@ -11,17 +11,19 @@ export type ShortUrl = {
   formId?: string | null;
   /** Set while an Event names the link's Form; the Event then decides its alias. */
   eventId?: string | null;
+  /** Set on the Short link everyone shares a News with; core opens and manages it. */
+  newsId?: string | null;
   /** The Form's title on a Form link. */
   label?: string;
   createdAt: string;
   updatedAt: string;
 };
 
-/** Who manages a Short link; also the values of the list endpoints' `?source=`. */
-export type LinkKind = 'personal' | 'form' | 'event';
+/** Who manages a Short link. */
+export type LinkKind = 'personal' | 'form' | 'event' | 'news';
 
-/** A list filter: every link, or one kind. */
-export type LinkKindFilter = 'all' | LinkKind;
+/** A list filter: every link, or one of the kinds the list endpoints' `?source=` takes. */
+export type LinkKindFilter = 'all' | Exclude<LinkKind, 'news'>;
 
 /** core's answer to `GET /v1/urls/availability`; reason is invalid, reserved or taken. */
 export type AliasAvailability = {

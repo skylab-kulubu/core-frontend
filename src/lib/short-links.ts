@@ -1,16 +1,18 @@
 import { ProblemError } from '@/lib/api/core';
 import type { AliasAvailability, LinkKind, LinkKindFilter, ShortUrl } from '@/lib/api/urls';
 
-type KindFields = Pick<ShortUrl, 'formId' | 'eventId'>;
+type KindFields = Pick<ShortUrl, 'formId' | 'eventId' | 'newsId'>;
 
 /**
  * Who manages a Short link, as core's `source` names it: a Form link an Event
  * names is an event link (the Event decides its alias), any other Form link
- * is a form link, and the rest are personal.
+ * is a form link, the one a News is shared with is a news link, and the rest
+ * are personal.
  */
 export function linkKind(row: KindFields): LinkKind {
   if (row.eventId) return 'event';
   if (row.formId) return 'form';
+  if (row.newsId) return 'news';
   return 'personal';
 }
 
@@ -34,6 +36,11 @@ const LINK_KINDS: Record<LinkKind, LinkKindCopy> = {
     note: 'Etkinlikte yönetiliyor',
     deleteWarning: 'Bu link bir etkinliğin form linki; silersen etkinlik linksiz kalır.',
   },
+  news: {
+    label: 'Haber',
+    note: 'Haberde yönetiliyor',
+    deleteWarning: 'Bu link bir haberin ortak linki; silersen haber linksiz kalır.',
+  },
 };
 
 export function linkKindLabel(kind: LinkKind): string {
@@ -48,7 +55,7 @@ export const LINK_KIND_FILTERS: ReadonlyArray<{ value: LinkKindFilter; label: st
   { value: 'event', label: LINK_KINDS.event.label },
 ];
 
-/** Whether a Form or an Event manages the link, so this page may not rename or retarget it. */
+/** Whether a Form, an Event or a News manages the link: this page may not rename or retarget it. */
 export function isManaged(row: KindFields): boolean {
   return linkKind(row) !== 'personal';
 }
@@ -61,17 +68,17 @@ export function managedDeleteWarning(row: KindFields): string | null {
   return LINK_KINDS[linkKind(row)].deleteWarning;
 }
 
-/** Whether core refused a change because a Form or an Event manages the link. */
+/** Whether core refused a change because a Form, an Event or a News manages the link. */
 export function isManagedRefusal(error: unknown): boolean {
   return error instanceof ProblemError && error.status === 409 && error.code === 'managed';
 }
 
 /**
  * The sentence for a managed refusal. A stale list may still show the link as
- * personal, so that case names both places.
+ * personal, so that case names every place.
  */
 export function managedRefusalMessage(row: KindFields): string {
-  const where = managedNote(row) ?? 'Formda ya da etkinlikte yönetiliyor';
+  const where = managedNote(row) ?? 'Formda, etkinlikte ya da haberde yönetiliyor';
   return `${where}; buradan değiştirilemez.`;
 }
 
