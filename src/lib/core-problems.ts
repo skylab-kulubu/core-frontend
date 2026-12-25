@@ -548,7 +548,7 @@ export function groupDeleteProblemMessage(error: unknown): string {
 }
 
 /**
- * A bare 409 on a competitor's create or save, from a core (1.6 and before) that does not say
+ * A bare 409 on an old competitor record's save, from a core (1.6 and before) that does not say
  * which of several things it means (the person already competes, their account is not active,
  * the event is archived), so the text names what to check.
  */
