@@ -51,8 +51,18 @@ beforeAll(() => {
 });
 
 const ROLES = {
-  yk: { 'membership.read': true, 'membership.record': true, 'membership.manage': true },
-  recorder: { 'membership.read': true, 'membership.record': true, 'membership.manage': false },
+  yk: {
+    'membership.read': true,
+    'membership.record': true,
+    'membership.manage': true,
+    'membership.mail': true,
+  },
+  recorder: {
+    'membership.read': true,
+    'membership.record': true,
+    'membership.manage': false,
+    'membership.mail': true,
+  },
   dk: { 'membership.read': true, 'membership.record': false, 'membership.manage': false },
   leader: { 'membership.read': false, 'membership.record': false, 'membership.manage': false },
 };
@@ -91,7 +101,11 @@ describe('Üyelik: recording', () => {
     expect(within(box).getByText('a***@example.test')).toBeInTheDocument();
     await user.click(within(box).getByRole('radio', { name: 'Elden' }));
     await user.click(save(box));
-    expect(await within(box).findByText('Ayşe Yılmaz kaydedildi (2026–2027 yılı)')).toBeVisible();
+    expect(
+      await within(box).findByText(
+        'Ayşe Yılmaz kaydedildi (2026–2027 yılı) · 20 TL · parayı alan: Elif Kaya',
+      ),
+    ).toBeVisible();
     expect(within(box).getByRole('status')).toHaveTextContent('Ayşe Yılmaz kaydedildi');
     // The recorder took it today: core fills both in
     expect(core.sent()[0].body).toEqual({ seasonId: 's-now', userId: 'u-ayse', method: 'cash' });
@@ -166,12 +180,18 @@ describe('Üyelik: recording', () => {
     core.resend = { status: 429, body: { code: 'membership_mail_too_soon' } };
     await user.click(within(question).getByRole('button', { name: 'Gönder' }));
     expect(await within(question).findByRole('alert')).toHaveTextContent('24 saat geçmedi');
+    // The mails were turned off since the page opened
+    core.resend = { status: 404, body: { code: 'route_not_found' } };
+    await user.click(within(question).getByRole('button', { name: 'Gönder' }));
+    await waitFor(() =>
+      expect(within(question).getByRole('alert')).toHaveTextContent('Üyelik postaları kapalı.'),
+    );
     core.resend = { status: 202, body: { id: 'm1' } };
     await user.click(within(question).getByRole('button', { name: 'Gönder' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(
       core.calls.filter((call) => call.path === '/v1/memberships/m1/resend-mail'),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
   });
 
   it('puts an address of an account on that account in one press', async () => {
@@ -230,8 +250,10 @@ describe('Üyelik: recording', () => {
     expect(day).toHaveValue(formatDay(todayInTurkey()));
     await user.clear(day);
     await user.type(day, formatDay(dayAt(-2)));
+    // The fee changed since the page was read: what is said is what core wrote
+    core.years = [{ ...THIS_YEAR, feeKurus: 3000 }];
     await user.click(save(box));
-    await within(box).findByText(/Ayşe Yılmaz kaydedildi/);
+    await within(box).findByText(/Ayşe Yılmaz kaydedildi .+ · 30 TL · parayı alan: Mert Ak$/);
     expect(core.sent()[0].body).toEqual({
       seasonId: 's-now',
       userId: 'u-ayse',
@@ -239,11 +261,33 @@ describe('Üyelik: recording', () => {
       receivedBy: MERT.id,
       receivedOn: dayAt(-2),
     });
-    // The next person: the recorder, today
-    expect(within(box).getByRole('button', { name: 'Parayı alan Ben' })).toBeInTheDocument();
+    // The next person: today, and the same receiver as long as the page is open
+    expect(within(box).getByRole('button', { name: 'Parayı alan Mert Ak' })).toBeInTheDocument();
     expect(within(box).getByRole('textbox', { name: 'Gün' })).toHaveValue(
       formatDay(todayInTurkey()),
     );
+  });
+
+  it('keeps the receiver when the drawer is closed and opened again', async () => {
+    const core = clubMembershipsCore();
+    const user = userEvent.setup();
+    render(<MembershipsPage />);
+    let box = await openDrawer(user);
+    await user.click(within(box).getByRole('button', { name: 'Parayı alan Ben' }));
+    const picker = await screen.findByRole('dialog', { name: 'Parayı alan' });
+    await user.type(within(picker).getByRole('searchbox'), 'mert');
+    await user.click(await within(picker).findByRole('button', { name: /Mert Ak/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Parayı alan' })).toBeNull());
+    await user.keyboard('{Escape}');
+    // Nothing typed is lost: it closes unasked
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Üye kaydet' })).toBeNull());
+    box = await openDrawer(user);
+    expect(within(box).getByRole('button', { name: 'Parayı alan Mert Ak' })).toBeInTheDocument();
+    await pick(user, box, 'Ayşe Yılmaz');
+    await user.click(within(box).getByRole('radio', { name: 'Elden' }));
+    await user.click(save(box));
+    await within(box).findByText(/Ayşe Yılmaz kaydedildi/);
+    expect(core.sent()[0].body).toMatchObject({ receivedBy: MERT.id });
   });
 
   it('does not save a day that is not read yet, nor an empty one', async () => {
@@ -413,7 +457,7 @@ describe('Üyelik: years', () => {
     expect(save(box)).toHaveAttribute('aria-disabled', 'true');
     await user.type(day, formatDay(dayAt(-105)));
     await user.click(save(box));
-    expect(await within(box).findByText('Ayşe Yılmaz kaydedildi (2025–2026 yılı)')).toBeVisible();
+    expect(await within(box).findByText(/kaydedildi \(2025–2026 yılı\) · 15 TL/)).toBeVisible();
     expect(core.sent()[0].body).toEqual({
       seasonId: 's-old',
       userId: 'u-ayse',
@@ -531,6 +575,19 @@ describe('Üyelik: the list', () => {
     // The mail is for who has no account yet
     expect(screen.getAllByRole('button', { name: /eylemler/ })).toHaveLength(1);
     expect(screen.getAllByText('Kendi kaydını işledi').length).toBeGreaterThan(0);
+  });
+
+  it('offers no mail while core sends none, or does not say so', async () => {
+    for (const mail of [{ 'membership.mail': false }, {}]) {
+      withRows();
+      (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+        can: { 'membership.read': true, 'membership.record': true, ...mail },
+      });
+      const { unmount } = render(<MembershipsPage />);
+      expect(await screen.findByText('Can Tok')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /eylemler/ })).toBeNull();
+      unmount();
+    }
   });
 
   it('shows the cancelled ones with the day and the person, in their own view', async () => {

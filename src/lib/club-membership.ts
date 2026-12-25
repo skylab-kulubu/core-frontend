@@ -154,6 +154,12 @@ export function membershipProblem(
   };
 }
 
+/** Why the mail did not go again. core has no such route while its membership mails are off. */
+export const mailProblem = (error: unknown) =>
+  error instanceof ProblemError && error.code === 'route_not_found'
+    ? 'Üyelik postaları kapalı.'
+    : membershipProblem(error, 'Posta gönderilemedi. Yeniden dene.').message;
+
 /** "03.10.2026 · işleyen: Elif Kaya", for a record that stands already. */
 export const standingLine = (row: StandingRecord) =>
   [formatDay(row.receivedOn), `işleyen: ${row.recordedBy}`].filter(Boolean).join(' · ');
