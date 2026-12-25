@@ -226,6 +226,8 @@ export function AdvanceDrawer({
   const crosses = rule === 'top_n' && going.length > places;
   const advanced = advancedFrom(past, stage.id) !== undefined;
   const outside = tableNote(competition, next, view);
+  // The rule has nothing to say of them; by hand they may go on
+  const unscored = going.length ? staying.filter((row) => row.score === null).length : 0;
 
   /** A changed rule is another question: what an earlier try was refused for is over. */
   function change(set: () => void) {
@@ -337,6 +339,11 @@ export function AdvanceDrawer({
           <p id={noteId} className={cn('text-warning', TEXT_SECONDARY)}>
             {last}. sırayı {tied.length} {words.one} paylaşıyor: ilk {places} yerine {going.length}{' '}
             {words.one} geçer. Azaltmak için önce eşitlik kararı ver.
+          </p>
+        ) : null}
+        {unscored ? (
+          <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+            Puanı olmayan {unscored} {words.one} elenir.
           </p>
         ) : null}
         {outside ? (

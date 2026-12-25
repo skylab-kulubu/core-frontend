@@ -382,6 +382,9 @@ describe('several Stages', () => {
         '2. sırayı 2 kişi paylaşıyor: ilk 2 yerine 3 kişi geçer. Azaltmak için önce eşitlik kararı ver.',
       );
       const send = drawer.getByRole('button', { name: 'Geçiş yap: 3 kişi' });
+      expect(drawer.getByText('Puanı olmayan 1 kişi elenir.').compareDocumentPosition(send)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
       await user.click(send);
       expect(drawer.getByRole('alert')).toHaveTextContent('Neden gerekli.');
       expect(calls('POST /stages/st1/advance')).toEqual([]);
@@ -430,8 +433,11 @@ describe('several Stages', () => {
       await user.type(drawer.getByLabelText('Neden'), 'Jüri');
       await user.click(drawer.getByRole('button', { name: 'Geçiş yap' }));
       expect(drawer.getByRole('alert')).toHaveTextContent('Geçecekleri seç.');
+      expect(drawer.queryByText(/^Puanı olmayan/)).not.toBeInTheDocument();
       await user.click(drawer.getByRole('checkbox', { name: 'Barbara Liskov' }));
       await user.click(drawer.getByRole('checkbox', { name: 'Ada Lovelace' }));
+      // The one without a score goes on
+      expect(drawer.queryByText(/^Puanı olmayan/)).not.toBeInTheDocument();
       await user.click(drawer.getByRole('button', { name: 'Geçiş yap: 2 kişi' }));
       expect(await drawer.findByRole('alert')).toHaveTextContent(
         'Kendini ya da takımını elle seçemezsin',
