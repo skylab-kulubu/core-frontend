@@ -1,6 +1,6 @@
 'use client';
 
-import { DataListTitle, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
+import { DataListTitle, Skeleton, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
@@ -13,6 +13,7 @@ import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { StateCard } from '@/components/chrome/StateCard';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { NewsTabs } from '@/components/news/NewsTabs';
+import { useNewsMeasures, type MeasuredSection } from '@/components/news/use-news-measures';
 import {
   newsApi,
   type NewsKind,
@@ -20,6 +21,7 @@ import {
   type NewsPeople,
   type NewsSummary,
 } from '@/lib/api/news';
+import type { NewsMeasures } from '@/lib/api/news-measures';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { matchesQuery, paginateRows } from '@/lib/list-query';
 import {
@@ -45,7 +47,33 @@ const COLUMNS: readonly ColumnChoice[] = [
   { id: 'title', label: 'Başlık', fixed: true },
   { id: 'team', label: 'Ekip' },
   { id: 'updated', label: 'Son değişiklik' },
+  { id: 'sent', label: 'Gönderilen' },
+  { id: 'clicks', label: 'Tıklama' },
   { id: 'status', label: 'Durum', fixed: true },
+];
+
+/** The columns core counts, each offered once core tells of its section. */
+const MEASURED: readonly {
+  id: string;
+  section: MeasuredSection;
+  width: string;
+  header: string;
+  count: (measures: NewsMeasures) => number | undefined;
+}[] = [
+  {
+    id: 'sent',
+    section: 'email',
+    width: '5.5rem',
+    header: 'Gönderilen',
+    count: ({ email }) => email?.sent,
+  },
+  {
+    id: 'clicks',
+    section: 'links',
+    width: '4.5rem',
+    header: 'Tıklama',
+    count: ({ links }) => links?.total,
+  },
 ];
 
 const FILTERS: readonly { value: NewsListFilter; label: string }[] = [
@@ -155,6 +183,9 @@ export function NewsList({ kind }: { kind: NewsKind }) {
   );
   const shown = searched.filter((row) => matchesFilter(row, filter));
   const paged = paginateRows(shown, params.page, params.size);
+  const measures = useNewsMeasures(paged.slice.filter((row) => row.live).map((row) => row.id));
+  const untold = MEASURED.filter(({ section }) => !measures.sections.includes(section));
+  const offered = COLUMNS.filter(({ id }) => !untold.some((column) => column.id === id));
 
   if (capabilities.status === 'failed') {
     return (
@@ -212,6 +243,26 @@ export function NewsList({ kind }: { kind: NewsKind }) {
           },
         ]
       : []),
+    ...MEASURED.filter((column) => !untold.includes(column) && columns.isShown(column.id)).map(
+      ({ id, width, header, count }) => ({
+        id,
+        width,
+        from: 'xl' as const,
+        align: 'end' as const,
+        header,
+        cell: (row: NewsSummary) => {
+          // Not published yet: there is nothing to count
+          if (!row.live) return null;
+          const read = measures.of(row.id);
+          if (read === undefined) return <Skeleton className="h-3 w-8" />;
+          return (
+            <span className="text-secondary-foreground text-[13px]/5 tabular-nums">
+              {(read ? count(read) : undefined)?.toLocaleString('tr-TR') ?? '—'}
+            </span>
+          );
+        },
+      }),
+    ),
     {
       id: 'status',
       width: { base: 'auto', sm: '12rem' },
@@ -282,7 +333,7 @@ export function NewsList({ kind }: { kind: NewsKind }) {
           view={filter}
           onView={(next) => setParams({ view: next })}
           columns={
-            <ColumnPicker columns={COLUMNS} isShown={columns.isShown} onToggle={columns.toggle} />
+            <ColumnPicker columns={offered} isShown={columns.isShown} onToggle={columns.toggle} />
           }
         />
       }

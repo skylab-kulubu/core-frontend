@@ -15,6 +15,10 @@ const Bars = dynamic(() => import('@skylab-kulubu/skylcn-ui/charts').then((m) =>
   ssr: false,
   loading: ({ error }) => (error ? <ChartFailed /> : <ChartPlaceholder height={120} />),
 });
+const Lines = dynamic(() => import('@skylab-kulubu/skylcn-ui/charts').then((m) => m.LineChart), {
+  ssr: false,
+  loading: ({ error }) => (error ? <ChartFailed /> : <ChartPlaceholder height={200} />),
+});
 const DonutChart = dynamic(
   () => import('@skylab-kulubu/skylcn-ui/charts').then((m) => m.DonutChart),
   {
@@ -85,6 +89,34 @@ export function BarChart({
         x="label"
         series={{ count: { label: title } }}
         emptyMessage={empty}
+      />
+    </ChartBoundary>
+  );
+}
+
+/** Counts day by day as a line. A null count is a gap in it, which does not read as 0. */
+export function LineChart({
+  title,
+  description,
+  data,
+}: {
+  title: string;
+  description?: string;
+  data: readonly { label: string; count: number | null }[];
+}) {
+  return (
+    <ChartBoundary title={title}>
+      <Lines
+        title={<PanelTitle>{title}</PanelTitle>}
+        description={description}
+        framed={false}
+        height={200}
+        data={data.map((row) => ({ label: row.label, count: row.count }))}
+        x="label"
+        xLabel="Gün"
+        series={{ count: { label: title } }}
+        // A day alone between two gaps has no line to be on
+        markers={data.length <= 14 || data.some((row) => row.count === null)}
       />
     </ChartBoundary>
   );
