@@ -23,7 +23,13 @@ import { noteModuleClosing } from '@/lib/modules/closing';
 import type { ModuleHost } from '@/lib/modules/host';
 import { menuIcon } from '@/lib/modules/icons';
 import type { PanelModule } from '@/lib/modules/registry';
-import { contextOf, loadPart, retryHere, type ModuleExports } from '@/lib/modules/runtime';
+import {
+  contextOf,
+  loadPart,
+  retryHere,
+  runningBuild,
+  type ModuleExports,
+} from '@/lib/modules/runtime';
 import { switchModuleStyles } from '@/lib/modules/styles';
 import { isNavActive } from '@/lib/navigation/nav-active';
 import { ModuleBoundary } from './ModuleBoundary';
@@ -197,7 +203,7 @@ export function ModulePage({ module, prefix, host, focus }: Props & { prefix: st
   }
   return (
     <ModuleBoundary
-      module={module}
+      module={runningBuild(module)}
       resetKey={pathname}
       fallback={(reset) => (
         <ModulePageFailed
