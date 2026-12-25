@@ -29,6 +29,8 @@ export type Competition = {
     name?: string;
     /** Its dates go outside the Event's: said, not refused. Only where there are several. */
     outsideEvent?: boolean;
+    /** Its percent of a weighted result; absent by any other rule. */
+    weight?: number;
     /** `manual` takes scores typed in, `problems` verdicts on its questions. */
     strategy: string;
     /** The strategy's settings (`GET /v1/competition-strategies`). */
@@ -44,6 +46,8 @@ export type Competition = {
     /** Of any change of the Stage; sent back as it was read (`basedOn`). */
     updatedAt?: string;
   }>;
+  /** Only where there are several Stages. */
+  composite?: Composite;
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -98,6 +102,32 @@ export type Entrant = {
 export type EntrantMove = 'withdraw' | 'disqualify' | 'reinstate';
 
 /** A ledger row: a score as written, or a verdict on a question; revoked rows kept. */
+/** How the result is made of several Stages. */
+export type Composite = {
+  /** `last_stage`: the last one's ranking; `rank_points`: what each place in each Stage gives. */
+  kind: 'last_stage' | 'weighted_sum' | 'rank_points';
+  /**
+   * A weighted sum's: `max` counts a Stage's highest score as 100, `minmax` its lowest as 0 too,
+   * `none` adds the scores as they are.
+   */
+  normalization?: 'none' | 'max' | 'minmax';
+  /** The first place first; 0 past its end. */
+  rankPoints?: number[];
+};
+
+/** The rule and the Stages of one result, as they were at the time; absent under `last_stage`. */
+export type ResultComposite = Composite & {
+  stages: Array<{ stageId: string; position: number; name: string; weight?: number }>;
+};
+
+/** What a Stage gave to a row of a composite result; no score there gives 0. */
+export type StageScore = {
+  stageId: string;
+  rank: number | null;
+  score: number | null;
+  points: number;
+};
+
 export type CompetitionEntry = {
   id: string;
   /** Absent from an older core. */
@@ -298,6 +328,8 @@ export type ResultRow = {
   adjustments?: number;
   /** What it gets, with the titles of the publication; absent from a core without Awards. */
   awards?: Array<{ id: string; title: string }>;
+  /** Of a composite result: each Stage's part. */
+  stages?: StageScore[];
 } & QuestionScore;
 
 /** One publication of the result, without its rows. */
@@ -312,7 +344,7 @@ export type ResultVersion = {
   entrants: number;
 };
 
-export type Result = ResultVersion & { rows: ResultRow[] };
+export type Result = ResultVersion & { composite?: ResultComposite; rows: ResultRow[] };
 
 /** What a publication would write now. */
 export type ResultPreview = {
@@ -321,13 +353,14 @@ export type ResultPreview = {
   /** The version it would be; from 2 on it needs a reason. */
   version: number;
   nothingToPublish: boolean;
+  composite?: ResultComposite;
   rows: ResultRow[];
   /**
    * `last_stage_empty` (nobody has gone on to the last Stage: refused, nothing to publish),
-   * `unscored_entrants` (left out), `shared_ranks`, the teams outside the limits
-   * (`team_too_small`, `team_too_large`), and of the Awards `ranks_without_award`,
-   * `awards_without_entrant` (its `awardIds`), `recipients_not_in_result` and
-   * `organizer_awards`; none of those stops a publication.
+   * `unscored_entrants` (left out), `missing_stage_scores` (0 from a Stage of a composite result),
+   * `shared_ranks`, the teams outside the limits (`team_too_small`, `team_too_large`), and of the
+   * Awards `ranks_without_award`, `awards_without_entrant` (its `awardIds`),
+   * `recipients_not_in_result` and `organizer_awards`; none of those stops a publication.
    */
   warnings: Array<{ code: string; entrantIds: string[]; awardIds?: string[] }>;
 };

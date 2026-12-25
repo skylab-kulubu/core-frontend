@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
+import type { CompositeInput } from '@/lib/api/competition-stages';
 import type { Competition } from '@/lib/api/competitions';
 import { pickCommand } from '@/test/competition-menu';
 import { coreCallUrl } from '@/test/core-call';
@@ -738,6 +739,306 @@ describe('several Stages', () => {
       await user.click(screen.getByRole('button', { name: 'İlan et…' }));
       const drawer = await screen.findByRole('dialog', { name: 'Sonuç ilanı' });
       expect(await within(drawer).findByText('Sonuç: Final')).toBeInTheDocument();
+    });
+  });
+
+  describe('the composite result', () => {
+    beforeEach(() => {
+      core = stageCore(competitionOf({ stages: [{ ...FIRST, name: 'Eleme' }, FINAL] }), PEOPLE);
+      scored('st1', QUALIFIER);
+      core.advance('st1', { rule: 'top_n', n: 3, entrantIds: ['n1', 'n2', 'n3'], reason: 'x' });
+      scored('st2', { n1: 1, n2: 9 });
+    });
+    const compose = async (user: ReturnType<typeof userEvent.setup>) => {
+      await pickCommand(user, 'Birleşik sonuç…');
+      return within(await screen.findByRole('dialog', { name: 'Birleşik sonuç' }));
+    };
+    const weigh = async (
+      user: ReturnType<typeof userEvent.setup>,
+      drawer: ReturnType<typeof within>,
+      weights: Record<string, string>,
+    ) => {
+      for (const [name, weight] of Object.entries(weights)) {
+        await user.clear(drawer.getByLabelText(name));
+        if (weight) await user.type(drawer.getByLabelText(name), weight);
+      }
+    };
+
+    it('takes the last Stage until another rule is chosen, and no weights but 100 together', async () => {
+      const user = await show();
+      await screen.findByLabelText('Ada Lovelace: puan');
+      expect(bar()).toHaveTextContent('Son aşama: sonuç bu sıralamadan çıkar.');
+      const drawer = await compose(user);
+      expect(drawer.getByText('Sonuç, son aşamanın sıralamasıdır.')).toBeInTheDocument();
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      expect(drawer.getByLabelText('Eleme')).toHaveValue('50');
+      expect(drawer.getByRole('status')).toHaveTextContent('Toplam 100');
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      const save = drawer.getByRole('button', { name: 'Kaydet' });
+
+      await weigh(user, drawer, { Eleme: '33,3', Final: '66,6' });
+      expect(drawer.getByRole('status')).toHaveTextContent('Toplam 99,9, 100 olmalı');
+      await user.click(save);
+      expect(drawer.getByRole('alert')).toHaveTextContent(
+        'Ağırlıkların toplamı 100 olmalı; şu an 99,9.',
+      );
+      await weigh(user, drawer, { Final: '' });
+      await user.click(save);
+      expect(drawer.getByRole('alert')).toHaveTextContent('Final: ağırlığını yaz.');
+      await weigh(user, drawer, { Eleme: '-10', Final: '110' });
+      await user.click(save);
+      expect(drawer.getByRole('alert')).toHaveTextContent('Eleme: ağırlık eksi olamaz.');
+      expect(calls('PUT /composite')).toEqual([]);
+
+      // Thirds that floats would not add up to 100
+      await weigh(user, drawer, { Eleme: '33,333', Final: '66,667' });
+      await user.click(save);
+      await waitFor(() => expect(bar()).toHaveTextContent('Sonuç: Eleme %33,333 + Final %66,667'));
+      expect(bar()).not.toHaveTextContent('Son aşama: sonuç bu sıralamadan çıkar.');
+      expect(calls('PUT /composite').map(({ body }) => body)).toEqual([
+        {
+          kind: 'weighted_sum',
+          normalization: 'max',
+          weights: [
+            { stageId: 'st1', weight: 33.333 },
+            { stageId: 'st2', weight: 66.667 },
+          ],
+          reason: 'Kural',
+        },
+      ]);
+    });
+
+    it('gives points for places, and opens again as it was saved', async () => {
+      const user = await show();
+      let drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Sıra puanı' }));
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      const save = () => user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await save();
+      expect(drawer.getByRole('alert')).toHaveTextContent('Sıra puanlarını yaz.');
+      const list = drawer.getByLabelText('Sıra puanları (birinciden başlayarak)');
+      await user.type(list, '25 -1');
+      await save();
+      expect(drawer.getByRole('alert')).toHaveTextContent('Sıra puanı eksi olamaz.');
+      await user.clear(list);
+      await user.type(list, '25 18 15');
+      await save();
+      await waitFor(() =>
+        expect(bar()).toHaveTextContent('Sonuç: her aşamadaki sıranın puanı toplanır.'),
+      );
+      expect(calls('PUT /composite')[0].body).toEqual({
+        kind: 'rank_points',
+        rankPoints: [25, 18, 15],
+        reason: 'Kural',
+      });
+      drawer = await compose(user);
+      expect(drawer.getByLabelText('Sıra puanları (birinciden başlayarak)')).toHaveValue(
+        '25 18 15',
+      );
+      await save();
+      expect(calls('PUT /composite')).toHaveLength(1);
+    });
+
+    it.each([
+      ['offers scores as they are', 'alike', {}, true],
+      ['does not offer scores as they are', 'differently', { preset: 'icpc' }, false],
+    ])('%s where Stages are scored %s', async (_, _how, config, offered) => {
+      core = stageCore(competitionOf({ stages: [{ ...FIRST, config }, FINAL] }), PEOPLE);
+      const user = await show();
+      const drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      const options = within(drawer.getByLabelText('Puanlar')).getAllByRole('option');
+      expect(options.map((one) => one.textContent)).toEqual([
+        'En yüksek puan 100 sayılır',
+        'En düşük 0, en yüksek 100',
+        ...(offered ? ['Olduğu gibi sayılır'] : []),
+      ]);
+    });
+
+    it('sends nothing for a rule tried and put back', async () => {
+      const user = await show();
+      const drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      await weigh(user, drawer, { Eleme: '40' });
+      await user.click(drawer.getByRole('button', { name: 'Son aşama' }));
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Birleşik sonuç' })).not.toBeInTheDocument(),
+      );
+      expect(calls('PUT /composite')).toEqual([]);
+    });
+
+    it('does not take a lost answer for a refusal', async () => {
+      const user = await show();
+      const drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      instead['PUT /composite'] = 'lost';
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      expect(await drawer.findByRole('alert')).toHaveTextContent(
+        'Yanıt gelmedi; kural değişmiş olabilir. Yeniden kaydedebilirsin.',
+      );
+      // It was written: nothing is left to send
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(bar()).toHaveTextContent('Sonuç: Eleme %50 + Final %50'));
+      expect(calls('PUT /composite')).toHaveLength(1);
+    });
+
+    const weighted = (first: number, last: number): CompositeInput => ({
+      kind: 'weighted_sum',
+      normalization: 'max',
+      weights: [
+        { stageId: 'st1', weight: first },
+        { stageId: 'st2', weight: last },
+      ],
+      reason: 'x',
+    });
+    it.each<[string, CompositeInput, string]>([
+      ['weights', weighted(30, 70), 'Eleme %30 + Final %70. En yüksek puan 100 sayılır'],
+      ['kind', { kind: 'rank_points', rankPoints: [3, 2], reason: 'x' }, 'Sıra puanı 3 2'],
+      ['going back', { kind: 'last_stage', reason: 'x' }, 'Son aşama'],
+    ])('writes over the %s somebody else chose only once it is seen', async (_, theirs, text) => {
+      core.compose(weighted(40, 60));
+      const user = await show();
+      const drawer = await compose(user);
+      await weigh(user, drawer, { Eleme: '20', Final: '80' });
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      core.compose(theirs);
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      expect(await drawer.findByRole('alert')).toHaveTextContent(
+        'Kural sen açtıktan sonra değişti. Son hâline bakıp yeniden kaydet.',
+      );
+      expect(drawer.getByText(`Şimdi kayıtlı: ${text}`)).toBeInTheDocument();
+      expect(calls('PUT /composite')).toEqual([]);
+      // What was typed is still there
+      expect(drawer.getByLabelText('Eleme')).toHaveValue('20');
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(bar()).toHaveTextContent('Sonuç: Eleme %20 + Final %80'));
+      expect(calls('PUT /composite')).toHaveLength(1);
+    });
+
+    it('sends nothing where somebody else has saved the same rule meanwhile', async () => {
+      const user = await show();
+      const drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      core.compose(weighted(50, 50));
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(bar()).toHaveTextContent('Sonuç: Eleme %50 + Final %50'));
+      expect(calls('PUT /composite')).toEqual([]);
+    });
+
+    it('sends nothing while the rule of now cannot be read', async () => {
+      const user = await show();
+      const drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      instead['GET '] = 'unsent';
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      expect(await drawer.findByRole('alert')).toHaveTextContent('Sunucuya ulaşılamadı');
+      expect(calls('PUT /composite')).toEqual([]);
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(bar()).toHaveTextContent('Sonuç: Eleme %50 + Final %50'));
+    });
+
+    it('asks for the weight of a Stage added meanwhile', async () => {
+      const user = await show();
+      const drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      core.add({ id: 'st3', name: 'Süper final' });
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      expect(await drawer.findByRole('alert')).toHaveTextContent('Aşamalar bu arada değişti');
+      await weigh(user, drawer, { Final: '20', 'Süper final': '30' });
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() =>
+        expect(bar()).toHaveTextContent('Sonuç: Eleme %50 + Final %20 + Süper final %30'),
+      );
+    });
+
+    it('says before a Stage is added who is in the result from then on', async () => {
+      core.compose({ kind: 'rank_points', rankPoints: [3, 2, 1], reason: 'x' });
+      const user = await show();
+      await pickCommand(user, 'Aşama ekle…');
+      const drawer = within(await screen.findByRole('dialog', { name: 'Aşama ekle' }));
+      expect(
+        drawer.getByText(/^Sonuca artık yalnız bu aşamaya geçenler girer\. /),
+      ).toBeInTheDocument();
+    });
+
+    it("shows each Stage's part in the preview, and gives the Awards by the result", async () => {
+      core.compose({
+        kind: 'weighted_sum',
+        normalization: 'max',
+        weights: [
+          { stageId: 'st1', weight: 80 },
+          { stageId: 'st2', weight: 20 },
+        ],
+        reason: 'x',
+      });
+      const part = (
+        stageId: string,
+        rank: number | null,
+        score: number | null,
+        points: number,
+      ) => ({
+        stageId,
+        rank,
+        score,
+        points,
+      });
+      lists['/results/preview'] = {
+        basedOn: 'd1',
+        version: 1,
+        nothingToPublish: false,
+        composite: {
+          kind: 'weighted_sum',
+          normalization: 'max',
+          stages: [
+            { stageId: 'st1', position: 1, name: 'Eleme', weight: 80 },
+            { stageId: 'st2', position: 2, name: 'Final', weight: 20 },
+          ],
+        },
+        rows: [
+          {
+            rank: 1,
+            entrantId: 'n1',
+            displayName: 'Ada Lovelace',
+            nameState: 'shown',
+            score: 82.222,
+            rawScore: 82.222,
+            stages: [part('st1', 1, 90, 80), part('st2', 2, 1, 2.222)],
+          },
+          {
+            rank: 2,
+            entrantId: 'n3',
+            displayName: 'Ken Thompson',
+            nameState: 'shown',
+            score: 62.222,
+            rawScore: 62.222,
+            stages: [part('st1', 2, 70, 62.222), part('st2', null, null, 0)],
+          },
+        ],
+        warnings: [{ code: 'missing_stage_scores', entrantIds: ['n3'] }],
+      };
+      lists['/awards'] = [
+        { id: 'o1', title: 'Birincilik', rankFrom: 1, rankTo: 1, position: 1, recipients: [] },
+      ];
+      const user = await show();
+      // Grace is the first of the last Stage, Ada of the result
+      expect(await screen.findByText('Şu an 1 kişi: Ada Lovelace')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'İlan et…' }));
+      const drawer = within(await screen.findByRole('dialog', { name: 'Sonuç ilanı' }));
+      const table = await drawer.findByRole('table', { name: 'Önizleme' });
+      expect(drawer.getAllByText(/^Sonuç: /).map((one) => one.textContent)).toEqual([
+        'Sonuç: Eleme %80 + Final %20',
+      ]);
+      expect(table).toHaveTextContent('Eleme: 1. sıra, 90 puan → 80');
+      expect(table).toHaveTextContent('Final: 2. sıra, 1 puan → 2,222');
+      expect(table).toHaveTextContent('Final: puanı yok → 0');
+      expect(
+        drawer.getByText('Bir aşamada puanı olmayan 1 kişi o aşamadan 0 alır: Ken Thompson.'),
+      ).toBeInTheDocument();
     });
   });
 
