@@ -54,6 +54,8 @@ describe('several Stages', () => {
   });
   const realFetch = global.fetch;
   let core: ReturnType<typeof stageCore>;
+  /** Another Competition of the Event, `c2`. */
+  let other: ReturnType<typeof stageCore> | null;
   let sent: { method: string; path: string; body: unknown }[];
   /** Lists the stand-in has none of, by their path. */
   let lists: Record<string, unknown>;
@@ -72,6 +74,7 @@ describe('several Stages', () => {
     sent = [];
     instead = {};
     lists = {};
+    other = null;
     global.fetch = jest.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const url = coreCallUrl(input);
       const method = init.method ?? 'GET';
@@ -85,11 +88,18 @@ describe('several Stages', () => {
       if (typeof turn === 'function') turn();
       let answer = url.pathname.startsWith('/v1/competitions/c1')
         ? stageAnswer(core, method, url, body)
-        : { status: 404, json: {} as unknown };
+        : other && url.pathname.startsWith('/v1/competitions/c2')
+          ? stageAnswer(other, method, url, body)
+          : { status: 404, json: {} as unknown };
       if (turn === 'old core') answer = { status: 404, json: {} };
       if (method === 'GET' && lists[path]) answer = { status: 200, json: lists[path] };
       if (url.pathname.startsWith('/v1/events/e1/competitions'))
-        answer = { status: 200, json: url.search.includes('inactive') ? [] : [core.get()] };
+        answer = {
+          status: 200,
+          json: url.search.includes('inactive')
+            ? []
+            : [core, other].flatMap((one) => (one ? [one.get()] : [])),
+        };
       if (turn === 'lost') throw new TypeError('Failed to fetch');
       return {
         ok: answer.status < 300,
@@ -286,6 +296,32 @@ describe('several Stages', () => {
       // Nobody is taken away from the Stage they are at work in
       expect(await screen.findByRole('button', { name: 'Geçişi geri al…' })).toBeInTheDocument();
       expect(screen.getByLabelText('Grace Hopper: puan')).toBeInTheDocument();
+    });
+
+    it('is the last one of the next Competition, whatever could not be read of this one', async () => {
+      other = stageCore(
+        competitionOf({
+          id: 'c2',
+          name: 'Robot yarışı',
+          stages: [
+            { ...FIRST, id: 'r1' },
+            { ...FINAL, id: 'r2' },
+          ],
+        }),
+        PEOPLE,
+      );
+      other.score({ entrantId: 'n2', stageId: 'r1', points: 9 });
+      other.advance('r1', { rule: 'top_n', n: 1, entrantIds: ['n2'], reason: 'Kural' });
+      instead['GET /advancements'] = 'unsent';
+      const user = await show();
+      expect(await screen.findByLabelText('Grace Hopper: puan')).toHaveValue('70');
+      expect(within(bar()).getByRole('button', { name: 'Tekrar dene' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Robot yarışı' }));
+      expect(await screen.findByLabelText('Grace Hopper: puan')).toHaveValue('');
+      expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
+      expect(
+        within(bar()).getByRole('button', { name: 'Final', pressed: true }),
+      ).toBeInTheDocument();
     });
 
     it('says where a score that failed was written once another is on screen', async () => {

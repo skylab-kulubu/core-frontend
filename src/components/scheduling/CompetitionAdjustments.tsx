@@ -158,8 +158,8 @@ export function useRead<T>(
 }
 
 /**
- * `useRead` for a page that goes from one thing to another: what was read of the one before is not
- * shown for this one.
+ * `useRead` for a page that goes from one thing to another: what was read of the one before, or
+ * could not be, is not shown for this one.
  */
 export function useReadOf<T>(
   of: string | null | undefined,
@@ -167,9 +167,20 @@ export function useReadOf<T>(
   active: boolean,
   turn: unknown,
 ): Read<T> {
-  const tagged = useCallback(async () => ({ of, answer: await load() }), [of, load]);
-  const { found, ...rest } = useRead(tagged, active, turn);
-  return { ...rest, found: found?.of === of ? (found?.answer ?? null) : null };
+  const tagged = useCallback(async () => {
+    try {
+      return { of, answer: await load() };
+    } catch (why) {
+      throw { of, why };
+    }
+  }, [of, load]);
+  const { found, error, ...rest } = useRead(tagged, active, turn);
+  const failed = error as { of: typeof of; why: unknown } | null;
+  return {
+    ...rest,
+    found: found?.of === of ? (found?.answer ?? null) : null,
+    error: failed?.of === of ? (failed?.why ?? null) : null,
+  };
 }
 
 /** Those of the one Stage with `stageId`. */
