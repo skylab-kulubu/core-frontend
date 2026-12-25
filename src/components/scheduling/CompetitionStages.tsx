@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, FilterPills, MenuItem, Notice, cn } from '@skylab-kulubu/skylcn-ui';
-import { Archive, ListPlus, Pencil } from 'lucide-react';
+import { Archive, ListPlus, Pencil, Sigma } from 'lucide-react';
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { DrawerProblem } from '@/components/chrome/DrawerProblem';
@@ -11,6 +11,11 @@ import { SaveButton } from '@/components/chrome/SaveButton';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { ReadFailure, useReadOf } from '@/components/scheduling/CompetitionAdjustments';
 import { AdvanceDrawer, revokedTableNote } from '@/components/scheduling/CompetitionAdvance';
+import {
+  CompositeDrawer,
+  compositeText,
+  isComposite,
+} from '@/components/scheduling/CompetitionComposite';
 import { ReasonBox } from '@/components/scheduling/CompetitionQuestions';
 import {
   CHANGED_UNREAD,
@@ -309,7 +314,10 @@ function StageDrawer({
         ))}
         {stage ? null : (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-            Sonuç artık bu aşamadan çıkar. Geçiş yapılana kadar boş kalır. Tablosu gizli başlar.
+            {isComposite(competition)
+              ? 'Sonuca artık yalnız bu aşamaya geçenler girer.'
+              : 'Sonuç artık bu aşamadan çıkar.'}{' '}
+            Geçiş yapılana kadar boş kalır. Tablosu gizli başlar.
           </p>
         )}
         {asks ? <ReasonField value={reason} onChange={setReason} /> : null}
@@ -379,6 +387,7 @@ export function useStageCommands({
   // Of a new Stage without `stageId`; that stays while the drawer closes
   const [form, setForm] = useState<{ stageId?: string; open: boolean }>({ open: false });
   const [advancing, setAdvancing] = useState<string | null>(null);
+  const [composing, setComposing] = useState(false);
   const reason = useRef('');
   const place = useRef<HTMLElement>(null);
   // Of the button that goes away with what it did: the Stage on screen
@@ -471,6 +480,9 @@ export function useStageCommands({
           >
             Aşamayı düzenle…
           </MenuItem>,
+          <MenuItem key="stage-composite" icon={Sigma} onClick={() => setComposing(true)}>
+            Birleşik sonuç…
+          </MenuItem>,
         ]
       : []),
     // core refuses the first one, and one with an advancement to it or from it
@@ -487,6 +499,7 @@ export function useStageCommands({
       : []),
   ];
 
+  const composite = compositeText(competition.composite, all);
   const bar = several ? (
     <section ref={place} aria-label="Aşamalar" className="space-y-2">
       <div className="-mx-1 overflow-x-auto px-1 [&_button]:whitespace-nowrap">
@@ -512,7 +525,9 @@ export function useStageCommands({
           {!known ? null : at > 0 && !into ? (
             <p>Henüz kimse geçmedi. Geçiş {stageIn(all, all[at - 1], 'in')} yapılır.</p>
           ) : !next ? (
-            <p>Son aşama: sonuç bu sıralamadan çıkar.</p>
+            composite ? null : (
+              <p>Son aşama: sonuç bu sıralamadan çıkar.</p>
+            )
           ) : made ? (
             <p>
               {made.entrantIds.length} {words.one} {stageIn(all, next, 'to')} geçti ·{' '}
@@ -521,6 +536,7 @@ export function useStageCommands({
           ) : (
             <p>{stageIn(all, next, 'to')} geçiş yapılmadı.</p>
           )}
+          {composite ? <p className="break-words">{composite}</p> : null}
         </div>
         {!editable || !known || !next ? null : made ? (
           advancedFrom(list, next.id) ? null : (
@@ -575,6 +591,20 @@ export function useStageCommands({
           onRefused={onChanged}
         />
       )}
+      {several ? (
+        <CompositeDrawer
+          key={`birlesik-${competition.id}`}
+          competition={competition}
+          open={composing}
+          onClose={() => setComposing(false)}
+          onSaved={(saved) => {
+            onSaved(saved);
+            // The Awards go by the result
+            void onChanged();
+          }}
+          onRefused={onChanged}
+        />
+      ) : null}
       {next ? (
         <AdvanceDrawer
           key={`gecis-${stage.id}`}

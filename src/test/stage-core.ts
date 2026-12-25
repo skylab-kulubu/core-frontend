@@ -1,4 +1,4 @@
-import type { AdvanceInput, Advancement } from '@/lib/api/competition-stages';
+import type { AdvanceInput, Advancement, CompositeInput } from '@/lib/api/competition-stages';
 import type {
   Competition,
   CompetitionEntry,
@@ -25,8 +25,8 @@ const MINUTE = 60_000;
  * same request again the same Stage.
  *
  * Not in it: who may do it but for `own`, the Entrant the writer is in; the lengths and forms of
- * what is sent; penalties, questions, and how several Stages add up; freezing, publishing and the
- * Event: the table outside is live, or nobody's.
+ * what is sent; penalties, questions, and what a composite result comes to; freezing, publishing
+ * and the Event: the table outside is live, or nobody's.
  */
 export function stageCore(
   start: Competition,
@@ -222,6 +222,28 @@ export function stageCore(
       if (competition.status !== 'draft' && competition.status !== 'open') reasoned(reason);
       return save(competition.stages.filter((stage) => stage.id !== stageId));
     },
+    /** The rule alone: what it makes of the scores is not in it. */
+    compose: ({ weights = [], reason, ...rule }: CompositeInput) => {
+      writable();
+      const { stages } = competition;
+      const invalid = (why: string) => refuse(400, 'competition_invalid', why);
+      if (weights.some(({ stageId }) => !stages.some((stage) => stage.id === stageId)))
+        refuse(400, 'unknown_stage');
+      if (stages.length < 2) invalid('composite_needs_stages');
+      const weightOf = (id: string) => weights.find((one) => one.stageId === id)?.weight;
+      if (rule.kind === 'weighted_sum') {
+        const kinds = stages.map(({ strategy, config }) => `${strategy} ${config?.preset}`);
+        if (rule.normalization === 'none' && new Set(kinds).size > 1)
+          invalid('normalization_required');
+        const sum = weights.reduce((total, { weight }) => total + weight, 0);
+        if (stages.some(({ id }) => weightOf(id) === undefined) || Math.abs(sum - 100) > 1e-6)
+          invalid('stage_weights_invalid');
+      }
+      if (['running', 'closed'].includes(competition.status) || entries.some((e) => !e.revokedAt))
+        reasoned(reason);
+      competition = { ...competition, composite: rule };
+      return save(stages.map((stage) => ({ ...stage, weight: weightOf(stage.id) })));
+    },
     advancements: () => past.map(answer).reverse(),
     advance: (stageId: string, body: AdvanceInput) => {
       reasoned(body.reason);
@@ -282,6 +304,7 @@ export function stageAnswer(
       ]),
     ),
     'POST scores': [201, () => core.score(body)],
+    'PUT composite': [200, () => core.compose(body)],
     'POST stages': [201, () => core.add(body)],
     'PATCH stages/:id': [200, () => core.updateStage(id, body)],
     'POST stages/:id/archive': [200, () => core.archive(id, body.reason)],

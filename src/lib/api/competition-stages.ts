@@ -1,5 +1,5 @@
 import type { Stage } from './competition-questions';
-import type { Competition, LeaderboardRow } from './competitions';
+import type { Competition, Composite, LeaderboardRow } from './competitions';
 import { ProblemError, coreFetch } from './core';
 
 /**
@@ -30,6 +30,12 @@ export type Advancement = {
 export type AdvanceInput = Pick<Advancement, 'rule' | 'n' | 'threshold' | 'reason'> & {
   /** Whom the organizer picked or saw meet the rule. Others by then: 409 `advance_changed`. */
   entrantIds: string[];
+};
+
+/** The whole rule each time; the weights in percent, one for each Stage, 100 together. */
+export type CompositeInput = Composite & {
+  weights?: Array<{ stageId: string; weight: number }>;
+  reason?: string;
 };
 
 /** The most Stages a Competition has at one time. */
@@ -66,6 +72,12 @@ export const stagesApi = {
       `${advancements(id)}/${encodeURIComponent(advancementId)}/revoke`,
       post({ reason }),
     ),
+  /** 400 `reason_required` once somebody may have seen a result that changes with it. */
+  setComposite: (id: string, body: CompositeInput) =>
+    coreFetch<Competition>(`/v1/competitions/${encodeURIComponent(id)}/composite`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
 };
 
 /** The advancement from the Stage that counts now. */

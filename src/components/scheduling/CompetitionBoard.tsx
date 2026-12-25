@@ -136,6 +136,7 @@ import {
 import { useCompetitionSeries, type SeriesEvent } from '@/components/scheduling/CompetitionSeries';
 import { MoreRows } from '@/components/scheduling/CompetitionImportDrawer';
 import { useCompetitionImports } from '@/components/scheduling/CompetitionImports';
+import { compositeRows, isComposite } from '@/components/scheduling/CompetitionComposite';
 import {
   STAGE_PARAM,
   useStageCommands,
@@ -1259,12 +1260,18 @@ export function CompetitionBoard({
 
   // Everybody comes in by the first Stage; into a later one they advance
   const takesNew = manages && current !== null && takesEntrants(current.status) && stages.first;
-  // The result ranks who is in the last Stage: another one's ranking says nothing of its Awards
-  const lastId = stages.last ? undefined : stages.all.at(-1)?.id;
-  const loadLast = useCallback(
-    () => competitionsApi.leaderboard(openId ?? '', lastId),
-    [openId, lastId],
-  );
+  // The result ranks who is in the last Stage, by all of them where it is composite: another
+  // ranking says nothing of its Awards
+  const composite = stages.several && current !== null && isComposite(current);
+  const lastId = stages.last && !composite ? undefined : stages.all.at(-1)?.id;
+  const loadLast = useCallback(async () => {
+    const id = openId ?? '';
+    const [last, preview] = await Promise.all([
+      competitionsApi.leaderboard(id, lastId),
+      composite ? competitionsApi.previewResult(id) : null,
+    ]);
+    return preview ? { ...last, rows: compositeRows(last.rows, preview) } : last;
+  }, [openId, lastId, composite]);
   const lastBoard = useReadOf<Leaderboard>(
     lastId && placeOf(openId, lastId),
     loadLast,
