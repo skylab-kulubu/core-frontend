@@ -10,11 +10,15 @@ import { LoadError } from '@/components/chrome/LoadError';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { Select } from '@/components/chrome/Select';
 import { TextArea } from '@/components/chrome/TextArea';
+import { Address, ErrorLine, useCopy } from '@/components/news/CopyAddress';
 import { imageUrl } from '@/components/news/NewsMediaFields';
+import { OpenShortLink } from '@/components/news/NewsShortLink';
+import { useNewsShortLink } from '@/components/news/use-news-short-link';
 import { AliasHint } from '@/components/urls/AliasHint';
 import { saveBlob } from '@/lib/api/exports';
 import { mediaApi, type Media } from '@/lib/api/media';
 import { newsApi, type NewsPreview } from '@/lib/api/news';
+import { channelAddress } from '@/lib/api/news-short-link';
 import { publicShortUrl, urlsApi, type ShortUrl } from '@/lib/api/urls';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { publicMediaUrl } from '@/lib/event-media';
@@ -61,38 +65,6 @@ async function readNews(
   );
   const pictures = read.filter((picture) => picture !== null);
   return { news, pictures, unread: read.length - pictures.length };
-}
-
-function ErrorLine({ children }: { children: string | null }) {
-  return children ? (
-    <p role="alert" className={`text-destructive ${TEXT_SECONDARY}`}>
-      {children}
-    </p>
-  ) : null;
-}
-
-/** Copies a text; when the browser refuses, the field holding it is selected instead. */
-function useCopy() {
-  const notify = useNotify();
-  const [error, setError] = useState<string | null>(null);
-  const copy = async (
-    text: string,
-    field: HTMLInputElement | HTMLTextAreaElement | null,
-    done: string,
-  ): Promise<boolean> => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setError(null);
-      notify.success(done);
-      return true;
-    } catch {
-      field?.focus();
-      field?.select();
-      setError('Kopyalanamadı; seçili metni kendin kopyala.');
-      return false;
-    }
-  };
-  return { copy, error };
 }
 
 function Pictures({
@@ -281,38 +253,55 @@ function Caption({
   );
 }
 
-/** An address to copy, whole in a field so it can also be selected by hand. */
-function Address({ label, value, focus }: { label: string; value: string; focus?: boolean }) {
-  const box = useRef<HTMLDivElement>(null);
-  const { copy, error } = useCopy();
-  const input = () => box.current?.querySelector('input') ?? null;
-  // The form it replaced had the focus
-  useEffect(() => {
-    if (focus) box.current?.querySelector('input')?.focus();
-  }, [focus]);
+const NoPage = () => (
+  <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>Bu kaydın web sayfası yok.</p>
+);
+
+const Searching = () => (
+  <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>Kısa link aranıyor…</p>
+);
+
+/** The page's own tagged address, for who may not make a Short link. */
+function PageAddress({ target }: { target: string }) {
   return (
-    <div ref={box} className="space-y-1.5">
-      <label className="block space-y-1">
-        <FieldLabel>{label}</FieldLabel>
-        <Field readOnly value={value} onFocus={(event) => event.currentTarget.select()} />
-      </label>
-      <Button
-        type="button"
-        variant="outline"
-        className={BUTTON_TEXT}
-        onClick={() => void copy(value, input(), 'Link kopyalandı')}
-      >
-        <Copy aria-hidden />
-        Linki kopyala
-      </Button>
-      <ErrorLine>{error}</ErrorLine>
+    <div className="space-y-2">
+      <Address label="Sayfa adresi" value={target} />
+      <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
+        Kısa link oluşturma yetkin yok.
+      </p>
     </div>
   );
 }
 
+/** The News's shared Short link with Instagram's code after it. */
+function NewsLink({ newsId, target, slug }: { newsId: string; target: string; slug: string }) {
+  const mayCreate = useAppCan(false)('url.create');
+  const shared = useNewsShortLink(newsId);
+  switch (shared.status) {
+    case 'reading':
+      return <Searching />;
+    case 'older':
+      return <InstagramLink target={target} slug={slug} />;
+    case 'nowhere':
+      return <NoPage />;
+    case 'failed':
+      return <LoadError title="Kısa link okunamadı" onRetry={shared.retry} />;
+    case 'none':
+      return mayCreate ? <OpenShortLink open={shared.open} /> : <PageAddress target={target} />;
+    case 'ready':
+      return (
+        <Address
+          label="Kısa link"
+          value={channelAddress(shared.link, 'instagram')}
+          focus={shared.made}
+        />
+      );
+  }
+}
+
 /**
- * The News's Short link for Instagram. One made before is shown again, never a second one; who
- * may not make one gets the page's own tagged address.
+ * With an older core, which keeps no shared link: the person's own Short link for Instagram. One
+ * made before is shown again, never a second one.
  */
 function InstagramLink({ target, slug }: { target: string; slug: string }) {
   const can = useAppCan(false);
@@ -379,19 +368,8 @@ function InstagramLink({ target, slug }: { target: string; slug: string }) {
   }
 
   if (link) return <Address label="Kısa link" value={publicShortUrl(link.alias)} focus={made} />;
-  if (state === 'reading') {
-    return <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>Kısa link aranıyor…</p>;
-  }
-  if (!mayCreate) {
-    return (
-      <div className="space-y-2">
-        <Address label="Sayfa adresi" value={target} />
-        <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
-          Kısa link oluşturma yetkin yok.
-        </p>
-      </div>
-    );
-  }
+  if (state === 'reading') return <Searching />;
+  if (!mayCreate) return <PageAddress target={target} />;
   if (state === 'failed') return <LoadError title="Kısa linkler okunamadı" onRetry={read} />;
   return (
     <form
@@ -474,14 +452,13 @@ function Contents({
       <Section title="Link" level={3}>
         <div className="pt-3">
           {news.canonicalUrl ? (
-            <InstagramLink
+            <NewsLink
+              newsId={newsId}
               target={instagramTarget(news.canonicalUrl, news.slug)}
               slug={news.slug}
             />
           ) : (
-            <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
-              Bu kaydın web sayfası yok.
-            </p>
+            <NoPage />
           )}
         </div>
       </Section>

@@ -6,9 +6,11 @@ import { ProblemError } from '@/lib/api/core';
 import { saveBlob } from '@/lib/api/exports';
 import { mediaApi } from '@/lib/api/media';
 import { newsApi } from '@/lib/api/news';
+import { newsShortLinkApi } from '@/lib/api/news-short-link';
 import { urlsApi, type ShortUrl } from '@/lib/api/urls';
 import type { CapabilitiesState } from '@/lib/capabilities-context';
 import { instagramJpeg } from '@/lib/instagram-image';
+import { SHARED_LINK } from '@/test/news-short-link';
 
 let can: Record<string, boolean>;
 jest.mock('@/lib/capabilities-context', () => ({
@@ -21,11 +23,16 @@ jest.mock('@/lib/api/urls', () => ({
   ...jest.requireActual('@/lib/api/urls'),
   urlsApi: { listMine: jest.fn(), listAll: jest.fn(), create: jest.fn(), availability: jest.fn() },
 }));
+jest.mock('@/lib/api/news-short-link', () => ({
+  ...jest.requireActual('@/lib/api/news-short-link'),
+  newsShortLinkApi: { get: jest.fn(), open: jest.fn() },
+}));
 jest.mock('@/lib/instagram-image', () => ({ instagramJpeg: jest.fn() }));
 jest.mock('@/lib/api/exports', () => ({ saveBlob: jest.fn() }));
 
 const preview = jest.mocked(newsApi.preview);
 const urls = jest.mocked(urlsApi);
+const shared = jest.mocked(newsShortLinkApi);
 const jpeg = jest.mocked(instagramJpeg);
 
 const TARGET =
@@ -67,6 +74,8 @@ beforeEach(() => {
       sizes: { page: { url: `images/${id}/page.jpg` } },
     } as never),
   );
+  // An older core has no such route
+  shared.get.mockRejectedValue(new ProblemError(404, 'Not Found'));
   urls.listMine.mockResolvedValue([]);
   urls.availability.mockImplementation((alias) => Promise.resolve({ alias, available: true }));
   urls.create.mockResolvedValue(link);
@@ -108,7 +117,73 @@ it('copies the text, and selects it when the browser refuses', async () => {
   refuse.mockRestore();
 });
 
-describe('the Short link', () => {
+describe('the shared Short link', () => {
+  const none = new ProblemError(404, 'Not Found', { code: 'news_no_short_link' });
+  const make = () => screen.findByRole('button', { name: 'Kısa link oluştur' });
+  // The person's own links are not looked through, and none is made among them
+  afterEach(() => {
+    expect(urls.listMine).not.toHaveBeenCalled();
+    expect(urls.create).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('is there whoever opened it (may create: %s)', async (may) => {
+    can = { 'url.create': may };
+    shared.get.mockResolvedValue(SHARED_LINK);
+    open();
+    expect(await screen.findByLabelText('Kısa link')).toHaveValue('https://skyl.app/bahar-2/ig');
+    expect(screen.queryByRole('button', { name: 'Kısa link oluştur' })).not.toBeInTheDocument();
+    expect(shared.get).toHaveBeenCalledWith('n1');
+    expect(shared.open).not.toHaveBeenCalled();
+  });
+
+  it('is opened by the button alone, under the name core gives it', async () => {
+    shared.get.mockRejectedValue(none);
+    shared.open.mockResolvedValue(SHARED_LINK);
+    const user = open();
+    const button = await make();
+    expect(screen.queryByLabelText('Kısa ad')).not.toBeInTheDocument();
+    expect(shared.open).not.toHaveBeenCalled();
+    await user.click(button);
+    const address = await screen.findByLabelText('Kısa link');
+    expect(address).toHaveValue('https://skyl.app/bahar-2/ig');
+    expect(address).toHaveFocus();
+    expect(shared.open.mock.calls).toEqual([['n1']]);
+  });
+
+  it.each([
+    [403, 'news_short_link_not_allowed', 'Kısa link oluşturma yetkin yok.'],
+    [409, 'news_not_published', 'Kayıt yayında değil.'],
+    [409, 'news_no_page', 'Bu kaydın web sayfası yok.'],
+  ])('says why it was not opened (%s %s)', async (status, code, text) => {
+    shared.get.mockRejectedValue(none);
+    shared.open.mockRejectedValueOnce(new ProblemError(status, 'x', { code }));
+    shared.open.mockResolvedValue(SHARED_LINK);
+    const user = open();
+    await user.click(await make());
+    expect(await screen.findByText(text)).toHaveAttribute('role', 'alert');
+    await user.click(await make());
+    expect(await screen.findByLabelText('Kısa link')).toBeInTheDocument();
+  });
+
+  it("is the page's own address for who may not open the first one", async () => {
+    can = {};
+    shared.get.mockRejectedValue(none);
+    open();
+    expect(await screen.findByLabelText('Sayfa adresi')).toHaveValue(TARGET);
+    expect(screen.queryByRole('button', { name: 'Kısa link oluştur' })).not.toBeInTheDocument();
+  });
+
+  it('is read again after a failure, not opened', async () => {
+    shared.get.mockRejectedValueOnce(new ProblemError(503, 'x')).mockResolvedValue(SHARED_LINK);
+    const user = open();
+    expect(await screen.findByText('Kısa link okunamadı')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    expect(await screen.findByLabelText('Kısa link')).toBeInTheDocument();
+    expect(shared.open).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Short link with an older core', () => {
   const make = () => screen.findByRole('button', { name: 'Kısa link oluştur' });
 
   it("goes to the page with the UTM tags, named after the News's slug", async () => {
