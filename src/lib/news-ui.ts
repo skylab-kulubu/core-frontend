@@ -39,12 +39,15 @@ export const NEWS_QUEUE_HREF = '/news/queue';
 export const NEWS_SITE_HREF = '/news/site';
 /** The publication's health: what fails to reach the sites, the consistency check. */
 export const NEWS_HEALTH_HREF = '/news/health';
+/** What came of a year's News, by month and by Team. */
+export const NEWS_YEAR_HREF = '/news/results';
 
 export type NewsTabHref =
   | NewsKindHref
   | typeof NEWS_QUEUE_HREF
   | typeof NEWS_SITE_HREF
-  | typeof NEWS_HEALTH_HREF;
+  | typeof NEWS_HEALTH_HREF
+  | typeof NEWS_YEAR_HREF;
 
 /** Who sees "Onay bekleyenler": a Leader (their Teams' review), YK and ADMIN, and DK reading. */
 export function showsQueue(news: NewsCapabilities | null | undefined): boolean {
@@ -82,9 +85,19 @@ export function showsHealth(news: NewsCapabilities | null | undefined): boolean 
   return news.canManage || news.canReadAll;
 }
 
-/** The area's tabs for this person: the two kinds, then the queue and the health they may see. */
+/** Whom core answers a year's results: who reads every News, and a Leader for their Teams. */
+export function readsYear(news: NewsCapabilities | null | undefined): boolean {
+  if (!news || news.mode !== 'on') return false;
+  return news.canReadAll || news.canApprove || (news.reviewTeams?.length ?? 0) > 0;
+}
+
+/**
+ * The area's tabs for this person: the two kinds, then the queue and the health they may see.
+ * `year`: core has a year's results for them.
+ */
 export function newsTabsFor(
   news: NewsCapabilities | null | undefined,
+  year = false,
 ): Array<{ href: NewsTabHref; label: string }> {
   const tabs: Array<{ href: NewsTabHref; label: string }> = NEWS_TABS.map(({ href, label }) => ({
     href,
@@ -93,6 +106,7 @@ export function newsTabsFor(
   if (showsQueue(news)) tabs.push({ href: NEWS_QUEUE_HREF, label: 'Onay bekleyenler' });
   if (showsSites(news)) tabs.push({ href: NEWS_SITE_HREF, label: sitesLabel(news) });
   if (showsHealth(news)) tabs.push({ href: NEWS_HEALTH_HREF, label: 'Yayın durumu' });
+  if (year) tabs.push({ href: NEWS_YEAR_HREF, label: 'Sonuçlar' });
   return tabs;
 }
 

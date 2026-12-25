@@ -184,6 +184,8 @@ jobs:
         run: pnpm exec playwright test tests/e2e/news-sites.spec.ts --project=chromium --workers=1
       - name: Playwright, Haberin sonuçları
         run: pnpm exec playwright test tests/e2e/news-measures.spec.ts --project=chromium --workers=1
+      - name: Playwright, Haberlerin yıl sonuçları
+        run: pnpm exec playwright test tests/e2e/news-year.spec.ts --project=chromium --workers=1
       - name: Specs
         # A pull request that changes only the lists' own pages and parts needs their spec alone
         id: specs
