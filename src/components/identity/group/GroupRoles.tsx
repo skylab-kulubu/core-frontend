@@ -11,6 +11,7 @@ import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { useGroupWorkspace } from '@/components/identity/group/GroupWorkspace';
 import { identityApi, type ClientRole } from '@/lib/api/identity';
+import { groupCalled } from '@/lib/group-page';
 import { appName, appRoleName, roleMatches, roleName } from '@/lib/role-labels';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { roleKey } from '@/lib/picker';
@@ -125,7 +126,7 @@ export function GroupRoles() {
                 label="Kaldır"
                 onClick={() =>
                   confirm({
-                    title: `${appRoleName(r.clientId, r.role)} rolü ${group.name} grubundan kaldırılsın mı?`,
+                    title: `${appRoleName(r.clientId, r.role)} rolü ${groupCalled(group)} grubundan kaldırılsın mı?`,
                     description: 'Grubun bütün üyeleri bu rolü kaybeder.',
                     actionLabel: 'Rolü kaldır',
                     onConfirm: async () => {

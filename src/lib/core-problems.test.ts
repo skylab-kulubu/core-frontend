@@ -453,7 +453,7 @@ describe('coreProblemMessage for any core refusal', () => {
       400,
       'Bilet görseli geçersiz: görseli yeniden seç, seçili alan görselin içinde kalsın.',
     ],
-    ['raffle_directory_unavailable', 503, 'Üye listesi okunamadı; biraz sonra tekrar dene.'],
+    ['raffle_directory_unavailable', 503, 'Kişi listesi okunamadı; biraz sonra tekrar dene.'],
     ['event_status_invalid', 400, 'Yeni etkinlik yalnız taslak ya da yayında oluşturulur.'],
     ['feedback_mode_invalid', 400, 'Geri bildirim seçimi geçersiz; listeden yeniden seç.'],
     ['entry_mode_invalid', 400, 'Kapı düzeni geçersiz; listeden yeniden seç.'],

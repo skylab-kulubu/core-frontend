@@ -32,6 +32,7 @@ import { appName, appRoleName } from '@/lib/role-labels';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
+import { PersonMembership } from './_parts/PersonMembership';
 
 export default function UserDetailPage() {
   const params = useParams<{ id: string }>();
@@ -53,6 +54,7 @@ export default function UserDetailPage() {
   const canReadTickets = useAnyTeamCan()('ticket.read');
   // Only on core's word: no group stands in for its audit role
   const canReadAudit = useAppCan(false)('audit.read');
+  const canReadMembership = useAppCan(false)('membership.read');
   const [cardVersion, setCardVersion] = useState(0);
   const [card, setCard] = useState<UserCard | null>(null);
   const [account, setAccount] = useState<UserAccount | null>(null);
@@ -274,6 +276,11 @@ export default function UserDetailPage() {
           )
         }
         tickets={canReadTickets ? <PersonTickets userId={cardId} email={card.email} /> : undefined}
+        membership={
+          canReadMembership ? (
+            <PersonMembership key={cardId} person={{ id: cardId, name, email: card.email }} />
+          ) : undefined
+        }
         accessHistory={
           canReadAudit ? <PersonAccessHistory userId={cardId} version={cardVersion} /> : undefined
         }

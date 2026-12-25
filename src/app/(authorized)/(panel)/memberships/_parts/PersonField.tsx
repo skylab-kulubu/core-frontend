@@ -30,6 +30,7 @@ export function PersonField({
   picked,
   onPick,
   onNoAccount,
+  fixed,
   disabled,
 }: {
   inputId: string;
@@ -38,6 +39,8 @@ export function PersonField({
   picked: PickedPerson | null;
   onPick: (person: PickedPerson | null) => void;
   onNoAccount: () => void;
+  /** The person was chosen before the drawer opened. */
+  fixed?: boolean;
   disabled: boolean;
 }) {
   const { people, loading, failed, ready } = usePickerSearch(
@@ -57,15 +60,17 @@ export function PersonField({
               <p className={`text-muted-foreground truncate ${TEXT_SECONDARY}`}>{picked.email}</p>
             ) : null}
           </div>
-          <Button
-            className={BUTTON_TEXT}
-            size="sm"
-            aria-label="Kişiyi değiştir"
-            disabled={disabled}
-            onClick={() => onPick(null)}
-          >
-            Değiştir
-          </Button>
+          {fixed ? null : (
+            <Button
+              className={BUTTON_TEXT}
+              size="sm"
+              aria-label="Kişiyi değiştir"
+              disabled={disabled}
+              onClick={() => onPick(null)}
+            >
+              Değiştir
+            </Button>
+          )}
         </div>
       </div>
     );

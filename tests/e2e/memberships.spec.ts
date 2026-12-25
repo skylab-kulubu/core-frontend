@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type http from 'node:http';
-import { ADMIN, MEMBERSHIP_YEARS, PERSON, READS } from './support/list-records';
+import { ADMIN, MEMBERSHIP_YEARS, OWN_UNPAID, PERSON, READS, TEAM } from './support/list-records';
 import { close, listen, prefer, settle, signIn, standInCore } from './support/stand-in';
 
 /**
@@ -168,5 +168,70 @@ test.describe('Üyelik (telefon, klavye, axe)', () => {
     await expect(question).toBeHidden();
     await expect(menu).toBeFocused();
     expect(writes.filter((path) => /membership/.test(path))).toEqual([]);
+  });
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`şerit, ekip listesi ve kişi kartı (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
+      page,
+    }) => {
+      await prefer(page, theme);
+      let own: unknown = OWN_UNPAID;
+      await page.route(
+        (url) => url.pathname.endsWith('/v1/users/me/membership'),
+        (route) => route.fulfill({ json: own }),
+      );
+      const strip = page.getByText('2026–2027 yılı üyesi değilsin. Yıllık ücret 20 TL.');
+      await page.goto(`/groups/${TEAM}/members`);
+      await expect(strip).toBeVisible();
+      await expect(page.getByText('Üye değil', { exact: true })).toBeVisible();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      expect(await problems(page)).toEqual([]);
+      // Over the page's heading, not on it
+      const box = (await strip.boundingBox())!;
+      const heading = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(heading.y);
+
+      await page.getByRole('button', { name: 'Nasıl ödenir' }).focus();
+      await page.keyboard.press('Enter');
+      const note = page.getByRole('dialog', { name: 'Nasıl ödenir' });
+      await expect(note).toContainText('IBAN');
+      expect(await problems(page, '[role=dialog]')).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: 'Nasıl ödenir' })).toBeFocused();
+
+      await page.getByRole('button', { name: /^Üye olmayanlar/ }).click();
+      await expect(page.getByText('Üye değil', { exact: true })).toHaveCount(1);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+      own = { ...OWN_UNPAID, status: 'member', reminder: false };
+      await page.goto(`/users/${PERSON}`);
+      await expect(page.getByRole('heading', { name: 'Üyelik' })).toBeVisible();
+      await expect(page.getByText('Üye değil', { exact: true })).toBeVisible();
+      await expect(page.getByText('İptal edildi')).toBeVisible();
+      await expect(strip).toBeHidden();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      expect(await problems(page)).toEqual([]);
+      await page.getByRole('button', { name: 'Üye kaydet' }).focus();
+      await page.keyboard.press('Enter');
+      const drawer = page.getByRole('dialog', { name: 'Üye kaydet' });
+      await expect(drawer.getByText(NAME)).toBeVisible();
+      expect(await problems(page, '[role=dialog]')).toEqual([]);
+    });
+  }
+
+  test('şerit varken ekranı dolduran liste taşmaz (geniş ekran)', async ({ page }) => {
+    await prefer(page, 'light');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.route(
+      (url) => url.pathname.endsWith('/v1/users/me/membership'),
+      (route) => route.fulfill({ json: OWN_UNPAID }),
+    );
+    await page.goto(`/groups/${TEAM}/members`);
+    await expect(page.getByText(/yılı üyesi değilsin/)).toBeVisible();
+    await settle(page);
+    const over = await page
+      .getByRole('main')
+      .evaluate((main) => main.scrollHeight - main.clientHeight);
+    expect(over).toBeLessThanOrEqual(0);
   });
 });

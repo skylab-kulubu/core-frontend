@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { GroupMembers } from '@/components/identity/group/GroupMembers';
 import { ProblemError } from '@/lib/api/core';
-import { identityApi } from '@/lib/api/identity';
+import { identityApi, type Person } from '@/lib/api/identity';
 import { teamInvitationsApi, type TeamInvitation } from '@/lib/api/team-invitations';
 
 let search = '';
@@ -11,7 +11,7 @@ const mockWorkspace = {
   id: 'g1',
   base: '/my-teams',
   group: { id: 'g1', name: 'WEBLAB', path: '/UYELER/ARGE/WEBLAB' },
-  members: [],
+  members: [] as Person[],
   leaders: [],
   terms: [],
   isTeam: true,
@@ -65,6 +65,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   search = '';
   mockWorkspace.memberWrite = true;
+  mockWorkspace.members = [];
   list.mockResolvedValue([]);
   candidates.mockResolvedValue([]);
 });
@@ -318,5 +319,39 @@ describe('Davetler', () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tekrar dene' }));
     expect(await screen.findByText('a***@example.com')).toBeInTheDocument();
+  });
+});
+
+describe('Üye olmayanlar', () => {
+  const people = (paid: Record<string, boolean | undefined>): Person[] =>
+    Object.entries(paid).map(([name, yearMember]) => ({
+      id: name,
+      firstName: name,
+      lastName: 'Er',
+      email: `${name}@example.com`,
+      ...(yearMember === undefined ? {} : { yearMember }),
+    }));
+  beforeEach(() => {
+    search = 'view=unpaid';
+  });
+
+  it('lists who has not paid this year alone', async () => {
+    mockWorkspace.members = people({ Ada: true, Cem: false });
+    render(<GroupMembers />);
+    expect(await screen.findByText('Cem Er')).toBeInTheDocument();
+    expect(screen.queryByText('Ada Er')).toBeNull();
+  });
+
+  it('says so when everybody has paid', async () => {
+    mockWorkspace.members = people({ Ada: true, Cem: true });
+    render(<GroupMembers />);
+    expect(await screen.findByText('Üye olmayan yok')).toBeInTheDocument();
+  });
+
+  it('is the whole list again when core does not tell who paid', async () => {
+    mockWorkspace.members = people({ Ada: undefined, Cem: undefined });
+    render(<GroupMembers />);
+    expect(await screen.findByText('Ada Er')).toBeInTheDocument();
+    expect(screen.queryByText(/Üye olmayan/)).toBeNull();
   });
 });
