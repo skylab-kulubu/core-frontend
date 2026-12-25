@@ -49,6 +49,8 @@ function refusalText({ code, current }: ScoreRefusal, row: LeaderboardRow): stri
         : 'Puanı bu arada değişti.';
     case 'unknown_entrant':
       return 'Artık yarışmada değil.';
+    case 'entrant_not_in_stage':
+      return 'Artık bu aşamada değil.';
     default:
       return 'Puan yazılamadı.';
   }
@@ -71,6 +73,7 @@ function refusedOf(err: unknown, sent: LeaderboardRow[]) {
  */
 export function BulkScoresDrawer({
   competition,
+  stageId,
   rows,
   words,
   open,
@@ -81,6 +84,8 @@ export function BulkScoresDrawer({
   focusAfter,
 }: {
   competition: Competition;
+  /** The Stage they are written in, where there are several. */
+  stageId?: string;
   rows: LeaderboardRow[];
   /** What its entrants are called. */
   words: EntrantWords;
@@ -165,7 +170,7 @@ export function BulkScoresDrawer({
     setSaving(true);
     setError(null);
     try {
-      await competitionsApi.scoreMany(competition.id, items, key);
+      await competitionsApi.scoreMany(competition.id, items, key, ...(stageId ? [stageId] : []));
       notify.success(`${chosen.length} ${words.to} ${formatPoints(amount)} puan yazıldı`);
       onWritten();
       if (here()) {

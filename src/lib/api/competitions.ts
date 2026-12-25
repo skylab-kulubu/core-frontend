@@ -21,9 +21,14 @@ export type Competition = {
   teamMax?: number | null;
   status: CompetitionStatus;
   cancelReason?: string;
+  /** One, or several that follow each other (`competition-stages.ts`). */
   stages: Array<{
     id: string;
     position: number;
+    /** Absent until it is given one: only the first may go without. */
+    name?: string;
+    /** Its dates go outside the Event's: said, not refused. Only where there are several. */
+    outsideEvent?: boolean;
     /** `manual` takes scores typed in, `problems` verdicts on its questions. */
     strategy: string;
     /** The strategy's settings (`GET /v1/competition-strategies`). */
@@ -95,6 +100,8 @@ export type EntrantMove = 'withdraw' | 'disqualify' | 'reinstate';
 /** A ledger row: a score as written, or a verdict on a question; revoked rows kept. */
 export type CompetitionEntry = {
   id: string;
+  /** Absent from an older core. */
+  stageId?: string;
   entrantId: string;
   /** Null on a verdict. */
   points: number | null;
@@ -181,6 +188,8 @@ export type AdjustmentKind = 'penalty' | 'bonus' | 'tiebreak';
 /** An organizer's correction of a result with its reason: a ledger row, revoked but never edited. */
 export type Adjustment = {
   id: string;
+  /** Absent from an older core. */
+  stageId?: string;
   entrantId: string;
   kind: AdjustmentKind;
   /** Above zero, what a penalty takes off or a bonus adds; absent on a tiebreak. */
@@ -200,6 +209,8 @@ export type Adjustment = {
 
 export type AdjustmentInput = {
   entrantId: string;
+  /** The first Stage's without it, as of every write below. */
+  stageId?: string;
   kind: AdjustmentKind;
   points?: number;
   reason: string;
@@ -252,6 +263,8 @@ export type TableView = {
   audience: 'nobody' | 'participants' | 'everyone';
   /** The last moment it shows, once it stands still. */
   asOf?: string | null;
+  /** The Stage it is of, where there are several and until the result is published. */
+  stageId?: string;
 };
 
 export type Leaderboard = {
@@ -310,10 +323,11 @@ export type ResultPreview = {
   nothingToPublish: boolean;
   rows: ResultRow[];
   /**
+   * `last_stage_empty` (nobody has gone on to the last Stage: refused, nothing to publish),
    * `unscored_entrants` (left out), `shared_ranks`, the teams outside the limits
    * (`team_too_small`, `team_too_large`), and of the Awards `ranks_without_award`,
    * `awards_without_entrant` (its `awardIds`), `recipients_not_in_result` and
-   * `organizer_awards`; none stops a publication.
+   * `organizer_awards`; none of those stops a publication.
    */
   warnings: Array<{ code: string; entrantIds: string[]; awardIds?: string[] }>;
 };
@@ -474,7 +488,13 @@ export const competitionsApi = {
    */
   score: (
     id: string,
-    body: { entrantId: string; points: number; replacesId?: string; reason?: string },
+    body: {
+      entrantId: string;
+      stageId?: string;
+      points: number;
+      replacesId?: string;
+      reason?: string;
+    },
   ) =>
     coreFetch<CompetitionEntry>(`${competition(id)}/scores`, {
       method: 'POST',
@@ -484,11 +504,16 @@ export const competitionsApi = {
    * First scores of up to `SCORES_MAX` Entrants, all or none: one refused item refuses them all
    * and the problem's `errors` lists every one (`ScoreRefusal`). The same `key` writes once.
    */
-  scoreMany: (id: string, items: Array<{ entrantId: string; points: number }>, key: string) =>
+  scoreMany: (
+    id: string,
+    items: Array<{ entrantId: string; points: number }>,
+    key: string,
+    stageId?: string,
+  ) =>
     coreFetch<CompetitionEntry[]>(`${competition(id)}/scores/bulk`, {
       method: 'POST',
       headers: { 'Idempotency-Key': key },
-      body: JSON.stringify({ items }),
+      body: JSON.stringify({ stageId, items }),
     }),
   /** Takes a live score back with its reason, nothing written instead; already revoked: 409. */
   revoke: (id: string, entryId: string, reason: string) =>
@@ -561,7 +586,11 @@ export const competitionsApi = {
     }),
   /** Who changed the competition, latest first; 404 from a core without it. */
   history: (id: string) => coreFetch<CompetitionEvent[]>(`${competition(id)}/history`),
-  leaderboard: (id: string) => coreFetch<Leaderboard>(`${competition(id)}/leaderboard`),
+  /** The first Stage's without `stageId`. */
+  leaderboard: (id: string, stageId?: string) =>
+    coreFetch<Leaderboard>(
+      `${competition(id)}/leaderboard${stageId ? `?stageId=${encodeURIComponent(stageId)}` : ''}`,
+    ),
   /** Never from the read cache: what is published is what was seen here. */
   previewResult: (id: string) =>
     coreFetch<ResultPreview>(`${competition(id)}/results/preview`, { cache: 'no-store' }),

@@ -9,7 +9,7 @@ import { ReadFailure, useReadOf } from '@/components/scheduling/CompetitionAdjus
 import { ImportReason, ResultImportDrawer } from '@/components/scheduling/CompetitionImportDrawer';
 import { REASON_REQUIRED } from '@/components/scheduling/CompetitionScoring';
 import { importsApi, type ResultImport } from '@/lib/api/competition-imports';
-import { stageOf } from '@/lib/api/competition-questions';
+import type { Stage } from '@/lib/api/competition-questions';
 import {
   competitionsApi,
   forgetReads,
@@ -30,6 +30,8 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
  */
 export function useCompetitionImports({
   competition,
+  stage,
+  stageId,
   turn,
   editable,
   canReadTickets,
@@ -39,6 +41,10 @@ export function useCompetitionImports({
   onFailure,
 }: {
   competition: Competition | null;
+  /** The Stage on screen: the file goes into it. */
+  stage: Stage | null;
+  /** Its id where there are several: only its own imports and ranking. */
+  stageId?: string;
   /** The ranking on the page: the imports are read again with it. */
   turn: unknown;
   /** The reader writes its scores. */
@@ -65,7 +71,7 @@ export function useCompetitionImports({
     Boolean(competition?.can) && Boolean(turn),
     turn,
   );
-  const list = imports.found?.list ?? null;
+  const list = imports.found?.list?.filter((row) => !stageId || row.stageId === stageId) ?? null;
   // Who did it is in the history alone
   const loadHistory = useCallback(() => competitionsApi.history(id ?? ''), [id]);
   const history = useReadOf<CompetitionEvent[]>(
@@ -78,7 +84,6 @@ export function useCompetitionImports({
   if (!competition || (!list && !imports.error))
     return { items: [], commands: null, card: null, drawer: null };
 
-  const stage = stageOf(competition);
   const known = list !== null;
   const takesFile =
     known && editable && (stage?.strategy === 'manual' || stage?.strategy === 'problems');
@@ -88,7 +93,7 @@ export function useCompetitionImports({
     downloading.current = true;
     setSaving(withEmail ? 'emails' : 'plain');
     try {
-      await importsApi.leaderboard(of.id, withEmail);
+      await importsApi.leaderboard(of.id, withEmail, ...(stageId ? [stageId] : []));
       if (withEmail) {
         // The history has a line for it now
         forgetReads(of);
@@ -204,7 +209,7 @@ export function useCompetitionImports({
     drawer:
       takesFile && stage ? (
         <ResultImportDrawer
-          key={`dis-sonuc-${competition.id}`}
+          key={`dis-sonuc-${stage.id}`}
           competition={competition}
           stage={stage}
           open={openOf === competition.id}
