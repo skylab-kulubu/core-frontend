@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useYearSeen } from '@/components/news/use-news-summary';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { ticketsApi } from '@/lib/api/tickets';
 import { competitionsApi } from '@/lib/api/competitions';
@@ -8,7 +9,14 @@ import { showsEvents, type SidebarNavigationContext } from '@/lib/navigation/sid
 import { pendingRequestCount, showsAccessRequests } from '@/lib/access-requests';
 import { pendingReviewCount, showsAccessReviews } from '@/lib/access-reviews';
 import { showsManagementTerms } from '@/lib/management-terms';
-import { newsCapabilities, showsHealth, showsNews, showsQueue, showsSites } from '@/lib/news-ui';
+import {
+  newsCapabilities,
+  readsYear,
+  showsHealth,
+  showsNews,
+  showsQueue,
+  showsSites,
+} from '@/lib/news-ui';
 import { knowsSeries, worksWithSeries } from '@/lib/series-view';
 import { siteEditLinks } from '@/lib/site-edit-links';
 import { readsClubOverview, workspaceTeams } from '@/lib/team-workspace';
@@ -49,6 +57,9 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   const newsQueueVisible = showsQueue(newsCapabilities(capabilities));
   const newsSitesVisible = showsSites(newsCapabilities(capabilities));
   const newsHealthVisible = showsHealth(newsCapabilities(capabilities));
+  // Their Sonuçlar as the area's tab has it: once core answered a year's
+  const yearSeen = useYearSeen();
+  const newsYearVisible = readsYear(newsCapabilities(capabilities)) && yearSeen;
   // Dönem devri only once core says the person reads Groups or leads a Team
   const managementTermsVisible = showsManagementTerms(capabilities);
   // Katılma talepleri only while core's access requests are on, for whoever may decide or read them
@@ -128,6 +139,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       newsQueueVisible,
       newsSitesVisible,
       newsHealthVisible,
+      newsYearVisible,
       editSites,
       settled,
       failed,
@@ -152,6 +164,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       newsQueueVisible,
       newsSitesVisible,
       newsHealthVisible,
+      newsYearVisible,
       editSites,
       settled,
       failed,

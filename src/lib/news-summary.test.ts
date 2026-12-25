@@ -13,23 +13,29 @@ import { FEW_YEAR, LEADER_YEAR, NO_YEAR, PAST_YEAR, TODAY, YEAR } from '@/test/n
 
 describe('the Season before', () => {
   it('is named by its days while this one goes on, by its name once it is over', () => {
-    expect(previousLabel(YEAR, TODAY)).toBe("Geçen yıl 25 Aralık'a kadar");
-    expect(previousLabel(PAST_YEAR, TODAY)).toBe('2024-2025 yılında');
+    expect(previousLabel(YEAR, TODAY)).toBe("Geçen yıl 25 Aralık'a kadar yayımlananlar");
+    expect(previousLabel(PAST_YEAR, TODAY)).toBe('2024-2025 yılında yayımlananlar');
     expect(previousLabel(FEW_YEAR, TODAY)).toBeNull();
     expect(previousLabel(NO_YEAR, TODAY)).toBeNull();
   });
 
   it('that was shorter was counted whole; one from longer ago is not last year', () => {
     const previous = { ...YEAR.previous!, through: '2026-06-30' };
-    expect(previousLabel({ ...YEAR, previous }, TODAY)).toBe('Geçen yıl');
+    expect(previousLabel({ ...YEAR, previous }, TODAY)).toBe('Geçen yıl yayımlananlar');
     const older = {
       ...YEAR.previous!,
       season: { ...PAST_YEAR.previous!.season },
       through: '2024-12-25',
     };
     expect(previousLabel({ ...YEAR, previous: older }, TODAY)).toBe(
-      "2024-2025 yılında 25 Aralık'a kadar",
+      "2024-2025 yılında 25 Aralık'a kadar yayımlananlar",
     );
+  });
+
+  it('without any News is not set against', () => {
+    const totals = { ...YEAR.previous!.totals, haber: 0, duyuru: 0 };
+    const empty = { ...YEAR, previous: { ...YEAR.previous!, totals } };
+    expect(previousLabel(empty, TODAY)).toBeNull();
   });
 
   it.each([
@@ -75,9 +81,9 @@ it('says why a number is not there', () => {
 
 it('adds up a News’s clicks, saying what is withheld', () => {
   expect(YEAR.top.map(clicksOf)).toEqual([
-    { total: 736, text: 'Kısa bağlantı 640 · e-posta 96' },
-    { total: 388, text: 'Kısa bağlantı 388' },
-    { total: 57, text: 'Kısa bağlantı 57 · e-posta gösterilmiyor' },
+    { total: 736, text: 'Kısa link 640 · e-posta 96' },
+    { total: 388, text: 'Kısa link 388' },
+    { total: 57, text: 'Kısa link 57 · e-posta gösterilmiyor' },
   ]);
 });
 
@@ -86,8 +92,9 @@ it('offers the years begun by now, and the one answered', () => {
     ({ id, name: id, startDate, endDate, active: true }) as Season;
   const seasons = [
     season('old', '2024-09-01', '2025-06-30'),
-    season('now', '2026-09-01'),
-    season('next', '2027-09-01'),
+    season('now', '2026-09-01', '2027-06-30'),
+    season('next', '2027-09-01', '2028-06-30'),
+    season('open', '2026-09-01'),
     season('undated'),
   ];
   const ids = (answered: { id: string; name: string } | null) =>

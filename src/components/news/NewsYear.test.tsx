@@ -44,15 +44,17 @@ jest.mock('@skylab-kulubu/skylcn-ui/charts', () => ({
     data,
     x,
     series,
+    emptyMessage,
   }: {
     title: string;
     description?: string;
     data: Record<string, string | number>[];
     x: string;
     series: Record<string, unknown>;
+    emptyMessage: string;
   }) => (
     <figure aria-label={title}>
-      {description}{' '}
+      {description} {data.length ? null : emptyMessage}
       {data
         .map(
           (row) =>
@@ -120,13 +122,17 @@ describe('Sonuçlar', () => {
   it('draws the cards, charts and table from one answer', async () => {
     render(<NewsYearPage />);
     expect(await screen.findByText('14 haber, 15 duyuru')).toBeInTheDocument();
-    expect(card('Yayımlanan')).toHaveTextContent("Geçen yıl 25 Aralık'a kadar 30");
+    expect(card('Yayımlanan')).toHaveTextContent("Geçen yıl 25 Aralık'a kadar yayımlananlar: 30");
     expect(card('Giden e-posta')).toHaveTextContent('Aynı kişi her haberde yeniden sayılır.');
-    expect(card('Giden e-posta')).toHaveTextContent("Geçen yıl 25 Aralık'a kadar 6.020");
+    expect(card('Giden e-posta')).toHaveTextContent(
+      "Geçen yıl 25 Aralık'a kadar yayımlananlar: 6.020",
+    );
     const clicked = card('Bağlantıya tıklayan');
     // Of the 5115 tracked, not of the 8106 sent
     expect(clicked).toHaveTextContent('Takip edilen 5.115 alıcıda %15');
-    expect(clicked).toHaveTextContent("Geçen yıl 25 Aralık'a kadar 512 (%13)");
+    expect(clicked).toHaveTextContent("Geçen yıl 25 Aralık'a kadar yayımlananlar: 512 (%13)");
+    // The year before had no short links
+    expect(card('Kısa link tıklaması')).not.toHaveTextContent('Geçen yıl');
     expect(clicked).toHaveTextContent('3 haber 10 kişiden az olduğu için orana girmedi.');
 
     // The months to come are not drawn as zeros
@@ -134,7 +140,7 @@ describe('Sonuçlar', () => {
       'Eyl=3+4, Eki=5+6, Kas=4+3, Ara=2+2',
     );
     expect(
-      await screen.findByRole('figure', { name: 'Aylık kısa bağlantı tıklaması' }),
+      await screen.findByRole('figure', { name: 'Aylık kısa link tıklaması' }),
     ).toHaveTextContent('Haberin yayımlandığı aya göre Eyl=430, Eki=901, Kas=612, Ara=260');
 
     const top = screen.getByRole('link', { name: 'Hackathon takım başvurusu' });
@@ -143,7 +149,7 @@ describe('Sonuçlar', () => {
       'href',
       '/news/n1',
     );
-    expect(screen.getByText('Kısa bağlantı 57 · e-posta gösterilmiyor')).toBeInTheDocument();
+    expect(screen.getByText('Kısa link 57 · e-posta gösterilmiyor')).toBeInTheDocument();
     expect(asked).toEqual(['']);
     expect(tabs()).toContain('Sonuçlar');
   });
@@ -189,6 +195,21 @@ describe('Sonuçlar', () => {
     expect(clicked).not.toHaveTextContent('Takip edilen');
   });
 
+  it('has no line of a year before without News, and no months without a click', async () => {
+    const none = { ...FEW_YEAR.totals, haber: 0, duyuru: 0, sent: 0, linkClicks: 0 };
+    years[''] = ok({
+      ...YEAR,
+      previous: { ...YEAR.previous!, totals: none },
+      byMonth: YEAR.byMonth.map((row) => ({ ...row, linkClicks: 0 })),
+    });
+    render(<NewsYearPage />);
+    expect(await screen.findByText('14 haber, 15 duyuru')).toBeInTheDocument();
+    expect(screen.queryByText(/Geçen yıl/)).toBeNull();
+    const clicks = await screen.findByRole('figure', { name: 'Aylık kısa link tıklaması' });
+    expect(clicks).toHaveTextContent('Tıklama yok');
+    expect(await screen.findByRole('figure', { name: 'Aylık yayın' })).toHaveTextContent('Eyl=3+4');
+  });
+
   it('gives a Leader their Teams, a mail not read yet as not known', async () => {
     signedIn({
       canApprove: false,
@@ -216,11 +237,11 @@ describe('Sonuçlar', () => {
     const replace = jest.spyOn(window.history, 'replaceState').mockImplementation(() => undefined);
     render(<NewsYearPage />);
     await screen.findByText('14 haber, 15 duyuru');
-    expect(card('Yayımlanan')).toHaveTextContent('2024-2025 yılında 11');
+    expect(card('Yayımlanan')).toHaveTextContent('2024-2025 yılında yayımlananlar: 11');
     expect(asked).toEqual(['?season=s-2526']);
     const year = screen.getByRole('combobox', { name: 'Yıl' });
     expect(year).toHaveDisplayValue('2025-2026');
-    await userEvent.selectOptions(year, 'Yıl dışında');
+    await userEvent.selectOptions(year, 'Yılı olmayanlar');
     expect(replace).toHaveBeenCalledWith(null, '', '/news/results?season=none');
     replace.mockRestore();
   });
@@ -234,13 +255,13 @@ describe('Sonuçlar', () => {
     expect(screen.getByText('14 haber, 15 duyuru')).toBeInTheDocument();
     expect(await screen.findByText('2 haber, 1 duyuru')).toBeInTheDocument();
     expect(screen.queryByRole('figure')).toBeNull();
-    expect(screen.getByRole('combobox', { name: 'Yıl' })).toHaveDisplayValue('Yıl dışında');
+    expect(screen.getByRole('combobox', { name: 'Yıl' })).toHaveDisplayValue('Yılı olmayanlar');
   });
 
   it('says so of a year without News, and of one that is not there', async () => {
     years[''] = ok(EMPTY_YEAR);
     const { unmount } = render(<NewsYearPage />);
-    expect(await screen.findByText('Bu yıl yayımlanan haber yok')).toBeInTheDocument();
+    expect(await screen.findByText('Bu yılda yayın yok')).toBeInTheDocument();
     unmount();
     mockSearch = 'season=gone';
     years.gone = refuses(404, 'news_season_not_found');

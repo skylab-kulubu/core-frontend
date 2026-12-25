@@ -127,7 +127,7 @@ function Year() {
               {year.name}
             </option>
           ))}
-          <option value={NO_SEASON}>Yıl dışında</option>
+          <option value={NO_SEASON}>Yılı olmayanlar</option>
         </Select>
       </div>
 
@@ -167,7 +167,7 @@ function Results({ summary, today }: { summary: NewsYearSummary; today: string }
     return (
       <EmptyState
         kind="first-use"
-        title={summary.season ? 'Bu yıl yayımlanan haber yok' : 'Yıl dışında haber yok'}
+        title={summary.season ? 'Bu yılda yayın yok' : 'Yılı olmayan haber yok'}
       />
     );
   }
@@ -180,7 +180,7 @@ function Results({ summary, today }: { summary: NewsYearSummary; today: string }
           <ChartBoundary title="Aylık yayın">
             <PublishedByMonth months={months} />
           </ChartBoundary>
-          <ChartBoundary title="Aylık kısa bağlantı tıklaması">
+          <ChartBoundary title="Aylık kısa link tıklaması">
             <ClicksByMonth months={months} />
           </ChartBoundary>
         </div>
@@ -211,7 +211,7 @@ function Cards({ summary, today }: { summary: NewsYearSummary; today: string }) 
   const was = previous?.totals;
   /** The line of the Season before; none without one, or without its number. */
   const against = (value: number | null | undefined, more = '') =>
-    before && typeof value === 'number' ? `${before} ${number(value)}${more}` : null;
+    before && typeof value === 'number' ? `${before}: ${number(value)}${more}` : null;
   const share = (counts: typeof totals) =>
     counts.clickers !== null && counts.tracked ? shareText(counts.clickers, counts.tracked) : '';
 
@@ -245,9 +245,10 @@ function Cards({ summary, today }: { summary: NewsYearSummary; today: string }) 
       />
       <StatCard
         className="items-start"
-        label="Kısa bağlantı tıklaması"
+        label="Kısa link tıklaması"
         value={totals.linkClicks}
-        hint={lines(against(was?.linkClicks))}
+        // None may mean the club had no short links yet
+        hint={lines(against(was?.linkClicks || null))}
       />
     </div>
   );
@@ -330,7 +331,7 @@ const COLUMNS = [
   'Giden e-posta',
   'Bağlantıya tıklayan',
   'Oran',
-  'Kısa bağlantı tıklaması',
+  'Kısa link tıklaması',
 ];
 
 /** Every number of every Team, for who wants them; closed at first. */

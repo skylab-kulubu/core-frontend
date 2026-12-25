@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ProblemError } from '@/lib/api/core';
 import { newsSummaryApi, type NewsYearSummary } from '@/lib/api/news-summary';
 
@@ -7,13 +7,15 @@ import { newsSummaryApi, type NewsYearSummary } from '@/lib/api/news-summary';
  * no page of the area asks for it again.
  */
 const SEEN_KEY = 'skylab.admin.news.year';
+const watchers = new Set<() => void>();
+/** Stands in for the storage where there is none. */
+let unsaved = false;
 
 function seenBefore(): boolean {
   try {
     return window.localStorage.getItem(SEEN_KEY) === '1';
   } catch {
-    // Storage can be unavailable: the tab comes with core's answer
-    return false;
+    return unsaved;
   }
 }
 
@@ -22,34 +24,35 @@ function keepSeen(seen: boolean) {
     if (seen) window.localStorage.setItem(SEEN_KEY, '1');
     else window.localStorage.removeItem(SEEN_KEY);
   } catch {
-    // Not remembering is fine
+    unsaved = seen;
   }
+  watchers.forEach((tell) => tell());
 }
+
+function watch(tell: () => void) {
+  watchers.add(tell);
+  return () => {
+    watchers.delete(tell);
+  };
+}
+
+/** Whether core answered a year's results here before, as the tabs and the menu read it. */
+export const useYearSeen = () => useSyncExternalStore(watch, seenBefore, () => false);
 
 /** Whether "Sonuçlar" is among the area's tabs: core has it and answers this person. */
 export function useYearTab(may: boolean): boolean {
-  const [has, setHas] = useState(false);
+  const seen = useYearSeen();
   useEffect(() => {
-    if (!may) return;
-    if (seenBefore()) {
-      setHas(true);
-      return;
-    }
-    let cancelled = false;
+    if (!may || seenBefore()) return;
     newsSummaryApi.get().then(
       (summary) => {
-        if (!summary?.totals) return;
-        keepSeen(true);
-        if (!cancelled) setHas(true);
+        if (summary?.totals) keepSeen(true);
       },
       // Not there or not theirs; one that failed is asked for again with the next page
       () => undefined,
     );
-    return () => {
-      cancelled = true;
-    };
   }, [may]);
-  return may && has;
+  return may && seen;
 }
 
 export type YearAnswer =

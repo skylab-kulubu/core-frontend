@@ -28,21 +28,22 @@ export function untilText(day: string): string {
 }
 
 /**
- * Which part of which Season a card is set against, before its number: "Geçen yıl 25 Aralık'a
- * kadar", "2024-2025 yılında"; null when there is no Season before.
+ * What a card's number is set against, before that number: "Geçen yıl 25 Aralık'a kadar
+ * yayımlananlar", "2024-2025 yılında yayımlananlar". It is what came of those News up to now,
+ * not what had by that day. Null when there is no Season before, or no News of it: a Season
+ * nobody recorded is not a poor one.
  */
 export function previousLabel(summary: NewsYearSummary, today: string): string | null {
   const { season, previous } = summary;
-  if (!season || !previous) return null;
+  if (!season || !previous || !published(previous.totals)) return null;
   const going = !season.endsOn || season.endsOn >= today;
   const starts = [previous.season.startsOn, season.startsOn].map((day) => Number(day?.slice(0, 4)));
   const whole = !previous.season.endsOn || previous.through >= previous.season.endsOn;
-  if (going && starts[1] - starts[0] === 1) {
-    return whole ? 'Geçen yıl' : `Geçen yıl ${untilText(previous.through)}`;
-  }
-  return whole
-    ? `${previous.season.name} yılında`
-    : `${previous.season.name} yılında ${untilText(previous.through)}`;
+  const year =
+    going && starts[1] - starts[0] === 1 ? 'Geçen yıl' : `${previous.season.name} yılında`;
+  return [year, whole ? '' : untilText(previous.through), 'yayımlananlar']
+    .filter(Boolean)
+    .join(' ');
 }
 
 /** The months up to now, "Eyl"; a year of more than twelve names each month's year too. */
@@ -61,7 +62,7 @@ export const MEASURES = [
   { value: 'published', label: 'Yayımlanan' },
   { value: 'sent', label: 'Giden e-posta' },
   { value: 'clickers', label: 'Bağlantıya tıklayan' },
-  { value: 'linkClicks', label: 'Kısa bağlantı tıklaması' },
+  { value: 'linkClicks', label: 'Kısa link tıklaması' },
 ] as const;
 export type Measure = (typeof MEASURES)[number]['value'];
 
@@ -95,15 +96,15 @@ export function teamsBy(rows: readonly NewsSummaryTeam[], measure: Measure): New
 
 /** A News's clicks as they add up, and what they are of. */
 export function clicksOf(row: NewsSummaryTop): { total: number; text: string } {
-  const parts = [`Kısa bağlantı ${NUMBER.format(row.linkClicks)}`];
+  const parts = [`Kısa link ${NUMBER.format(row.linkClicks)}`];
   if (row.clickers !== null) parts.push(`e-posta ${NUMBER.format(row.clickers)}`);
   else if (row.smallGroup) parts.push('e-posta gösterilmiyor');
   return { total: row.linkClicks + (row.clickers ?? 0), text: parts.join(' · ') };
 }
 
 /**
- * The years to choose from, the latest first: those with a day, begun by now. The one answered is
- * always there, though the list could not be read.
+ * The years to choose from, the latest first: those with both days (core counts no other), begun by
+ * now. The one answered is always there, though the list could not be read.
  */
 export function yearOptions(
   seasons: readonly Season[],
@@ -111,7 +112,7 @@ export function yearOptions(
   today: string,
 ): { id: string; name: string }[] {
   const rows = seasons
-    .filter((row) => (row.startDate || row.endDate) && (row.startDate ?? '').slice(0, 10) <= today)
+    .filter((row) => row.startDate && row.endDate && row.startDate.slice(0, 10) <= today)
     .sort((a, b) => (b.startDate ?? '').localeCompare(a.startDate ?? ''))
     .map(({ id, name }) => ({ id, name }));
   return !answered || rows.some((row) => row.id === answered.id) ? rows : [answered, ...rows];

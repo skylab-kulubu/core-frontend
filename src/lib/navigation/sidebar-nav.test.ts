@@ -433,6 +433,12 @@ describe('Haberler ve duyurular', () => {
     expect(searchPages(leader, { newsVisible: true })).not.toContainEqual(page);
   });
 
+  it('finds a year’s results only for whom core answers them', () => {
+    const page = expect.objectContaining({ href: '/news/results', label: 'Haber sonuçları' });
+    expect(searchPages(leader, { newsVisible: true, newsYearVisible: true })).toContainEqual(page);
+    expect(searchPages(leader, { newsVisible: true })).not.toContainEqual(page);
+  });
+
   it('puts it with the events in the day’s work, not under Kulüp yönetimi', () => {
     expect(shape(person(['/UYELER/YK']), { ...CORE_PRIVILEGED })[0]).toEqual([
       null,

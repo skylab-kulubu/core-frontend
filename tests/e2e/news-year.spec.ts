@@ -119,7 +119,7 @@ for (const theme of ['dark', 'light'] as const) {
       'aria-current',
       'page',
     );
-    await expect(page.getByText("Geçen yıl 25 Aralık'a kadar 30")).toBeVisible();
+    await expect(page.getByText("Geçen yıl 25 Aralık'a kadar yayımlananlar: 30")).toBeVisible();
     const chart = page.getByRole('figure').filter({ hasText: 'Aylık yayın' });
     await expect(chart).toBeVisible();
     await clean(page);
