@@ -18,7 +18,8 @@ import {
   unanswered,
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
-import { questionsApi, stageOf, type Stage } from '@/lib/api/competition-questions';
+import { questionsApi, type Stage } from '@/lib/api/competition-questions';
+import { stageIn } from '@/lib/api/competition-stages';
 import {
   VISIBILITY_LABELS,
   forgetReads,
@@ -29,7 +30,7 @@ import {
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
 import { when } from '@/lib/competition-scoring';
-import { publicTableHref, tableRuleOf, tableStanding } from '@/lib/competition-table';
+import { outsideStage, publicTableHref, tableRuleOf, tableStanding } from '@/lib/competition-table';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -341,8 +342,17 @@ const PROJECT_PAGE = 'Ekrana yansıtmak için herkese açık sayfayı aç.';
  * What of the organizers' own table others do not see. While the table outside is live it is only
  * who has no score yet and the hidden names; else it may be the result itself.
  */
-function AheadNote({ view, page }: { view: TableView; page: boolean }) {
-  if (view.state === 'live')
+function AheadNote({
+  view,
+  page,
+  another,
+}: {
+  view: TableView;
+  page: boolean;
+  /** The table outside is another Stage's. */
+  another: boolean;
+}) {
+  if (view.state === 'live' && !another)
     return (
       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
         {page
@@ -354,7 +364,9 @@ function AheadNote({ view, page }: { view: TableView; page: boolean }) {
     <Notice tone="warning" title="Bu tabloyu başkalarına gösterme">
       {view.state === 'hidden'
         ? 'Dışarıda tablo görünmüyor.'
-        : 'Dışarıda görünmeyen puan ve adlar burada görünür.'}
+        : another
+          ? 'Dışarıda başka bir aşamanın tablosu görünüyor.'
+          : 'Dışarıda görünmeyen puan ve adlar burada görünür.'}
       {page ? ` ${PROJECT_PAGE}` : ''}
     </Notice>
   );
@@ -404,7 +416,7 @@ export function useTableRereads(
     if (stale) void read();
   }, [rule, stale, read]);
   const [id, eventId] = [competition?.id, competition?.eventId];
-  const freezeAt = competition && stageOf(competition)?.freezeAt;
+  const freezeAt = competition && outsideStage(competition, board?.public)?.freezeAt;
   const freezes = board?.public?.state === 'live' ? freezeAt : null;
   useEffect(() => {
     if (!freezes || !id || !eventId) return;
@@ -436,12 +448,15 @@ export function useTableRereads(
  */
 export function TableVisibilityBar({
   competition,
+  stage,
   board,
   reading,
   onSaved,
   onRefused,
 }: {
   competition: Competition;
+  /** The one on screen: the choice is its own table's. */
+  stage: Stage | null;
   board: Leaderboard | null;
   /** The board is of the competition as it was: being read again, or that failed. */
   reading: 'again' | 'failed' | null;
@@ -449,7 +464,6 @@ export function TableVisibilityBar({
   onRefused: () => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
-  const stage = stageOf(competition);
   const view = board?.public;
   const standing = view ? tableStanding(competition, view) : null;
   if (!stage?.visibility || !view || !standing) return null;
@@ -457,13 +471,23 @@ export function TableVisibilityBar({
     !reading && view.audience === 'everyone' && competition.slug
       ? publicTableHref(competition.slug)
       : null;
-  const chooses = competition.can?.publish === true && competition.status !== 'cancelled';
+  // Of several Stages one's table is outside, until the result is
+  const { stages } = competition;
+  const shown = view.stageId ? stages.find(({ id }) => id === view.stageId) : undefined;
+  const another = shown && shown.id !== stage.id ? shown : null;
+  // The choice for a Stage that is over changes nothing outside
+  const over = another !== null && stages.indexOf(stage) < stages.indexOf(another);
+  const chooses = competition.can?.publish === true && competition.status !== 'cancelled' && !over;
   return (
     <section aria-label="Tablo dışarıda" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {reading ? null : <StatusChip kind={standing.kind} label={standing.label} />}
         <p className={cn('text-secondary-foreground min-w-0 flex-1 basis-36', TEXT_SECONDARY)}>
-          {reading ? READING[reading] : standing.text}
+          {reading
+            ? READING[reading]
+            : another
+              ? `Dışarıda ${stageIn(stages, another, 'of')} tablosu geçerli. ${standing.text}`
+              : standing.text}
         </p>
         {chooses ? (
           <Button
@@ -477,9 +501,14 @@ export function TableVisibilityBar({
           </Button>
         ) : null}
       </div>
+      {another && !over ? (
+        <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+          Geçişten sonra bu tabloyu görecekler: {choiceText(choiceOf(stage))}.
+        </p>
+      ) : null}
       {href ? <PublicPage href={href} /> : null}
       {!reading && board?.aheadOfPublic && board.rows.length ? (
-        <AheadNote view={view} page={href !== null} />
+        <AheadNote view={view} page={href !== null} another={another !== null} />
       ) : null}
       {chooses ? (
         <VisibilityDrawer

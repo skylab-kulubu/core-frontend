@@ -2,12 +2,12 @@
 
 import { CopyButton, DataListTitle, MenuItem, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { Pencil, Plus, QrCode, RefreshCw, Trash2 } from 'lucide-react';
+import { Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ColumnPicker, useColumnChoice, type ColumnChoice } from '@/components/chrome/ColumnPicker';
 import { ListPage, RowMenu, SummaryStrip } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard, ObjectEssentials } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { QrPreview } from '@/components/chrome/QrPreview';
@@ -393,7 +393,7 @@ export default function UrlsPage() {
           {canCreate ? (
             <Command primary icon={Plus} label="Kısa link ekle" onClick={startCreate} />
           ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+          <RefreshCommand onClick={() => void load()} />
         </CommandBar>
       }
       summary={

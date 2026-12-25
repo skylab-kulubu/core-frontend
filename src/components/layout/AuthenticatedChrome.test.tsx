@@ -9,7 +9,9 @@ import { competitorsApi } from '@/lib/api/competitors';
 import { competitionsApi } from '@/lib/api/competitions';
 import { eventsApi } from '@/lib/api/events';
 import { membershipsApi } from '@/lib/api/memberships';
+import { problemReportsApi } from '@/lib/api/problem-reports';
 import { ticketsApi } from '@/lib/api/tickets';
+import { PROBLEM_REPORTS_CHANGED } from '@/lib/problem-reports';
 import type { UserDto } from '@/types/api';
 
 jest.mock('@/lib/api/tickets', () => ({
@@ -31,6 +33,10 @@ jest.mock('@/lib/api/competitors', () => ({
 
 jest.mock('@/lib/api/events', () => ({
   eventsApi: { get: jest.fn(), list: jest.fn().mockResolvedValue([]) },
+}));
+
+jest.mock('@/lib/api/problem-reports', () => ({
+  problemReportsApi: { list: jest.fn() },
 }));
 
 jest.mock('@/lib/api/identity', () => ({
@@ -393,6 +399,33 @@ describe('AuthenticatedChrome', () => {
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalledTimes(2));
     await act(async () => undefined);
     expect(screen.queryByRole('link', { name: 'Harita bölgeleri' })).not.toBeInTheDocument();
+  });
+
+  it('takes the open count the problem reports page read, asking core nothing more', async () => {
+    currentPathname = '/problem-reports';
+    const list = problemReportsApi.list as jest.Mock;
+    list.mockResolvedValue({ items: [{ id: 'a', status: 'open' }], nextCursor: '' });
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'problemReport.read': true } });
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <p>İçerik</p>
+      </AuthenticatedChrome>,
+    );
+    const entry = (open: number) => ({
+      name: new RegExp(`Sorun bildirimleri\\D*${open} bekleyen`),
+    });
+    await screen.findByRole('link', entry(1));
+    list.mockClear();
+    act(() => {
+      window.dispatchEvent(new CustomEvent(PROBLEM_REPORTS_CHANGED, { detail: 4 }));
+    });
+    expect(screen.getByRole('link', entry(4))).toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new Event(PROBLEM_REPORTS_CHANGED));
+    });
+    await screen.findByRole('link', entry(1));
+    expect(list).toHaveBeenCalledTimes(1);
   });
 
   it('lists Üyelik alone for who only records memberships, once core says so', async () => {

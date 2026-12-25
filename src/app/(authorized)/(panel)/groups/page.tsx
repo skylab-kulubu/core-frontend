@@ -2,14 +2,14 @@
 
 import { DataListTitle, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { CalendarDays, ChevronDown, ChevronRight, Plus, RefreshCw, Users } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, Plus, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { ListFooter, ListPage, SummaryStrip } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectEssentials } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
@@ -248,7 +248,7 @@ export default function GroupsPage() {
               }}
             />
           ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={load} />
+          <RefreshCommand onClick={load} />
         </CommandBar>
       }
       summary={

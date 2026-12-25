@@ -1,7 +1,7 @@
 'use client';
 
 import { Notice, useToast } from '@skylab-kulubu/skylcn-ui';
-import { CalendarPlus, Lock, RefreshCw, Save, Undo2, UserMinus } from 'lucide-react';
+import { CalendarPlus, Lock, Save, Undo2, UserMinus } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,7 +9,7 @@ import { ReviewItems, type ReviewItemsState } from '@/components/access-reviews/
 import { ReviewTargets, type ReviewFrame } from '@/components/access-reviews/ReviewTargets';
 import { StartReviewDrawer } from '@/components/access-reviews/StartReviewDrawer';
 import { ListPage, SummaryStrip } from '@/components/chrome/ListPage';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { Select } from '@/components/chrome/Select';
 import { StateCard } from '@/components/chrome/StateCard';
@@ -506,9 +506,7 @@ export function AccessReviews() {
       />
     ) : null;
   const reload = (
-    <Command
-      icon={RefreshCw}
-      label="Yenile"
+    <RefreshCommand
       onClick={() => {
         setAlert(null);
         void refresh();
