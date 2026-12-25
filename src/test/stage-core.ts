@@ -51,22 +51,17 @@ export function stageCore(
     );
   };
   const rows = (stageId: string): LeaderboardRow[] => {
-    const scored = inStage(stageId).map((person) => ({
-      ...person,
-      entry: entries.find(
+    const scored = inStage(stageId).map((person) => {
+      const entry = entries.find(
         (one) => one.stageId === stageId && one.entrantId === person.entrantId && !one.revokedAt,
-      ),
-    }));
+      );
+      const score = entry?.points ?? null;
+      return { ...person, score, rawScore: score, entryId: entry?.id ?? null };
+    });
     const above = (points: number) =>
-      scored.filter(({ entry }) => entry && entry.points > points).length;
+      scored.filter(({ score }) => score !== null && score > points).length;
     return scored
-      .map(({ entry, ...person }) => ({
-        ...person,
-        rank: entry ? above(entry.points) + 1 : null,
-        score: entry?.points ?? null,
-        rawScore: entry?.points ?? null,
-        entryId: entry?.id ?? null,
-      }))
+      .map((row) => ({ ...row, rank: row.score === null ? null : above(row.score) + 1 }))
       .sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity));
   };
   const meets = (stageId: string, { rule, n = 0, threshold = 0 }: Omit<AdvanceInput, 'reason'>) =>
