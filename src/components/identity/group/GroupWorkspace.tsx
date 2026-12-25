@@ -34,13 +34,15 @@ import { isAdminOrYk, isPrivileged, isTeamGroupPath } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
+  EVERYONE_LABEL,
   GROUP_KIND_LABELS,
-  GROUP_SECTION_LABELS,
   groupKind,
   groupMenuSections,
+  groupSectionLabel,
   groupSectionHref,
   groupSectionOf,
   groupTitle,
+  isEveryone,
   type WorkspacePage,
 } from '@/lib/group-page';
 import { findManagedGroup, useManagedGroups, type ManagedGroupsState } from '@/lib/managed-groups';
@@ -201,7 +203,8 @@ export function GroupWorkspace({
     await Promise.all([load(), readLeaders()]);
   }, [load, readLeaders]);
 
-  const title = group ? groupTitle(group) : id;
+  const everyone = !!group && isEveryone(group.path);
+  const title = !group ? id : everyone ? EVERYONE_LABEL : groupTitle(group);
   useChromeCrumbName(`${base}/${id}`, group ? title : null);
 
   const value = useMemo<GroupWorkspaceValue | null>(
@@ -266,6 +269,7 @@ export function GroupWorkspace({
     leaders: isTeam && Boolean(managed),
     roles: rolesReadable,
     audit: canReadAudit,
+    everyone,
     counts: {
       members: members.length,
       ...(managed ? { leaders: leaderCount + (managed.children?.length ?? 0) } : {}),
@@ -292,12 +296,15 @@ export function GroupWorkspace({
               workPage
                 ? workPage.label
                 : section !== 'overview'
-                  ? GROUP_SECTION_LABELS[section]
+                  ? groupSectionLabel(section, everyone)
                   : undefined
             }
             badges={
               <>
-                <StatusChip kind="neutral" label={`${members.length} üye`} />
+                <StatusChip
+                  kind="neutral"
+                  label={`${members.length} ${everyone ? 'kişi' : 'üye'}`}
+                />
                 {isTeam && managed ? (
                   <StatusChip kind="neutral" label={`${leaderCount} lider`} />
                 ) : null}

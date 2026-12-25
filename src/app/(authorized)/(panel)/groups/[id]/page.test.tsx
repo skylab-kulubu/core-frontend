@@ -2034,6 +2034,22 @@ describe('Group Üyeler: role, term end and when added (Paket 2)', () => {
     expect(screen.getByRole('button', { name: /^Üye olmayanlar\s*2$/ })).toBeInTheDocument();
   });
 
+  it('counts everyone with an account as people, not as members', async () => {
+    (identityApi.getGroup as jest.Mock).mockResolvedValue({
+      id: 'g1',
+      name: 'UYELER',
+      path: '/UYELER',
+      attributes: { display_name_tr: 'Üyeler' },
+    });
+    (identityApi.members as jest.Mock).mockResolvedValue(
+      people.map((m) => ({ ...m, yearMember: m.id === 'u-ada' })),
+    );
+    render(<GroupPage />);
+    expect(await screen.findByRole('heading', { name: /Kayıtlı kişiler/ })).toBeInTheDocument();
+    expect(screen.getByText('3 kişi')).toBeInTheDocument();
+    expect(screen.queryByText('3 üye')).toBeNull();
+  });
+
   it('says nothing of the year when core does not tell', async () => {
     render(<GroupPage />);
     await screen.findByRole('link', { name: 'Ada L' });

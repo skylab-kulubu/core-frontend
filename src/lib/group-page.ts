@@ -79,6 +79,13 @@ export function groupKind(path: string): GroupKind {
   return 'area';
 }
 
+/** The club's root Group: everyone with an account is in it, a member of the year or not. */
+export const isEveryone = (path: string) => path === '/UYELER';
+export const EVERYONE_LABEL = 'Kayıtlı kişiler';
+
+export const groupSectionLabel = (section: GroupSection, everyone = false): string =>
+  section === 'members' && everyone ? 'Kişiler' : GROUP_SECTION_LABELS[section];
+
 /** The name a Group is shown by: its Turkish display name, else its code. */
 export function groupTitle(group: { name: string; attributes?: Record<string, string> }): string {
   return (
@@ -91,6 +98,8 @@ export type GroupPages = {
   leaders: boolean;
   roles: boolean;
   audit: boolean;
+  /** The Group holds everyone with an account (isEveryone). */
+  everyone?: boolean;
   counts: Partial<Record<GroupSection, number>>;
 };
 
@@ -109,7 +118,7 @@ export function groupMenuSections(
 ): SideNavSection[] {
   const item = (section: GroupSection) => ({
     href: groupSectionHref(base, id, section),
-    label: GROUP_SECTION_LABELS[section],
+    label: groupSectionLabel(section, pages.everyone),
     icon: GROUP_SECTION_ICONS[section],
     badge: pages.counts[section],
   });
