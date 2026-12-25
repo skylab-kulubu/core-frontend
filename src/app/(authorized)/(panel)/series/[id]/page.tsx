@@ -1,9 +1,9 @@
 'use client';
 
-import { CalendarRange, RefreshCw, Settings2, Trophy, type LucideIcon } from 'lucide-react';
+import { CalendarRange, Settings2, Trophy, type LucideIcon } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectPage, ObjectPageHeader } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { EmptyState, Forbidden, NotFoundState } from '@/components/chrome/PageState';
@@ -137,9 +137,7 @@ export default function SeriesPage() {
       }
       commands={
         <CommandBar label="Seri komutları">
-          <Command
-            icon={RefreshCw}
-            label="Yenile"
+          <RefreshCommand
             onClick={() => {
               setTurn((n) => n + 1);
               void load();

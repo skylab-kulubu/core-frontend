@@ -1,13 +1,13 @@
 'use client';
 
 import { Progress, cn } from '@skylab-kulubu/skylcn-ui';
-import { GraduationCap, Plus, RefreshCw } from 'lucide-react';
+import { GraduationCap, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { ListBody, useListFitsScreen } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { CourseDrawer } from '@/components/workspace/CourseForms';
 import {
@@ -113,7 +113,7 @@ export default function LearningPage() {
         {manages && summary ? (
           <Command primary icon={Plus} label="Kurs ekle" onClick={() => setAdding(true)} />
         ) : null}
-        <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+        <RefreshCommand onClick={() => void load()} />
       </CommandBar>
 
       <ListToolbar<View>

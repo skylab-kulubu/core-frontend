@@ -1,7 +1,7 @@
 'use client';
 
 import { DataListTitle, MenuItem, cn, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
-import { Archive, Check, RefreshCw, TriangleAlert, Upload } from 'lucide-react';
+import { Archive, Check, TriangleAlert, Upload } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { DataList } from '@/components/chrome/DataList';
@@ -9,7 +9,7 @@ import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { CertificateTabs } from '@/components/certificates/CertificateTabs';
 import { ListPage, RowMenu } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { Select } from '@/components/chrome/Select';
@@ -314,7 +314,7 @@ export default function CertificateFontsPage() {
             {canUpload ? (
               <Command primary icon={Upload} label="Yazı tipi yükle" onClick={openUpload} />
             ) : null}
-            <Command icon={RefreshCw} label="Yenile" onClick={load} />
+            <RefreshCommand onClick={load} />
           </CommandBar>
         </>
       }
