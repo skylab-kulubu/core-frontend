@@ -11,7 +11,11 @@ import { SaveButton } from '@/components/chrome/SaveButton';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { ReadFailure, useReadOf } from '@/components/scheduling/CompetitionAdjustments';
 import { AdvanceDrawer, revokedTableNote } from '@/components/scheduling/CompetitionAdvance';
-import { CompositeDrawer, compositeText } from '@/components/scheduling/CompetitionComposite';
+import {
+  CompositeDrawer,
+  compositeText,
+  isComposite,
+} from '@/components/scheduling/CompetitionComposite';
 import { ReasonBox } from '@/components/scheduling/CompetitionQuestions';
 import {
   CHANGED_UNREAD,
@@ -310,7 +314,10 @@ function StageDrawer({
         ))}
         {stage ? null : (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-            Sonuç artık bu aşamadan çıkar. Geçiş yapılana kadar boş kalır. Tablosu gizli başlar.
+            {isComposite(competition)
+              ? 'Sonuca artık yalnız bu aşamaya geçenler girer.'
+              : 'Sonuç artık bu aşamadan çıkar.'}{' '}
+            Geçiş yapılana kadar boş kalır. Tablosu gizli başlar.
           </p>
         )}
         {asks ? <ReasonField value={reason} onChange={setReason} /> : null}

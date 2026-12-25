@@ -898,6 +898,16 @@ describe('several Stages', () => {
       );
     });
 
+    it('says before a Stage is added who is in the result from then on', async () => {
+      core.compose({ kind: 'rank_points', rankPoints: [3, 2, 1], reason: 'x' });
+      const user = await show();
+      await pickCommand(user, 'Aşama ekle…');
+      const drawer = within(await screen.findByRole('dialog', { name: 'Aşama ekle' }));
+      expect(
+        drawer.getByText(/^Sonuca artık yalnız bu aşamaya geçenler girer\. /),
+      ).toBeInTheDocument();
+    });
+
     it("shows each Stage's part in the preview, and gives the Awards by the result", async () => {
       core.compose({
         kind: 'weighted_sum',
@@ -962,7 +972,9 @@ describe('several Stages', () => {
       await user.click(screen.getByRole('button', { name: 'İlan et…' }));
       const drawer = within(await screen.findByRole('dialog', { name: 'Sonuç ilanı' }));
       const table = await drawer.findByRole('table', { name: 'Önizleme' });
-      expect(drawer.getByText('Sonuç: Eleme %80 + Final %20')).toBeInTheDocument();
+      expect(drawer.getAllByText(/^Sonuç: /).map((one) => one.textContent)).toEqual([
+        'Sonuç: Eleme %80 + Final %20',
+      ]);
       expect(table).toHaveTextContent('Eleme: 1. sıra, 90 puan → 80');
       expect(table).toHaveTextContent('Final: 2. sıra, 1 puan → 2,222');
       expect(table).toHaveTextContent('Final: puanı yok → 0');

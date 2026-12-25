@@ -416,9 +416,13 @@ export function PublishDrawer({
       ].filter(Boolean)
     : [];
   const words = entrantWords(competition.entrantMode);
-  // Of several Stages the result is the last one's, whichever is on screen
+  // Of several Stages the result is the last one's, whichever is on screen; a composite one says
+  // its rule over the table
   const { stages } = competition;
-  const last = stages.length > 1 && preview && !lastStageEmpty(preview) ? stages.at(-1) : undefined;
+  const last =
+    stages.length > 1 && preview && !preview.composite && !lastStageEmpty(preview)
+      ? stages.at(-1)
+      : undefined;
   return (
     <Drawer
       open={open}
