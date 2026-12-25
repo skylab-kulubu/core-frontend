@@ -105,11 +105,9 @@ export function NewsResults({
     switch (shared.status) {
       case 'reading':
         return (
-          <Skeleton
-            role="status"
-            aria-label="Yükleniyor"
-            className={links ? 'h-42 max-w-md rounded-lg' : 'h-9 w-44 rounded-lg'}
-          />
+          <div role="status" aria-label="Yükleniyor">
+            <Skeleton className={links ? 'h-42 max-w-md rounded-lg' : 'h-9 w-44 rounded-lg'} />
+          </div>
         );
       case 'ready':
         return <ChannelLink link={shared.link} focus={shared.made} />;
