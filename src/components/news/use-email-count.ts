@@ -5,6 +5,9 @@ import { newsApi, type NewsEmailAudience, type NewsEmailCount } from '@/lib/api/
 import { audienceKey, noAudience } from '@/lib/news-email';
 import { newsProblemMessage } from '@/lib/news-ui';
 
+/** audienceKey's of a year's members. */
+const YEAR = 'year:';
+
 export type EmailCountState =
   | { status: 'idle' }
   | { status: 'loading' }
@@ -42,7 +45,9 @@ export function useEmailCount(
         ? undefined
         : chosen === 'all'
           ? { all: true }
-          : { teamIds: chosen.split(',') };
+          : chosen.startsWith(YEAR)
+            ? { yearMembers: true, seasonId: chosen.slice(YEAR.length) }
+            : { teamIds: chosen.split(',') };
     const timer = window.setTimeout(() => {
       void Promise.resolve()
         .then(async () => {

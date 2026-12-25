@@ -291,6 +291,112 @@ describe('the request in the editor', () => {
     });
   });
 
+  describe('the year’s members', () => {
+    const YEAR = { seasonId: 's-now', label: '2026–2027' };
+    const year = { yearMembers: true, seasonId: 's-now' };
+    const offered = (yearMembers: typeof YEAR | null | undefined, over = {}) =>
+      caps({ ...over, email: { ...EMAIL_ON, yearMembers } });
+    const option = () => screen.queryByRole('radio', { name: /yılı üyeleri$/ });
+
+    it('YK chooses them, sees who has no account yet, and may go back to everyone', async () => {
+      capabilities = offered(YEAR, YK);
+      api.emailCount.mockResolvedValue(
+        count({ audience: year, year: YEAR, skipped: { optedOut: 3, noAccount: 5 } }),
+      );
+      render(<NewsRecordPage />);
+      await user.click(await emailBox());
+      await user.click(screen.getByRole('radio', { name: '2026–2027 yılı üyeleri' }));
+      await rest();
+      expect(api.emailCount).toHaveBeenLastCalledWith(ID, 'latest', year);
+      expect(api.patchDraft.mock.calls.at(-1)?.[2].email?.audience).toEqual({
+        all: false,
+        teamIds: null,
+        ...year,
+      });
+      expect(await screen.findByText(/42 kişi \(3 kişi e-posta almıyor\)/)).toBeInTheDocument();
+      expect(screen.getByText('5 üye hesabını açmadığı için almayacak.')).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: 'Kayıtlı herkes' }));
+      await rest();
+      expect(api.emailCount).toHaveBeenLastCalledWith(ID, 'latest', { all: true });
+      expect(api.patchDraft.mock.calls.at(-1)?.[2].email?.audience).toEqual({
+        all: true,
+        teamIds: null,
+        yearMembers: null,
+        seasonId: null,
+      });
+    });
+
+    it.each([
+      ['an older core', undefined],
+      ['no year today', null],
+    ])('%s: YK is not offered them', async (_name, yearMembers) => {
+      capabilities = offered(yearMembers, YK);
+      render(<NewsRecordPage />);
+      await user.click(await emailBox());
+      expect(screen.getByRole('radio', { name: 'Kayıtlı herkes' })).toBeInTheDocument();
+      expect(option()).toBeNull();
+    });
+
+    it('a Leader is not offered them, and reads YK’s choice without sending it', async () => {
+      capabilities = offered(null);
+      api.get.mockResolvedValue(record({ draft: version({ email: email({ audience: year }) }) }));
+      render(<NewsRecordPage />);
+      expect(await emailBox()).toBeChecked();
+      expect(option()).toBeNull();
+      expect(
+        screen.getByText('Yılın üyeleri seçili; onu yalnız YK gönderebilir.'),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Onaya sun' }));
+      expect(
+        await screen.findByText(/Yılın üyelerine yalnız YK gönderebilir/),
+      ).toBeInTheDocument();
+      expect(api.submit).not.toHaveBeenCalled();
+      expect(api.patchDraft).not.toHaveBeenCalled();
+    });
+
+    it('a draft for everyone registered opens as it was saved', async () => {
+      capabilities = offered(YEAR, YK);
+      api.get.mockResolvedValue(
+        record({ draft: version({ email: email({ audience: { all: true } }) }) }),
+      );
+      render(<NewsRecordPage />);
+      expect(await screen.findByRole('radio', { name: 'Kayıtlı herkes' })).toBeChecked();
+      expect(option()).not.toBeChecked();
+      await rest();
+      expect(api.patchDraft).not.toHaveBeenCalled();
+    });
+
+    it('a year that is not today’s is chosen again before it is sent', async () => {
+      capabilities = offered({ seasonId: 's-next', label: '2027–2028' }, YK);
+      api.get.mockResolvedValue(record({ draft: version({ email: email({ audience: year }) }) }));
+      api.emailCount.mockRejectedValue(refusal(409, 'news_email_year_changed'));
+      render(<NewsRecordPage />);
+      expect(await emailBox()).toBeChecked();
+      expect(option()).not.toBeChecked();
+      await rest();
+      expect(
+        await screen.findByText(/Kitledeki yıl bugünün yılı değil; kitle yeniden seçilmeli\./),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Onaya sun' }));
+      expect(await screen.findByText(/kitleyi yeniden seç\./)).toBeInTheDocument();
+      expect(api.submit).not.toHaveBeenCalled();
+      expect(api.patchDraft).not.toHaveBeenCalled();
+    });
+
+    it('the approval names the year it was counted for', async () => {
+      capabilities = offered(YEAR, YK);
+      api.get.mockResolvedValue(waiting({ email: email({ audience: year }) }));
+      api.emailCount.mockResolvedValue(count({ audience: year, year: YEAR }));
+      render(<NewsRecordPage />);
+      expect(await screen.findByRole('region', { name: 'Karar' })).toHaveTextContent(
+        'E-posta istiyor: 2026–2027 yılı üyeleri · Tam metin',
+      );
+      const dialog = await ask('Onayla');
+      await mailOffered(dialog);
+      expect(within(dialog).getByText('2026–2027 yılı üyeleri')).toBeInTheDocument();
+    });
+  });
+
   it('a member asks without an audience, and unticking takes the request off', async () => {
     capabilities = caps({ writableTeams: [{ ...AIRLAB, basis: 'member' }], reviewTeams: [] });
     render(<NewsRecordPage />);

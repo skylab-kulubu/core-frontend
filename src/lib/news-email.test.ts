@@ -17,10 +17,12 @@ import {
   formatText,
   isEmailRefusal,
   mailTaskHref,
+  noAccountText,
   versionEmail,
   sendStatus,
   sendsOn,
   takenOffText,
+  yearLabeler,
 } from './news-email';
 
 const version = (over: Partial<NewsVersion>) => ({ state: 'draft', ...over }) as NewsVersion;
@@ -83,6 +85,26 @@ describe('the request as the editor holds it', () => {
     expect(emailPayload({ ...form, requested: false })).toBeNull();
   });
 
+  it('clears the year’s fields only for a core that knows them', () => {
+    const form = { ...emptyEmailForm('haber'), requested: true };
+    expect(emailPayload({ ...form, all: true }, true)?.audience).toEqual({
+      all: true,
+      teamIds: null,
+      yearMembers: null,
+      seasonId: null,
+    });
+    const audience = { all: false, yearMembers: true, seasonId: 's1' };
+    const year = emailFormFrom(version({ email: { ...asks, audience } }), 'haber');
+    expect(year.yearSeasonId).toBe('s1');
+    expect(emailWritable(year, 'yk')).toBe(true);
+    expect(emailPayload(year, true)?.audience).toEqual({
+      all: false,
+      teamIds: null,
+      yearMembers: true,
+      seasonId: 's1',
+    });
+  });
+
   it('waits for an audience, but a member names none', () => {
     const form = { ...emptyEmailForm('haber'), requested: true };
     expect(emailWritable(form, 'leader')).toBe(false);
@@ -107,6 +129,15 @@ describe('the request as the editor holds it', () => {
     expect(emailBlockers(all, 'yk')).toEqual([]);
     expect(emailBlockers(all, 'leader')).toHaveLength(1);
     expect(emailBlockers({ ...form, requested: false }, 'leader')).toEqual([]);
+    const year = { ...form, yearSeasonId: 's1', notPromotional: true };
+    expect(emailBlockers(year, 'yk', { seasonId: 's1', label: '2026–2027' })).toEqual([]);
+    expect(emailBlockers(year, 'yk', { seasonId: 's2', label: '2027–2028' })).toEqual([
+      'E-postanın kitlesindeki yıl artık seçilemez; kitleyi yeniden seç.',
+    ]);
+    expect(emailBlockers(year, 'yk', null)).toHaveLength(1);
+    expect(emailBlockers(year, 'leader', null)).toEqual([
+      'Yılın üyelerine yalnız YK gönderebilir; ekip seç.',
+    ]);
   });
 
   it('tells a refusal of the request from any other', () => {
@@ -147,6 +178,16 @@ describe('the request a version stands with', () => {
     expect(audienceText({ teamIds: ['a', 'x'] }, name)).toBe('AIRLAB, 1 ekip daha');
     expect(audienceText({ teamIds: ['x'] }, name)).toBe('1 ekip');
     expect(audienceText(null, name)).toBe('Seçilmedi');
+    const year = { yearMembers: true, seasonId: 's1' };
+    const label = yearLabeler(
+      [null, { seasonId: 's1', label: '2026–2027' }],
+      [{ id: 's0', name: '2025-2026' }],
+    );
+    expect(audienceText(year, name, label)).toBe('2026–2027 yılı üyeleri');
+    expect(audienceText({ ...year, seasonId: 's0' }, name, label)).toBe('2025-2026 yılı üyeleri');
+    expect(audienceText(year, name)).toBe('Yılın üyeleri');
+    expect(audienceNamed(year, name)).toBe(true);
+    expect(audienceKey(year)).not.toBe(audienceKey({ ...year, seasonId: 's0' }));
     expect(audienceNamed({ teamIds: ['a', 'x'] }, name)).toBe(false);
     expect(audienceNamed({ all: true }, name)).toBe(true);
     expect(audienceKey({ teamIds: ['b', 'a', 'a'] })).toBe(audienceKey({ teamIds: ['a', 'b'] }));
@@ -170,6 +211,10 @@ describe('the request a version stands with', () => {
       alreadySent: false,
     };
     expect(countText(count)).toBe('1.200 kişi (34 kişi e-posta almıyor)');
+    expect(noAccountText(count)).toBeNull();
+    const year = { ...count, skipped: { ...count.skipped, noAccount: 5 } };
+    expect(countText(year)).toBe('1.200 kişi (34 kişi e-posta almıyor)');
+    expect(noAccountText(year)).toBe('5 üye hesabını açmadığı için almayacak.');
     expect(countProblem(count)).toBeNull();
     expect(countProblem({ ...count, alreadySent: true })).toMatch(/daha önce/);
     expect(countProblem({ ...count, counts: { members: 0, followers: 0, total: 0 } })).toMatch(

@@ -33,6 +33,7 @@ const TEAM = {
   displayName: { tr: 'Yapay Zekâ' },
 };
 const NEWS_ID = '11111111-2222-3333-4444-555555555555';
+const SEASON_ID = '66666666-7777-4888-8999-000000000000';
 
 type Seen = {
   /** Every call core received, with the Authorization it carried. */
@@ -526,7 +527,11 @@ test.describe('Haber e-postası', () => {
               canManage: true,
               canReadAll: true,
               surfaces: [{ key: 'ana-site', name: 'Ana site' }],
-              email: { enabled: true, summary: false },
+              email: {
+                enabled: true,
+                summary: false,
+                yearMembers: { seasonId: SEASON_ID, label: '2026–2027' },
+              },
             },
           },
           '/v1/owner-teams': [WEB],
@@ -682,9 +687,14 @@ test.describe('Haber e-postası', () => {
       expect(writes[0].body).toMatchObject({
         email: { requested: true, audience: { all: true, teamIds: null } },
       });
-      await asks.press('Space');
+      await page.getByRole('radio', { name: '2026–2027 yılı üyeleri' }).press('Space');
       await expect.poll(() => writes.length).toBe(2);
-      expect(writes[1].body).toEqual({ email: null });
+      expect(writes[1].body).toMatchObject({
+        email: { audience: { all: false, yearMembers: true, seasonId: SEASON_ID } },
+      });
+      await asks.press('Space');
+      await expect.poll(() => writes.length).toBe(3);
+      expect(writes[2].body).toEqual({ email: null });
     });
   }
 });

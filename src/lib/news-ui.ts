@@ -369,6 +369,8 @@ const CODE_MESSAGES: Record<string, string> = {
   news_email_audience_required: 'E-postanın kime gideceği seçilmemiş.',
   news_email_audience_not_allowed:
     'Bu kitleyi seçemezsin: liderler kendi ekiplerine, YK kayıtlı herkese gönderir.',
+  news_email_year_changed: 'Kitledeki yıl bugünün yılı değil; kitle yeniden seçilmeli.',
+  news_email_year_unavailable: 'Bugün üyelik yılı yok; yılın üyelerine gönderilemez.',
   news_email_already_sent: 'E-posta bu kitleye gitmiş ya da gitmek üzere.',
   news_email_sending:
     "E-posta şu an SkyNotify'a veriliyor; geri çekilemez. Biraz sonra yeniden bak.",
@@ -667,7 +669,13 @@ export function diffValueText(
       if (!v.requested) return 'E-posta yok';
       const email = value as NewsEmail;
       const teams = email.audience?.teamIds?.length ?? 0;
-      const to = email.audience?.all ? 'Kayıtlı herkes' : teams ? `${teams} ekip` : '';
+      const to = email.audience?.all
+        ? 'Kayıtlı herkes'
+        : email.audience?.yearMembers
+          ? 'Yılın üyeleri'
+          : teams
+            ? `${teams} ekip`
+            : '';
       return ['E-posta istendi', to, email.format ? FORMAT_LABEL[email.format] : '']
         .filter(Boolean)
         .join(' · ');
