@@ -25,6 +25,8 @@ export type SidebarNavigationContext = Readonly<{
   hasDoorAssignment?: boolean;
   /** core's `apps.read`: the app assignments are on and the reader may read them. */
   appsVisible?: boolean;
+  /** core's `membership.read`: the club memberships are on and the reader may read them. */
+  membershipsVisible?: boolean;
   /** core's `managedTeams` is not empty: team delegation is on and the reader leads a Team. */
   managedTeamsVisible?: boolean;
   /**
@@ -261,6 +263,13 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: ({ privileged, roles }) => privileged || roles.includes('users:read'),
   },
   {
+    href: '/memberships',
+    label: 'Üyelik',
+    section: 'club',
+    keywords: 'üye kaydet ücret aidat',
+    visibleWhen: ({ context }) => context.membershipsVisible === true,
+  },
+  {
     href: '/groups',
     label: 'Gruplar',
     section: 'club',
@@ -427,6 +436,7 @@ export function panelHome(user: UserDto, context: SidebarNavigationContext = {})
 const EVERY_ANSWER: SidebarNavigationContext = {
   hasDoorAssignment: true,
   appsVisible: true,
+  membershipsVisible: true,
   managedTeamsVisible: true,
   workspaceVisible: true,
   accessRequestsVisible: true,

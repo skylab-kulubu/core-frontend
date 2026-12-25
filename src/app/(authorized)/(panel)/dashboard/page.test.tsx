@@ -16,6 +16,7 @@ import { newsApi } from '@/lib/api/news';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
 import { ProblemError } from '@/lib/api/core';
 import { ticketsApi } from '@/lib/api/tickets';
+import { CapabilitiesProvider } from '@/lib/capabilities-context';
 import { chromeDocumentTitle } from '@/lib/chrome-breadcrumbs';
 import type { SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
 import type { UserDto } from '@/types/api';
@@ -267,6 +268,27 @@ it('sends a member of a Team workspace to İşlerim, not to "no page"', () => {
   signIn(['/UYELER/ARGE/AIRLAB']);
   renderInChrome({ settled: true, workspaceVisible: true });
   expect(mockReplace).toHaveBeenCalledWith('/my-work');
+  expect(
+    screen.queryByRole('heading', { name: 'Panelde senin için bir sayfa yok' }),
+  ).not.toBeInTheDocument();
+});
+
+it('lets in who only records memberships, and opens Üyelik for them', async () => {
+  const user = signIn([], ['membership:record']);
+  (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([]);
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+    can: { 'membership.read': true, 'membership.record': true, 'membership.manage': false },
+  });
+  render(
+    <CapabilitiesProvider userId={user.id}>
+      <ReadFacts user={user}>
+        <DashboardPage />
+      </ReadFacts>
+    </CapabilitiesProvider>,
+  );
+  // The clock is faked, so React's own effects run only inside act
+  await act(async () => undefined);
+  expect(mockReplace).toHaveBeenCalledWith('/memberships');
   expect(
     screen.queryByRole('heading', { name: 'Panelde senin için bir sayfa yok' }),
   ).not.toBeInTheDocument();

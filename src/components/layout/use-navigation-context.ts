@@ -35,6 +35,9 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // Uygulamalar only once core says the app assignments are on and readable
   const appsVisible =
     capabilities.status === 'ready' && capabilities.data.can?.['apps.read'] === true;
+  // Üyelik only once core says the club memberships are on and readable
+  const membershipsVisible =
+    capabilities.status === 'ready' && capabilities.data.can?.['membership.read'] === true;
   // KVKK başvuruları only once core says the register is the person's (ADMIN, YK)
   const subjectRequestsVisible =
     capabilities.status === 'ready' && capabilities.data.can?.['subjectRequest.manage'] === true;
@@ -144,6 +147,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       hasDoorAssignment,
       hasStaffedCompetition,
       appsVisible,
+      membershipsVisible,
       managedTeamsVisible,
       workspaceVisible,
       accessRequestsVisible,
@@ -170,6 +174,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       hasDoorAssignment,
       hasStaffedCompetition,
       appsVisible,
+      membershipsVisible,
       managedTeamsVisible,
       workspaceVisible,
       accessRequestsVisible,
