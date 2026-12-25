@@ -175,7 +175,7 @@ export function NewsEditorPage({
   const liveId = view?.live ? view.id : null;
   const results = useRecordMeasures(liveId);
   const mayCreate = useAppCan(false)('url.create');
-  const opensLink = Boolean(liveId && view?.publication === 'live' && mayCreate);
+  const onSurfaces = view?.publication === 'live';
 
   const latest = view ? (view.draft ?? view.pending ?? view.live) : null;
   const title = view ? latest?.title || KIND_UNTITLED[kind] : KIND_NEW[kind];
@@ -198,7 +198,7 @@ export function NewsEditorPage({
   const hasResults =
     results.status === 'ready' ||
     results.status === 'failed' ||
-    (results.status === 'none' && opensLink) ||
+    (results.status === 'none' && onSurfaces && mayCreate) ||
     (section === 'results' && results.status === 'loading');
   const tabs =
     view && recordId ? (
@@ -237,7 +237,13 @@ export function NewsEditorPage({
       <div className="space-y-4">
         <PageHeader title={title} />
         {tabs}
-        <NewsResults results={results} newsId={liveId} opensLink={opensLink} />
+        <NewsResults
+          results={results}
+          newsId={liveId}
+          kind={kind}
+          live={onSurfaces}
+          mayCreate={mayCreate}
+        />
       </div>
     );
   }

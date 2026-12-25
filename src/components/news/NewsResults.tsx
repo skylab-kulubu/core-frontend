@@ -9,7 +9,9 @@ import { HorizontalBars, LineChart } from '@/components/chrome/PanelChart';
 import { ChannelLink, OpenShortLink } from '@/components/news/NewsShortLink';
 import type { RecordMeasures } from '@/components/news/use-news-measures';
 import { useNewsShortLink } from '@/components/news/use-news-short-link';
+import type { NewsKind } from '@/lib/api/news';
 import type { NewsEmailMeasure, NewsLinkMeasure } from '@/lib/api/news-measures';
+import { KIND_LABEL } from '@/lib/news-ui';
 import { dayLabel, sourceLabel } from '@/lib/short-link-list';
 import { percentText } from '@/lib/team-report';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -42,6 +44,12 @@ function shareText(part: number, whole: number): string {
   return part > 0 && part / whole < 0.01 ? "%1'den az" : percentText(part / whole);
 }
 
+/** Whose clicks they are when there is no shared link: those of its sharers' own. */
+const ALL_LINKS: Record<NewsKind, string> = {
+  haber: 'Haberin bütün kısa linkleri sayılır.',
+  duyuru: 'Duyurunun bütün kısa linkleri sayılır.',
+};
+
 function InPlace({ children }: { children: ReactNode }) {
   return (
     <span className={`text-secondary-foreground block font-normal ${TEXT_SECONDARY}`}>
@@ -51,23 +59,28 @@ function InPlace({ children }: { children: ReactNode }) {
 }
 
 /**
- * "Sonuçlar": what came of a published News, in counts, no person shown or named; and the Short
- * link its sharers use, which `opensLink` lets the person open when there is none.
+ * "Sonuçlar": what came of a published News, in counts, no person shown or named; and, while it
+ * is on the sites (`live`), the Short link its sharers use, to open when there is none.
  */
 export function NewsResults({
   results,
   newsId,
-  opensLink,
+  kind,
+  live,
+  mayCreate,
 }: {
   results: RecordMeasures & { retry: () => void };
   newsId: string | null;
-  opensLink: boolean;
+  kind: NewsKind;
+  live: boolean;
+  /** Whether the person may open Short links. */
+  mayCreate: boolean;
 }) {
-  const shared = useNewsShortLink(newsId);
+  const shared = useNewsShortLink(live ? newsId : null);
   if (results.status === 'failed') {
     return <EmptyState kind="failed" title="Sonuçlar yüklenemedi" onRetry={results.retry} />;
   }
-  if (results.status === 'loading' || shared.status === 'reading') {
+  if (results.status === 'loading') {
     return (
       <div role="status" aria-label="Yükleniyor" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
@@ -78,15 +91,37 @@ export function NewsResults({
   }
   const { email, links } =
     results.status === 'ready' ? results.measures : { email: null, links: null };
-  const link =
-    shared.status === 'ready' ? (
-      <ChannelLink link={shared.link} focus={shared.made} />
-    ) : shared.status === 'none' && opensLink ? (
-      <OpenShortLink open={shared.open} />
-    ) : shared.status === 'failed' ? (
-      <LoadError title="Kısa link okunamadı" onRetry={shared.retry} />
-    ) : null;
   const clicked = links && links.total > 0 ? links : null;
+  const linkPlace = (): ReactNode => {
+    // A News without a link has no `links`: then only who may open one has something to see
+    if (!links && (!mayCreate || results.status === 'older')) return null;
+    if (!live) {
+      return (
+        <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
+          {KIND_LABEL[kind]} yayında değil
+        </p>
+      );
+    }
+    switch (shared.status) {
+      case 'reading':
+        return (
+          <Skeleton
+            role="status"
+            aria-label="Yükleniyor"
+            className={links ? 'h-42 max-w-md rounded-lg' : 'h-9 w-44 rounded-lg'}
+          />
+        );
+      case 'ready':
+        return <ChannelLink link={shared.link} focus={shared.made} />;
+      case 'none':
+        return mayCreate ? <OpenShortLink open={shared.open} /> : null;
+      case 'failed':
+        return <LoadError title="Kısa link okunamadı" onRetry={shared.retry} />;
+      default:
+        return null;
+    }
+  };
+  const link = linkPlace();
   if (!email && !links && !link) return <EmptyState kind="first-use" title="Henüz sonuç yok" />;
   return (
     <div className="space-y-4">
@@ -114,8 +149,12 @@ export function NewsResults({
       ) : null}
       {link || clicked ? (
         <ObjectCard title="Kısa link">
-          {link}
           {clicked ? <LinkCharts links={clicked} /> : null}
+          {/* Last: read on its own, it moves nothing when it comes */}
+          {link}
+          {clicked && shared.status === 'none' ? (
+            <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>{ALL_LINKS[kind]}</p>
+          ) : null}
         </ObjectCard>
       ) : null}
     </div>

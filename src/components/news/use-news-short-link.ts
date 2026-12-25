@@ -26,8 +26,8 @@ async function read(newsId: string): Promise<Answer> {
 export type SharedLink = Answer & { retry: () => Promise<void>; open: () => Promise<void> };
 
 /**
- * The Short link everyone shares a News with; `newsId` is null for one that was never published.
- * Reading it opens none: `open` does.
+ * The Short link everyone shares a News with; `newsId` is null for one with none to show. Reading
+ * it opens none: `open` does.
  */
 export function useNewsShortLink(newsId: string | null): SharedLink {
   const [answer, setAnswer] = useState<Answer>({ status: newsId ? 'reading' : 'nowhere' });

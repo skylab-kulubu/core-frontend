@@ -281,7 +281,7 @@ describe('Sonuçlar', () => {
     expect(await card('Ulaşmayan')).toHaveTextContent('Bilinmiyor');
     // Nothing was clicked: the card says so, and no empty chart is drawn
     expect(await card('Kısa link tıklaması')).toHaveTextContent('QR: 0');
-    expect(screen.queryByRole('heading', { name: 'Kısa link' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Kısa link' })).toBeNull());
     unmount();
 
     answer = says(200, FEW);
@@ -398,17 +398,55 @@ describe('Sonuçlar', () => {
       expect(linkAsked).toEqual(['GET', 'PUT']);
     });
 
-    it.each([
-      ['who may not open one', false, 'live'],
-      ['a News off the sites', true, 'expired'],
-    ] as const)('is not offered to %s', async (_, may, publication) => {
-      mockCan['url.create'] = may;
+    it('is not offered to who may not open one', async () => {
       answer = uncounted;
-      (newsApi.get as jest.Mock).mockResolvedValue(record({ publication }));
       render(<NewsResultsPage />);
       expect(await screen.findByText('Henüz sonuç yok')).toBeInTheDocument();
       expect(button()).toBeNull();
       expect(tabs()).toEqual(['İçerik', 'Geçmiş']);
+    });
+
+    it.each(['expired', 'unpublished', 'archived'] as const)(
+      'is neither copied nor opened for a News off the sites (%s), its counts staying',
+      async (publication) => {
+        mockCan['url.create'] = true;
+        answer = says(200, USUAL);
+        link.GET = says(200, SHARED_LINK);
+        (newsApi.get as jest.Mock).mockResolvedValue(record({ publication }));
+        render(<NewsResultsPage />);
+        expect(await screen.findByText('Haber yayında değil')).toBeInTheDocument();
+        expect(within(await card('Kısa link tıklaması')).getAllByText('1.340')).not.toHaveLength(0);
+        expect(await screen.findByRole('figure')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Adres')).toBeNull();
+        expect(button()).toBeNull();
+        expect(linkAsked).toEqual([]);
+      },
+    );
+
+    it('does not hold the counts back, and comes below them', async () => {
+      answer = says(200, USUAL);
+      let tell: (told: { status: number; body: unknown }) => void = () => undefined;
+      link.GET = () => new Promise((resolve) => (tell = resolve));
+      render(<NewsResultsPage />);
+      expect(await card('Ulaşmayan')).toBeInTheDocument();
+      const days = await screen.findByRole('figure');
+      expect(screen.getByRole('status', { name: 'Yükleniyor' })).toBeInTheDocument();
+      await act(async () => tell({ status: 200, body: SHARED_LINK }));
+      const address = await screen.findByLabelText('Adres');
+      expect(screen.queryByRole('status', { name: 'Yükleniyor' })).toBeNull();
+      expect(days.compareDocumentPosition(address)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it("says whose clicks they are when only the sharers' own links have them", async () => {
+      const note = 'Haberin bütün kısa linkleri sayılır.';
+      answer = says(200, USUAL);
+      const { unmount } = render(<NewsResultsPage />);
+      expect(await screen.findByText(note)).toBeInTheDocument();
+      unmount();
+      link.GET = says(200, SHARED_LINK);
+      render(<NewsResultsPage />);
+      await screen.findByLabelText('Adres');
+      expect(screen.queryByText(note)).toBeNull();
     });
 
     it('is left out with an older core, the counts as they were', async () => {
@@ -417,7 +455,7 @@ describe('Sonuçlar', () => {
       link.GET = says(404, { status: 404, title: 'Not Found' });
       render(<NewsResultsPage />);
       expect(await card('Ulaşmayan')).toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: 'Kısa link' })).toBeNull();
+      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Kısa link' })).toBeNull());
     });
 
     it('is read again after a failure, the counts staying', async () => {
