@@ -33,7 +33,7 @@ export const SKYNOTIFY_SHAPES: readonly ApiShape[] = [
   shape('GET', 'mail_tasks\\.csv'),
   shape('POST', 'mail_tasks/(?:single|form-source|skip-count|test)'),
   shape('POST', 'mail_tasks/scheduled/(?:list|single)'),
-  shape('GET', 'mail_tasks/(?:summary|tracking-mode)'),
+  shape('GET', 'mail_tasks/(?:summary|report|tracking-mode)'),
   shape('GET', `mail_tasks/${ID}`),
   shape('GET', `mail_tasks/${ID}/(?:events|content-views|tracking|tracking/recipients|queue)`),
   shape('GET', `mail_tasks/${ID}/recipients\\.csv`),
@@ -49,13 +49,17 @@ export const SKYNOTIFY_SHAPES: readonly ApiShape[] = [
   shape('GET', 'mail_test_sends'),
   shape('GET', `form_mail_sources/${ID}`),
   shape('GET', 'news_sends/availability'),
-  shape('POST', 'news_sends(?:/(?:preview|count|test))?'),
+  shape('POST', 'news_sends(?:/(?:preview|count|test|scheduled))?'),
   shape('POST', `news_sends/${ID}/resend-missing`),
 
   // Approvals
   shape('GET POST', 'mail_approvals'),
   shape('GET', `mail_approvals/${ID}`),
-  shape('POST', `mail_approvals/${ID}/(?:approve|return|reject|accept|decline|resubmit)`),
+  shape(
+    'POST',
+    `mail_approvals/${ID}/(?:approve|return|reject|accept|decline|resubmit|withdraw|cancel)`,
+  ),
+  shape('PATCH', `mail_approvals/${ID}/schedule`),
 
   // Templates
   shape('GET POST', 'templates'),

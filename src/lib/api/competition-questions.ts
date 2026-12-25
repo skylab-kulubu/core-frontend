@@ -105,6 +105,8 @@ export const questionsApi = {
     id: string,
     stageId: string,
     body: {
+      /** Asks for no reason by itself. */
+      name?: string;
       strategy?: string;
       config?: StageConfig;
       /** Takes the settings off every question in the same write; the archived ones keep theirs. */
@@ -171,7 +173,7 @@ const PROBLEMS = 'problems';
 
 const presetOf = (config: StageConfig | undefined) => config?.preset;
 
-/** The Stage on screen: a Competition has one for now. */
+/** The first Stage, which a Competition has at least. */
 export const stageOf = (competition: Competition | null): Stage | null =>
   competition?.stages[0] ?? null;
 

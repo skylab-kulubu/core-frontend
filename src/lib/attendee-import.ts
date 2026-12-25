@@ -86,7 +86,7 @@ export function importSummaryItems(
 export function importPeopleLine(report: ImportReport): string | null {
   const { members, guests } = report.summary;
   if (members + guests === 0) return null;
-  return `${members} üye hesabına, ${guests} misafir olarak`;
+  return `${members} hesabıyla, ${guests} misafir olarak`;
 }
 
 /** The capacity before the import, in a line. */

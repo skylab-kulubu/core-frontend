@@ -15,6 +15,7 @@ import {
   auditByline,
   groupKind,
   groupSectionHref,
+  isEveryone,
   memberRole,
   type GroupSection,
 } from '@/lib/group-page';
@@ -70,7 +71,12 @@ export function GroupOverview({ figures = true }: { figures?: boolean }) {
         <SummaryStrip
           label="Grup sayıları"
           items={[
-            { key: 'members', label: 'Üye', value: members.length, href: href('members') },
+            {
+              key: 'members',
+              label: isEveryone(group.path) ? 'Kişi' : 'Üye',
+              value: members.length,
+              href: href('members'),
+            },
             ...(isTeam && managed
               ? [
                   { key: 'leaders', label: 'Lider', value: leaderCount, href: href('leaders') },

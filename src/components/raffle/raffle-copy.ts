@@ -132,7 +132,7 @@ export function countedSessions<T extends Pick<EventSession, 'cancelled' | 'cert
   return sessions.filter((session) => !session.cancelled && session.certificateCounted !== false);
 }
 
-const TICKET_TYPE: Record<string, string> = { REGISTERED: 'Üye', GUEST: 'Misafir' };
+const TICKET_TYPE: Record<string, string> = { REGISTERED: 'Hesabıyla', GUEST: 'Misafir' };
 
 /** The criteria in one Turkish line, for the history and the result. */
 export function raffleCriteriaLine(

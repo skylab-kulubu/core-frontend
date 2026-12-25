@@ -31,7 +31,7 @@ export const ROLE_LABELS: Record<WorkspaceRole, string> = {
   leader: 'Lider',
   subteam_leader: 'Alt ekip lideri',
   privileged: 'Yönetim',
-  member: 'Üye',
+  member: 'Ekip üyesi',
   reader: 'Okuyucu',
 };
 

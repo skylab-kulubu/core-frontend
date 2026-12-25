@@ -101,6 +101,28 @@ describe('todoRows', () => {
     ]);
   });
 
+  it.each([
+    [
+      { state: 'ending', label: '2027–2028', endsOn: '2027-08-31' },
+      '2027–2028 yılı açılmadı',
+      "Bu yıl 31 Ağustos 2027'de bitiyor",
+    ],
+    [
+      { state: 'missing', label: '2027–2028', endsOn: null },
+      '2027–2028 yılı açılmadı',
+      'Yıl açılmadan üye kaydedilmez',
+    ],
+    [
+      { state: 'missing', label: '', endsOn: null },
+      'Üyelik yılı açılmadı',
+      'Yıl açılmadan üye kaydedilmez',
+    ],
+  ] as const)('asks for the membership year to open (%j)', (membershipYear, title, detail) => {
+    expect(todoRows({ ...emptyTodo, membershipYear }, now)).toEqual([
+      { key: 'membership-year', title, detail, href: '/memberships', tone: 'warning' },
+    ]);
+  });
+
   it('leaves out data subject requests when none is open', () => {
     expect(todoRows({ ...emptyTodo, subjectRequests: { open: 0, overdue: 0 } }, now)).toEqual([]);
   });

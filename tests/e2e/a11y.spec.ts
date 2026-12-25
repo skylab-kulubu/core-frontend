@@ -128,7 +128,7 @@ const PAGES: { name: string; path: string; h1: string; signedIn: boolean; write?
     write: 'Daha eski kayıtlar',
   },
   { name: 'gruplar', path: '/groups', h1: 'Gruplar', signedIn: true, write: 'Grup ekle' },
-  { name: 'sezonlar', path: '/seasons', h1: 'Sezonlar', signedIn: true, write: 'Sezon ekle' },
+  { name: 'sezonlar', path: '/seasons', h1: 'Yıllar', signedIn: true, write: 'Yıl ekle' },
   { name: 'haberler', path: '/news', h1: 'Haberler ve duyurular', signedIn: true },
   { name: 'kısa link', path: '/urls', h1: 'Kısa link', signedIn: true, write: 'Kısa link ekle' },
 ];

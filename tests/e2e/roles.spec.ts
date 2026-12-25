@@ -246,7 +246,7 @@ test.describe('Roller', () => {
   }) => {
     await open(page, baseURL!, 'yk', '/events');
     expect(await menu(page)).toEqual(
-      expect.arrayContaining(['Özet', 'Etkinlikler', 'Kullanıcılar', 'Gruplar', 'Sezonlar']),
+      expect.arrayContaining(['Özet', 'Etkinlikler', 'Kullanıcılar', 'Gruplar', 'Yıllar']),
     );
     await expect(sidebar(page).getByRole('link', { name: 'Seriler' })).toBeVisible();
     await expect(page.getByRole('button', { name: OWN.name, exact: true })).toBeVisible();
@@ -263,7 +263,7 @@ test.describe('Roller', () => {
     await open(page, baseURL!, 'dk', '/events');
     const links = await menu(page);
     expect(links).toEqual(
-      expect.arrayContaining(['Özet', 'Etkinlikler', 'Kullanıcılar', 'Gruplar', 'Sezonlar']),
+      expect.arrayContaining(['Özet', 'Etkinlikler', 'Kullanıcılar', 'Gruplar', 'Yıllar']),
     );
     expect(links).not.toContain('Harita bölgeleri');
     await expect(page.getByRole('button', { name: OWN.name, exact: true })).toBeVisible();
@@ -283,7 +283,7 @@ test.describe('Roller', () => {
     for (const [path, title, write] of [
       ['/users', 'Kullanıcılar', 'Kullanıcı ekle'],
       ['/groups', 'Gruplar', 'Grup ekle'],
-      ['/seasons', 'Sezonlar', 'Sezon ekle'],
+      ['/seasons', 'Yıllar', 'Yıl ekle'],
       ['/series', 'Seriler', 'Seri ekle'],
     ] as const) {
       await page.goto(path);

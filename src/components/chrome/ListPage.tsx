@@ -49,7 +49,7 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
  *     ) : (
  *       <CommandBar label="Duyuru komutları">
  *         <Command primary icon={Plus} label="Duyuru ekle" href="/announcements/new" />
- *         <Command icon={RefreshCw} label="Yenile" onClick={reload} />
+ *         <RefreshCommand onClick={reload} />
  *       </CommandBar>
  *     )
  *   }

@@ -111,6 +111,31 @@ describe('forwardToProduct', () => {
     expect(seen).toEqual([]);
   });
 
+  it.each([
+    [
+      'POST',
+      'approve',
+      '{"revision":3,"channels":["email","inbox"],"inbox":{"title":"Ş","link":null}}',
+    ],
+    ['PATCH', 'schedule', '{"scheduled_at":"2027-01-04T09:00:00+03:00","yeni_alan":[1]}'],
+  ])(
+    'passes the body of %s …/%s on as written, and why it is refused',
+    async (method, step, body) => {
+      const refusal = { status: 409, code: 'mail_approval.changed', params: { revision: 4 } };
+      const { seen, fetchImpl } = product(() => Response.json(refusal, { status: 409 }));
+      const response = await forwardToProduct(
+        incoming(method, { 'Content-Type': 'application/json' }, body),
+        { ...UPSTREAM, url: `https://notify.test/v1/mail_approvals/a1/${step}` },
+        SESSION,
+        tokens('product.token'),
+        fetchImpl,
+      );
+      expect(seen.map((call) => call.body)).toEqual([body]);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual(refusal);
+    },
+  );
+
   it('sends a refused call once more, its body with it, with a new token', async () => {
     const { seen, fetchImpl } = product(unauthorized, () =>
       Response.json({ id: 't1' }, { status: 201 }),

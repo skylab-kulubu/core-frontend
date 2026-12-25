@@ -21,7 +21,7 @@ export default function EventVisibilitySettingsPage() {
         {(fields) => (
           <>
             {editor.optionsFailed.seasons ? (
-              <LoadError title="Sezonlar yüklenemedi" onRetry={editor.reloadOptions} />
+              <LoadError title="Yıllar yüklenemedi" onRetry={editor.reloadOptions} />
             ) : null}
             <EventVisibilityFields
               {...fields}

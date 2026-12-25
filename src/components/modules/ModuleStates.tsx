@@ -4,6 +4,7 @@ import { Button, SidebarSection, Skeleton } from '@skylab-kulubu/skylcn-ui';
 import { CircleAlert, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { StateCard } from '@/components/chrome/StateCard';
+import { useModuleFailed } from '@/lib/modules/failed';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
 /** A module's section of the sidebar while its links are on their way. */
@@ -24,6 +25,8 @@ export function ModuleMenuLoading({ name }: { name: string }) {
 }
 
 type Failed = {
+  /** The module's app id; none when it is not known which module it is. */
+  id?: string;
   name: string;
   onRetry: () => void | Promise<unknown>;
   /** Called once it is on screen, with its button (use-focus-after-retry.ts). */
@@ -31,8 +34,9 @@ type Failed = {
 };
 
 /** A module's section that did not load; the row asks again. Its icon stays on the icon rail. */
-export function ModuleMenuFailed({ name, onRetry, onShown }: Failed) {
+export function ModuleMenuFailed({ id, name, onRetry, onShown }: Failed) {
   const button = useRef<HTMLButtonElement>(null);
+  useModuleFailed(id);
   useEffect(() => onShown?.(button.current), [onShown]);
   return (
     <SidebarSection label={name}>
@@ -57,8 +61,9 @@ export function ModuleMenuFailed({ name, onRetry, onShown }: Failed) {
 }
 
 /** A module's page that did not load or broke, in the page's place; its title is the page's h1. */
-export function ModulePageFailed({ name, onRetry, onShown }: Failed) {
+export function ModulePageFailed({ id, name, onRetry, onShown }: Failed) {
   const button = useRef<HTMLButtonElement>(null);
+  useModuleFailed(id);
   const [retrying, setRetrying] = useState(false);
   useEffect(() => onShown?.(button.current), [onShown]);
   return (

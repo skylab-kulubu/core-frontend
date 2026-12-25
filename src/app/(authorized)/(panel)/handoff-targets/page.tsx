@@ -2,11 +2,10 @@
 
 import { DataListTitle, DescriptionList, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ListPage, SummaryStrip } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { SidePanel, panelNeighbours } from '@/components/chrome/SidePanel';
@@ -148,7 +147,7 @@ export default function HandoffTargetsPage() {
       title="SkyApp'ten geçiş"
       commands={
         <CommandBar label="Geçiş komutları">
-          <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+          <RefreshCommand onClick={() => void load()} />
         </CommandBar>
       }
       summary={

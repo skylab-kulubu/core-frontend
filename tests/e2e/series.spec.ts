@@ -244,7 +244,7 @@ test.describe('Seriler', () => {
           expect(box.x).toBeGreaterThanOrEqual(0);
           expect(box.x + box.width).toBeLessThanOrEqual(375);
         }
-        await expect(page.getByLabel('Dönem ya da sezon')).toHaveValue('d:2026-guz');
+        await expect(page.getByLabel('Dönem ya da yıl')).toHaveValue('d:2026-guz');
         const site = page.getByRole('region', { name: 'Sitedeki sayfa' });
         await expect(site.getByText(/\/seri\/algoritma-geceleri$/)).toBeVisible();
         await expect(site.getByRole('link', { name: 'Herkese açık sayfa' })).toHaveAttribute(

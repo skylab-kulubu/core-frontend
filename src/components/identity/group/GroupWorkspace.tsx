@@ -1,7 +1,7 @@
 'use client';
 
 import { Notice } from '@skylab-kulubu/skylcn-ui';
-import { Hourglass, RefreshCw, Settings2, UserPlus } from 'lucide-react';
+import { Hourglass, Settings2, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import {
@@ -13,7 +13,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectPage, ObjectPageHeader } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { EmptyState } from '@/components/chrome/PageState';
@@ -35,12 +35,13 @@ import { useCapabilities } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   GROUP_KIND_LABELS,
-  GROUP_SECTION_LABELS,
   groupKind,
   groupMenuSections,
+  groupSectionLabel,
   groupSectionHref,
   groupSectionOf,
   groupTitle,
+  isEveryone,
   type WorkspacePage,
 } from '@/lib/group-page';
 import { findManagedGroup, useManagedGroups, type ManagedGroupsState } from '@/lib/managed-groups';
@@ -201,6 +202,7 @@ export function GroupWorkspace({
     await Promise.all([load(), readLeaders()]);
   }, [load, readLeaders]);
 
+  const everyone = !!group && isEveryone(group.path);
   const title = group ? groupTitle(group) : id;
   useChromeCrumbName(`${base}/${id}`, group ? title : null);
 
@@ -266,6 +268,7 @@ export function GroupWorkspace({
     leaders: isTeam && Boolean(managed),
     roles: rolesReadable,
     audit: canReadAudit,
+    everyone,
     counts: {
       members: members.length,
       ...(managed ? { leaders: leaderCount + (managed.children?.length ?? 0) } : {}),
@@ -292,12 +295,15 @@ export function GroupWorkspace({
               workPage
                 ? workPage.label
                 : section !== 'overview'
-                  ? GROUP_SECTION_LABELS[section]
+                  ? groupSectionLabel(section, everyone)
                   : undefined
             }
             badges={
               <>
-                <StatusChip kind="neutral" label={`${members.length} üye`} />
+                <StatusChip
+                  kind="neutral"
+                  label={`${members.length} ${everyone ? 'kişi' : 'üye'}`}
+                />
                 {isTeam && managed ? (
                   <StatusChip kind="neutral" label={`${leaderCount} lider`} />
                 ) : null}
@@ -327,7 +333,7 @@ export function GroupWorkspace({
                   href={groupSectionHref(base, id, 'settings')}
                 />
               ) : null}
-              <Command icon={RefreshCw} label="Yenile" onClick={() => void reload()} />
+              <RefreshCommand onClick={() => void reload()} />
             </CommandBar>
           )
         }

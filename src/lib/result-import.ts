@@ -91,6 +91,7 @@ const REFUSED: Record<string, string> = {
   entrant_ambiguous: 'Bu ad birden çok yarışmacıda var. E-posta ya da bilet numarasıyla yaz.',
   email_ambiguous: 'Bu e-posta birden çok yarışmacıda var. Bilet numarasıyla yaz.',
   entrant_inactive: 'Yarışmadan çekilmiş ya da diskalifiye edilmiş.',
+  entrant_not_in_stage: 'Bu aşamaya geçmemiş.',
   own_entrant: 'Kendi sonucunu aktaramazsın. Bunu başka bir yetkili yapmalı.',
   duplicate_entrant: 'Dosyada bu yarışmacının birden çok toplam puanı var.',
   score_exists:

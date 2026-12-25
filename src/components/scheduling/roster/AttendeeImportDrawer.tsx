@@ -314,7 +314,9 @@ function ImportReportView({ report }: { report: ImportReport }) {
               <div className="min-w-0 flex-1">
                 <p className="text-foreground truncate text-sm" title={name}>
                   {name}
-                  {row.account ? <span className="text-subtle-foreground"> · üye</span> : null}
+                  {row.account ? (
+                    <span className="text-subtle-foreground"> · hesabıyla</span>
+                  ) : null}
                 </p>
                 <p
                   className="text-subtle-foreground truncate text-xs"
