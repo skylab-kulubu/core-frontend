@@ -65,7 +65,7 @@ function Harness({ dirty }: { dirty: boolean }) {
   return (
     <>
       <span>{open ? 'açık' : 'kapalı'}</span>
-      <Drawer open={open} onClose={() => setOpen(false)} title="Sezon ekle" dirty={dirty}>
+      <Drawer open={open} onClose={() => setOpen(false)} title="Yıl ekle" dirty={dirty}>
         <input aria-label="Ad" />
       </Drawer>
     </>
@@ -76,7 +76,7 @@ describe('Drawer with unsaved work', () => {
   it('closes on Esc at once when nothing was typed', async () => {
     const user = userEvent.setup();
     render(<Harness dirty={false} />);
-    await screen.findByRole('dialog', { name: 'Sezon ekle' });
+    await screen.findByRole('dialog', { name: 'Yıl ekle' });
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.getByText('kapalı')).toBeInTheDocument());
   });
@@ -84,7 +84,7 @@ describe('Drawer with unsaved work', () => {
   it('asks on Esc before dropping typed work, and stays open on Vazgeç', async () => {
     const user = userEvent.setup();
     render(<Harness dirty />);
-    await screen.findByRole('dialog', { name: 'Sezon ekle' });
+    await screen.findByRole('dialog', { name: 'Yıl ekle' });
     await user.keyboard('{Escape}');
     const ask = await screen.findByRole('alertdialog', {
       name: 'Kaydedilmemiş değişiklikler silinsin mi?',

@@ -86,7 +86,7 @@ export default function SeasonPage() {
       setState(
         error instanceof ProblemError && error.status === 404
           ? { kind: 'missing' }
-          : { kind: 'failed', message: coreProblemMessage(error, 'Sezon yüklenemedi') },
+          : { kind: 'failed', message: coreProblemMessage(error, 'Yıl yüklenemedi') },
       );
     }
     // The applications and entries: whoever may not read them sees the season without them
@@ -120,7 +120,7 @@ export default function SeasonPage() {
   if (state.kind === 'failed') {
     return (
       <div className="space-y-6">
-        <PageHeader title="Sezon" />
+        <PageHeader title="Yıl" />
         <EmptyState kind="failed" title={state.message} onRetry={() => void load()} />
       </div>
     );
@@ -135,7 +135,7 @@ export default function SeasonPage() {
       id: event.id,
       title: event.name,
       subtitle: [formatEventWhen(event), event.ownerTeam].filter(Boolean).join(' · '),
-      marker: event.seasonId ? 'Başka sezonda' : undefined,
+      marker: event.seasonId ? 'Başka yılda' : undefined,
     }));
 
   async function assign(eventId: string) {
@@ -143,7 +143,7 @@ export default function SeasonPage() {
     setPickError(null);
     try {
       await seasonsApi.assignEvent(season.id, eventId);
-      notify.success('Etkinlik sezona bağlandı');
+      notify.success('Etkinlik yıla bağlandı');
       setPicking(false);
       setQuery('');
       setCandidates(null);
@@ -155,12 +155,12 @@ export default function SeasonPage() {
 
   function unassign(event: CoreEvent) {
     confirm({
-      title: `"${event.name}" sezondan çıkarılsın mı?`,
-      description: 'Etkinlik kalır; yalnız bu sezonla bağı kopar.',
-      actionLabel: 'Sezondan çıkar',
+      title: `"${event.name}" yıldan çıkarılsın mı?`,
+      description: 'Etkinlik kalır; yalnız bu yılla bağı kopar.',
+      actionLabel: 'Yıldan çıkar',
       onConfirm: async () => {
         await seasonsApi.unassignEvent(event.id);
-        notify.success('Etkinlik sezondan çıkarıldı');
+        notify.success('Etkinlik yıldan çıkarıldı');
         await load();
       },
       failure: 'Etkinlik çıkarılamadı',
@@ -172,12 +172,12 @@ export default function SeasonPage() {
     const seasonId = season.id;
     await seasonsApi.delete(seasonId);
     notify.undoable(
-      'Sezon silindi',
+      'Yıl silindi',
       async () => {
         await seasonsApi.restore(seasonId);
         router.push(seasonHref(seasonId));
       },
-      'Sezon geri alındı',
+      'Yıl geri alındı',
     );
     router.push('/seasons');
   }
@@ -197,7 +197,7 @@ export default function SeasonPage() {
     <ObjectPage
       header={
         <ObjectPageHeader
-          eyebrow="Sezon"
+          eyebrow="Yıl"
           title={season.name}
           section={section !== 'genel' ? SECTION_LABELS[section] : undefined}
           badges={
@@ -211,7 +211,7 @@ export default function SeasonPage() {
         />
       }
       commands={
-        <CommandBar label="Sezon komutları">
+        <CommandBar label="Yıl komutları">
           {canWrite ? (
             <Command primary icon={Link2} label="Etkinlik bağla" onClick={openPicker} />
           ) : null}
@@ -222,7 +222,7 @@ export default function SeasonPage() {
         </CommandBar>
       }
       menu={{
-        label: 'Sezon',
+        label: 'Yıl',
         sections: [
           {
             items: [
@@ -258,7 +258,7 @@ export default function SeasonPage() {
           season={season}
           onSaved={(updated) => {
             setState({ kind: 'ready', season: updated, events });
-            notify.success('Sezon kaydedildi');
+            notify.success('Yıl kaydedildi');
           }}
           onDelete={remove}
         />

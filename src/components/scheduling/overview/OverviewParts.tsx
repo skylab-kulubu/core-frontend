@@ -216,7 +216,7 @@ export function EventFacts({ event, seasonName }: { event: CoreEvent; seasonName
     : '';
   const items: DescriptionItem[] = [
     { label: 'Ekip', value: organizersLine(event) },
-    ...(seasonName ? [{ label: 'Sezon', value: seasonName }] : []),
+    ...(seasonName ? [{ label: 'Yıl', value: seasonName }] : []),
     ...(closes ? [{ label: 'Kayıt kapanışı', value: closes }] : []),
     ...(event.locationAddress?.trim() ? [{ label: 'Adres', value: event.locationAddress }] : []),
     ...(event.description?.trim()

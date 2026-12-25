@@ -239,7 +239,7 @@ describe('Çekiliş page', () => {
     ).toBeInTheDocument();
     expect(
       within(history).getByText(
-        'En az 3 sayılan oturum · Yalnız üye · Hariç: önceki kazananlar, düzenleyenler, kapı görevlileri, ortak düzenleyenler',
+        'En az 3 sayılan oturum · Yalnız hesabıyla · Hariç: önceki kazananlar, düzenleyenler, kapı görevlileri, ortak düzenleyenler',
       ),
     ).toBeInTheDocument();
   });

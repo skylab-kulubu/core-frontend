@@ -25,7 +25,7 @@ import { seasonHref, seasonProgress, seasonRange } from './_parts/season-view';
 
 type View = 'all' | 'active' | 'passive';
 
-/** Sezonlar: the club's terms; a row opens the season's own page. */
+/** Yıllar: the club's terms; a row opens the season's own page. */
 export default function SeasonsPage() {
   const { user } = useAuth();
   const router = useRouter();
@@ -59,7 +59,7 @@ export default function SeasonsPage() {
         ),
       );
     } catch (error) {
-      setFailed(coreProblemMessage(error, 'Sezonlar yüklenemedi'));
+      setFailed(coreProblemMessage(error, 'Yıllar yüklenemedi'));
     } finally {
       setLoading(false);
     }
@@ -89,7 +89,7 @@ export default function SeasonsPage() {
     {
       id: 'name',
       width: 'minmax(0,1fr)',
-      header: 'Sezon',
+      header: 'Yıl',
       cell: (season) => (
         <DataListTitle
           title={season.name}
@@ -138,13 +138,13 @@ export default function SeasonsPage() {
   ) : (
     <EmptyState
       kind="first-use"
-      title="Henüz sezon yok"
+      title="Henüz yıl yok"
       action={
         canWrite ? (
           <ActionButton
             icon={Plus}
             variant="primary"
-            label="Sezon ekle"
+            label="Yıl ekle"
             showLabel
             onClick={() => setAdding(true)}
           />
@@ -155,11 +155,11 @@ export default function SeasonsPage() {
 
   return (
     <ListPage
-      title="Sezonlar"
+      title="Yıllar"
       commands={
-        <CommandBar label="Sezon komutları">
+        <CommandBar label="Yıl komutları">
           {canWrite ? (
-            <Command primary icon={Plus} label="Sezon ekle" onClick={() => setAdding(true)} />
+            <Command primary icon={Plus} label="Yıl ekle" onClick={() => setAdding(true)} />
           ) : null}
           <RefreshCommand onClick={() => void load()} />
         </CommandBar>
@@ -169,9 +169,9 @@ export default function SeasonsPage() {
           query={params.q}
           onQuery={(q) => setParams({ q })}
           commitDelay={250}
-          placeholder="Sezon adı"
-          searchLabel="Sezon ara"
-          viewsLabel="Sezon durumu"
+          placeholder="Yıl adı"
+          searchLabel="Yıl ara"
+          viewsLabel="Yıl durumu"
           views={[
             { value: 'all', label: 'Tümü', count: counts.all },
             { value: 'active', label: 'Aktif', count: counts.active },

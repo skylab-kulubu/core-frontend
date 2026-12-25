@@ -48,8 +48,19 @@ export type NewsLink = { url: string; label: string };
 export type NewsCta = { href: string; label: string };
 export type NewsSeo = { metaTitle?: string; metaDescription?: string; ogImageMediaId?: string };
 
-/** Who a News's e-mail goes to: every member, or the Teams named with those below them. */
-export type NewsEmailAudience = { all?: boolean; teamIds?: string[] | null };
+/**
+ * Who a News's e-mail goes to: everyone registered, the Teams named with those below them, or
+ * the members of the membership year `seasonId` names (newer core only).
+ */
+export type NewsEmailAudience = {
+  all?: boolean;
+  teamIds?: string[] | null;
+  yearMembers?: boolean | null;
+  seasonId?: string | null;
+};
+
+/** A membership year whose members may be mailed: "2026–2027". */
+export type NewsEmailYear = { seasonId: string; label: string };
 
 /** The whole text in the mail, or its summary with a link to the site. */
 export type NewsEmailFormat = 'full' | 'summary';
@@ -229,8 +240,10 @@ export type NewsEmailSend = {
 /** GET /v1/news/{id}/email/count: who the mail would reach now. */
 export type NewsEmailCount = {
   audience: NewsEmailAudience;
+  /** The year of the year's members; left out for the others. */
+  year?: NewsEmailYear;
   counts: { members: number; followers: number; total: number };
-  /** Those left out, each under one reason. */
+  /** Those left out, each under one reason; `noAccount`: a year's member without an account. */
   skipped?: Partial<Record<string, number>>;
   format: NewsEmailFormat;
   /** What goes: a summary goes as the whole text while the sites have no page to read on. */
@@ -460,9 +473,10 @@ export type NewsCapabilities = {
   sites?: NewsSurface[];
   /**
    * News e-mails (NEWS_MAIL); an older core leaves it out. `summary` false: a summary goes as
-   * the whole text.
+   * the whole text. `yearMembers`: the year whose members the person may mail; null for who may
+   * not and while there is none, left out by an older core.
    */
-  email?: { enabled: boolean; summary: boolean };
+  email?: { enabled: boolean; summary: boolean; yearMembers?: NewsEmailYear | null };
 };
 
 /** The fields a draft write takes: a JSON merge patch over them (RFC 7396). */
@@ -572,9 +586,11 @@ export type NewsConsistencyReport = {
 
 /** The audience as the count's query names it. */
 function audienceQuery(audience: NewsEmailAudience): string {
-  return audience.all
-    ? '&all=true'
-    : `&teams=${(audience.teamIds ?? []).map(encodeURIComponent).join(',')}`;
+  if (audience.all) return '&all=true';
+  if (audience.yearMembers) {
+    return `&yearMembers=true&seasonId=${encodeURIComponent(audience.seasonId ?? '')}`;
+  }
+  return `&teams=${(audience.teamIds ?? []).map(encodeURIComponent).join(',')}`;
 }
 
 const base = (id: string) => `/v1/news/${encodeURIComponent(id)}`;

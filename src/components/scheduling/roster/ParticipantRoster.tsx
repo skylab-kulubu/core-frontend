@@ -111,7 +111,7 @@ const PILL_VIEWS: readonly { value: RosterView; label: string }[] = [
 ];
 /** The others, behind the filter button with the sort. */
 const MORE_VIEWS: readonly { value: ListView; label: string; dot?: string; wide?: boolean }[] = [
-  { value: 'member', label: 'Üye' },
+  { value: 'member', label: 'Hesabıyla' },
   { value: 'waitlisted', label: 'Bekleme listesi', dot: 'bg-warning' },
   { value: 'cancelled', label: 'İptal edilenler', dot: 'bg-destructive' },
   { value: 'unticketed', label: 'Bileti yok', dot: 'bg-warning' },
@@ -554,7 +554,7 @@ export function ParticipantRoster({
       ? [
           {
             id: 'type',
-            width: '6rem',
+            width: '7rem',
             from: 'md' as const,
             header: 'Tür',
             cell: (ticket: Ticket) => <StatusChip kind={ticketTypeStatus(ticket.ticketType)} />,

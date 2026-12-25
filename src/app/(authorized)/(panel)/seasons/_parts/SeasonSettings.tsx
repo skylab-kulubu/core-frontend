@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { DangerSection, SettingsPage, SettingsSection } from '@/components/chrome/SettingsPage';
@@ -9,6 +9,7 @@ import { DatePicker } from '@/components/forms/DatePicker';
 import { seasonsApi, type Season, type SeasonBody } from '@/lib/api/seasons';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { UNDO_HINT } from '@/lib/ui/use-confirm';
+import { SeasonEndHint } from './SeasonEndHint';
 
 type Form = { name: string; active: boolean; startLocal: string; endLocal: string };
 
@@ -32,6 +33,7 @@ export function SeasonSettings({
   /** Deletes the season (core keeps it to restore); a throw keeps the question open. */
   onDelete: () => Promise<void>;
 }) {
+  const endHint = useId();
   const saved = formOf(season);
   const [form, setForm] = useState<Form>(saved);
   const [saving, setSaving] = useState(false);
@@ -83,22 +85,26 @@ export function SeasonSettings({
             value={form.startLocal}
             onChange={(startLocal) => setForm({ ...form, startLocal })}
           />
-          <DatePicker
-            label="Bitiş"
-            value={form.endLocal}
-            onChange={(endLocal) => setForm({ ...form, endLocal })}
-          />
+          <div className="space-y-1">
+            <DatePicker
+              label="Bitiş"
+              value={form.endLocal}
+              onChange={(endLocal) => setForm({ ...form, endLocal })}
+              aria-describedby={endHint}
+            />
+            <SeasonEndHint id={endHint} />
+          </div>
         </div>
       </SettingsSection>
       <DangerSection
-        title="Sezonu sil"
-        actionLabel="Sezonu sil"
+        title="Yılı sil"
+        actionLabel="Yılı sil"
         confirm={{
-          title: `"${season.name}" sezonu silinsin mi?`,
-          description: `Sezon listeden kalkar. ${UNDO_HINT}`,
-          actionLabel: 'Sezonu sil',
+          title: `"${season.name}" yılı silinsin mi?`,
+          description: `Yıl listeden kalkar. ${UNDO_HINT}`,
+          actionLabel: 'Yılı sil',
           onConfirm: onDelete,
-          failure: 'Sezon silinemedi',
+          failure: 'Yıl silinemedi',
         }}
       />
     </SettingsPage>

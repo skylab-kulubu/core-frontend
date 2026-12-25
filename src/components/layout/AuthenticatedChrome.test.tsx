@@ -361,7 +361,7 @@ describe('AuthenticatedChrome', () => {
         <p>İçerik</p>
       </AuthenticatedChrome>,
     );
-    expect(await screen.findByRole('link', { name: 'Sezonlar' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Yıllar' })).toBeInTheDocument();
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalledTimes(2));
     await act(async () => undefined);
     expect(screen.queryByRole('link', { name: 'Harita bölgeleri' })).not.toBeInTheDocument();
@@ -430,7 +430,7 @@ describe('AuthenticatedChrome', () => {
         <p>İçerik</p>
       </AuthenticatedChrome>,
     );
-    expect(await screen.findByRole('link', { name: 'Sezonlar' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Yıllar' })).toBeInTheDocument();
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
     await act(async () => undefined);
     expect(screen.queryByRole('link', { name: 'Seriler' })).not.toBeInTheDocument();

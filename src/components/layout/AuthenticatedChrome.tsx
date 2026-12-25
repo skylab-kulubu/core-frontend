@@ -37,7 +37,7 @@ type AuthenticatedChromeProps = Readonly<{
 
 /**
  * How the trail gives way when its cell is narrow. A two-step trail keeps the section whole and
- * cuts the record's name ("Sezonlar > 2026-2027 …"); skylcn-ui keeps the last step whole and cuts
+ * cuts the record's name ("Yıllar > 2026-2027 …"); skylcn-ui keeps the last step whole and cuts
  * the ones before it, which left "S > 2026-2027 Güz-Bahar". Longer trails keep skylcn-ui's rule
  * down to a legible step: its steps shrink to nothing, and what no longer fitted was drawn under
  * the record's name. Past that the name is cut, and a trail of four steps or more shows only the

@@ -103,9 +103,9 @@ export function AddParticipantDrawer({
               reset();
               onCreated(ticket);
               onClose();
-              written('Üye kaydı yazıldı', ticket);
+              written('Kayıt hesabıyla yazıldı', ticket);
             } catch (err) {
-              setError(coreProblemMessage(err, 'Üye kaydı yazılamadı'));
+              setError(coreProblemMessage(err, 'Kayıt yazılamadı'));
             }
           })}
         >
@@ -120,7 +120,7 @@ export function AddParticipantDrawer({
             </p>
           ) : null}
           <SaveButton disabled={pending || !personId}>
-            {memberForm.formState.isSubmitting ? 'Yazılıyor…' : 'Üye kaydı yaz'}
+            {memberForm.formState.isSubmitting ? 'Yazılıyor…' : 'Hesabıyla kaydet'}
           </SaveButton>
         </form>
         <form

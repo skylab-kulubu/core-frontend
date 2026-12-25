@@ -11,7 +11,7 @@ export function clubConsoleLinks(): ShellApp[] {
     {
       id: 'admin',
       name: 'Yönetim',
-      description: 'Üyeler ve etkinlikler',
+      description: 'Kişiler ve etkinlikler',
       icon: 'shield-check',
       url: process.env.NEXT_PUBLIC_ADMIN_URL ?? 'https://admin.yildizskylab.com',
     },
