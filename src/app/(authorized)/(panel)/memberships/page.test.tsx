@@ -185,7 +185,9 @@ describe('Üyelik: recording', () => {
     core.resend = { status: 404, body: { code: 'route_not_found' } };
     await user.click(within(question).getByRole('button', { name: 'Gönder' }));
     await waitFor(() =>
-      expect(within(question).getByRole('alert')).toHaveTextContent('Üyelik postaları kapalı.'),
+      expect(within(question).getByRole('alert')).toHaveTextContent(
+        'Posta gönderilemedi: kayıt yok ya da postalar kapalı.',
+      ),
     );
     core.resend = { status: 202, body: { id: 'm1' } };
     await user.click(within(question).getByRole('button', { name: 'Gönder' }));
