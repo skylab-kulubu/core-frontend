@@ -179,8 +179,8 @@ export default function MembershipsPage() {
         <DataListTitle
           title={nameOr(row)}
           subtitle={
-            <span className={TEXT_SECONDARY}>
-              <span className="block break-words">{row.email}</span>
+            <span className={`${TEXT_SECONDARY} min-w-0`}>
+              <span className="block wrap-anywhere">{row.email}</span>
               {/* What a narrow screen has no column for, the row tells itself */}
               <span className="block md:hidden">
                 {formatDay(row.receivedOn)} · {METHOD_LABELS[row.method]}, {nameOr(row.receivedBy)}
