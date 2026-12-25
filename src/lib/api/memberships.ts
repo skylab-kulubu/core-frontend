@@ -91,6 +91,14 @@ export type NewMembership = {
  */
 export type RecordedMembership = { membership: Membership; replayed: boolean };
 
+/** One person's records, newest year first, the cancelled ones too. */
+export type PersonMemberships = {
+  /** Of the year today is in; `no_year` when there is none. */
+  status: 'member' | 'not_member' | 'no_year';
+  year?: MembershipYear;
+  items: (Membership & { year: MembershipYear })[];
+};
+
 /** A year's settings (PUT /v1/seasons/{id}/membership); the whole of them is written each time. */
 export type MembershipYearSettings = {
   startsOn: string;
@@ -121,6 +129,12 @@ export const membershipsApi = {
     if (params.q.trim()) query.set('q', params.q.trim());
     return coreFetch<MembershipPage>(`/v1/memberships?${query}`);
   },
+  /** 404: no such open account, or the memberships are off. */
+  of: (userId: string) =>
+    coreFetch<PersonMemberships>(`/v1/users/${encodeURIComponent(userId)}/memberships`),
+  /** The caller's own, as core sent it (own-membership.ts reads it). */
+  mine: (signal: AbortSignal) =>
+    coreFetch<unknown>('/v1/users/me/membership', { cache: 'no-store', signal }),
   /** Three letters at least, ten people at most. */
   people: (q: string) =>
     coreFetch<MembershipCandidate[]>(`/v1/memberships/people?${new URLSearchParams({ q })}`),

@@ -94,6 +94,8 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
     /** GET /v1/seasons */
     seasons: [{ id: 's-now', name: '2026-2027' }],
     lose: false,
+    /** The person has no open account, or the memberships are off. */
+    off: false,
     refuse: null as { status: number; body: Record<string, unknown> } | null,
     /** The accounts of verified addresses. */
     accounts: {} as Record<string, { id: string; name: string }>,
@@ -106,6 +108,18 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
     sent: () => core.calls.filter((call) => call.path === '/v1/memberships' && call.body),
   };
   const keys = new Map<string, string>();
+
+  /** GET /v1/users/{id}/memberships */
+  function memberships(userId: string) {
+    const year = core.years.find((one) => one.state === 'current');
+    const items = core.rows
+      .filter((row) => row.userId === userId)
+      .map((row) => ({ ...row, year: core.years.find((one) => one.seasonId === row.seasonId) }));
+    const paid = items.some(
+      (row) => row.seasonId === year?.seasonId && !['cancelled', 'duplicate'].includes(row.state),
+    );
+    return { status: !year ? 'no_year' : paid ? 'member' : 'not_member', year, items };
+  }
 
   function record(entry: NewMembership, key: string) {
     const replayed = core.rows.find((row) => row.id === keys.get(key));
@@ -203,6 +217,9 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
       const found = core.people.filter((one) => one.name.toLocaleLowerCase('tr').includes(q));
       return { status: 200, body: found };
     }
+    const person = /^\/v1\/users\/([^/]+)\/memberships$/.exec(call.path);
+    if (person)
+      return core.off ? { status: 404, body: {} } : { status: 200, body: memberships(person[1]) };
     if (call.path === '/v1/seasons') return { status: 200, body: core.seasons };
     if (call.path.endsWith('/resend-mail')) return core.resend;
     if (call.method === 'GET') {

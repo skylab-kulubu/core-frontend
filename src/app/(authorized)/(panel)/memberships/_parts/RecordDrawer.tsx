@@ -32,6 +32,7 @@ import {
 } from '@/lib/club-membership';
 import { todayInTurkey } from '@/lib/subject-requests';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { useNotify } from '@/lib/ui/use-notify';
 import { PersonField, ReceiverField, type PickedPerson } from './PersonField';
 
 type Form = {
@@ -72,23 +73,32 @@ type Answer =
 /**
  * "Üye kaydet": finds the person, takes how they paid, and stays open for the next one. core
  * writes a payment once: the button is held while one is on its way, and one whose answer was lost
- * is asked again as it was, with the same key, before anything else can be written.
+ * is asked again as it was, with the same key, before anything else can be written. For one
+ * `person` (their card) it closes once their payment is written.
  */
 export function RecordDrawer({
   open,
   years,
+  person: only,
   onClose,
   onRecorded,
+  focusAfter,
 }: {
   open: boolean;
   /** The years that have begun. */
   years: readonly MembershipYear[];
+  /** The one person to record; otherwise they are looked for here, one after the other. */
+  person?: PickedPerson;
   onClose: () => void;
   /** A payment was written, or may have been: the lists are to be read again. */
   onRecorded: () => void;
+  /** Where focus goes on close instead of the control that opened the drawer. */
+  focusAfter?: () => HTMLElement | null;
 }) {
   const id = useId();
-  const [form, setForm] = useState<Form>(EMPTY);
+  const notify = useNotify();
+  const blank: Form = only ? { ...EMPTY, picked: only } : EMPTY;
+  const [form, setForm] = useState<Form>(blank);
   const [saving, setSaving] = useState(false);
   const [lost, setLost] = useState<Attempt | null>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -122,7 +132,7 @@ export function RecordDrawer({
   const ready = Boolean(person && form.method && year && day);
   // The receiver stays, so leaving loses nothing of it
   const dirty =
-    lost !== null || JSON.stringify({ ...form, receiver: null }) !== JSON.stringify(EMPTY);
+    lost !== null || JSON.stringify({ ...form, receiver: null }) !== JSON.stringify(blank);
 
   function set(change: Partial<Form>) {
     setForm((now) => ({ ...now, ...change }));
@@ -131,14 +141,25 @@ export function RecordDrawer({
   }
 
   function clear() {
-    setForm((now) => ({ ...EMPTY, receiver: now.receiver }));
+    setForm((now) => ({ ...blank, receiver: now.receiver }));
     setLost(null);
     setAnswer(null);
     setProblem(null);
     setTurn((n) => n + 1);
   }
 
+  function leave() {
+    clear();
+    setSaved('');
+    onClose();
+  }
+
+  /** On to the next person; with one person alone, done. */
   function next() {
+    if (only) {
+      leave();
+      return;
+    }
     clear();
     setFocus({ on: at(searchId) });
   }
@@ -146,9 +167,7 @@ export function RecordDrawer({
   function close() {
     // The payment may be written: the list tells
     if (lost) onRecorded();
-    clear();
-    setSaved('');
-    onClose();
+    leave();
   }
 
   async function send(attempt: Attempt, retried: boolean) {
@@ -175,7 +194,9 @@ export function RecordDrawer({
       }
       // As core wrote it: the fee may have changed since the drawer opened
       const paid = `${lira(membership.amountKurus)} · parayı alan: ${nameOr(membership.receivedBy)}`;
-      setSaved(`${attempt.who} kaydedildi (${attempt.yearLabel}) · ${paid}`);
+      const done = `${attempt.who} kaydedildi (${attempt.yearLabel}) · ${paid}`;
+      if (only) notify.success(done);
+      else setSaved(done);
       next();
     } catch (error) {
       if (recordLeftOpen(error, retried)) {
@@ -186,6 +207,8 @@ export function RecordDrawer({
       const record = standingRecord(error);
       const account = addressAccount(error);
       if (record) {
+        // The card still says they are no member
+        if (only) onRecorded();
         setAnswer({ kind: 'standing', record, who: attempt.who, yearLabel: attempt.yearLabel });
         return;
       }
@@ -246,6 +269,7 @@ export function RecordDrawer({
           ? { title: `${lost.who} kaydedilmiş olabilir. Kapatılsın mı?`, actionLabel: 'Kapat' }
           : undefined
       }
+      finalFocus={focusAfter}
     >
       <form
         ref={body}
@@ -318,6 +342,7 @@ export function RecordDrawer({
               });
               setFocus({ on: at(nameId) });
             }}
+            fixed={Boolean(only)}
             disabled={locked}
           />
         )}
@@ -405,7 +430,7 @@ export function RecordDrawer({
             title={`${answer.record.name || answer.who} zaten üye`}
             action={
               <Button className={BUTTON_TEXT} size="sm" onClick={next}>
-                Sıradaki kişi
+                {only ? 'Kapat' : 'Sıradaki kişi'}
               </Button>
             }
           >
@@ -459,7 +484,7 @@ export function RecordDrawer({
             }
           >
             Yanıt gelmedi; {lost.who} kaydedilmiş olabilir. Yeniden dene, ikinci kayıt oluşmaz.
-            Vazgeçersen listeden denetle.
+            {only ? 'Vazgeçersen karttan denetle.' : 'Vazgeçersen listeden denetle.'}
           </Notice>
         ) : null}
         {problem ? <DrawerProblem id={problemId}>{problem.message}</DrawerProblem> : null}
