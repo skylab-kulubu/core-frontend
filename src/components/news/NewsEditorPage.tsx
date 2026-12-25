@@ -18,6 +18,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ProblemError } from '@/lib/api/core';
 import { newsApi, type NewsKind, type NewsView } from '@/lib/api/news';
 import { useCapabilities } from '@/lib/capabilities-context';
+import { useAppCan } from '@/lib/use-app-can';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
 import {
   KIND_NEW,
@@ -55,7 +56,7 @@ function withSends(view: NewsView, read: NewsView): NewsView {
  * that names the record by its slug (the announcement editor's, before core) opens it too.
  * A record has two tabs: İçerik (the editor, or the version to decide) and Geçmiş (its
  * versions, their differences and the audit record); one that was published has Sonuçlar too
- * (what came of it), once core counts something of it.
+ * (what came of it), once core counts something of it or for who may open its Short link.
  */
 export function NewsEditorPage({
   kind,
@@ -171,7 +172,10 @@ export function NewsEditorPage({
     [],
   );
 
-  const results = useRecordMeasures(view?.live ? view.id : null);
+  const liveId = view?.live ? view.id : null;
+  const results = useRecordMeasures(liveId);
+  const mayCreate = useAppCan(false)('url.create');
+  const opensLink = Boolean(liveId && view?.publication === 'live' && mayCreate);
 
   const latest = view ? (view.draft ?? view.pending ?? view.live) : null;
   const title = view ? latest?.title || KIND_UNTITLED[kind] : KIND_NEW[kind];
@@ -194,6 +198,7 @@ export function NewsEditorPage({
   const hasResults =
     results.status === 'ready' ||
     results.status === 'failed' ||
+    (results.status === 'none' && opensLink) ||
     (section === 'results' && results.status === 'loading');
   const tabs =
     view && recordId ? (
@@ -232,7 +237,7 @@ export function NewsEditorPage({
       <div className="space-y-4">
         <PageHeader title={title} />
         {tabs}
-        <NewsResults results={results} />
+        <NewsResults results={results} newsId={liveId} opensLink={opensLink} />
       </div>
     );
   }
