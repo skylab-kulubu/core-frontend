@@ -180,12 +180,12 @@ export default function MembershipsPage() {
           title={nameOr(row)}
           subtitle={
             <span className={TEXT_SECONDARY}>
-              {row.email}
+              <span className="block break-words">{row.email}</span>
               {/* What a narrow screen has no column for, the row tells itself */}
               <span className="block md:hidden">
                 {formatDay(row.receivedOn)} · {METHOD_LABELS[row.method]}, {nameOr(row.receivedBy)}
               </span>
-              <span className="hidden md:block xl:hidden">
+              <span className="hidden md:block lg:hidden">
                 Parayı alan: {nameOr(row.receivedBy)}
               </span>
               <span className="block xl:hidden">
@@ -221,7 +221,7 @@ export default function MembershipsPage() {
     {
       id: 'receiver',
       width: '9rem',
-      from: 'xl',
+      from: 'lg',
       header: 'Parayı alan',
       cell: (row) => (
         <span className="text-secondary-foreground truncate text-[13px]/5">

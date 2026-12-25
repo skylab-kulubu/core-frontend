@@ -361,6 +361,20 @@ describe('AuthenticatedChrome', () => {
     expect(screen.queryByRole('link', { name: 'Harita bölgeleri' })).not.toBeInTheDocument();
   });
 
+  it('lists Üyelik alone for who only records memberships, once core says so', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: { 'membership.read': true, 'membership.record': true },
+    });
+    render(
+      <AuthenticatedChrome sidebarUser={{ ...user, groups: [], roles: ['membership:record'] }}>
+        <p>İçerik</p>
+      </AuthenticatedChrome>,
+    );
+    const link = await screen.findByRole('link', { name: 'Üyelik' });
+    expect(link).toHaveAttribute('href', '/memberships');
+    expect(screen.queryByRole('link', { name: 'Kullanıcılar' })).not.toBeInTheDocument();
+  });
+
   it('lists Seriler only over a core that has them', async () => {
     currentPathname = '/seasons';
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({
