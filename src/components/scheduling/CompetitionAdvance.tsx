@@ -91,6 +91,27 @@ function tableNote(competition: Competition, next: Stage, view: TableView | unde
     : `Geçişten sonra dışarıda ${of} tablosu görünür.`;
 }
 
+/** Whether the Stage's own choice opens its table outside. */
+const opens = ({ publicResults }: Competition, { visibility }: Stage) =>
+  visibility === 'participants' ||
+  (visibility !== undefined && visibility !== 'hidden' && publicResults !== false);
+
+/** What taking the advancement `from` → `to` back does to the table outside, where one shows then. */
+export function revokedTableNote(
+  competition: Competition,
+  from: Stage,
+  to: Stage,
+  view: TableView | undefined,
+) {
+  if (competition.status !== 'running' || view?.stageId !== to.id || view.state === 'published')
+    return null;
+  // core goes on showing a table that stands still
+  if (standsStill(competition, to) || !opens(competition, from)) return null;
+  // Open by its own choice and still seen by nobody: the Event keeps both closed
+  if (view.audience === 'nobody' && opens(competition, to)) return null;
+  return `Geri alınca dışarıda ${stageIn(competition.stages, from, 'of')} tablosu görünür.`;
+}
+
 function EntrantRow({ row, note }: { row: LeaderboardRow; note?: string | null }) {
   return (
     <>

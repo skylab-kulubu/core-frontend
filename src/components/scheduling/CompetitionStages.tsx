@@ -10,7 +10,7 @@ import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { ReadFailure, useReadOf } from '@/components/scheduling/CompetitionAdjustments';
-import { AdvanceDrawer } from '@/components/scheduling/CompetitionAdvance';
+import { AdvanceDrawer, revokedTableNote } from '@/components/scheduling/CompetitionAdvance';
 import { ReasonBox } from '@/components/scheduling/CompetitionQuestions';
 import {
   CHANGED_UNREAD,
@@ -427,11 +427,12 @@ export function useStageCommands({
     });
   }
 
-  function askRevoke(of: Competition, one: Advancement, to: Stage) {
+  function askRevoke(of: Competition, one: Advancement, from: Stage, to: Stage) {
+    const outside = revokedTableNote(of, from, to, board?.public);
     ask(
       {
         title: `${stageIn(all, to, 'to')} geçiş geri alınsın mı?`,
-        description: `${stageIn(all, to, 'in')} kimse kalmaz. Orada yazılmış puanlar silinmez ama sayılmaz; yeniden geçenin puanı yeniden sayılır.`,
+        description: `${stageIn(all, to, 'in')} kimse kalmaz. Orada yazılmış puanlar silinmez ama sayılmaz; yeniden geçenin puanı yeniden sayılır.${outside ? ` ${outside}` : ''}`,
         actionLabel: 'Geçişi geri al',
       },
       (why) => stagesApi.revoke(of.id, one.id, why),
@@ -527,7 +528,7 @@ export function useStageCommands({
               className={BUTTON_TEXT}
               size="sm"
               variant="outline"
-              onClick={() => askRevoke(competition, made, next)}
+              onClick={() => askRevoke(competition, made, stage, next)}
             >
               Geçişi geri al…
             </Button>

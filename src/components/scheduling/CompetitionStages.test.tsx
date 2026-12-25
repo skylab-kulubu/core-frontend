@@ -533,7 +533,7 @@ describe('several Stages', () => {
         name: 'Final aşamasına geçiş geri alınsın mı?',
       });
       expect(question).toHaveTextContent(
-        'Final aşamasında kimse kalmaz. Orada yazılmış puanlar silinmez ama sayılmaz; yeniden geçenin puanı yeniden sayılır.',
+        'Final aşamasında kimse kalmaz. Orada yazılmış puanlar silinmez ama sayılmaz; yeniden geçenin puanı yeniden sayılır. Geri alınca dışarıda 1. aşamanın tablosu görünür.',
       );
       const revoke = within(question).getByRole('button', { name: 'Geçişi geri al' });
       await user.click(revoke);
@@ -548,6 +548,42 @@ describe('several Stages', () => {
       await user.click(drawer.getByRole('button', { name: 'Geçiş yap: 1 kişi' }));
       await screen.findByRole('button', { name: 'Geçişi geri al…' });
       expect(core.leaderboard('st2').rows).toMatchObject([{ entrantId: 'n1', score: 5 }]);
+    });
+
+    it.each<[string, Partial<Competition>]>([
+      ['is hidden', { stages: [{ ...FIRST, visibility: 'hidden' }, FINAL] }],
+      ['is not public', { publicResults: false }],
+      [
+        'does not come back: the one outside stands still',
+        {
+          stages: [FIRST, { ...FINAL, visibility: 'frozen', freezeAt: '2026-10-01T09:00:00Z' }],
+        },
+      ],
+      ['is over', { status: 'closed' }],
+    ])('says nothing of the table outside where that of the Stage %s', async (_, values) => {
+      core = stageCore(competitionOf(values), PEOPLE);
+      scored('st1', QUALIFIER);
+      core.advance('st1', { rule: 'top_n', n: 1, entrantIds: ['n1'], reason: 'Birinci' });
+      const user = await show();
+      await goFirst(user);
+      await user.click(screen.getByRole('button', { name: 'Geçişi geri al…' }));
+      const question = await screen.findByRole('alertdialog');
+      expect(question).toHaveTextContent('yeniden geçenin puanı yeniden sayılır.');
+      expect(question).not.toHaveTextContent('dışarıda');
+    });
+
+    it('says nothing of the table outside where the Event keeps it closed', async () => {
+      core = stageCore(competitionOf({ stages: [FIRST, { ...FINAL, visibility: 'live' }] }), PEOPLE);
+      scored('st1', QUALIFIER);
+      core.advance('st1', { rule: 'top_n', n: 1, entrantIds: ['n1'], reason: 'Birinci' });
+      lists['/leaderboard?stageId=st1'] = {
+        ...core.leaderboard('st1'),
+        public: { state: 'hidden', audience: 'nobody', stageId: 'st2' },
+      };
+      const user = await show();
+      await goFirst(user);
+      await user.click(screen.getByRole('button', { name: 'Geçişi geri al…' }));
+      expect(await screen.findByRole('alertdialog')).not.toHaveTextContent('dışarıda');
     });
 
     it('says that the ranking has changed since, and how to put it right', async () => {
