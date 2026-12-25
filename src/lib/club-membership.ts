@@ -154,10 +154,13 @@ export function membershipProblem(
   };
 }
 
-/** Why the mail did not go again. core has no such route while its membership mails are off. */
+/**
+ * Why the mail did not go again. core has no such route while its membership mails are off, and
+ * its 404 without a code of its own (problemFromResponse) may be that or a record that is gone.
+ */
 export const mailProblem = (error: unknown) =>
-  error instanceof ProblemError && error.code === 'route_not_found'
-    ? 'Üyelik postaları kapalı.'
+  error instanceof ProblemError && error.status === 404 && !error.code
+    ? 'Posta gönderilemedi: kayıt yok ya da postalar kapalı.'
     : membershipProblem(error, 'Posta gönderilemedi. Yeniden dene.').message;
 
 /** "03.10.2026 · işleyen: Elif Kaya", for a record that stands already. */
