@@ -42,9 +42,9 @@ const HINTS: Record<Composite['kind'], string> = {
   rank_points: 'Her aşamadaki sıraya puan verilir, puanlar toplanır.',
 };
 const COUNTS: Record<NonNullable<Composite['normalization']>, string> = {
-  max: 'Aşamanın en yüksek puanı 100 sayılır',
-  minmax: 'En düşük puan 0, en yüksek 100 sayılır',
-  none: 'Puanlar olduğu gibi sayılır',
+  max: 'En yüksek puan 100 sayılır',
+  minmax: 'En düşük 0, en yüksek 100',
+  none: 'Olduğu gibi sayılır',
 };
 /** Percents have up to three decimals: added up as whole thousandths. */
 const THOUSAND = 1000;

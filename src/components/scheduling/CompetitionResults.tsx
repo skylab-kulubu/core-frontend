@@ -157,7 +157,8 @@ const columnsOf = (
   },
   {
     id: 'score',
-    width: '7rem',
+    // A composite score is a number alone; the room goes to what it is made of
+    width: composite ? '5rem' : '7rem',
     align: 'end',
     header: 'Puan',
     cell: (row) => (

@@ -735,9 +735,9 @@ describe('several Stages', () => {
       await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
       const options = within(drawer.getByLabelText('Puanlar')).getAllByRole('option');
       expect(options.map((one) => one.textContent)).toEqual([
-        'Aşamanın en yüksek puanı 100 sayılır',
-        'En düşük puan 0, en yüksek 100 sayılır',
-        ...(offered ? ['Puanlar olduğu gibi sayılır'] : []),
+        'En yüksek puan 100 sayılır',
+        'En düşük 0, en yüksek 100',
+        ...(offered ? ['Olduğu gibi sayılır'] : []),
       ]);
     });
 
