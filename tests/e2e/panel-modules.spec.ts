@@ -74,6 +74,8 @@ function serveFile(route: Route) {
 const nav = (page: Page) => page.getByRole('complementary', { name: 'Gezinme' });
 const failedMenu = (page: Page) =>
   nav(page).getByRole('button', { name: 'Notify: Yüklenemedi · Yeniden dene' });
+/** The brand's list of consoles; not a button when the panel is the only one in it. */
+const switcher = (page: Page) => nav(page).getByRole('button', { name: 'Kulüp konsolları' });
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 
 test.describe('Modül', () => {
@@ -132,6 +134,8 @@ test.describe('Modül', () => {
     await page.goto('/users');
     const links = nav(page).getByRole('link');
     await expect(links.filter({ hasText: 'Gönderimler' })).toBeVisible();
+    // Notify is in the menu, so its own site is not in the switcher too
+    await expect(switcher(page)).toHaveCount(0);
     await expect(nav(page).getByRole('group', { name: 'Yönetim' }).getByRole('link')).toHaveText([
       'Kişiler',
     ]);
@@ -332,6 +336,12 @@ test.describe('Modül', () => {
     await page.goto('/notify');
     await expect(page.getByRole('alert').filter({ hasText: 'Notify yüklenemedi' })).toBeVisible();
     expect(asked.some((path) => path.endsWith('/remoteEntry.js'))).toBe(true);
+    // Its own site is a way out
+    await switcher(page).click();
+    await expect(page.getByRole('menuitem', { name: /Notify/ })).toHaveAttribute(
+      'href',
+      'https://notify.example.com',
+    );
     expect(await page.evaluate(() => 'skynotify' in globalThis)).toBe(false);
     // The panel's server hears which build did not load, and why
     const report = await reported;
