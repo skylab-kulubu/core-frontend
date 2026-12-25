@@ -42,7 +42,7 @@ const APP = {
   admin: {
     id: 'admin',
     name: 'Yönetim',
-    description: 'Üyeler ve etkinlikler',
+    description: 'Kişiler ve etkinlikler',
     icon: 'shield-check',
     url: 'https://admin.yildizskylab.com',
   },
