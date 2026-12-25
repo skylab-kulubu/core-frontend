@@ -136,7 +136,7 @@ describe('Ekibim', () => {
     expect(await screen.findByRole('link', { name: /Web Geliştirme/ })).toHaveTextContent('Lider');
     expect(screen.getByRole('link', { name: /AIR LAB/ })).toHaveTextContent('Alt ekip lideri');
     expect(screen.getByRole('link', { name: /ARTLAB/ })).toHaveAttribute('href', '/my-teams/g-art');
-    expect(screen.getByRole('link', { name: /ARTLAB/ })).toHaveTextContent('Üye');
+    expect(screen.getByRole('link', { name: /ARTLAB/ })).toHaveTextContent('Ekip üyesi');
     expect(mockReplace).not.toHaveBeenCalled();
   });
 

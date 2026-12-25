@@ -204,7 +204,7 @@ export function SeriesTable({ series, turn }: { series: Series; turn: number }) 
   return (
     <div ref={table.place} tabIndex={-1} className="space-y-4 outline-hidden">
       <label className="flex max-w-xs flex-col gap-1">
-        <FieldLabel>Dönem ya da sezon</FieldLabel>
+        <FieldLabel>Dönem ya da yıl</FieldLabel>
         <Select value={picked} onChange={(change) => pick(change.target.value)}>
           {/* core's own choice while no period has begun, and until its answer names one */}
           {picked === 'd:' || !currentPeriod(series.periods, new Date()) ? (
@@ -223,10 +223,10 @@ export function SeriesTable({ series, turn }: { series: Series; turn: number }) 
             </optgroup>
           ) : null}
           {season && !seasons.some((one) => one.id === season) ? (
-            <option value={picked}>Seçili sezon</option>
+            <option value={picked}>Seçili yıl</option>
           ) : null}
           {seasons.length ? (
-            <optgroup label="Sezonlar">
+            <optgroup label="Yıllar">
               {seasons.map((one) => (
                 <option key={one.id} value={`s:${one.id}`}>
                   {one.name}

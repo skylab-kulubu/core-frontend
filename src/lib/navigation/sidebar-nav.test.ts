@@ -55,7 +55,7 @@ describe('buildSidebarNavigation', () => {
       ],
       [
         'Kulüp yönetimi',
-        ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Sezonlar', 'KVKK başvuruları'],
+        ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Yıllar', 'KVKK başvuruları'],
       ],
       ['Ayarlar', ['Uygulamalar', "SkyApp'ten geçiş", 'Harita bölgeleri']],
     ]);
@@ -179,15 +179,35 @@ describe('buildSidebarNavigation', () => {
     ]);
   });
 
+  it('gives who records the memberships Üyelik alone, whatever their groups', () => {
+    const recorder = person(['/UYELER/ARGE/WEBLAB']);
+    expect(shape(recorder)).toEqual([]);
+    expect(shape(recorder, { membershipsVisible: true })).toEqual([['Kulüp yönetimi', ['Üyelik']]]);
+  });
+
   it('lists the menus core decides only once core says so', () => {
     const hrefs = (context: SidebarNavigationContext) =>
       filterSidebarNavForUser(person(['/UYELER/YK']), context).map((link) => link.href);
-    for (const href of ['/apps', '/subject-requests', '/map-regions']) {
+    for (const href of ['/apps', '/memberships', '/subject-requests', '/map-regions']) {
       expect(hrefs({})).not.toContain(href);
     }
     expect(hrefs({ appsVisible: true })).toContain('/apps');
+    expect(hrefs({ membershipsVisible: true })).toContain('/memberships');
     expect(hrefs({ subjectRequestsVisible: true })).toContain('/subject-requests');
     expect(hrefs({ mapRegionsVisible: true })).toContain('/map-regions');
+  });
+
+  it('lists Sorun bildirimleri with the open ones where core lets the person read them', () => {
+    const link = (groups: string[], context: SidebarNavigationContext) =>
+      buildSidebarNavigation(person(groups), context)
+        .flatMap((section) => section.links.map((item) => ({ section: section.id, ...item })))
+        .find((item) => item.href === '/problem-reports');
+    const reads = { problemReportsVisible: true, openProblemReports: 4 };
+    expect(link(['/ADMIN'], {})).toBeUndefined();
+    expect(link(['/UYELER/DK'], reads)).toMatchObject({ section: 'club', waiting: 4 });
+    // A member of the app's Team has no Kulüp yönetimi: it is their day's work
+    expect(link(['/UYELER/ARGE/MOBILAB'], reads)).toMatchObject({ section: 'daily' });
+    expect(link(['/ADMIN'], { ...reads, openProblemReports: 0 })).not.toHaveProperty('waiting');
   });
 
   it('gives one teams item: Gruplar to ADMIN and YK, Ekibim to a Leader (DK too)', () => {

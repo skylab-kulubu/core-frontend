@@ -21,9 +21,16 @@ export type Competition = {
   teamMax?: number | null;
   status: CompetitionStatus;
   cancelReason?: string;
+  /** One, or several that follow each other (`competition-stages.ts`). */
   stages: Array<{
     id: string;
     position: number;
+    /** Absent until it is given one: only the first may go without. */
+    name?: string;
+    /** Its dates go outside the Event's: said, not refused. Only where there are several. */
+    outsideEvent?: boolean;
+    /** Its percent of a weighted result; absent by any other rule. */
+    weight?: number;
     /** `manual` takes scores typed in, `problems` verdicts on its questions. */
     strategy: string;
     /** The strategy's settings (`GET /v1/competition-strategies`). */
@@ -39,6 +46,8 @@ export type Competition = {
     /** Of any change of the Stage; sent back as it was read (`basedOn`). */
     updatedAt?: string;
   }>;
+  /** Only where there are several Stages. */
+  composite?: Composite;
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -93,8 +102,36 @@ export type Entrant = {
 export type EntrantMove = 'withdraw' | 'disqualify' | 'reinstate';
 
 /** A ledger row: a score as written, or a verdict on a question; revoked rows kept. */
+/** How the result is made of several Stages. */
+export type Composite = {
+  /** `last_stage`: the last one's ranking; `rank_points`: what each place in each Stage gives. */
+  kind: 'last_stage' | 'weighted_sum' | 'rank_points';
+  /**
+   * A weighted sum's: `max` counts a Stage's highest score as 100, `minmax` its lowest as 0 too,
+   * `none` adds the scores as they are.
+   */
+  normalization?: 'none' | 'max' | 'minmax';
+  /** The first place first; 0 past its end. */
+  rankPoints?: number[];
+};
+
+/** The rule and the Stages of one result, as they were at the time; absent under `last_stage`. */
+export type ResultComposite = Composite & {
+  stages: Array<{ stageId: string; position: number; name: string; weight?: number }>;
+};
+
+/** What a Stage gave to a row of a composite result; no score there gives 0. */
+export type StageScore = {
+  stageId: string;
+  rank: number | null;
+  score: number | null;
+  points: number;
+};
+
 export type CompetitionEntry = {
   id: string;
+  /** Absent from an older core. */
+  stageId?: string;
   entrantId: string;
   /** Null on a verdict. */
   points: number | null;
@@ -130,6 +167,11 @@ export type LeaderboardRow = {
   rawScore?: number | null;
   /** What the live penalties and bonuses add up to; absent without any. */
   adjustments?: number;
+  /**
+   * It shares its rank in a tie whose decision no longer counts: it has to be decided again.
+   * Absent from an older core.
+   */
+  tieReopened?: boolean;
   /** The live score's Entry: what a correction replaces; null in a Stage scored by verdicts. */
   entryId: string | null;
 } & QuestionScore;
@@ -176,12 +218,19 @@ export type AdjustmentKind = 'penalty' | 'bonus' | 'tiebreak';
 /** An organizer's correction of a result with its reason: a ledger row, revoked but never edited. */
 export type Adjustment = {
   id: string;
+  /** Absent from an older core. */
+  stageId?: string;
   entrantId: string;
   kind: AdjustmentKind;
   /** Above zero, what a penalty takes off or a bonus adds; absent on a tiebreak. */
   points?: number;
   /** The Entrants a tiebreak puts its own ahead of. */
   aheadOf?: string[];
+  /**
+   * A tiebreak that no longer counts though not revoked: somebody else reached the tie, or a later
+   * one replaced it. Worked out at each read; absent from an older core.
+   */
+  lapsed?: boolean;
   reason: string;
   recordedAt: string;
   revokedAt?: string;
@@ -190,6 +239,8 @@ export type Adjustment = {
 
 export type AdjustmentInput = {
   entrantId: string;
+  /** The first Stage's without it, as of every write below. */
+  stageId?: string;
   kind: AdjustmentKind;
   points?: number;
   reason: string;
@@ -242,6 +293,8 @@ export type TableView = {
   audience: 'nobody' | 'participants' | 'everyone';
   /** The last moment it shows, once it stands still. */
   asOf?: string | null;
+  /** The Stage it is of, where there are several and until the result is published. */
+  stageId?: string;
 };
 
 export type Leaderboard = {
@@ -275,6 +328,8 @@ export type ResultRow = {
   adjustments?: number;
   /** What it gets, with the titles of the publication; absent from a core without Awards. */
   awards?: Array<{ id: string; title: string }>;
+  /** Of a composite result: each Stage's part. */
+  stages?: StageScore[];
 } & QuestionScore;
 
 /** One publication of the result, without its rows. */
@@ -289,7 +344,7 @@ export type ResultVersion = {
   entrants: number;
 };
 
-export type Result = ResultVersion & { rows: ResultRow[] };
+export type Result = ResultVersion & { composite?: ResultComposite; rows: ResultRow[] };
 
 /** What a publication would write now. */
 export type ResultPreview = {
@@ -298,12 +353,14 @@ export type ResultPreview = {
   /** The version it would be; from 2 on it needs a reason. */
   version: number;
   nothingToPublish: boolean;
+  composite?: ResultComposite;
   rows: ResultRow[];
   /**
-   * `unscored_entrants` (left out), `shared_ranks`, the teams outside the limits
-   * (`team_too_small`, `team_too_large`), and of the Awards `ranks_without_award`,
-   * `awards_without_entrant` (its `awardIds`), `recipients_not_in_result` and
-   * `organizer_awards`; none stops a publication.
+   * `last_stage_empty` (nobody has gone on to the last Stage: refused, nothing to publish),
+   * `unscored_entrants` (left out), `missing_stage_scores` (0 from a Stage of a composite result),
+   * `shared_ranks`, the teams outside the limits (`team_too_small`, `team_too_large`), and of the
+   * Awards `ranks_without_award`, `awards_without_entrant` (its `awardIds`),
+   * `recipients_not_in_result` and `organizer_awards`; none of those stops a publication.
    */
   warnings: Array<{ code: string; entrantIds: string[]; awardIds?: string[] }>;
 };
@@ -316,6 +373,20 @@ export type EntrantCandidate = {
   /** Already an Entrant of this Competition. */
   entrant: boolean;
 };
+
+/** Whom `addArrivals` adds: who came in, or every registration. */
+export type ArrivalScope = 'checked_in' | 'all';
+
+/** One score core refused in `scoreMany`: `index` is its place in the items. */
+export type ScoreRefusal = {
+  index: number;
+  code: string;
+  /** With `score_changed`: the live Entry another organizer wrote meanwhile, null without one. */
+  current?: CompetitionEntry | null;
+};
+
+/** The most scores core takes in one request. */
+export const SCORES_MAX = 500;
 
 /** What a list of teams makes, or would make: its teams, and the rows that refuse it. */
 export type TeamImport = {
@@ -404,6 +475,16 @@ export const competitionsApi = {
       method: 'POST',
       body: JSON.stringify({ ticketIds }),
     }),
+  /**
+   * An Entrant for each registration of the scope that is in none yet. `skipped` counts those who
+   * are in one (withdrawn and disqualified too) and deleted accounts; sent again it adds nobody
+   * twice. 409 `entrant_mode`: only teams enter.
+   */
+  addArrivals: (id: string, scope: ArrivalScope) =>
+    coreFetch<{ added: Entrant[]; skipped: number }>(
+      `${competition(id)}/entrants/from-attendance`,
+      { method: 'POST', body: JSON.stringify({ scope }) },
+    ),
   /** One team of all the tickets. 409 `team_name_taken`, `ticket_taken`, `entrant_mode`. */
   addTeam: (id: string, teamName: string, ticketIds: string[]) =>
     coreFetch<Entrant[]>(`${competition(id)}/entrants`, {
@@ -440,11 +521,32 @@ export const competitionsApi = {
    */
   score: (
     id: string,
-    body: { entrantId: string; points: number; replacesId?: string; reason?: string },
+    body: {
+      entrantId: string;
+      stageId?: string;
+      points: number;
+      replacesId?: string;
+      reason?: string;
+    },
   ) =>
     coreFetch<CompetitionEntry>(`${competition(id)}/scores`, {
       method: 'POST',
       body: JSON.stringify(body),
+    }),
+  /**
+   * First scores of up to `SCORES_MAX` Entrants, all or none: one refused item refuses them all
+   * and the problem's `errors` lists every one (`ScoreRefusal`). The same `key` writes once.
+   */
+  scoreMany: (
+    id: string,
+    items: Array<{ entrantId: string; points: number }>,
+    key: string,
+    stageId?: string,
+  ) =>
+    coreFetch<CompetitionEntry[]>(`${competition(id)}/scores/bulk`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: JSON.stringify({ stageId, items }),
     }),
   /** Takes a live score back with its reason, nothing written instead; already revoked: 409. */
   revoke: (id: string, entryId: string, reason: string) =>
@@ -517,7 +619,11 @@ export const competitionsApi = {
     }),
   /** Who changed the competition, latest first; 404 from a core without it. */
   history: (id: string) => coreFetch<CompetitionEvent[]>(`${competition(id)}/history`),
-  leaderboard: (id: string) => coreFetch<Leaderboard>(`${competition(id)}/leaderboard`),
+  /** The first Stage's without `stageId`. */
+  leaderboard: (id: string, stageId?: string) =>
+    coreFetch<Leaderboard>(
+      `${competition(id)}/leaderboard${stageId ? `?stageId=${encodeURIComponent(stageId)}` : ''}`,
+    ),
   /** Never from the read cache: what is published is what was seen here. */
   previewResult: (id: string) =>
     coreFetch<ResultPreview>(`${competition(id)}/results/preview`, { cache: 'no-store' }),
@@ -559,16 +665,22 @@ export const knowsTeams = ({ teamMin }: Competition) => teamMin !== undefined;
 export const isTeam = ({ kind }: { kind?: string }) => kind === 'team';
 
 /** What the Entrants of a Competition are called, by its `entrantMode`. */
-export type EntrantWords = { title: string; one: string; of: string; many: string };
+export type EntrantWords = { title: string; one: string; of: string; to: string; many: string };
 
 export function entrantWords(mode: string): EntrantWords {
   switch (mode) {
     case 'team':
-      return { title: 'Takım', one: 'takım', of: 'takımın', many: 'takımlar' };
+      return { title: 'Takım', one: 'takım', of: 'takımın', to: 'takıma', many: 'takımlar' };
     case 'both':
-      return { title: 'Katılımcı', one: 'katılımcı', of: 'katılımcının', many: 'katılımcılar' };
+      return {
+        title: 'Katılımcı',
+        one: 'katılımcı',
+        of: 'katılımcının',
+        to: 'katılımcıya',
+        many: 'katılımcılar',
+      };
     default:
-      return { title: 'Katılımcı', one: 'kişi', of: 'kişinin', many: 'kişiler' };
+      return { title: 'Katılımcı', one: 'kişi', of: 'kişinin', to: 'kişiye', many: 'kişiler' };
   }
 }
 

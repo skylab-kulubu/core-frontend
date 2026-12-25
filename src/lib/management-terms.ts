@@ -92,7 +92,7 @@ const TERM_CODE_MESSAGES: Record<string, string> = {
   self_extension: 'Kendi görevini uzatamaz, kendine devredemezsin.',
   term_not_expired: 'Süresi dolmamış görev buradan çıkarılmaz; grubun üye listesinden çıkar.',
   term_too_long:
-    'Bitiş çok ileri: en geç bir sonraki sezonun sonu, sezon tanımlı değilse bugünden bir yıl sonrası.',
+    'Bitiş çok ileri: en geç bir sonraki yıl kaydının bitişi, yıl kaydı yoksa bugünden bir yıl sonrası.',
   ends_at_invalid: END_AFTER_TODAY,
   term_invalid: 'Bu kişiye devredilemez; görev zaten onda olabilir. Listeyi yenile.',
   audit_unavailable: 'Denetim kaydı yazılamadı; değişiklik yapılmadı. Biraz sonra tekrar dene.',

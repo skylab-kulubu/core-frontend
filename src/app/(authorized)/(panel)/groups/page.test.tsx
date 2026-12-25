@@ -167,7 +167,7 @@ describe('Groups as a tree', () => {
     expect(web).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('18')).toBeInTheDocument());
     expect(screen.getByText('Yok')).toBeInTheDocument();
-    // Ekip 2, Ekiplerde üye 25, Lidersiz ekip 1
+    // Ekip 2, Ekiplerde kişi 25, Lidersiz ekip 1
     const summary = screen.getByRole('group', { name: 'Özet' });
     expect(within(summary).getByText('25')).toBeInTheDocument();
     expect(within(summary).getByRole('button', { name: /Lidersiz ekip/ })).toHaveTextContent('1');
@@ -181,6 +181,14 @@ describe('Groups as a tree', () => {
     expect(screen.queryByRole('button', { name: /^Web Lab/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'ARGE: aç' }));
     expect(screen.getByRole('button', { name: /^Web Lab/ })).toBeInTheDocument();
+  });
+
+  it.each(['', 'q=uyeler', 'q=kayıtlı'])('names the root Group in words (%s)', async (search) => {
+    mockSearch = search;
+    render(<GroupsPage />);
+    const named = await screen.findAllByRole('button', { name: /^Kayıtlı kişiler/ });
+    expect(named.length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^UYELER/ })).toBeNull();
   });
 
   it('shows only the Teams in the Ekipler view, the former Ekipler page', async () => {

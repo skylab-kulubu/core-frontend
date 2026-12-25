@@ -10,12 +10,12 @@ import {
   StatCard,
   cn,
 } from '@skylab-kulubu/skylcn-ui';
-import { Download, Plus, RefreshCw } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FilterPills } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { ChartBoundary } from '@/components/chrome/PanelChart';
 import { Select } from '@/components/chrome/Select';
@@ -158,7 +158,7 @@ export function ClubBoard() {
           disabled={downloading || !overview}
           onClick={() => void download()}
         />
-        <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+        <RefreshCommand onClick={() => void load()} />
       </CommandBar>
       {downloadError ? (
         <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
@@ -339,7 +339,7 @@ function ClubFigures({ overview, narrowed }: { overview: ClubOverview; narrowed:
           hint={now('Son 21 günde toplandı')}
         />
         <StatCard
-          label="Aktif üye"
+          label="Aktif ekip üyesi"
           value={`${members.active} / ${members.total}`}
           hint={now('Son 28 gün')}
         />

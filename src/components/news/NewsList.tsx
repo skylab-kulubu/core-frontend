@@ -1,14 +1,14 @@
 'use client';
 
 import { DataListTitle, Skeleton, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
-import { Plus, RefreshCw } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { ColumnPicker, useColumnChoice, type ColumnChoice } from '@/components/chrome/ColumnPicker';
 import { DataList } from '@/components/chrome/DataList';
 import { ListPage } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { StateCard } from '@/components/chrome/StateCard';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -314,7 +314,7 @@ export function NewsList({ kind }: { kind: NewsKind }) {
           <NewsTabs active={base} />
           <CommandBar label={`${label} komutları`}>
             {creates ? <Command primary icon={Plus} label={addLabel} href={`${base}/new`} /> : null}
-            <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+            <RefreshCommand onClick={() => void load()} />
           </CommandBar>
         </>
       }

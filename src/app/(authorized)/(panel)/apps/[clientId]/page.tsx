@@ -2,22 +2,13 @@
 
 import { CopyButton, DataListTitle, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import {
-  History,
-  LayoutDashboard,
-  Lock,
-  Plus,
-  RefreshCw,
-  UserCheck,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+import { History, LayoutDashboard, Lock, Plus, UserCheck, X, type LucideIcon } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { SummaryStrip } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import {
   ObjectCard,
   ObjectEssentials,
@@ -293,7 +284,7 @@ export default function AppPage() {
           {canAssign ? (
             <Command primary icon={Plus} label="Ekle" onClick={() => setAdding(true)} />
           ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+          <RefreshCommand onClick={() => void load()} />
         </CommandBar>
       }
       notices={

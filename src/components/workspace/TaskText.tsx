@@ -18,8 +18,13 @@ function inline(text: string, key: string): ReactNode[] {
     if (start > at) out.push(text.slice(at, start));
     const [whole, code, bold, link, href, bare, star, under] = match;
     const k = `${key}-${n++}`;
-    if (code) out.push(<code key={k}>{code.slice(1, -1)}</code>);
-    else if (bold) out.push(<strong key={k}>{bold.slice(2, -2)}</strong>);
+    if (code) {
+      out.push(
+        <code key={k} className="bg-muted/60 rounded px-1 font-mono">
+          {code.slice(1, -1)}
+        </code>,
+      );
+    } else if (bold) out.push(<strong key={k}>{bold.slice(2, -2)}</strong>);
     else if (link && href) {
       out.push(
         <a key={k} href={href} target="_blank" rel="noreferrer noopener" className={LINK}>
@@ -50,16 +55,45 @@ function lines(block: string[], key: string): ReactNode[] {
   ]);
 }
 
+// The line a block of code opens with: three backticks or more, maybe a language's name
+const FENCE = /^(\s*)(`{3,})[^`]*$/;
+
+type Part = { code: string } | { lines: string[] };
+
+/** Blocks of code as they are written, and between them the paragraphs and the lists. */
+function parts(text: string): Part[] {
+  const out: Part[] = [];
+  let block: string[] = [];
+  const end = () => {
+    if (block.length) out.push({ lines: block });
+    block = [];
+  };
+  const all = text.replace(/\r\n?/g, '\n').split('\n');
+  for (let i = 0; i < all.length; i++) {
+    const [, indent, fence] = FENCE.exec(all[i]) ?? [];
+    if (fence) {
+      end();
+      const code: string[] = [];
+      // Closed by as many backticks or more; one never closed runs to the end
+      for (i++; i < all.length; i++) {
+        const line = all[i].trim();
+        if (line.length >= fence.length && /^`+$/.test(line)) break;
+        code.push(all[i].startsWith(indent) ? all[i].slice(indent.length) : all[i]);
+      }
+      if (code.some((line) => line.trim() !== '')) out.push({ code: code.join('\n') });
+    } else if (all[i].trim() === '') end();
+    else block.push(all[i]);
+  }
+  end();
+  return out;
+}
+
 /**
  * A task's description: the Markdown subset core keeps (paragraphs, lists, headings, bold,
  * italic, code, http(s) links), drawn as React text. No HTML is ever read from it.
  */
 export function TaskText({ text, className }: { text: string; className?: string }) {
-  const blocks = text
-    .replace(/\r\n?/g, '\n')
-    .split(/\n{2,}/)
-    .map((block) => block.split('\n').filter((line) => line.trim() !== ''))
-    .filter((block) => block.length);
+  const blocks = parts(text);
   if (!blocks.length) return null;
   return (
     <div
@@ -69,8 +103,21 @@ export function TaskText({ text, className }: { text: string; className?: string
         className,
       )}
     >
-      {blocks.map((block, index) => {
+      {blocks.map((part, index) => {
         const key = `b${index}`;
+        if ('code' in part) {
+          return (
+            // Focusable, so that the keyboard can scroll a long line too; on paper it wraps
+            <pre
+              key={key}
+              tabIndex={0}
+              className="border-border-subtle bg-muted/40 focus-visible:ring-ring max-w-full overflow-x-auto rounded-md border px-3 py-2 font-mono text-xs/5 outline-hidden focus-visible:ring-2 print:overflow-visible print:break-words print:whitespace-pre-wrap"
+            >
+              <code>{part.code}</code>
+            </pre>
+          );
+        }
+        const block = part.lines;
         if (block.every((line) => /^\s*[-*]\s+/.test(line))) {
           return (
             <ul key={key} className="list-disc space-y-0.5 pl-5">

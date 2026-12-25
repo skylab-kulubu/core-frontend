@@ -89,7 +89,7 @@ export function CompetitionAwards({
   onChanged,
 }: {
   competition: Competition;
-  /** The ranking as it is; null until it is read. */
+  /** The ranking as it is, of several Stages the last one's; null until it is read. */
   board: Leaderboard | null;
   canManage: boolean;
   certificateRights: AwardCertificateRights;
@@ -241,6 +241,7 @@ export function CompetitionAwards({
                         <Recipients
                           award={award}
                           board={board}
+                          several={competition.stages.length > 1}
                           nameOf={nameOf}
                           onTake={
                             editable
@@ -422,11 +423,14 @@ function HoldersNow({
 function Recipients({
   award,
   board,
+  several,
   nameOf,
   onTake,
 }: {
   award: Award;
   board: Leaderboard | null;
+  /** The competition has several Stages: the result ranks who is in the last. */
+  several: boolean;
   nameOf: NameOf;
   /** Left out for who may only read. */
   onTake?: (entrantId: string) => void;
@@ -441,7 +445,7 @@ function Recipients({
         const note = !board
           ? null
           : !row
-            ? 'yarışmadan çıktı, sonuca girmez'
+            ? `${several ? 'son aşamada değil' : 'yarışmadan çıktı'}, sonuca girmez`
             : row.score === null
               ? 'puanı yok, sonuca girmez'
               : null;

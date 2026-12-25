@@ -288,7 +288,7 @@ const FIELD_NAMES: Record<string, string> = {
   links: 'Bağlantılar',
   cta: 'Düğme',
   eventId: 'Etkinlik',
-  seasonId: 'Sezon',
+  seasonId: 'Yıl',
   formUrl: 'Form bağlantısı',
   relatedTeamIds: 'İlgili ekipler',
   ownerTeamId: 'Ekip',
@@ -330,7 +330,7 @@ const CODE_MESSAGES: Record<string, string> = {
   news_site_not_allowed: "Bu sitenin kararı kendi liderlerinde ve YK'da.",
   news_pin_limit: 'Bu sitede 3 sabit haber var. Önce birinin sabitlemesini kaldır.',
   news_event_not_published: 'Etkinlik yayımlanmamış ya da arşivde.',
-  news_season_invalid: 'Sezon bulunamadı ya da arşivde.',
+  news_season_invalid: 'Yıl bulunamadı ya da arşivde.',
   news_team_invalid: 'Ekip bulunamadı.',
   news_schedule_invalid:
     'Tarihler uygun değil: yayın en çok 90 gün sonrası, bitiş yayından sonra, öne çıkarma en çok 30 gün.',
@@ -368,7 +368,9 @@ const CODE_MESSAGES: Record<string, string> = {
     'Bu sürüm e-posta da istiyor ama kararın gönderilmedi. Sayfayı yenile, kitleye bakıp yeniden karar ver.',
   news_email_audience_required: 'E-postanın kime gideceği seçilmemiş.',
   news_email_audience_not_allowed:
-    'Bu kitleyi seçemezsin: liderler kendi ekiplerine, YK bütün üyelere gönderir.',
+    'Bu kitleyi seçemezsin: liderler kendi ekiplerine, YK kayıtlı herkese gönderir.',
+  news_email_year_changed: 'Kitledeki yıl bugünün yılı değil; kitle yeniden seçilmeli.',
+  news_email_year_unavailable: 'Bugün üyelik yılı yok; yılın üyelerine gönderilemez.',
   news_email_already_sent: 'E-posta bu kitleye gitmiş ya da gitmek üzere.',
   news_email_sending:
     "E-posta şu an SkyNotify'a veriliyor; geri çekilemez. Biraz sonra yeniden bak.",
@@ -572,7 +574,7 @@ export function eventTone(kind: string): 'neutral' | 'brand' | 'success' | 'warn
 /** Why someone could do it, as the timeline says it beside their name. */
 export const ACTOR_BASIS: Record<string, string> = {
   leader: 'lider',
-  member: 'üye',
+  member: 'ekip üyesi',
   manager: 'YK',
   approver: 'YK',
   system: 'sistem',
@@ -667,7 +669,13 @@ export function diffValueText(
       if (!v.requested) return 'E-posta yok';
       const email = value as NewsEmail;
       const teams = email.audience?.teamIds?.length ?? 0;
-      const to = email.audience?.all ? 'Bütün üyeler' : teams ? `${teams} ekip` : '';
+      const to = email.audience?.all
+        ? 'Kayıtlı herkes'
+        : email.audience?.yearMembers
+          ? 'Yılın üyeleri'
+          : teams
+            ? `${teams} ekip`
+            : '';
       return ['E-posta istendi', to, email.format ? FORMAT_LABEL[email.format] : '']
         .filter(Boolean)
         .join(' · ');

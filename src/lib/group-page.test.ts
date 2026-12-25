@@ -6,6 +6,7 @@ import {
   auditByline,
   auditOutcomeLabel,
   auditViaLabel,
+  groupCalled,
   groupKind,
   groupMenuSections,
   groupSectionHref,
@@ -68,6 +69,10 @@ describe('group pages', () => {
       'Web Lab',
     );
     expect(groupTitle({ name: 'WEBLAB' })).toBe('WEBLAB');
+    const root = { name: 'UYELER', path: '/UYELER', attributes: { display_name_tr: 'Üyeler' } };
+    expect(groupTitle(root)).toBe('Kayıtlı kişiler');
+    expect(groupCalled(root)).toBe('Kayıtlı kişiler');
+    expect(groupCalled({ name: 'WEBLAB', path: '/UYELER/ARGE/WEBLAB' })).toBe('WEBLAB');
   });
 });
 

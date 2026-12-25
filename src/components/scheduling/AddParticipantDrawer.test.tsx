@@ -87,7 +87,7 @@ describe('AddParticipantDrawer guest apply', () => {
     await user.click(screen.getByRole('button', { name: 'Kişi seç' }));
     await user.type(screen.getByPlaceholderText('Ad, e-posta'), 'Ada');
     await user.click(await screen.findByRole('button', { name: 'Ada Lovelace' }));
-    await user.click(screen.getByRole('button', { name: 'Üye kaydı yaz' }));
+    await user.click(screen.getByRole('button', { name: 'Hesabıyla kaydet' }));
     await waitFor(() => expect(ticketsApi.applyForOther).toHaveBeenCalledWith('e1', 'u1'));
     expect(screen.getByRole('button', { name: 'Misafir kaydı yaz' })).toBeDisabled();
   });

@@ -19,6 +19,7 @@ import {
   ChevronsUp,
   Gift,
   Mail,
+  MessageSquare,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -110,7 +111,7 @@ const PILL_VIEWS: readonly { value: RosterView; label: string }[] = [
 ];
 /** The others, behind the filter button with the sort. */
 const MORE_VIEWS: readonly { value: ListView; label: string; dot?: string; wide?: boolean }[] = [
-  { value: 'member', label: 'Üye' },
+  { value: 'member', label: 'Hesabıyla' },
   { value: 'waitlisted', label: 'Bekleme listesi', dot: 'bg-warning' },
   { value: 'cancelled', label: 'İptal edilenler', dot: 'bg-destructive' },
   { value: 'unticketed', label: 'Bileti yok', dot: 'bg-warning' },
@@ -155,6 +156,8 @@ export type ParticipantRosterProps = {
   onAddParticipant?: () => void;
   /** "İçe aktar": a list from another form turned into tickets (core docs/attendee-import.md). */
   onImport?: () => void;
+  /** The messages to the ticket holders: written ("Mesaj gönder") or only read ("Mesajlar"). */
+  messages?: { label: string; onOpen: () => void };
   /** "Çekiliş": the Event's raffles, for who edits the Event or assigns its Tickets. */
   raffleHref?: string;
   /** Mails the chosen (or shown) registrations; none for who may not mail them (DK): no boxes either. */
@@ -209,6 +212,7 @@ export function ParticipantRoster({
   onOpenTicket,
   onAddParticipant,
   onImport,
+  messages,
   raffleHref,
   onMail,
   onMarkAttended,
@@ -463,6 +467,9 @@ export function ParticipantRoster({
         {onAddParticipant ? (
           <Command icon={Plus} label="Katılımcı ekle" primary onClick={onAddParticipant} />
         ) : null}
+        {messages ? (
+          <Command icon={MessageSquare} label={messages.label} onClick={messages.onOpen} />
+        ) : null}
         {renderExport?.({ ticketIds: rows.map((row) => row.id), filtered })}
         <CommandMenu items={moreItems} name="Diğer katılımcı eylemleri" />
       </CommandBar>
@@ -547,7 +554,7 @@ export function ParticipantRoster({
       ? [
           {
             id: 'type',
-            width: '6rem',
+            width: '7rem',
             from: 'md' as const,
             header: 'Tür',
             cell: (ticket: Ticket) => <StatusChip kind={ticketTypeStatus(ticket.ticketType)} />,
