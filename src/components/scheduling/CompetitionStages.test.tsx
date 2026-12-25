@@ -54,6 +54,8 @@ describe('several Stages', () => {
   });
   const realFetch = global.fetch;
   let core: ReturnType<typeof stageCore>;
+  /** Another Competition of the Event, `c2`. */
+  let other: ReturnType<typeof stageCore> | null;
   let sent: { method: string; path: string; body: unknown }[];
   /** Lists the stand-in has none of, by their path. */
   let lists: Record<string, unknown>;
@@ -72,6 +74,7 @@ describe('several Stages', () => {
     sent = [];
     instead = {};
     lists = {};
+    other = null;
     global.fetch = jest.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const url = coreCallUrl(input);
       const method = init.method ?? 'GET';
@@ -85,11 +88,18 @@ describe('several Stages', () => {
       if (typeof turn === 'function') turn();
       let answer = url.pathname.startsWith('/v1/competitions/c1')
         ? stageAnswer(core, method, url, body)
-        : { status: 404, json: {} as unknown };
+        : other && url.pathname.startsWith('/v1/competitions/c2')
+          ? stageAnswer(other, method, url, body)
+          : { status: 404, json: {} as unknown };
       if (turn === 'old core') answer = { status: 404, json: {} };
       if (method === 'GET' && lists[path]) answer = { status: 200, json: lists[path] };
       if (url.pathname.startsWith('/v1/events/e1/competitions'))
-        answer = { status: 200, json: url.search.includes('inactive') ? [] : [core.get()] };
+        answer = {
+          status: 200,
+          json: url.search.includes('inactive')
+            ? []
+            : [core, other].flatMap((one) => (one ? [one.get()] : [])),
+        };
       if (turn === 'lost') throw new TypeError('Failed to fetch');
       return {
         ok: answer.status < 300,
@@ -180,6 +190,11 @@ describe('several Stages', () => {
       await pickCommand(user, 'Aşama ekle…');
       const drawer = within(await screen.findByRole('dialog', { name: 'Aşama ekle' }));
       const add = drawer.getByRole('button', { name: 'Aşama ekle' });
+      expect(
+        drawer.getByText(
+          'Sonuç artık bu aşamadan çıkar. Geçiş yapılana kadar boş kalır. Tablosu gizli başlar.',
+        ),
+      ).toBeInTheDocument();
       await user.click(add);
       expect(drawer.getByRole('alert')).toHaveTextContent('Ad gerekli.');
       await user.type(drawer.getByLabelText('Ad'), 'Final');
@@ -288,6 +303,32 @@ describe('several Stages', () => {
       expect(screen.getByLabelText('Grace Hopper: puan')).toBeInTheDocument();
     });
 
+    it('is the last one of the next Competition, whatever could not be read of this one', async () => {
+      other = stageCore(
+        competitionOf({
+          id: 'c2',
+          name: 'Robot yarışı',
+          stages: [
+            { ...FIRST, id: 'r1' },
+            { ...FINAL, id: 'r2' },
+          ],
+        }),
+        PEOPLE,
+      );
+      other.score({ entrantId: 'n2', stageId: 'r1', points: 9 });
+      other.advance('r1', { rule: 'top_n', n: 1, entrantIds: ['n2'], reason: 'Kural' });
+      instead['GET /advancements'] = 'unsent';
+      const user = await show();
+      expect(await screen.findByLabelText('Grace Hopper: puan')).toHaveValue('70');
+      expect(within(bar()).getByRole('button', { name: 'Tekrar dene' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Robot yarışı' }));
+      expect(await screen.findByLabelText('Grace Hopper: puan')).toHaveValue('');
+      expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
+      expect(
+        within(bar()).getByRole('button', { name: 'Final', pressed: true }),
+      ).toBeInTheDocument();
+    });
+
     it('says where a score that failed was written once another is on screen', async () => {
       const user = await show();
       const cell = await screen.findByLabelText('Barbara Liskov: puan');
@@ -341,6 +382,9 @@ describe('several Stages', () => {
         '2. sırayı 2 kişi paylaşıyor: ilk 2 yerine 3 kişi geçer. Azaltmak için önce eşitlik kararı ver.',
       );
       const send = drawer.getByRole('button', { name: 'Geçiş yap: 3 kişi' });
+      expect(drawer.getByText('Puanı olmayan 1 kişi elenir.').compareDocumentPosition(send)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
       await user.click(send);
       expect(drawer.getByRole('alert')).toHaveTextContent('Neden gerekli.');
       expect(calls('POST /stages/st1/advance')).toEqual([]);
@@ -389,8 +433,11 @@ describe('several Stages', () => {
       await user.type(drawer.getByLabelText('Neden'), 'Jüri');
       await user.click(drawer.getByRole('button', { name: 'Geçiş yap' }));
       expect(drawer.getByRole('alert')).toHaveTextContent('Geçecekleri seç.');
+      expect(drawer.queryByText(/^Puanı olmayan/)).not.toBeInTheDocument();
       await user.click(drawer.getByRole('checkbox', { name: 'Barbara Liskov' }));
       await user.click(drawer.getByRole('checkbox', { name: 'Ada Lovelace' }));
+      // The one without a score goes on
+      expect(drawer.queryByText(/^Puanı olmayan/)).not.toBeInTheDocument();
       await user.click(drawer.getByRole('button', { name: 'Geçiş yap: 2 kişi' }));
       expect(await drawer.findByRole('alert')).toHaveTextContent(
         'Kendini ya da takımını elle seçemezsin',
@@ -486,7 +533,7 @@ describe('several Stages', () => {
         name: 'Final aşamasına geçiş geri alınsın mı?',
       });
       expect(question).toHaveTextContent(
-        'Final aşamasında kimse kalmaz. Orada yazılmış puanlar silinmez ama sayılmaz; yeniden geçenin puanı yeniden sayılır.',
+        'Final aşamasında kimse kalmaz. Orada yazılmış puanlar silinmez ama sayılmaz; yeniden geçenin puanı yeniden sayılır. Geri alınca dışarıda 1. aşamanın tablosu görünür.',
       );
       const revoke = within(question).getByRole('button', { name: 'Geçişi geri al' });
       await user.click(revoke);
@@ -501,6 +548,45 @@ describe('several Stages', () => {
       await user.click(drawer.getByRole('button', { name: 'Geçiş yap: 1 kişi' }));
       await screen.findByRole('button', { name: 'Geçişi geri al…' });
       expect(core.leaderboard('st2').rows).toMatchObject([{ entrantId: 'n1', score: 5 }]);
+    });
+
+    it.each<[string, Partial<Competition>]>([
+      ['is hidden', { stages: [{ ...FIRST, visibility: 'hidden' }, FINAL] }],
+      ['is not public', { publicResults: false }],
+      [
+        'does not come back: the one outside stands still',
+        {
+          stages: [FIRST, { ...FINAL, visibility: 'frozen', freezeAt: '2026-10-01T09:00:00Z' }],
+        },
+      ],
+      ['is over', { status: 'closed' }],
+    ])('says nothing of the table outside where that of the Stage %s', async (_, values) => {
+      core = stageCore(competitionOf(values), PEOPLE);
+      scored('st1', QUALIFIER);
+      core.advance('st1', { rule: 'top_n', n: 1, entrantIds: ['n1'], reason: 'Birinci' });
+      const user = await show();
+      await goFirst(user);
+      await user.click(screen.getByRole('button', { name: 'Geçişi geri al…' }));
+      const question = await screen.findByRole('alertdialog');
+      expect(question).toHaveTextContent('yeniden geçenin puanı yeniden sayılır.');
+      expect(question).not.toHaveTextContent('dışarıda');
+    });
+
+    it('says nothing of the table outside where the Event keeps it closed', async () => {
+      core = stageCore(
+        competitionOf({ stages: [FIRST, { ...FINAL, visibility: 'live' }] }),
+        PEOPLE,
+      );
+      scored('st1', QUALIFIER);
+      core.advance('st1', { rule: 'top_n', n: 1, entrantIds: ['n1'], reason: 'Birinci' });
+      lists['/leaderboard?stageId=st1'] = {
+        ...core.leaderboard('st1'),
+        public: { state: 'hidden', audience: 'nobody', stageId: 'st2' },
+      };
+      const user = await show();
+      await goFirst(user);
+      await user.click(screen.getByRole('button', { name: 'Geçişi geri al…' }));
+      expect(await screen.findByRole('alertdialog')).not.toHaveTextContent('dışarıda');
     });
 
     it('says that the ranking has changed since, and how to put it right', async () => {
@@ -625,6 +711,33 @@ describe('several Stages', () => {
           /^Son aşamaya henüz kimse geçmedi; ilan edilecek sonuç yok/,
         ),
       ).toBeInTheDocument();
+      expect(drawer).not.toHaveTextContent('Sonuç:');
+    });
+
+    it('says which Stage the result is of, whichever is on screen', async () => {
+      lists['/results/preview'] = {
+        basedOn: 'd1',
+        version: 1,
+        nothingToPublish: false,
+        rows: [
+          {
+            rank: 1,
+            entrantId: 'n1',
+            displayName: 'Ada Lovelace',
+            nameState: 'shown',
+            score: 5,
+            rawScore: 5,
+          },
+        ],
+        warnings: [],
+      };
+      const user = await show();
+      await screen.findByLabelText('Ada Lovelace: puan');
+      await user.click(within(bar()).getByRole('button', { name: '1. aşama' }));
+      await screen.findByLabelText('Grace Hopper: puan');
+      await user.click(screen.getByRole('button', { name: 'İlan et…' }));
+      const drawer = await screen.findByRole('dialog', { name: 'Sonuç ilanı' });
+      expect(await within(drawer).findByText('Sonuç: Final')).toBeInTheDocument();
     });
   });
 

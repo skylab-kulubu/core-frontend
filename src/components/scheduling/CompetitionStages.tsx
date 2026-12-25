@@ -10,7 +10,7 @@ import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { ReadFailure, useReadOf } from '@/components/scheduling/CompetitionAdjustments';
-import { AdvanceDrawer } from '@/components/scheduling/CompetitionAdvance';
+import { AdvanceDrawer, revokedTableNote } from '@/components/scheduling/CompetitionAdvance';
 import { CompositeDrawer, compositeText } from '@/components/scheduling/CompetitionComposite';
 import { ReasonBox } from '@/components/scheduling/CompetitionQuestions';
 import {
@@ -310,7 +310,7 @@ function StageDrawer({
         ))}
         {stage ? null : (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-            Geçiş yapılana kadar boş kalır. Tablosu gizli başlar.
+            Sonuç artık bu aşamadan çıkar. Geçiş yapılana kadar boş kalır. Tablosu gizli başlar.
           </p>
         )}
         {asks ? <ReasonField value={reason} onChange={setReason} /> : null}
@@ -429,11 +429,12 @@ export function useStageCommands({
     });
   }
 
-  function askRevoke(of: Competition, one: Advancement, to: Stage) {
+  function askRevoke(of: Competition, one: Advancement, from: Stage, to: Stage) {
+    const outside = revokedTableNote(of, from, to, board?.public);
     ask(
       {
         title: `${stageIn(all, to, 'to')} geçiş geri alınsın mı?`,
-        description: `${stageIn(all, to, 'in')} kimse kalmaz. Orada yazılmış puanlar silinmez ama sayılmaz; yeniden geçenin puanı yeniden sayılır.`,
+        description: `${stageIn(all, to, 'in')} kimse kalmaz. Orada yazılmış puanlar silinmez ama sayılmaz; yeniden geçenin puanı yeniden sayılır.${outside ? ` ${outside}` : ''}`,
         actionLabel: 'Geçişi geri al',
       },
       (why) => stagesApi.revoke(of.id, one.id, why),
@@ -536,7 +537,7 @@ export function useStageCommands({
               className={BUTTON_TEXT}
               size="sm"
               variant="outline"
-              onClick={() => askRevoke(competition, made, next)}
+              onClick={() => askRevoke(competition, made, stage, next)}
             >
               Geçişi geri al…
             </Button>
