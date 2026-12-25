@@ -289,6 +289,8 @@ const SEND_FAILURE: Record<string, string> = {
   expired: '24 saat içinde gönderilemedi.',
   team_gone: 'Kitledeki ekip artık yok.',
   'news_send.year_changed': 'Kitledeki yıl gönderimden önce bitti.',
+  'news_send.year_not_set':
+    'Üyelik yılı bitti, yenisi açılmadı; e-posta gitmedi. Yıl açılınca haberi yeni sürümle gönder.',
   'news_send.no_recipients': 'Kitlede e-posta alacak kimse yoktu.',
   'news_send.not_published': 'Haber gönderim sırasında yayında değildi.',
   'news_send.template_missing': "SkyNotify'da haber şablonu yok.",

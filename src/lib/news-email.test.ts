@@ -235,6 +235,11 @@ describe('where a send stands', () => {
     ],
     [send({ state: 'failed', code: 'expired' }), 'Gönderilemedi', '24 saat içinde gönderilemedi.'],
     [
+      send({ state: 'failed', code: 'news_send.year_not_set' }),
+      'Gönderilemedi',
+      'Üyelik yılı bitti, yenisi açılmadı; e-posta gitmedi. Yıl açılınca haberi yeni sürümle gönder.',
+    ],
+    [
       send({ state: 'failed', code: 'news_send.new_one' }),
       'Gönderilemedi',
       'SkyNotify kabul etmedi (news_send.new_one).',
