@@ -257,7 +257,7 @@ test('Eski core: liste ve haber sayfası eskisi gibi', async ({ page, baseURL })
   await page.goto('/news');
   await expect(page.getByRole('link', { name: TITLE })).toBeVisible();
   await listed;
-  await expect(page.getByRole('columnheader', { name: 'Durum' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Son değişiklik' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Gönderilen' })).toHaveCount(0);
 
   const read = page.waitForResponse((res) => res.url().endsWith(`/${NEWS_ID}/measures`));
