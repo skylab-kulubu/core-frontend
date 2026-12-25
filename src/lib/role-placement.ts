@@ -40,7 +40,7 @@ export const ROLE_PLACEMENT_MESSAGES: Record<RolePlacementReason, string> = {
   privileged_subgroup:
     'Yönetim kökünün altındaki gruplara rol verilmez; rolü kökün kendisine (ör. YK grubu) ver.',
   members_root:
-    'Üyeler grubuna rol verilmez: bütün üyeler alırdı. Roller altında bir rol grubu kullan.',
+    'Ekip üyeleri grubuna rol verilmez: hepsi alırdı. Roller altında bir rol grubu kullan.',
   area: 'Alan grubuna rol verilmez: altındaki bütün ekipler alırdı. Roller altında bir rol grubu kullan.',
   team: 'Ekip ya da alt ekip grubuna rol verilmez; rolü en üst ekibin lider ya da koordinatör grubuna ver ya da Roller altında bir rol grubu kullan.',
   sub_team_leader_group:

@@ -52,9 +52,9 @@ import { isLeaderGroupPath } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { memberSourceLabel } from '@/lib/group-members';
 import {
-  MEMBER_ROLE_LABELS,
   addedDates,
   memberRole,
+  memberRoleLabel,
   personName,
   sortMembers,
   termsByPerson,
@@ -148,7 +148,7 @@ function unverifiedQuestion(
 
 /**
  * Üyeler: everyone in the Group and the Groups under it, with their role (Lider,
- * Koordinatör, Üye), where they sit, their term's end and when they were added
+ * Koordinatör, Ekip üyesi), where they sit, their term's end and when they were added
  * when core knows it. Whoever may change the members adds (the candidate search)
  * and removes them, one by one or chosen together, and invites by e-mail (Davetler)
  * while core takes invitations.
@@ -538,7 +538,7 @@ export function GroupMembers() {
                 <span className={`${TEXT_SECONDARY} block truncate`}>
                   {/* A phone has no room for the role column */}
                   {columns.isShown('role') && roleOf(m) !== 'member' ? (
-                    <span className="sm:hidden">{`${MEMBER_ROLE_LABELS[roleOf(m)]} · `}</span>
+                    <span className="sm:hidden">{`${memberRoleLabel(roleOf(m), isTeam)} · `}</span>
                   ) : null}
                   {m.email}
                 </span>
@@ -565,7 +565,7 @@ export function GroupMembers() {
               return (
                 <StatusChip
                   kind={role === 'member' ? 'neutral' : 'member'}
-                  label={MEMBER_ROLE_LABELS[role]}
+                  label={memberRoleLabel(role, isTeam)}
                 />
               );
             },
@@ -656,7 +656,11 @@ export function GroupMembers() {
   if (leaderRows > 0) {
     views.push(
       { value: 'leaders', label: 'Liderler', count: leaderRows },
-      { value: 'members', label: 'Üyeler', count: sorted.length - leaderRows },
+      {
+        value: 'members',
+        label: isTeam ? 'Ekip üyeleri' : 'Grup üyeleri',
+        count: sorted.length - leaderRows,
+      },
     );
   }
   if (invites) {

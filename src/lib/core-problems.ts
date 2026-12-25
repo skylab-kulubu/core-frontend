@@ -184,7 +184,7 @@ const CODE_MESSAGES: Record<string, string> = {
   private_media_unavailable: 'Dosya deposuna şu an ulaşılamıyor; biraz sonra tekrar dene.',
   ticket_image_invalid:
     'Bilet görseli geçersiz: görseli yeniden seç, seçili alan görselin içinde kalsın.',
-  raffle_directory_unavailable: 'Üye listesi okunamadı; biraz sonra tekrar dene.',
+  raffle_directory_unavailable: 'Kişi listesi okunamadı; biraz sonra tekrar dene.',
   // A form is used in one place only (ADR 0069); the named Event: formInUseOf
   form_in_use: 'Bu form başka bir yerde kullanılıyor; başka bir form seç.',
   // Linking a form the person is not on the team of in Forms (core docs/form-respondents.md)
@@ -713,7 +713,7 @@ const COMPETITION_REASONS: Record<string, string> = {
   candidate_query_too_long: 'Arama en çok 100 karakter olabilir.',
   staff_query_too_short: 'Aramak için en az 3 karakter yaz.',
   staff_query_too_long: 'Arama en çok 64 karakter olabilir.',
-  staff_not_member: 'Bu kişi kulüp üyesi değil; görevli olamaz.',
+  staff_not_member: 'Bu kişi ekipte değil ya da hesabı kapalı; görevli olamaz.',
   staff_no_account: 'Bu kişi henüz giriş yapmamış; bir kez giriş yapınca görevli olabilir.',
   owner_team_required: 'Sahip ekibi seç.',
   aggregation_invalid: 'Toplama kuralı geçersiz; sayfayı yenileyip yeniden seç.',

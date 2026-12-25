@@ -260,7 +260,7 @@ export default function GroupsPage() {
                 active: view === 'teams',
                 onSelect: () => setParams({ view: 'teams' }),
               },
-              { key: 'members', label: 'Ekiplerde üye', value: teamMembers },
+              { key: 'members', label: 'Ekiplerde kişi', value: teamMembers },
               {
                 key: 'leaderless',
                 label: 'Lidersiz ekip',

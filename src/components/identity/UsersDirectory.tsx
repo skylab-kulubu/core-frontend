@@ -453,7 +453,7 @@ export function UsersDirectory({
               items={[
                 {
                   key: 'active',
-                  label: 'Etkin üye',
+                  label: 'Kayıtlı kişi',
                   value: members.active,
                   active: view === 'all' && !teamId,
                   onSelect: () => {

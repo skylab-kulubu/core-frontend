@@ -78,7 +78,7 @@ describe('groupPlainName', () => {
       detail: 'Rol grubu',
     });
     expect(groupPlainName({ name: 'UYELER', path: '/UYELER' })).toEqual({
-      title: 'Üyeler',
+      title: 'Ekip üyeleri',
       detail: null,
     });
   });

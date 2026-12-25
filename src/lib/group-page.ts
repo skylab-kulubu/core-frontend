@@ -131,11 +131,13 @@ export function groupMenuSections(
 /** A member's place in the Group: a Leader, a Coordinator or a member. */
 export type MemberRole = 'leader' | 'coordinator' | 'member';
 
-export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
-  leader: 'Lider',
-  coordinator: 'Koordinatör',
-  member: 'Üye',
-};
+/** A member without a duty is a "Üye" of the Team alone: "Üye" by itself is a paid year. */
+export const memberRoleLabel = (role: MemberRole, isTeam: boolean): string =>
+  ({
+    leader: 'Lider',
+    coordinator: 'Koordinatör',
+    member: isTeam ? 'Ekip üyesi' : 'Grup üyesi',
+  })[role];
 
 /**
  * A member's role: what core's Leader list says (LIDERLER before KOORDINATORLER),

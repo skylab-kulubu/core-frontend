@@ -69,7 +69,7 @@ describe('CompetitionStaff', () => {
     expect(await itemOf('Ada Lovelace')).toHaveTextContent('bitiş tarihi yok');
   });
 
-  it('marks whose right ended, who left the club, and whose membership could not be read', async () => {
+  it('marks whose right ended, who is in no Team, and whose Teams could not be read', async () => {
     api.staff.mockResolvedValue([
       row({ userId: 'u2', name: 'Biten Örnek', status: 'expired' }),
       row({ userId: 'u3', name: 'Ayrılan Örnek', status: 'not_member' }),
@@ -77,8 +77,8 @@ describe('CompetitionStaff', () => {
     ]);
     show();
     expect(await itemOf('Biten Örnek')).toHaveTextContent(/Süresi doldu.*bitti 2 Kas 2026/);
-    expect(await itemOf('Ayrılan Örnek')).toHaveTextContent('Kulüp üyesi değil');
-    expect(await itemOf('Belirsiz Örnek')).toHaveTextContent('Üyeliği okunamadı');
+    expect(await itemOf('Ayrılan Örnek')).toHaveTextContent('Ekipte değil');
+    expect(await itemOf('Belirsiz Örnek')).toHaveTextContent('Durumu okunamadı');
   });
 
   it('is a list without buttons to its own staff, and nothing when empty', async () => {
@@ -180,7 +180,7 @@ describe('CompetitionStaff', () => {
     ],
     [
       new ProblemError(503, 'Service Unavailable', { code: 'directory_unavailable' }),
-      'Üyeler şu an okunamıyor; biraz sonra tekrar dene.',
+      'Kişiler şu an okunamıyor; biraz sonra tekrar dene.',
     ],
   ])('says why the search failed (%#)', async (problem, words) => {
     api.staffCandidates.mockRejectedValue(problem);

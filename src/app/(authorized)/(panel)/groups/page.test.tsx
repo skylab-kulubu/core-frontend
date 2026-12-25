@@ -167,7 +167,7 @@ describe('Groups as a tree', () => {
     expect(web).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('18')).toBeInTheDocument());
     expect(screen.getByText('Yok')).toBeInTheDocument();
-    // Ekip 2, Ekiplerde üye 25, Lidersiz ekip 1
+    // Ekip 2, Ekiplerde kişi 25, Lidersiz ekip 1
     const summary = screen.getByRole('group', { name: 'Özet' });
     expect(within(summary).getByText('25')).toBeInTheDocument();
     expect(within(summary).getByRole('button', { name: /Lidersiz ekip/ })).toHaveTextContent('1');

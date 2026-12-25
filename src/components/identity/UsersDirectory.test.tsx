@@ -114,7 +114,7 @@ describe('UsersDirectory with core’s directory', () => {
     });
     expect(await screen.findByText('187')).toBeInTheDocument();
     // The monthly joiners' chart is Özet's alone
-    expect(screen.queryByText('Aylık yeni üye')).not.toBeInTheDocument();
+    expect(screen.queryByText('Aylık yeni kayıt')).not.toBeInTheDocument();
     // No school address yet: said in the row
     expect(screen.getByText('Yok')).toBeInTheDocument();
   });

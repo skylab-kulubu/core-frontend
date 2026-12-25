@@ -79,8 +79,8 @@ describe('kpis', () => {
       'Etkinlik',
       'Oturum',
       'Sertifika',
-      'Yeni üye',
-      'Etkin üye',
+      'Yeni kayıt',
+      'Kayıtlı kişi',
     ]);
     expect(rows[0]).toMatchObject({ value: 40, delta: '+%60', hint: 'Önceki 30 gün: 25' });
     expect(rows[0].trend).toHaveLength(30);
@@ -100,7 +100,7 @@ describe('kpis', () => {
     expect(rows.map((row) => [row.label, row.value])).toEqual([
       ['Başvuru', 60],
       ['Etkinlik', 8],
-      ['Etkin üye', 187],
+      ['Kayıtlı kişi', 187],
     ]);
   });
 });
