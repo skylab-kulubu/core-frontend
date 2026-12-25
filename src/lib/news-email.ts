@@ -332,13 +332,17 @@ const RESULT_UNKNOWN = 'result_unknown';
 const isStopped = (send: NewsEmailSend) =>
   send.delivery?.stopped === 'paused' || send.delivery?.stopped === 'cancelled_partway';
 
+/** SkyNotify says `failed` from the first address that failed, though others still wait. */
+const stillSending = ({ status, waiting }: NonNullable<NewsEmailSend['delivery']>) =>
+  status === 'sending' || (status === 'failed' && waiting > 0);
+
 /** SkyNotify is still sending it, or has it waiting. */
 function onItsWay(send: NewsEmailSend): boolean {
   return (
     send.state === 'sent' &&
     send.code !== RESULT_UNKNOWN &&
     !isStopped(send) &&
-    (!send.delivery || ['sending', 'scheduled'].includes(send.delivery.status))
+    (!send.delivery || send.delivery.status === 'scheduled' || stillSending(send.delivery))
   );
 }
 
@@ -436,6 +440,9 @@ function sentStatus(send: NewsEmailSend): SendStatus {
       chip: 'cancelled',
       lines: [...lines, leftOutText(delivery.remaining)],
     };
+  }
+  if (delivery && stillSending(delivery)) {
+    return { label: 'Gönderiliyor', chip: 'upcoming', lines };
   }
   switch (delivery?.status) {
     case 'cancelled':
