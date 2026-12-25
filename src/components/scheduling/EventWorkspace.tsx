@@ -115,6 +115,8 @@ export type EventPermissions = Readonly<{
   canAssign: boolean;
   /** Cancelling a ticket and taking it back: who edits the event (core), never DK. */
   canCancelTickets: boolean;
+  /** Writing to the ticket holders; false while core's event messages are off, and for DK. */
+  canMessage: boolean;
   canDesk: boolean;
   /** `canDesk` whatever the event's status: a cancelled event's screen links can still be revoked. */
   canDoor: boolean;
@@ -139,6 +141,8 @@ export function eventPermissions(
     canTickets: canListEventTickets(groups, team, roles),
     canAssign: canAssignEventTicket(groups, team),
     canCancelTickets: canCancelEventTicket(groups, team),
+    // Only core knows whether its messages are on
+    canMessage: false,
     canDesk: canDeskCheckIn(groups, team) || doorAccess,
     canDoor: canDeskCheckIn(groups, team) || doorAccess,
     // Who edits the event sets its certificate rule and template there too
@@ -175,6 +179,7 @@ export function withTeamCapabilities(
     canTickets: team('ticket.read', can.canTickets),
     canAssign: team('ticket.assign', can.canAssign),
     canCancelTickets: team('event.update', can.canCancelTickets),
+    canMessage: team('event.message', can.canMessage),
     canDesk: doorAccess || team('door.checkIn', can.canDesk),
     canDoor: doorAccess || team('door.checkIn', can.canDoor),
     // The tab: any certificate decision of the team, or editing the event (its rule and template)
