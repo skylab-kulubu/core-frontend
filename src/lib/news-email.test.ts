@@ -212,6 +212,18 @@ describe('the request a version stands with', () => {
     };
     expect(countText(count)).toBe('1.200 kişi (34 kişi e-posta almıyor)');
     expect(noAccountText(count)).toBeNull();
+    // Members who opened no account yet are mailed as well
+    const mixed = { ...count, counts: { ...count.counts, withoutAccount: 5, total: 1205 } };
+    expect(countText(mixed)).toBe(
+      '1.205 kişi: 1.200 hesabı olan, 5 hesabını açmamış üye (34 kişi e-posta almıyor)',
+    );
+    expect(countText({ ...mixed, skipped: { noAccount: 0 } })).toBe(
+      '1.205 kişi: 1.200 hesabı olan, 5 hesabını açmamış üye',
+    );
+    expect(noAccountText({ ...mixed, skipped: { noAccount: 0 } })).toBeNull();
+    const none = { ...count, counts: { ...count.counts, withoutAccount: 0 }, skipped: {} };
+    expect(countText(none)).toBe('1.200 kişi');
+    // An older core leaves them out and says so
     const year = { ...count, skipped: { ...count.skipped, noAccount: 5 } };
     expect(countText(year)).toBe('1.200 kişi (34 kişi e-posta almıyor)');
     expect(noAccountText(year)).toBe('5 üye hesabını açmadığı için almayacak.');

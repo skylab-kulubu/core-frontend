@@ -260,18 +260,23 @@ export function formatText(
 const NUMBER = new Intl.NumberFormat('tr-TR');
 export const people = (count: number) => `${NUMBER.format(count)} kişi`;
 
-/** How many the mail reaches, and how many of the audience's accounts it does not. */
+/**
+ * How many the mail reaches, those of them who opened no account yet told apart, and how many of
+ * the audience's accounts it does not reach.
+ */
 export function countText(count: NewsEmailCount): string {
   const skipped = Object.entries(count.skipped ?? {}).reduce(
     (sum, [reason, n]) => (reason === 'noAccount' ? sum : sum + (n ?? 0)),
     0,
   );
-  return skipped
-    ? `${people(count.counts.total)} (${people(skipped)} e-posta almıyor)`
-    : people(count.counts.total);
+  const { total, withoutAccount = 0 } = count.counts;
+  const reached = withoutAccount
+    ? `${people(total)}: ${NUMBER.format(total - withoutAccount)} hesabı olan, ${NUMBER.format(withoutAccount)} hesabını açmamış üye`
+    : people(total);
+  return skipped ? `${reached} (${people(skipped)} e-posta almıyor)` : reached;
 }
 
-/** The year's members with no account to mail yet; null when there are none. */
+/** The year's members an older core does not mail for want of an account; null when none. */
 export function noAccountText(count: NewsEmailCount): string | null {
   const members = count.skipped?.noAccount;
   return members ? `${NUMBER.format(members)} üye hesabını açmadığı için almayacak.` : null;
