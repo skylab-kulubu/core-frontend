@@ -25,7 +25,7 @@ const APPS: Record<string, string> = {
 /** Roles by their key (core-backend internal/authz), the same on every client unless the pair is listed. */
 const ROLES: Record<string, string> = {
   'event:manage': 'Etkinlik yönetimi',
-  'season:manage': 'Sezon yönetimi',
+  'season:manage': 'Yıl yönetimi',
   'ticket:manage': 'Bilet yönetimi',
   'ticket:validate': 'Kapıda bilet okuma',
   'competitor:manage': 'Yarışmacı yönetimi',
@@ -56,7 +56,7 @@ const ROLES: Record<string, string> = {
   'url:forms': 'Form kısa linkleri',
   'ticket:forms': 'Form yanıtından bilet',
   'media:attach': 'Dosya bağlama',
-  'members:read': 'Üyeleri okuma',
+  'members:read': 'Kişileri okuma',
   'audience:read': 'Alıcıları okuma',
   'communication-preferences:read': 'İletişim tercihlerini okuma',
   'consent:record': 'İletişim izni kaydı',
@@ -149,7 +149,6 @@ export function groupPlainName(group: {
   if (leader && parts.length >= 2) return { title: parts.at(-2)!, detail: leader };
   if (parts[0] === 'ROLLER' && parts.length > 1)
     return { title: groupTitle(group), detail: 'Rol grubu' };
-  if (parts.length === 1 && last === 'UYELER') return { title: 'Üyeler', detail: null };
   if (parts.length === 1 && last === 'ROLLER') return { title: 'Roller', detail: null };
   return { title: groupTitle(group), detail: null };
 }

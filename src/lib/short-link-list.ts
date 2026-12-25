@@ -8,7 +8,7 @@ export type LinkSort = 'new' | 'clicks' | 'alias';
 
 export function asLinkView(raw: string, moderate: boolean): LinkView {
   if (raw === 'all' && moderate) return 'all';
-  if (raw === 'personal' || raw === 'form' || raw === 'event') return raw;
+  if (raw === 'personal' || raw === 'form' || raw === 'event' || raw === 'news') return raw;
   return 'mine';
 }
 

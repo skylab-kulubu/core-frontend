@@ -44,6 +44,8 @@ type UserCardViewProps = {
   history?: ReactNode;
   /** The Biletler tab (the person's Tickets); no tab without it. */
   tickets?: ReactNode;
+  /** Üyelik, on Genel (the person's yearly club membership). */
+  membership?: ReactNode;
   /** Yetki geçmişi, under the groups and the roles. */
   accessHistory?: ReactNode;
 };
@@ -278,6 +280,7 @@ export function UserCardView(props: UserCardViewProps) {
     account,
     history,
     tickets,
+    membership,
     accessHistory,
     profileError,
   } = props;
@@ -388,6 +391,7 @@ export function UserCardView(props: UserCardViewProps) {
             <CardSection title="Gruplar" count={groups.length} className="min-w-0 self-start">
               <GroupNames card={card} />
             </CardSection>
+            {membership}
           </div>
         </>
       ) : null}

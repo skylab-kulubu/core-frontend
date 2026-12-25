@@ -8,6 +8,14 @@ import { ticketsApi } from '@/lib/api/tickets';
 import { identityApi } from '@/lib/api/identity';
 import { userAccountApi } from '@/lib/api/user-account';
 import { useAuth } from '@/context/AuthContext';
+import {
+  clubMembershipsCore,
+  dayAt,
+  LAST_YEAR,
+  membership,
+  THIS_YEAR,
+} from '@/test/club-memberships';
+import { formatDay } from '@/lib/subject-requests';
 
 // The open tab comes from ?tab=; a test opens one by setting mockTab
 let mockTab: string | null = null;
@@ -796,5 +804,150 @@ describe('Yetki geçmişi', () => {
     );
     await user.click(within(dialog).getByRole('button', { name: 'Rolü kaldır' }));
     await waitFor(() => expect(audit.mock.calls.length).toBeGreaterThan(before));
+  });
+});
+
+describe('Üyelik on the person card', () => {
+  const ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const RECORDER = { ...ADMIN_CAN, 'membership.read': true, 'membership.record': true };
+  const as = (can: Record<string, boolean>) =>
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can });
+  const section = async () =>
+    (await screen.findByRole('heading', { name: 'Üyelik' })).closest<HTMLElement>(
+      '[data-slot="card"]',
+    )!;
+  const originalFetch = global.fetch;
+
+  beforeAll(() => {
+    // jsdom has no PointerEvent; base-ui's Radio sends one on a click
+    if (!('PointerEvent' in window)) {
+      Object.defineProperty(window, 'PointerEvent', { value: MouseEvent, configurable: true });
+    }
+  });
+  beforeEach(() => {
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: 'yk', groups: ['/UYELER/YK'] } });
+    (identityApi.getUser as jest.Mock).mockResolvedValue({
+      id: ID,
+      email: 'ada@example.com',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+    });
+    as(RECORDER);
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('shows each payment, the years before too, and what was cancelled', async () => {
+    const core = clubMembershipsCore([THIS_YEAR, LAST_YEAR]);
+    core.rows = [
+      membership({ id: 'm2', userId: ID }),
+      membership({ id: 'm1', userId: ID, state: 'cancelled' }),
+      membership({
+        id: 'm0',
+        userId: ID,
+        seasonId: LAST_YEAR.seasonId,
+        amountKurus: 1500,
+        method: 'transfer',
+        receivedOn: dayAt(-300),
+      }),
+    ];
+    render(<UserDetailPage />);
+    const rows = await within(await section()).findAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      `2026–2027 yılıÜye${formatDay(dayAt(-3))} · 20 TL · Elden · parayı alan: Mert Ak`,
+      `2026–2027 yılıİptal edildi${formatDay(dayAt(-3))} · 20 TL · Elden · parayı alan: Mert Ak`,
+      `2025–2026 yılıÜyeydi${formatDay(dayAt(-300))} · 15 TL · Havale · parayı alan: Mert Ak`,
+    ]);
+    expect(screen.queryByRole('button', { name: 'Üye kaydet' })).toBeNull();
+  });
+
+  it('records this person, then says they are a member', async () => {
+    const core = clubMembershipsCore();
+    core.people = [{ id: ID, name: 'Ada Lovelace', email: 'a***@example.com', yearMember: false }];
+    const user = userEvent.setup();
+    render(<UserDetailPage />);
+    const card = await section();
+    expect(await within(card).findByText('Üye değil')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Üye kaydet' }));
+    const box = await screen.findByRole('dialog', { name: 'Üye kaydet' });
+    expect(within(box).getByText('Ada Lovelace')).toBeInTheDocument();
+    expect(within(box).queryByRole('searchbox')).toBeNull();
+    expect(within(box).queryByRole('button', { name: 'Kişiyi değiştir' })).toBeNull();
+    await user.click(within(box).getByRole('radio', { name: 'Elden' }));
+    await user.click(within(box).getByRole('button', { name: 'Kaydet' }));
+    expect(
+      await screen.findByText(
+        'Ada Lovelace kaydedildi (2026–2027 yılı) · 20 TL · parayı alan: Elif Kaya',
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Üye kaydet' })).toBeNull());
+    expect(core.sent()).toHaveLength(1);
+    expect(core.sent()[0].body).toEqual({ seasonId: 's-now', userId: ID, method: 'cash' });
+    expect(await within(card).findByText('Üye')).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Üye kaydet' })).toBeNull();
+    // The button is gone: focus stays on the card
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Üyelik' })).toHaveFocus());
+  });
+
+  it('says who recorded them meanwhile and writes nothing more', async () => {
+    const core = clubMembershipsCore();
+    const user = userEvent.setup();
+    render(<UserDetailPage />);
+    const card = await section();
+    await user.click(await within(card).findByRole('button', { name: 'Üye kaydet' }));
+    const box = await screen.findByRole('dialog', { name: 'Üye kaydet' });
+    core.rows = [membership({ userId: ID, name: 'Ada Lovelace' })];
+    await user.click(within(box).getByRole('radio', { name: 'Elden' }));
+    await user.click(within(box).getByRole('button', { name: 'Kaydet' }));
+    expect(await within(box).findByRole('alert')).toHaveTextContent('Ada Lovelace zaten üye');
+    await user.click(within(box).getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await within(card).findByText('Üye')).toBeInTheDocument();
+    expect(core.rows).toHaveLength(1);
+  });
+
+  it('shows a member whose payment is not on the account yet, and records no second one', async () => {
+    const core = clubMembershipsCore();
+    core.rows = [membership({ userId: ID, state: 'cancelled' })];
+    core.linking = [ID];
+    render(<UserDetailPage />);
+    const rows = await within(await section()).findAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      '2026–2027 yılıÜyeKayıt hesabına bağlanıyor.',
+      expect.stringContaining('İptal edildi'),
+    ]);
+    expect(screen.queryByText('Üye değil')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Üye kaydet' })).toBeNull();
+  });
+
+  it('only shows it to whoever may not record', async () => {
+    as({ ...DK_CAN, 'membership.read': true, 'membership.record': false });
+    clubMembershipsCore();
+    render(<UserDetailPage />);
+    expect(await within(await section()).findByText('Üye değil')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Üye kaydet' })).toBeNull();
+  });
+
+  it('says when no year is open', async () => {
+    clubMembershipsCore([]);
+    render(<UserDetailPage />);
+    expect(await within(await section()).findByText('Üyelik yılı açılmadı')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Üye kaydet' })).toBeNull();
+  });
+
+  it('is not there without the permission, on an older core or with the memberships off', async () => {
+    const core = clubMembershipsCore();
+    as(ADMIN_CAN);
+    const { unmount } = render(<UserDetailPage />);
+    await screen.findByRole('heading', { name: 'Profil' });
+    expect(screen.queryByRole('heading', { name: 'Üyelik' })).toBeNull();
+    expect(core.calls).toHaveLength(0);
+    unmount();
+    core.off = true;
+    as(RECORDER);
+    render(<UserDetailPage />);
+    await waitFor(() => expect(core.calls).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Üyelik' })).toBeNull());
   });
 });

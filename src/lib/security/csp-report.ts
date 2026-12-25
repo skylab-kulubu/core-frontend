@@ -2,6 +2,8 @@
 // so the report-only round can be read from the container's log instead of someone's console.
 // One short line per report, without query strings (a presigned address carries a signature).
 
+import { boundedText } from './bounded-text';
+
 const MAX_BODY = 16 * 1024;
 /** Reports one request may log; a browser batches a few at most. */
 const MAX_REPORTS = 10;
@@ -94,38 +96,11 @@ export function resetCspReportLimit() {
   Object.assign(minute, { start: 0, lines: 0, dropped: 0, timer: null });
 }
 
-/** The body as text, or null when it is longer than MAX_BODY (read no further than that). */
-async function boundedText(request: Request): Promise<string | null> {
-  const declared = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > MAX_BODY) return null;
-  if (!request.body) return '';
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_BODY) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    chunks.push(value);
-  }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(body);
-}
-
 const noContent = () =>
   new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
 
 export async function handleCspReport(request: Request): Promise<Response> {
-  const text = await boundedText(request).catch(() => null);
+  const text = await boundedText(request, MAX_BODY).catch(() => null);
   if (!text) return noContent();
   let payload: unknown;
   try {

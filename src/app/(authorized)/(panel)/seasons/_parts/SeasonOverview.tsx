@@ -71,7 +71,7 @@ export function SeasonOverview({
   return (
     <div className="flex flex-col gap-4">
       <SummaryStrip
-        label="Sezon sayıları"
+        label="Yıl sayıları"
         items={[
           {
             key: 'events',
@@ -112,14 +112,14 @@ export function SeasonOverview({
               },
             ]}
             editHref={canEdit ? seasonHref(season.id, 'ayarlar') : undefined}
-            editName="Sezonu düzenle"
+            editName="Yılı düzenle"
           />
           {months.length ? (
             <Card className="min-w-0 p-4">
               <BarChart
                 title="Aylara göre etkinlik"
                 data={months}
-                empty="Bu sezonda etkinlik yok"
+                empty="Bu yılda etkinlik yok"
               />
             </Card>
           ) : null}

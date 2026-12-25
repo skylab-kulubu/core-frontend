@@ -156,7 +156,7 @@ export default function HomeCharts({
             </div>
             <ProportionBar
               segments={[
-                { key: 'members', label: 'Üye', value: totals.members, color: CURRENT },
+                { key: 'members', label: 'Hesabıyla', value: totals.members, color: CURRENT },
                 { key: 'guests', label: 'Misafir', value: totals.guests, color: SECOND },
               ]}
             />

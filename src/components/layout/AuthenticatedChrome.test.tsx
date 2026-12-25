@@ -8,7 +8,10 @@ import { capabilitiesApi } from '@/lib/api/capabilities';
 import { competitorsApi } from '@/lib/api/competitors';
 import { competitionsApi } from '@/lib/api/competitions';
 import { eventsApi } from '@/lib/api/events';
+import { membershipsApi } from '@/lib/api/memberships';
+import { problemReportsApi } from '@/lib/api/problem-reports';
 import { ticketsApi } from '@/lib/api/tickets';
+import { PROBLEM_REPORTS_CHANGED } from '@/lib/problem-reports';
 import type { UserDto } from '@/types/api';
 
 jest.mock('@/lib/api/tickets', () => ({
@@ -32,12 +35,18 @@ jest.mock('@/lib/api/events', () => ({
   eventsApi: { get: jest.fn(), list: jest.fn().mockResolvedValue([]) },
 }));
 
+jest.mock('@/lib/api/problem-reports', () => ({
+  problemReportsApi: { list: jest.fn() },
+}));
+
 jest.mock('@/lib/api/identity', () => ({
   identityApi: {
     listGroups: jest.fn().mockResolvedValue([]),
     listUsers: jest.fn().mockResolvedValue([]),
   },
 }));
+
+jest.mock('@/lib/api/memberships', () => ({ membershipsApi: { mine: jest.fn() } }));
 
 let currentPathname = '/dashboard';
 
@@ -133,6 +142,37 @@ describe('AuthenticatedChrome', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Gezinme' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('puts the unpaid year over the page without mounting the page again', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'membership.read': false } });
+    let answer: (own: unknown) => void = () => undefined;
+    (membershipsApi.mine as jest.Mock).mockReturnValue(new Promise((ok) => (answer = ok)));
+    const mounted = jest.fn();
+    function Page() {
+      React.useEffect(mounted, []);
+      return <p>İçerik</p>;
+    }
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <Page />
+      </AuthenticatedChrome>,
+    );
+    await waitFor(() => expect(membershipsApi.mine).toHaveBeenCalled());
+    // The page does not wait for the answer
+    expect(screen.getByText('İçerik')).toBeInTheDocument();
+    await act(async () =>
+      answer({
+        status: 'not_member',
+        reminder: true,
+        year: { label: '2026–2027', feeKurus: 2000 },
+      }),
+    );
+    const strip = screen.getByText('2026–2027 yılı üyesi değilsin. Yıllık ücret 20 TL.');
+    expect(
+      strip.compareDocumentPosition(screen.getByText('İçerik')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(mounted).toHaveBeenCalledTimes(1);
   });
 
   it('links the editor sign-in of each site core says the person may edit', async () => {
@@ -355,10 +395,51 @@ describe('AuthenticatedChrome', () => {
         <p>İçerik</p>
       </AuthenticatedChrome>,
     );
-    expect(await screen.findByRole('link', { name: 'Sezonlar' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Yıllar' })).toBeInTheDocument();
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalledTimes(2));
     await act(async () => undefined);
     expect(screen.queryByRole('link', { name: 'Harita bölgeleri' })).not.toBeInTheDocument();
+  });
+
+  it('takes the open count the problem reports page read, asking core nothing more', async () => {
+    currentPathname = '/problem-reports';
+    const list = problemReportsApi.list as jest.Mock;
+    list.mockResolvedValue({ items: [{ id: 'a', status: 'open' }], nextCursor: '' });
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'problemReport.read': true } });
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <p>İçerik</p>
+      </AuthenticatedChrome>,
+    );
+    const entry = (open: number) => ({
+      name: new RegExp(`Sorun bildirimleri\\D*${open} bekleyen`),
+    });
+    await screen.findByRole('link', entry(1));
+    list.mockClear();
+    act(() => {
+      window.dispatchEvent(new CustomEvent(PROBLEM_REPORTS_CHANGED, { detail: 4 }));
+    });
+    expect(screen.getByRole('link', entry(4))).toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new Event(PROBLEM_REPORTS_CHANGED));
+    });
+    await screen.findByRole('link', entry(1));
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists Üyelik alone for who only records memberships, once core says so', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: { 'membership.read': true, 'membership.record': true },
+    });
+    render(
+      <AuthenticatedChrome sidebarUser={{ ...user, groups: [], roles: ['membership:record'] }}>
+        <p>İçerik</p>
+      </AuthenticatedChrome>,
+    );
+    const link = await screen.findByRole('link', { name: 'Üyelik' });
+    expect(link).toHaveAttribute('href', '/memberships');
+    expect(screen.queryByRole('link', { name: 'Kullanıcılar' })).not.toBeInTheDocument();
   });
 
   it('lists Seriler only over a core that has them', async () => {
@@ -383,7 +464,7 @@ describe('AuthenticatedChrome', () => {
         <p>İçerik</p>
       </AuthenticatedChrome>,
     );
-    expect(await screen.findByRole('link', { name: 'Sezonlar' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Yıllar' })).toBeInTheDocument();
     await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
     await act(async () => undefined);
     expect(screen.queryByRole('link', { name: 'Seriler' })).not.toBeInTheDocument();

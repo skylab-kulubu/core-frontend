@@ -117,9 +117,13 @@ export const importsApi = {
       body: JSON.stringify({ reason }),
     }),
   /** Saves the ranking as a CSV file; with the e-mails core notes it in the history. */
-  async leaderboard(id: string, withEmail: boolean): Promise<void> {
+  async leaderboard(id: string, withEmail: boolean, stageId?: string): Promise<void> {
+    const params = new URLSearchParams();
+    if (stageId) params.set('stageId', stageId);
+    if (withEmail) params.set('withEmail', 'true');
+    const query = params.toString();
     const res = await coreFetchResponse(
-      `/v1/competitions/${encodeURIComponent(id)}/leaderboard.csv${withEmail ? '?withEmail=true' : ''}`,
+      `/v1/competitions/${encodeURIComponent(id)}/leaderboard.csv${query ? `?${query}` : ''}`,
     );
     saveBlob(
       await res.blob(),

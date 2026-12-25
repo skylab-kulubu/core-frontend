@@ -66,7 +66,7 @@ export function SeasonWheelCard({
       />
       <CardHeader className="relative flex flex-row flex-wrap items-start justify-between gap-2">
         <div>
-          <CardTitle>Sezon</CardTitle>
+          <CardTitle>Yıl</CardTitle>
           <CardDescription>
             {season.name} · {where}
           </CardDescription>
@@ -202,7 +202,7 @@ export function SeasonWheelCard({
             {wheel.events.length - done ? ` · ${wheel.events.length - done} tanesi sırada` : ''}
           </span>
         ) : (
-          <span>Bu sezona bağlı etkinlik yok</span>
+          <span>Bu yıla bağlı etkinlik yok</span>
         )}
       </div>
     </Card>

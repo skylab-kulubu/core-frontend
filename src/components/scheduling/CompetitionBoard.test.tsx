@@ -141,7 +141,7 @@ describe('CompetitionBoard', () => {
         expect(names()).not.toContain('Yenile');
         await user.click(bar.getByRole('button', { name: 'Diğer eylemler' }));
         const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
-        expect(items.slice(0, 2)).toEqual(['Yenile', 'Geçmiş']);
+        expect(items).toEqual(expect.arrayContaining(['Yenile', 'Geçmiş']));
         return;
       }
       expect(names()).toEqual(['Yenile', 'Geçmiş']);
@@ -832,7 +832,13 @@ describe('CompetitionBoard', () => {
     expect(await screen.findByLabelText('Grace Hopper: puan')).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
     const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
-    expect(items).toEqual(['Yenile', 'Geçmiş', 'Düzenle', 'İptal et…']);
+    expect(items).toEqual([
+      'Kayıtlıların hepsini ekle…',
+      'Yenile',
+      'Geçmiş',
+      'Düzenle',
+      'İptal et…',
+    ]);
   });
 
   it('shows the staff only over a core that has them, and names them in the history', async () => {

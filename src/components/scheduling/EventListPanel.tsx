@@ -69,7 +69,7 @@ export function EventListPanel({
     items.push(
       {
         label: 'Kayıt',
-        value: `${stat.applications} (${stat.members} üye, ${stat.guests} misafir)`,
+        value: `${stat.applications} (${stat.members} hesabıyla, ${stat.guests} misafir)`,
       },
       {
         label: 'Giriş',

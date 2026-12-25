@@ -9,6 +9,7 @@ import { showsEvents, type SidebarNavigationContext } from '@/lib/navigation/sid
 import { pendingRequestCount, showsAccessRequests } from '@/lib/access-requests';
 import { pendingReviewCount, showsAccessReviews } from '@/lib/access-reviews';
 import { showsManagementTerms } from '@/lib/management-terms';
+import { PROBLEM_REPORTS_CHANGED, readProblemReports } from '@/lib/problem-reports';
 import {
   newsCapabilities,
   readsYear,
@@ -42,9 +43,17 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // Uygulamalar only once core says the app assignments are on and readable
   const appsVisible =
     capabilities.status === 'ready' && capabilities.data.can?.['apps.read'] === true;
+  // Üyelik only once core says the club memberships are on and readable
+  const membershipsVisible =
+    capabilities.status === 'ready' && capabilities.data.can?.['membership.read'] === true;
   // KVKK başvuruları only once core says the register is the person's (ADMIN, YK)
   const subjectRequestsVisible =
     capabilities.status === 'ready' && capabilities.data.can?.['subjectRequest.manage'] === true;
+  // Sorun bildirimleri only once core says the reports are on and the person reads them
+  const problemReportsVisible =
+    capabilities.status === 'ready' && capabilities.data.can?.['problemReport.read'] === true;
+  // How many are open: core's capabilities carry no count, so the list gives it
+  const [openReports, setOpenReports] = useState<number | undefined>(undefined);
   // Harita bölgeleri only once core says the person holds media:manage (ADMIN, YK)
   const mapRegionsVisible =
     capabilities.status === 'ready' && capabilities.data.can?.['media.delete'] === true;
@@ -116,6 +125,32 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
     };
   }, [asksStaffed, user.id]);
 
+  useEffect(() => {
+    if (!problemReportsVisible) return;
+    let cancelled = false;
+    const count = () => {
+      readProblemReports('open').then(
+        ({ rows }) => {
+          if (!cancelled) setOpenReports(rows.length);
+        },
+        // The page itself says what could not be read
+        () => undefined,
+      );
+    };
+    const changed = (event: Event) => {
+      const open: unknown = event instanceof CustomEvent ? event.detail : undefined;
+      if (typeof open === 'number') setOpenReports(open);
+      else count();
+    };
+    count();
+    window.addEventListener(PROBLEM_REPORTS_CHANGED, changed);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(PROBLEM_REPORTS_CHANGED, changed);
+    };
+  }, [problemReportsVisible, user.id]);
+  const openProblemReports = problemReportsVisible ? openReports : undefined;
+
   const hasStaffedCompetition = asksStaffed && staffed?.any === true;
   const hasDoorAssignment = (doors?.ids.length ?? 0) > 0;
   return useMemo(
@@ -123,6 +158,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       hasDoorAssignment,
       hasStaffedCompetition,
       appsVisible,
+      membershipsVisible,
       managedTeamsVisible,
       workspaceVisible,
       accessRequestsVisible,
@@ -132,6 +168,8 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       clubOverviewVisible,
       managementTermsVisible,
       subjectRequestsVisible,
+      problemReportsVisible,
+      openProblemReports,
       mapRegionsVisible,
       seriesKnown,
       seriesVisible,
@@ -148,6 +186,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       hasDoorAssignment,
       hasStaffedCompetition,
       appsVisible,
+      membershipsVisible,
       managedTeamsVisible,
       workspaceVisible,
       accessRequestsVisible,
@@ -157,6 +196,8 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       clubOverviewVisible,
       managementTermsVisible,
       subjectRequestsVisible,
+      problemReportsVisible,
+      openProblemReports,
       mapRegionsVisible,
       seriesKnown,
       seriesVisible,

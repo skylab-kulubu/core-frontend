@@ -12,6 +12,7 @@ export const EVENT = id('e1000000');
 export const SEASON = id('5e5e5e5e');
 export const MEETING = id('9f000000');
 export const TASK = id('7a000000');
+export const REPORT = id('4f000000');
 export const PERSON = id('aa000000', 2);
 export const ADMIN = {
   id: id('aa000000', 1),
@@ -370,7 +371,14 @@ export const READS: Record<string, unknown> = {
   '/v1/users/me': {},
   '/v1/users/me/shell': { products: [] },
   '/v1/users/me/capabilities': {
-    can: APP_ALL,
+    can: {
+      ...APP_ALL,
+      'problemReport.read': true,
+      'problemReport.manage': true,
+      'membership.read': true,
+      'membership.record': true,
+      'membership.manage': true,
+    },
     permissions: ['audit:read'],
     teams: [{ team: 'AIRLAB', levels: ['LEADER'], can: TEAM_ALL }],
     otherTeams: { can: TEAM_ALL },
@@ -524,7 +532,8 @@ export const READS: Record<string, unknown> = {
   },
   '/v1/groups': groups,
   [`/v1/groups/${TEAM}`]: groups[0],
-  [`/v1/groups/${TEAM}/members`]: people,
+  // One of them has not paid this year
+  [`/v1/groups/${TEAM}/members`]: people.map((p, i) => ({ ...p, yearMember: i !== 1 })),
   [`/v1/groups/${TEAM}/leaders`]: [{ ...people[1], kind: 'LIDERLER', groupId: TEAM }],
   [`/v1/groups/${TEAM}/client-roles`]: [
     { clientId: 'skynotify', role: 'suppressions:manage' },
@@ -670,6 +679,42 @@ export const READS: Record<string, unknown> = {
       createdAt: at(-30),
     },
   ],
+  '/v1/problem-reports': {
+    items: [
+      'Etkinlik takvimini açınca uygulama kapanıyor, yeniden açınca da aynı sayfaya dönüp kapanıyor.',
+      'Yoklama kodunu girerken klavye kod alanının üstünü kapatıyor.',
+      'Bilet ekranı karanlık temada okunmuyor.',
+    ].map((preview, i) => ({
+      id: id('4f000000', i + 1),
+      app: 'skyapp',
+      kind: ['bug', 'suggestion', 'other'][i],
+      preview,
+      appVersion: `2.${4 - i}.1`,
+      platform: i ? 'android' : 'ios',
+      status: 'open',
+      createdAt: at(-i - 1),
+    })),
+    nextCursor: '',
+  },
+  [`/v1/problem-reports/${REPORT}`]: {
+    id: REPORT,
+    app: 'skyapp',
+    kind: 'bug',
+    description: 'Etkinlik takvimini açınca uygulama kapanıyor.',
+    context: {
+      appVersion: '2.4.1',
+      platform: 'ios',
+      osVersion: '19.1',
+      device: 'iPhone 15',
+      locale: 'tr-TR',
+      screen: 'takvim',
+    },
+    status: 'open',
+    answer: null,
+    createdAt: at(-1),
+    updatedAt: at(-1),
+    reporter: { id: PERSON, displayName: 'Deniz Örnek' },
+  },
   '/v1/map-regions': [
     {
       id: id('3a000000'),
@@ -784,6 +829,81 @@ export const READS: Record<string, unknown> = {
     poll(1, 'Dönem projesinin konusu ne olsun?', 'open'),
     poll(2, 'Toplantı günü', 'closed'),
   ],
+};
+
+const membershipRows = people.map((p, i) => ({
+  id: id('3e000000', i + 1),
+  seasonId: SEASON,
+  state: i === 3 ? 'unlinked' : 'active',
+  ...(i === 3 ? {} : { userId: p.id }),
+  name: `${p.firstName} ${p.lastName}`,
+  email: p.email,
+  amountKurus: 2000,
+  method: i % 2 ? 'transfer' : 'cash',
+  receivedBy: { id: people[1].id, name: 'Mehmet Emre Karadenizlioğlu' },
+  receivedOn: at(-i).slice(0, 10),
+  recordedBy: { id: people[i ? 1 : 0].id, name: i ? 'Mehmet Emre Karadenizlioğlu' : 'Ada Defne' },
+  recordedAt: at(-i),
+}));
+
+/** GET /v1/memberships/years: the year now, and the one before it. */
+export const MEMBERSHIP_YEARS = [
+  {
+    seasonId: SEASON,
+    label: '2026–2027',
+    startsOn: at(-100).slice(0, 10),
+    endsOn: at(250).slice(0, 10),
+    feeKurus: 2000,
+    state: 'current',
+    members: 4,
+    unlinked: 1,
+    duplicates: 0,
+    cancelled: 0,
+    amountKurus: 8000,
+    receivers: [
+      {
+        receiver: { id: people[1].id, name: 'Mehmet Emre Karadenizlioğlu' },
+        payments: 4,
+        amountKurus: 8000,
+      },
+    ],
+  },
+  {
+    seasonId: id('5e5e5e5e', 2),
+    label: '2025–2026',
+    startsOn: at(-465).slice(0, 10),
+    endsOn: at(-101).slice(0, 10),
+    feeKurus: 1500,
+    state: 'past',
+    members: 0,
+    unlinked: 0,
+    duplicates: 0,
+    cancelled: 0,
+    amountKurus: 0,
+    receivers: [],
+  },
+];
+READS['/v1/memberships/years'] = MEMBERSHIP_YEARS;
+READS[`/v1/users/${PERSON}/memberships`] = {
+  status: 'not_member',
+  year: MEMBERSHIP_YEARS[0],
+  items: [{ ...membershipRows[0], state: 'cancelled', year: MEMBERSHIP_YEARS[0] }],
+};
+/** The reader's own year, unpaid: the strip over every page. */
+export const OWN_UNPAID = {
+  status: 'not_member',
+  year: {
+    ...MEMBERSHIP_YEARS[0],
+    paymentNote: 'Kulüp odasında elden ya da havaleyle.\nIBAN: TR00 0000 0000 0000 0000 0000 00',
+  },
+  reminder: true,
+  past: [],
+};
+READS['/v1/memberships'] = {
+  items: membershipRows,
+  total: membershipRows.length,
+  page: 1,
+  size: 25,
 };
 
 /** Keycloak's answer behind /api/handoff-targets, which the panel's own server reads. */

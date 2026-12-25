@@ -96,6 +96,13 @@ const eventRow: ShortUrl = {
   formId: '22222222-2222-2222-2222-222222222222',
   eventId: '33333333-3333-3333-3333-333333333333',
 };
+const newsRow: ShortUrl = {
+  ...short,
+  id: 'n1',
+  alias: 'bahar-senligi',
+  createdBy: 'me',
+  newsId: '44444444-4444-4444-4444-444444444444',
+};
 
 const stats: ShortUrlStats = {
   since: '2026-10-25T21:00:00Z',
@@ -220,6 +227,21 @@ describe('Kısa link list', () => {
     expect(listed('hack')).not.toBeInTheDocument();
   });
 
+  it("shows a News's shared link as Haber, with a view of its own once there is one", async () => {
+    const pointer = userEvent.setup();
+    (useAuth as jest.Mock).mockReturnValue({ user: moderator() });
+    const { unmount } = render(<UrlsPage />);
+    expect(await screen.findByRole('button', { name: /^Etkinlik/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Haber/ })).not.toBeInTheDocument();
+    unmount();
+    (urlsApi.listAll as jest.Mock).mockResolvedValue([short, others, newsRow]);
+    render(<UrlsPage />);
+    await pointer.click(await screen.findByRole('button', { name: /^Haber\s*1/ }));
+    await waitFor(() => expect(listed('hack')).not.toBeInTheDocument());
+    const row = listed('bahar-senligi')!.closest('[data-slot="data-list-row"]') as HTMLElement;
+    expect(within(row).getByText('Haber')).toBeInTheDocument();
+  });
+
   it('sums the clicks for a URL moderator and names the link clicked most', async () => {
     (useAuth as jest.Mock).mockReturnValue({ user: moderator() });
     render(<UrlsPage />);
@@ -337,7 +359,7 @@ describe('Kısa link side panel', () => {
     const panel = await screen.findByRole('dialog', { name: 'Kısa linki düzenle' });
     await pointer.click(within(panel).getByRole('button', { name: 'Kaydet' }));
     expect(await within(panel).findByRole('alert')).toHaveTextContent(
-      'Formda ya da etkinlikte yönetiliyor; buradan değiştirilemez.',
+      'Formda, etkinlikte ya da haberde yönetiliyor; buradan değiştirilemez.',
     );
     await waitFor(() => expect(urlsApi.listMine).toHaveBeenCalledTimes(2));
   });
@@ -508,14 +530,18 @@ describe('Kısa link rights', () => {
     expect(dialog).toHaveTextContent('Bu link bir formun linki; silersen form linksiz kalır.');
   });
 
-  it('keeps Sil closed on an event link for anyone without url.moderateWrite', async () => {
+  it.each([
+    ['an event', eventRow, 'Etkinlikte yönetiliyor'],
+    ["a News's shared", newsRow, 'Haberde yönetiliyor'],
+  ])('keeps Düzenle and Sil closed on %s link for its maker', async (_, row, note) => {
     (useAuth as jest.Mock).mockReturnValue({ user: creator() });
-    (urlsApi.listMine as jest.Mock).mockResolvedValue([{ ...eventRow, createdBy: 'me' }]);
+    (urlsApi.listMine as jest.Mock).mockResolvedValue([{ ...row, createdBy: 'me' }]);
     render(<UrlsPage />);
-    await openMenu('gecekodu');
-    expect(screen.getByRole('menuitem', { name: /Sil/ })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('menuitem', { name: /Sil/ })).toHaveTextContent(
-      'Etkinlikte yönetiliyor',
-    );
+    await openMenu(row.alias);
+    for (const name of [/Düzenle/, /Sil/]) {
+      const item = screen.getByRole('menuitem', { name });
+      expect(item).toHaveAttribute('aria-disabled', 'true');
+      expect(item).toHaveTextContent(note);
+    }
   });
 });

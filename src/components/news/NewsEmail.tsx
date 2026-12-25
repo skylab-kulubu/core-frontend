@@ -11,7 +11,7 @@ import {
   cn,
 } from '@skylab-kulubu/skylcn-ui';
 import { ExternalLink, RotateCw, Undo2 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { Select } from '@/components/chrome/Select';
@@ -26,6 +26,7 @@ import {
   type NewsEmailAudience,
   type NewsEmailFormat,
   type NewsEmailSend,
+  type NewsEmailYear,
   type NewsKind,
   type NewsVersion,
   type NewsView,
@@ -33,19 +34,27 @@ import {
 import {
   EMAIL_LIMITS,
   FORMAT_LABEL,
+  NO_AUDIENCE,
+  audienceChoice,
   audienceKey,
   audienceNamed,
+  audienceOf,
   audienceText,
   countProblem,
   countText,
   emailSubject,
   formatText,
   mailTaskHref,
+  noAccountText,
   noAudience,
   sendStatus,
+  yearLabeler,
+  yearMembersText,
+  type AudienceChoice,
   type EmailRole,
   type NewsEmailForm,
   type TeamName,
+  type YearLabel,
 } from '@/lib/news-email';
 import { newsProblemMessage, teamLabel } from '@/lib/news-ui';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -123,31 +132,42 @@ function CountLine({ state, retry }: { state: EmailCountState; retry: () => void
   if (state.status === 'loading') return <>Sayılıyor…</>;
   if (state.status === 'error') return <RetryLine onRetry={retry}>{state.message}</RetryLine>;
   const problem = countProblem(state.count);
+  const noAccount = noAccountText(state.count);
   return (
     <>
       {countText(state.count)}
+      {noAccount ? <span className="block">{noAccount}</span> : null}
       {problem ? <span className="text-warning block">{problem}</span> : null}
     </>
   );
 }
 
-/** Who the mail goes to: YK every member or Teams, a Leader their own Teams. */
+/**
+ * Who the mail goes to: YK everyone registered, the year's members while core offers them, or
+ * Teams; a Leader their own Teams. A year no longer offered leaves nothing chosen: the count
+ * says why.
+ */
 function AudienceField({
   role,
   value,
+  year,
   teams,
   named,
   onChange,
 }: {
   role: 'yk' | 'leader';
-  value: { all: boolean; teamIds: string[] };
+  value: AudienceChoice;
+  /** The year whose members may be chosen (core's `news.email.yearMembers`). */
+  year: NewsEmailYear | null | undefined;
   teams: readonly NewsTeamOption[];
   named: NewsView['emailTeams'];
-  onChange: (value: { all: boolean; teamIds: string[] }) => void;
+  onChange: (value: AudienceChoice) => void;
 }) {
   const id = useId();
   const [byTeam, setByTeam] = useState(value.teamIds.length > 0);
-  const mode = value.all ? 'all' : byTeam || value.teamIds.length ? 'teams' : '';
+  const chosenYear = value.yearSeasonId !== null && value.yearSeasonId === year?.seasonId;
+  const byTeams = !value.yearSeasonId && (byTeam || value.teamIds.length > 0);
+  const mode = value.all ? 'all' : chosenYear ? 'year' : byTeams ? 'teams' : '';
   const picks = role === 'leader' || mode === 'teams';
   const teamName = teamNamer(teams, named);
   return (
@@ -161,15 +181,22 @@ function AudienceField({
           value={mode}
           onValueChange={(next: unknown) => {
             setByTeam(next === 'teams');
-            onChange({ all: next === 'all', teamIds: [] });
+            onChange({
+              ...NO_AUDIENCE,
+              all: next === 'all',
+              yearSeasonId: next === 'year' && year ? year.seasonId : null,
+            });
           }}
         >
-          <Radio value="all" label="Bütün üyeler" />
+          <Radio value="all" label="Kayıtlı herkes" />
+          {year ? <Radio value="year" label={yearMembersText(year.label)} /> : null}
           <Radio value="teams" label="Ekipler" />
         </RadioGroup>
       ) : null}
-      {role === 'leader' && value.all ? (
-        <p className={HINT}>Bütün üyeler seçili; onu yalnız YK gönderebilir.</p>
+      {role === 'leader' && (value.all || value.yearSeasonId) ? (
+        <p className={HINT}>
+          {value.all ? 'Kayıtlı herkes' : 'Yılın üyeleri'} seçili; onu yalnız YK gönderebilir.
+        </p>
       ) : null}
       {picks ? (
         <>
@@ -185,7 +212,7 @@ function AudienceField({
             placeholder="Ekip seç"
             emptyText="Ekip yok"
             onValueChange={(teamIds) =>
-              onChange({ all: false, teamIds: teamIds.slice(0, EMAIL_LIMITS.teams) })
+              onChange({ ...NO_AUDIENCE, teamIds: teamIds.slice(0, EMAIL_LIMITS.teams) })
             }
           />
           <p className={HINT}>Alt ekipler de alır.</p>
@@ -259,6 +286,7 @@ export function NewsEmailFields({
   value,
   role,
   held,
+  year,
   teams,
   named,
   own,
@@ -273,6 +301,8 @@ export function NewsEmailFields({
   role: EmailRole;
   /** Changed, but not saved until an audience is chosen. */
   held: boolean;
+  /** The year whose members the person may choose (core's `news.email.yearMembers`). */
+  year: NewsEmailYear | null | undefined;
   /** The Teams the person may choose (emailTeams). */
   teams: readonly NewsTeamOption[];
   /** The names core gave of the audiences' Teams. */
@@ -290,8 +320,9 @@ export function NewsEmailFields({
   onChange: (change: Partial<NewsEmailForm>) => void;
 }) {
   const id = useId();
-  const audience: NewsEmailAudience = { all: value.all, teamIds: value.teamIds };
-  const counted = value.requested && role !== 'member' && !(role === 'leader' && value.all);
+  const audience = audienceOf(value);
+  const forYk = value.all || value.yearSeasonId !== null;
+  const counted = value.requested && role !== 'member' && !(role === 'leader' && forYk);
   const { state, retry } = useEmailCount(newsId, 'latest', counted ? audience : null, own, 300);
   const chosen = role === 'member' || !noAudience(audience);
   return (
@@ -313,6 +344,7 @@ export function NewsEmailFields({
               <AudienceField
                 role={role}
                 value={value}
+                year={year}
                 teams={teams}
                 named={named}
                 onChange={onChange}
@@ -433,6 +465,7 @@ export function NewsEmailDecision({
   const teamName = teamNamer(teams ?? [], names);
   const named = audienceNamed(email.audience, teamName);
   const count = state.status === 'ready' ? state.count : null;
+  const yearLabel = yearLabeler([count?.year, news.email?.yearMembers]);
   const moved = Boolean(count && audienceKey(count.audience) !== audienceKey(email.audience));
   const shown = Boolean(count) && named && !moved;
   const problem = count && shown ? countProblem(count) : null;
@@ -444,7 +477,7 @@ export function NewsEmailDecision({
       <dl className={FACTS}>
         <Fact label="Kime">
           {named ? (
-            audienceText(email.audience, teamName)
+            audienceText(email.audience, teamName, yearLabel)
           ) : teams ? (
             <RetryLine onRetry={rereadTeams}>Ekip adları okunamadı.</RetryLine>
           ) : (
@@ -505,10 +538,8 @@ export function NewsEmailForward({
   onChange: (value: ForwardEmail) => void;
 }) {
   const role = news.canManage || news.canApprove ? 'yk' : 'leader';
-  const [audience, setAudience] = useState({
-    all: email.audience?.all === true,
-    teamIds: [...(email.audience?.teamIds ?? [])],
-  });
+  const [choice, setChoice] = useState(() => audienceChoice(email.audience));
+  const audience = useMemo(() => audienceOf(choice), [choice]);
   const { teams } = useTeams(news);
   const own = audienceKey(audience) === audienceKey(email.audience);
   const { state, retry } = useEmailCount(newsId, 'pending', audience, email.audience, 300);
@@ -526,7 +557,7 @@ export function NewsEmailForward({
   useEffect(() => {
     latest.current({
       // Left as it was, the request goes on as it is: YK may have chosen its audience
-      audience: own ? undefined : audience.all ? { all: true } : { teamIds: audience.teamIds },
+      audience: own ? undefined : audience,
       problem,
     });
   }, [own, audience, problem]);
@@ -541,10 +572,11 @@ export function NewsEmailForward({
       </dl>
       <AudienceField
         role={role}
-        value={audience}
+        value={choice}
+        year={news.email?.yearMembers}
         teams={emailTeams(news, role, teams ?? [])}
         named={names}
-        onChange={setAudience}
+        onChange={setChoice}
       />
       <p role="status" className={cn(HINT, 'empty:hidden')}>
         <CountLine state={state} retry={retry} />
@@ -558,6 +590,7 @@ export function NewsEmailForward({
 export function NewsEmailSends({
   sends,
   teamName,
+  yearLabel,
   linked,
   stillGoing,
   onRefresh,
@@ -565,6 +598,7 @@ export function NewsEmailSends({
 }: {
   sends: readonly NewsEmailSend[];
   teamName: TeamName;
+  yearLabel: YearLabel;
   /** Whether the person reads the sends in SkyNotify (YK, ADMIN, DK). */
   linked: boolean;
   /** The News is off the surfaces while SkyNotify still sends. */
@@ -614,7 +648,7 @@ export function NewsEmailSends({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <StatusChip kind={status.chip} label={status.label} />
                   <span className="text-foreground min-w-0 text-sm break-words">
-                    {audienceText(send.audience, teamName)}
+                    {audienceText(send.audience, teamName, yearLabel)}
                   </span>
                 </div>
                 {status.lines.map((line) => (

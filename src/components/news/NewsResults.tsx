@@ -3,10 +3,15 @@
 import { Skeleton, StatCard } from '@skylab-kulubu/skylcn-ui';
 import type { ReactNode } from 'react';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
+import { LoadError } from '@/components/chrome/LoadError';
 import { EmptyState } from '@/components/chrome/PageState';
 import { HorizontalBars, LineChart } from '@/components/chrome/PanelChart';
+import { ChannelLink, OpenShortLink } from '@/components/news/NewsShortLink';
 import type { RecordMeasures } from '@/components/news/use-news-measures';
+import { useNewsShortLink } from '@/components/news/use-news-short-link';
+import type { NewsKind } from '@/lib/api/news';
 import type { NewsEmailMeasure, NewsLinkMeasure } from '@/lib/api/news-measures';
+import { KIND_LABEL } from '@/lib/news-ui';
 import { dayLabel, sourceLabel } from '@/lib/short-link-list';
 import { percentText } from '@/lib/team-report';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -39,6 +44,12 @@ export function shareText(part: number, whole: number): string {
   return part > 0 && part / whole < 0.01 ? "%1'den az" : percentText(part / whole);
 }
 
+/** Whose clicks they are when there is no shared link: those of its sharers' own. */
+const ALL_LINKS: Record<NewsKind, string> = {
+  haber: 'Haberin bütün kısa linkleri sayılır.',
+  duyuru: 'Duyurunun bütün kısa linkleri sayılır.',
+};
+
 /** Words in a card where its number would be. */
 export function InPlace({ children }: { children: ReactNode }) {
   return (
@@ -48,13 +59,29 @@ export function InPlace({ children }: { children: ReactNode }) {
   );
 }
 
-/** "Sonuçlar": what came of a published News, in counts; no person is shown or named. */
-export function NewsResults({ results }: { results: RecordMeasures & { retry: () => void } }) {
+/**
+ * "Sonuçlar": what came of a published News, in counts, no person shown or named; and, while it
+ * is on the sites (`live`), the Short link its sharers use, to open when there is none.
+ */
+export function NewsResults({
+  results,
+  newsId,
+  kind,
+  live,
+  mayCreate,
+}: {
+  results: RecordMeasures & { retry: () => void };
+  newsId: string | null;
+  kind: NewsKind;
+  live: boolean;
+  /** Whether the person may open Short links. */
+  mayCreate: boolean;
+}) {
+  const shared = useNewsShortLink(live ? newsId : null);
   if (results.status === 'failed') {
     return <EmptyState kind="failed" title="Sonuçlar yüklenemedi" onRetry={results.retry} />;
   }
-  if (results.status === 'none') return <EmptyState kind="first-use" title="Henüz sonuç yok" />;
-  if (results.status !== 'ready') {
+  if (results.status === 'loading') {
     return (
       <div role="status" aria-label="Yükleniyor" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
@@ -63,19 +90,52 @@ export function NewsResults({ results }: { results: RecordMeasures & { retry: ()
       </div>
     );
   }
-  const { email, links } = results.measures;
+  const { email, links } =
+    results.status === 'ready' ? results.measures : { email: null, links: null };
+  const clicked = links && links.total > 0 ? links : null;
+  const linkPlace = (): ReactNode => {
+    // A News without a link has no `links`: then only who may open one has something to see
+    if (!links && (!mayCreate || results.status === 'older')) return null;
+    if (!live) {
+      return (
+        <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
+          {KIND_LABEL[kind]} yayında değil
+        </p>
+      );
+    }
+    switch (shared.status) {
+      case 'reading':
+        return (
+          <div role="status" aria-label="Yükleniyor">
+            <Skeleton className={links ? 'h-42 max-w-md rounded-lg' : 'h-9 w-44 rounded-lg'} />
+          </div>
+        );
+      case 'ready':
+        return <ChannelLink link={shared.link} focus={shared.made} />;
+      case 'none':
+        return mayCreate ? <OpenShortLink open={shared.open} /> : null;
+      case 'failed':
+        return <LoadError title="Kısa link okunamadı" onRetry={shared.retry} />;
+      default:
+        return null;
+    }
+  };
+  const link = linkPlace();
+  if (!email && !links && !link) return <EmptyState kind="first-use" title="Henüz sonuç yok" />;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {email ? <EmailCards email={email} /> : null}
-        {links ? (
-          <StatCard
-            label="Kısa bağlantı tıklaması"
-            value={links.total}
-            hint={`QR: ${links.scans?.toLocaleString('tr-TR') ?? withheldClicks(links.smallGroup)}`}
-          />
-        ) : null}
-      </div>
+      {email || links ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {email ? <EmailCards email={email} /> : null}
+          {links ? (
+            <StatCard
+              label="Kısa link tıklaması"
+              value={links.total}
+              hint={`QR: ${links.scans?.toLocaleString('tr-TR') ?? withheldClicks(links.smallGroup)}`}
+            />
+          ) : null}
+        </div>
+      ) : null}
       {email && email.sends > 0 ? (
         <p
           className={`text-muted-foreground flex flex-wrap justify-between gap-x-4 ${TEXT_SECONDARY}`}
@@ -86,7 +146,16 @@ export function NewsResults({ results }: { results: RecordMeasures & { retry: ()
           <span>E-posta sayıları: {READ_AT.format(new Date(email.readAt))}</span>
         </p>
       ) : null}
-      {links && links.total > 0 ? <LinkCharts links={links} /> : null}
+      {link || clicked ? (
+        <ObjectCard title="Kısa link">
+          {clicked ? <LinkCharts links={clicked} /> : null}
+          {/* Last: read on its own, it moves nothing when it comes */}
+          {link}
+          {clicked && shared.status === 'none' ? (
+            <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>{ALL_LINKS[kind]}</p>
+          ) : null}
+        </ObjectCard>
+      ) : null}
     </div>
   );
 }
@@ -113,7 +182,7 @@ function EmailCards({ email }: { email: NewsEmailMeasure }) {
   );
 }
 
-/** The short link's clicks by day and by channel; one that is not given says so, with no chart. */
+/** The Short links' clicks by day and by channel; one that is not given says so, with no chart. */
 function LinkCharts({ links }: { links: NewsLinkMeasure }) {
   const daily = (links.daily ?? []).map((row) => ({ label: dayLabel(row.day), count: row.count }));
   const given = daily.filter((row): row is { label: string; count: number } => row.count !== null);
@@ -123,34 +192,32 @@ function LinkCharts({ links }: { links: NewsLinkMeasure }) {
     count: 0,
   });
   return (
-    <ObjectCard title="Kısa bağlantı">
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        {busiest.count > 0 ? (
-          <LineChart
-            title="Günlük tıklama"
-            description={[
-              `En çok ${busiest.label}: ${busiest.count.toLocaleString('tr-TR')}`,
-              ...(hidden ? [`${hidden} gün gösterilmiyor`] : []),
-            ].join(' · ')}
-            data={daily}
-          />
-        ) : (
-          <NotGiven title="Günlük tıklama" smallGroup={links.smallGroup} />
-        )}
-        {links.sources?.length ? (
-          <HorizontalBars
-            title="Kanal"
-            data={links.sources.map((row) => ({
-              label: sourceLabel(row.source),
-              count: row.count,
-            }))}
-            empty="Kanal yok"
-          />
-        ) : (
-          <NotGiven title="Kanal" smallGroup={links.smallGroup} />
-        )}
-      </div>
-    </ObjectCard>
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      {busiest.count > 0 ? (
+        <LineChart
+          title="Günlük tıklama"
+          description={[
+            `En çok ${busiest.label}: ${busiest.count.toLocaleString('tr-TR')}`,
+            ...(hidden ? [`${hidden} gün gösterilmiyor`] : []),
+          ].join(' · ')}
+          data={daily}
+        />
+      ) : (
+        <NotGiven title="Günlük tıklama" smallGroup={links.smallGroup} />
+      )}
+      {links.sources?.length ? (
+        <HorizontalBars
+          title="Kanal"
+          data={links.sources.map((row) => ({
+            label: sourceLabel(row.source),
+            count: row.count,
+          }))}
+          empty="Kanal yok"
+        />
+      ) : (
+        <NotGiven title="Kanal" smallGroup={links.smallGroup} />
+      )}
+    </div>
   );
 }
 

@@ -272,7 +272,7 @@ export function RaffleForm({
                   }
                 >
                   <option value="">Tümü</option>
-                  <option value="REGISTERED">Üye</option>
+                  <option value="REGISTERED">Hesabıyla</option>
                   <option value="GUEST">Misafir</option>
                 </Select>
               </div>
@@ -343,7 +343,7 @@ export function RaffleForm({
                       >
                         <span className="truncate">{candidate.name}</span>
                         <span className={`text-subtle-foreground shrink-0 ${TEXT_SECONDARY}`}>
-                          {candidate.ticketType === 'GUEST' ? 'Misafir' : 'Üye'}
+                          {candidate.ticketType === 'GUEST' ? 'Misafir' : 'Hesabıyla'}
                         </span>
                       </li>
                     ))}

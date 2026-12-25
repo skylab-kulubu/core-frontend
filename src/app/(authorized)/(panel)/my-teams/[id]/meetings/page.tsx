@@ -1,14 +1,14 @@
 'use client';
 
 import { DataListTitle, MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
-import { CalendarPlus, Plus, RefreshCw, Repeat } from 'lucide-react';
+import { CalendarPlus, Plus, Repeat } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { ListBody, RowMenu, useListFitsScreen } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
 import { Select } from '@/components/chrome/Select';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { MeetingDrawer, SeriesDrawer } from '@/components/workspace/MeetingForms';
@@ -324,9 +324,7 @@ export default function MeetingsPage() {
             />
           </>
         ) : null}
-        <Command
-          icon={RefreshCw}
-          label="Yenile"
+        <RefreshCommand
           onClick={() => {
             void load();
             found.reload();

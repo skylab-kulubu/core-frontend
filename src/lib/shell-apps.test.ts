@@ -4,7 +4,7 @@ import { launcherApps, shellAppsFrom } from './shell-apps';
 const ADMIN: ShellApp = {
   id: 'admin',
   name: 'Yönetim',
-  description: 'Üyeler ve etkinlikler',
+  description: 'Kişiler ve etkinlikler',
   icon: 'shield-check',
   url: 'https://admin.yildizskylab.com',
 };

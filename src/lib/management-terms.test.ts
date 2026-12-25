@@ -77,7 +77,7 @@ describe('management terms', () => {
         new ProblemError(422, 'Unprocessable Entity', { code: 'term_too_long' }),
         'x',
       ),
-    ).toMatch(/bir sonraki sezonun sonu/);
+    ).toMatch(/bir sonraki yıl kaydının bitişi/);
     expect(
       termProblemMessage(new ProblemError(409, 'Conflict', { code: 'term_not_expired' }), 'x'),
     ).toMatch(/Süresi dolmamış/);
@@ -88,7 +88,7 @@ describe('management terms', () => {
       termProblemMessage(new ProblemError(400, 'Bad Request', { code, fields }), 'x');
     expect(refused('ends_at_invalid')).toBe('Bitiş bugünden sonraki bir gün olmalı.');
     expect(refused('term_invalid')).toMatch(/^Bu kişiye devredilemez/);
-    expect(refused('invalid_query', { param: 'season' })).toMatch(/^Seçim geçersiz \(sezon\)/);
+    expect(refused('invalid_query', { param: 'season' })).toMatch(/^Seçim geçersiz \(yıl\)/);
     expect(refused('new_code')).not.toMatch(/Bitiş/);
     expect(termProblemMessage(new ProblemError(403, 'Forbidden'), 'x')).toBe(
       'Bu işlem için yetkin yok.',

@@ -7,6 +7,7 @@ import type {
   WeekSession,
 } from '@/lib/api/dashboard';
 import { canWriteEvent, isPrivileged } from '@/lib/auth/groups';
+import { onDay, yearName } from '@/lib/club-membership';
 
 const DAY = 24 * 60 * 60 * 1000;
 const ZONE = 'Europe/Istanbul';
@@ -72,7 +73,10 @@ function capitalize(text: string): string {
   return text.charAt(0).toLocaleUpperCase('tr-TR') + text.slice(1);
 }
 
-/** The to-do rows, most pressing first: data subject requests past due, failed certificates, gaps, drafts. */
+/**
+ * The to-do rows, most pressing first: data subject requests past due, failed certificates, the
+ * membership year to open, gaps, drafts.
+ */
 export function todoRows(todo: DashboardHome['todo'], now = new Date()): TodoRow[] | null {
   if (!todo) return null;
   const rows: TodoRow[] = [];
@@ -93,6 +97,18 @@ export function todoRows(todo: DashboardHome['todo'], now = new Date()): TodoRow
       detail: `${item.failed} sertifika basılamadı`,
       href: `/events/${item.eventId}/certificates`,
       tone: 'danger',
+    });
+  }
+  const year = todo.membershipYear;
+  if (year) {
+    rows.push({
+      key: 'membership-year',
+      title: year.label ? `${yearName(year)} açılmadı` : 'Üyelik yılı açılmadı',
+      detail: year.endsOn
+        ? `Bu yıl ${onDay(year.endsOn)} bitiyor`
+        : 'Yıl açılmadan üye kaydedilmez',
+      href: '/memberships',
+      tone: 'warning',
     });
   }
   for (const item of todo.incomplete) {

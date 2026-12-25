@@ -27,6 +27,7 @@ describe('newsApi', () => {
     await newsApi.emailCount('n1', 'pending');
     await newsApi.emailCount('n1', 'latest', { all: true });
     await newsApi.emailCount('n1', 'latest', { teamIds: ['a', 'b'] });
+    await newsApi.emailCount('n1', 'latest', { yearMembers: true, seasonId: 's1' });
     await newsApi.emailTest('n1', 'pending');
     await newsApi.forward('n1', 'v1', undefined, { teamIds: ['a'] });
     await newsApi.forward('n1', 'v1');
@@ -35,12 +36,13 @@ describe('newsApi', () => {
       'GET /v1/news/n1/email/count?version=pending',
       'GET /v1/news/n1/email/count?version=latest&all=true',
       'GET /v1/news/n1/email/count?version=latest&teams=a,b',
+      'GET /v1/news/n1/email/count?version=latest&yearMembers=true&seasonId=s1',
       'POST /v1/news/n1/email/test?version=pending',
       'POST /v1/news/n1/review/forward',
       'POST /v1/news/n1/review/forward',
       'POST /v1/news/n1/approve',
     ]);
-    expect(sent.slice(4).map((s) => JSON.parse(s.body))).toEqual([
+    expect(sent.slice(5).map((s) => JSON.parse(s.body))).toEqual([
       { versionId: 'v1', email: { audience: { teamIds: ['a'] } } },
       { versionId: 'v1' },
       { versionId: 'v1', email: { approved: false } },

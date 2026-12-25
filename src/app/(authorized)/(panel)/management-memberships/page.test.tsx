@@ -127,7 +127,9 @@ describe('Dönem devri', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Uzat: Ada Lovelace' });
     await user.type(within(dialog).getByLabelText('Yeni bitiş'), '2099-09-30');
     await user.click(within(dialog).getByRole('button', { name: 'Uzat' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/bir sonraki sezonun sonu/);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /bir sonraki yıl kaydının bitişi/,
+    );
     await user.click(within(dialog).getByRole('button', { name: 'Uzat' }));
     await waitFor(() => expect(managementMembershipsApi.extend).toHaveBeenCalledTimes(2));
     expect(managementMembershipsApi.extend).toHaveBeenLastCalledWith('t1', '2099-09-30');
