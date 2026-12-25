@@ -8,6 +8,7 @@ import { capabilitiesApi } from '@/lib/api/capabilities';
 import { competitorsApi } from '@/lib/api/competitors';
 import { competitionsApi } from '@/lib/api/competitions';
 import { eventsApi } from '@/lib/api/events';
+import { membershipsApi } from '@/lib/api/memberships';
 import { ticketsApi } from '@/lib/api/tickets';
 import type { UserDto } from '@/types/api';
 
@@ -38,6 +39,8 @@ jest.mock('@/lib/api/identity', () => ({
     listUsers: jest.fn().mockResolvedValue([]),
   },
 }));
+
+jest.mock('@/lib/api/memberships', () => ({ membershipsApi: { mine: jest.fn() } }));
 
 let currentPathname = '/dashboard';
 
@@ -133,6 +136,37 @@ describe('AuthenticatedChrome', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Gezinme' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('puts the unpaid year over the page without mounting the page again', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'membership.read': false } });
+    let answer: (own: unknown) => void = () => undefined;
+    (membershipsApi.mine as jest.Mock).mockReturnValue(new Promise((ok) => (answer = ok)));
+    const mounted = jest.fn();
+    function Page() {
+      React.useEffect(mounted, []);
+      return <p>İçerik</p>;
+    }
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <Page />
+      </AuthenticatedChrome>,
+    );
+    await waitFor(() => expect(membershipsApi.mine).toHaveBeenCalled());
+    // The page does not wait for the answer
+    expect(screen.getByText('İçerik')).toBeInTheDocument();
+    await act(async () =>
+      answer({
+        status: 'not_member',
+        reminder: true,
+        year: { label: '2026–2027', feeKurus: 2000 },
+      }),
+    );
+    const strip = screen.getByText('2026–2027 yılı üyesi değilsin. Yıllık ücret 20 TL.');
+    expect(
+      strip.compareDocumentPosition(screen.getByText('İçerik')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(mounted).toHaveBeenCalledTimes(1);
   });
 
   it('links the editor sign-in of each site core says the person may edit', async () => {

@@ -529,7 +529,8 @@ export const READS: Record<string, unknown> = {
   },
   '/v1/groups': groups,
   [`/v1/groups/${TEAM}`]: groups[0],
-  [`/v1/groups/${TEAM}/members`]: people,
+  // One of them has not paid this year
+  [`/v1/groups/${TEAM}/members`]: people.map((p, i) => ({ ...p, yearMember: i !== 1 })),
   [`/v1/groups/${TEAM}/leaders`]: [{ ...people[1], kind: 'LIDERLER', groupId: TEAM }],
   [`/v1/groups/${TEAM}/client-roles`]: [
     { clientId: 'skynotify', role: 'suppressions:manage' },
@@ -844,6 +845,21 @@ export const MEMBERSHIP_YEARS = [
   },
 ];
 READS['/v1/memberships/years'] = MEMBERSHIP_YEARS;
+READS[`/v1/users/${PERSON}/memberships`] = {
+  status: 'not_member',
+  year: MEMBERSHIP_YEARS[0],
+  items: [{ ...membershipRows[0], state: 'cancelled', year: MEMBERSHIP_YEARS[0] }],
+};
+/** The reader's own year, unpaid: the strip over every page. */
+export const OWN_UNPAID = {
+  status: 'not_member',
+  year: {
+    ...MEMBERSHIP_YEARS[0],
+    paymentNote: 'Kulüp odasında elden ya da havaleyle.\nIBAN: TR00 0000 0000 0000 0000 0000 00',
+  },
+  reminder: true,
+  past: [],
+};
 READS['/v1/memberships'] = {
   items: membershipRows,
   total: membershipRows.length,
