@@ -328,11 +328,16 @@ const requestAtFault = (code?: string) =>
 /** core could not learn how a `sent` one ended, and asks no more: it may have gone. */
 const RESULT_UNKNOWN = 'result_unknown';
 
+/** Paused, or cancelled once some of it had gone: nothing more of it goes by itself. */
+const isStopped = (send: NewsEmailSend) =>
+  send.delivery?.stopped === 'paused' || send.delivery?.stopped === 'cancelled_partway';
+
 /** SkyNotify is still sending it, or has it waiting. */
 function onItsWay(send: NewsEmailSend): boolean {
   return (
     send.state === 'sent' &&
     send.code !== RESULT_UNKNOWN &&
+    !isStopped(send) &&
     (!send.delivery || ['sending', 'scheduled'].includes(send.delivery.status))
   );
 }
@@ -362,7 +367,14 @@ export function sendStatus(send: NewsEmailSend): SendStatus {
         ],
       };
     case 'cancelled':
-      return { label: 'İptal edildi', chip: 'cancelled', lines: maybe };
+      return {
+        label: 'İptal edildi',
+        chip: 'cancelled',
+        lines:
+          send.delivery?.stopped === 'cancelled_before_time'
+            ? ["Saatinden önce SkyNotify'da iptal edildi; kimseye gitmedi.", ...maybe]
+            : maybe,
+      };
     case 'failed':
       return {
         label: 'Gönderilemedi',
@@ -372,6 +384,13 @@ export function sendStatus(send: NewsEmailSend): SendStatus {
     default:
       return sentStatus(send);
   }
+}
+
+/** What a cancellation partway left out, and where those people can still be mailed. */
+function leftOutText(remaining: number | undefined): string {
+  if (remaining === 0) return 'İptal edildiğinde sırada kimse kalmamıştı.';
+  const rest = "Kalanlara SkyNotify'dan gönderilir.";
+  return remaining ? `${people(remaining)}ye gitmedi. ${rest}` : rest;
 }
 
 function sentStatus(send: NewsEmailSend): SendStatus {
@@ -403,6 +422,21 @@ function sentStatus(send: NewsEmailSend): SendStatus {
     lines.push(people(counts.queued || counts.total));
   }
   if (counts?.alreadyReceived) lines.push(`${people(counts.alreadyReceived)} daha önce almıştı.`);
+  // Before `status`, which may say sending, sent or failed of a stopped one
+  if (delivery?.stopped === 'paused') {
+    return {
+      label: 'Duraklatıldı',
+      chip: 'upcoming',
+      lines: [...lines, "SkyNotify'dan sürdürülür."],
+    };
+  }
+  if (delivery?.stopped === 'cancelled_partway') {
+    return {
+      label: 'İptal edildi',
+      chip: 'cancelled',
+      lines: [...lines, leftOutText(delivery.remaining)],
+    };
+  }
   switch (delivery?.status) {
     case 'cancelled':
       return { label: "SkyNotify'da iptal edildi", chip: 'cancelled', lines };
@@ -449,6 +483,8 @@ export function takenOffText(sends: readonly NewsEmailSend[] | undefined): strin
     out.push('Bekleyen e-posta iptal edilir.');
   if (sends?.some((send) => onItsWay(send) || send.state === 'pending'))
     out.push("SkyNotify'a verilen e-posta durmaz.");
+  if (sends?.some((send) => send.state === 'sent' && send.delivery?.stopped === 'paused'))
+    out.push("Duraklatılan e-posta SkyNotify'dan sürdürülürse gider.");
   return out.join(' ');
 }
 

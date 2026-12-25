@@ -342,6 +342,54 @@ describe('where a send stands', () => {
     },
   );
 
+  it.each(['sending', 'sent', 'failed'])(
+    'says it is paused, whatever its status is (%s)',
+    (status) => {
+      const paused = send({
+        delivery: delivery(status, { sent: 90, waiting: 10, stopped: 'paused', remaining: 10 }),
+      });
+      expect(sendStatus(paused)).toEqual({
+        label: 'Duraklatıldı',
+        chip: 'upcoming',
+        lines: ['90 kişiye gönderildi · 10 sırada', "SkyNotify'dan sürdürülür."],
+      });
+      expect(takenOffText([paused])).toBe("Duraklatılan e-posta SkyNotify'dan sürdürülürse gider.");
+      expect(sendsOn({ publication: 'unpublished', emailSends: [paused] })).toBe(false);
+      // core stopped asking: what it does not know comes first
+      expect(sendStatus({ ...paused, code: 'result_unknown' }).label).toBe('Sonucu bilinmiyor');
+    },
+  );
+
+  it.each([
+    [12, "12 kişiye gitmedi. Kalanlara SkyNotify'dan gönderilir."],
+    [0, 'İptal edildiğinde sırada kimse kalmamıştı.'],
+    [undefined, "Kalanlara SkyNotify'dan gönderilir."],
+  ])('says who a cancellation partway left out (%s)', (remaining, line) => {
+    for (const status of ['sending', 'sent', 'failed']) {
+      const cancelled = send({
+        delivery: delivery(status, { sent: 88, stopped: 'cancelled_partway', remaining }),
+      });
+      expect(sendStatus(cancelled)).toEqual({
+        label: 'İptal edildi',
+        chip: 'cancelled',
+        lines: ['88 kişiye gönderildi', line],
+      });
+      expect(takenOffText([cancelled])).toBe('');
+    }
+  });
+
+  it('says that one cancelled before its time reached nobody', () => {
+    const cancelled = send({
+      state: 'cancelled',
+      delivery: delivery('cancelled', { stopped: 'cancelled_before_time' }),
+    });
+    expect(sendStatus(cancelled)).toEqual({
+      label: 'İptal edildi',
+      chip: 'cancelled',
+      lines: ["Saatinden önce SkyNotify'da iptal edildi; kimseye gitmedi."],
+    });
+  });
+
   it('a cancelled one that surely did not go says nothing more', () => {
     expect(sendStatus(send({ state: 'cancelled' })).lines).toEqual([]);
   });
