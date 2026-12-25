@@ -31,7 +31,7 @@ const DAY = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: 'E
 /** Why somebody on the list may not manage it now. */
 const ENDED: Partial<Record<StaffStatus, string>> = {
   expired: 'Süresi doldu',
-  not_member: 'Ekipte değil',
+  not_member: 'Hesabı yok',
 };
 
 /** core's own words for its directory are about Teams; here it is people who could not be read. */
