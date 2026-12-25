@@ -24,6 +24,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The types of the whole tree, the tests' too: Jest strips types without looking at them, and
+  # `next build` leaves out the errors of *.test and *.spec files. Beside Jest, so the check takes
+  # no longer.
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HUSKY: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          check-latest: true
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # What tsc learned last time: it checks again only what changed and what reads it
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tsconfig.tsbuildinfo
+          key: tsc-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.json') }}-${{ github.sha }}
+          restore-keys: tsc-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.json') }}-
+      # next-env.d.ts and the routes' types, which git does not keep
+      - run: pnpm exec next typegen
+      - run: pnpm typecheck
+
   jest:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -69,6 +98,10 @@ jobs:
           else
             pnpm exec jest --ci "${coverage[@]}"
           fi
+      # The whole tree, warnings too, as the commit hook asks of the files it is given
+      - name: ESLint
+        if: ${{ !cancelled() }}
+        run: pnpm lint --max-warnings=0
       # The contract between the panel and its runtime modules (packages/panel-modul): types, tests,
       # build. A pull request that touches neither it nor the dependencies skips it.
       - name: Contract package

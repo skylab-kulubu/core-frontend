@@ -147,12 +147,14 @@ describe('the audit record in words', () => {
 
   it('names every action, basis, source and outcome core can write', () => {
     const outcomes = values.outcomes as TeamAuditRecord['outcome'][];
-    expect(values.actions.filter((key) => auditActionLabel(key).includes(key))).toEqual([]);
+    expect(
+      values.actions.filter((key) => auditActionLabel(key) === 'Başka bir değişiklik'),
+    ).toEqual([]);
     expect(values.bases.filter((key) => auditActorLabel(actor(key)) === 'Bilinmeyen kişi')).toEqual(
       [],
     );
-    expect(values.vias.filter((key) => auditViaLabel(key)?.includes(key) !== false)).toEqual([]);
-    expect(outcomes.filter((key) => auditOutcomeLabel(key).includes(key))).toEqual([]);
+    expect(values.vias.filter((key) => auditViaLabel(key) === 'Başka yol')).toEqual([]);
+    expect(outcomes.filter((key) => auditOutcomeLabel(key) === 'Bilinmiyor')).toEqual([]);
   });
 
   it('says who made a change and, when not directly in the panel, from where', () => {
@@ -178,10 +180,10 @@ describe('the audit record in words', () => {
     expect(auditByline({ actor: actor('system') })).toBe('Sistem');
   });
 
-  it('keeps a value it does not know readable, its key beside the words', () => {
-    expect(auditActionLabel('team.freeze')).toBe('Başka bir değişiklik (team.freeze)');
-    expect(auditViaLabel('import')).toBe('Başka yol (import)');
-    expect(auditOutcomeLabel('late' as TeamAuditRecord['outcome'])).toBe('Bilinmiyor (late)');
+  it('keeps a value it does not know readable, without its key', () => {
+    expect(auditActionLabel('team.freeze')).toBe('Başka bir değişiklik');
+    expect(auditViaLabel('import')).toBe('Başka yol');
+    expect(auditOutcomeLabel('late' as TeamAuditRecord['outcome'])).toBe('Bilinmiyor');
     expect(auditActorLabel(actor('robot'))).toBe('Bilinmeyen kişi');
     expect(auditActorLabel(null)).toBe('Bilinmeyen kişi');
   });

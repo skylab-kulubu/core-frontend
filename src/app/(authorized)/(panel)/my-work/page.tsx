@@ -12,10 +12,17 @@ import { StatusChip } from '@/components/chrome/StatusChip';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AbsenceNotice } from '@/components/workspace/AbsenceNotice';
 import { CheckInForm } from '@/components/workspace/CheckInForm';
+import { NoticeItem } from '@/components/workspace/NoticeItem';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { seasonsApi } from '@/lib/api/seasons';
-import { workspacesApi, type MyWork, type WorkMeeting, type WorkTask } from '@/lib/api/workspaces';
+import {
+  workspacesApi,
+  type MyWork,
+  type WorkMeeting,
+  type WorkPoll,
+  type WorkTask,
+} from '@/lib/api/workspaces';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
@@ -26,11 +33,14 @@ import {
   ratePercent,
   rateFor,
   shortWhen,
+  teamHref,
   timeRange,
   workspaceTeams,
   type SeasonFacts,
   workspaceTeamName,
 } from '@/lib/team-workspace';
+import { pollHref, pollsHref, votedChip, workPollOrder } from '@/lib/team-polls';
+import { noticesShown } from '@/lib/team-notices';
 import { taskHref, taskStateChip, taskStateLabel, tasksHref } from '@/lib/team-tasks';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -119,6 +129,26 @@ function TaskItem({ task, now }: { task: WorkTask; now: Date }) {
   );
 }
 
+function PollItem({ poll, now }: { poll: WorkPoll; now: Date }) {
+  return (
+    <li>
+      <Link
+        href={pollHref(poll.team.id, poll.id)}
+        className="hover:bg-accent -mx-2 flex min-w-0 items-center gap-3 rounded-md px-2 py-2.5"
+      >
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="text-foreground-strong truncate font-medium">{poll.title}</p>
+          <p className={cn('text-muted-foreground truncate', TEXT_SECONDARY)}>
+            {workspaceTeamName(poll.team)} · kapanış {shortWhen(poll.closesAt, now)}
+          </p>
+        </div>
+        <StatusChip {...votedChip(poll.voted)} />
+        <ChevronRight className="text-subtle-foreground size-4 shrink-0" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
 function Rates({ work, seasons }: { work: MyWork; seasons: SeasonFacts[] }) {
   return (
     <div className="flex flex-col gap-4">
@@ -154,7 +184,8 @@ function Rates({ work, seasons }: { work: MyWork; seasons: SeasonFacts[] }) {
 /**
  * İşlerim: where a Team workspace's member lands. The one "Yoklama kodu" field, their
  * meetings of today and the next 14 days (core's GET /v1/users/me/work) with their own status
- * or "Katılamayacağım", their attendance rate per Team, and their open tasks by their own due.
+ * or "Katılamayacağım", their attendance rate per Team, their open tasks by their own due, and
+ * the open polls they may vote in, under their Teams' last notices.
  */
 export default function MyWorkPage() {
   const router = useRouter();
@@ -163,6 +194,7 @@ export default function MyWorkPage() {
   const menuNamesTeam = workspaceTeams(useCapabilities()).length > 0;
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [now, setNow] = useState<Date | null>(null);
+  const [allNotices, setAllNotices] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -268,6 +300,43 @@ export default function MyWorkPage() {
           <ObjectCard title="Devam oranım">
             <Rates work={work} seasons={state.kind === 'ready' ? state.seasons : []} />
           </ObjectCard>
+          {work.notices?.length ? (
+            <ObjectCard title="Notlar" className="lg:col-span-2">
+              <ul
+                aria-label="Notlar"
+                className="divide-border-subtle flex min-w-0 flex-col divide-y"
+              >
+                {(allNotices ? work.notices : noticesShown(work.notices)).map((notice) => (
+                  <NoticeItem
+                    key={notice.id}
+                    notice={notice}
+                    now={now}
+                    place={
+                      <Link
+                        href={teamHref(notice.team.id)}
+                        className="text-foreground-strong font-medium hover:underline"
+                      >
+                        {workspaceTeamName(notice.team)}
+                      </Link>
+                    }
+                  />
+                ))}
+              </ul>
+              {noticesShown(work.notices).length < work.notices.length ? (
+                <button
+                  type="button"
+                  aria-expanded={allNotices}
+                  onClick={() => setAllNotices((value) => !value)}
+                  className={cn(
+                    'text-skylab-300 hover:text-foreground focus-visible:ring-ring self-start rounded-sm outline-hidden focus-visible:ring-2',
+                    TEXT_SECONDARY,
+                  )}
+                >
+                  {allNotices ? 'Daha az göster' : `Hepsini göster (${work.notices.length})`}
+                </button>
+              ) : null}
+            </ObjectCard>
+          ) : null}
           {work.tasks ? (
             <ObjectCard
               title="Görevlerim"
@@ -284,6 +353,25 @@ export default function MyWorkPage() {
                 </ul>
               ) : (
                 <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Açık görevin yok.</p>
+              )}
+            </ObjectCard>
+          ) : null}
+          {work.polls ? (
+            <ObjectCard
+              title="Açık oylamalar"
+              className="lg:col-span-2"
+              href={work.teams.length === 1 ? pollsHref(work.teams[0].id) : undefined}
+              linkLabel="Hepsi"
+              linkName="Bütün oylamalar"
+            >
+              {work.polls.length ? (
+                <ul className="divide-border-subtle flex flex-col divide-y">
+                  {workPollOrder(work.polls).map((poll) => (
+                    <PollItem key={`${poll.team.id}-${poll.id}`} poll={poll} now={now} />
+                  ))}
+                </ul>
+              ) : (
+                <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Açık oylama yok.</p>
               )}
             </ObjectCard>
           ) : null}

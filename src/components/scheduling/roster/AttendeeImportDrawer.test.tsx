@@ -8,6 +8,11 @@ import { ProblemError } from '@/lib/api/core';
 jest.mock('@/lib/api/tickets', () => ({
   ticketsApi: { previewImport: jest.fn(), importAttendees: jest.fn() },
 }));
+// jsdom reads and decodes no bytes; attendee-import.test.ts does
+jest.mock('@/lib/attendee-import', () => ({
+  ...jest.requireActual('@/lib/attendee-import'),
+  decodeImportFile: () => 'Ad;Soyad;E-posta',
+}));
 
 const report = (imported: boolean): ImportReport => ({
   imported,
@@ -138,16 +143,49 @@ describe('AttendeeImportDrawer', () => {
     );
   });
 
-  it("says core's refusal and stays on the list", async () => {
+  it('takes the same file again once it is corrected under its name', async () => {
     const user = userEvent.setup();
     (ticketsApi.previewImport as jest.Mock).mockRejectedValue(
       new ProblemError(400, 'Bad Request', { code: 'import_no_email_column' }),
     );
     render(<AttendeeImportDrawer open onClose={jest.fn()} eventId="e1" onImported={jest.fn()} />);
+    await user.click(screen.getByRole('radio', { name: 'CSV dosyası' }));
+    const field = screen.getByLabelText<HTMLInputElement>('CSV dosyası', {
+      selector: 'input[type=file]',
+    });
+    const file = new File([LIST], 'kisiler.csv', { type: 'text/csv' });
+    file.arrayBuffer = async () => new ArrayBuffer(0);
+    await user.upload(field, file);
+    await screen.findByText('kisiler.csv okundu.');
+    await user.click(screen.getByRole('button', { name: 'Önizle' }));
+    await screen.findByRole('alert');
+    // A change only to an empty field; the one read stays until another is picked
+    await user.click(field);
+    expect(field.files).toHaveLength(0);
+    expect(screen.getByText('kisiler.csv okundu.')).toBeInTheDocument();
+    await user.upload(field, file);
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it("says core's refusal and stays on the list", async () => {
+    const user = userEvent.setup();
+    (ticketsApi.previewImport as jest.Mock).mockRejectedValue(
+      new ProblemError(400, 'Bad Request', { code: 'import_no_email_column' }),
+    );
+    const seen = jest.fn();
+    Element.prototype.scrollIntoView = function (this: Element, how) {
+      seen(this.textContent, how);
+    };
+    render(<AttendeeImportDrawer open onClose={jest.fn()} eventId="e1" onImported={jest.fn()} />);
     await user.click(screen.getByLabelText('Liste'));
     await user.paste('Ad;Soyad\nAda;Lovelace');
     await user.click(screen.getByRole('button', { name: 'Önizle' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('e-posta sütunu');
+    // The button is at the end of the drawer, the line at its top
+    expect(seen).toHaveBeenLastCalledWith(expect.stringMatching(/e-posta sütunu/), {
+      block: 'nearest',
+    });
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     expect(screen.getByRole('button', { name: 'Önizle' })).toBeInTheDocument();
   });
 

@@ -6,6 +6,7 @@ import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import { useChromeNavigation } from '@/components/layout/use-navigation-context';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { competitorsApi } from '@/lib/api/competitors';
+import { competitionsApi } from '@/lib/api/competitions';
 import { eventsApi } from '@/lib/api/events';
 import { ticketsApi } from '@/lib/api/tickets';
 import type { UserDto } from '@/types/api';
@@ -201,6 +202,37 @@ describe('AuthenticatedChrome', () => {
     expect(await screen.findByText('whole · door · read')).toBeInTheDocument();
   });
 
+  it('gives a Competition’s staff Etkinlikler, where theirs are listed', async () => {
+    const member: UserDto = { ...user, id: 'staff-1', groups: ['/UYELER/ARGE/WEBLAB'] };
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({});
+    const mine = jest.spyOn(competitionsApi, 'mineStaff').mockResolvedValue([
+      {
+        competition: { id: 'c1', name: 'Hafta 4', status: 'running' },
+        event: { id: 'e1', name: 'AGC Gecesi' },
+        grantedAt: '2026-10-01T10:00:00Z',
+      },
+    ]);
+    render(
+      <AuthenticatedChrome sidebarUser={member}>
+        <NavigationFacts />
+      </AuthenticatedChrome>,
+    );
+    expect(await screen.findByRole('link', { name: 'Etkinlikler' })).toBeInTheDocument();
+    mine.mockRestore();
+  });
+
+  it('asks nothing about it for whom the menu has Etkinlikler anyway', async () => {
+    const mine = jest.spyOn(competitionsApi, 'mineStaff');
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <NavigationFacts />
+      </AuthenticatedChrome>,
+    );
+    expect(await screen.findByText('whole · none · read')).toBeInTheDocument();
+    expect(mine).not.toHaveBeenCalled();
+    mine.mockRestore();
+  });
+
   it('keeps a door list it could not read apart from an empty one', async () => {
     (ticketsApi.listDoorEvents as jest.Mock).mockRejectedValue(new Error('HTTP 503'));
     render(
@@ -328,6 +360,35 @@ describe('AuthenticatedChrome', () => {
     await act(async () => undefined);
     expect(screen.queryByRole('link', { name: 'Harita bölgeleri' })).not.toBeInTheDocument();
   });
+
+  it('lists Seriler only over a core that has them', async () => {
+    currentPathname = '/seasons';
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      otherTeams: { can: { 'competition.manage': true, 'series.manage': true } },
+    });
+    const first = render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <p>İçerik</p>
+      </AuthenticatedChrome>,
+    );
+    expect(await screen.findByRole('link', { name: 'Seriler' })).toHaveAttribute('href', '/series');
+    first.unmount();
+
+    (capabilitiesApi.get as jest.Mock).mockClear();
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      otherTeams: { can: { 'competition.manage': true } },
+    });
+    render(
+      <AuthenticatedChrome sidebarUser={user}>
+        <p>İçerik</p>
+      </AuthenticatedChrome>,
+    );
+    expect(await screen.findByRole('link', { name: 'Sezonlar' })).toBeInTheDocument();
+    await waitFor(() => expect(capabilitiesApi.get).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(screen.queryByRole('link', { name: 'Seriler' })).not.toBeInTheDocument();
+  });
+
   it('puts the search in the top bar and opens it from there', async () => {
     const pointer = userEvent.setup();
     render(

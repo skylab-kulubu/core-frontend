@@ -134,6 +134,8 @@ beforeEach(() => {
   );
 });
 
+const headers = () => screen.getAllByRole('columnheader').map((one) => one.textContent);
+
 describe('Onay bekleyenler', () => {
   it('YK reads the approval queue and every Team’s review, the longest wait first, with names', async () => {
     capabilities = news({ canApprove: true, canManage: true, canReadAll: true });
@@ -181,6 +183,19 @@ describe('Onay bekleyenler', () => {
     expect(newsApi.list).toHaveBeenCalledTimes(1);
     expect(newsApi.list).toHaveBeenCalledWith(expect.objectContaining({ view: 'review' }));
     expect(screen.queryByText('Salt okur')).not.toBeInTheDocument();
+    // Nobody has passed one on yet: no column of dashes
+    expect(headers()).toContain('Gönderen');
+    expect(headers()).not.toContain('Ön onaylayan');
+  });
+
+  it('YK keeps every column, also where it names nobody', async () => {
+    capabilities = news({ canApprove: true, canReadAll: true });
+    (newsApi.list as jest.Mock).mockImplementation(async ({ view }: { view: string }) =>
+      view === 'review' ? answer(view) : { items: [], nextCursor: null, people: PEOPLE },
+    );
+    render(<NewsQueuePage />);
+    await screen.findByRole('link', { name: 'Atölye kayıtları açıldı' });
+    expect(headers()).toEqual(expect.arrayContaining(['Gönderen', 'Ön onaylayan']));
   });
 
   it('DK reads every waiting version and is told the decisions are not theirs', async () => {

@@ -6,7 +6,8 @@ import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 const INLINE =
   /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\[[^\]\n]+\]\((https?:\/\/[^\s)]+)\))|(https?:\/\/[^\s<>()]+)|(\*[^*\s][^*\n]*\*)|(_[^_\s][^_\n]*_)/g;
 
-const LINK = 'text-skylab-300 break-all hover:underline';
+// Underlined always: in a sentence the colour alone does not tell a link (WCAG 1.4.1)
+const LINK = 'text-skylab-300 break-all underline';
 
 function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = [];

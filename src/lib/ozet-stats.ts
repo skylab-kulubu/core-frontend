@@ -34,7 +34,3 @@ export function sessionsByEvent(
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'tr'))
     .slice(0, limit);
 }
-
-function monthKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}

@@ -181,6 +181,12 @@ describe('coreProblemMessage for a bare 413', () => {
       'Dosya çok büyük: sunucu tek seferde en fazla 20 MB kabul ediyor.',
     );
   });
+
+  it('says the same once core codes it', () => {
+    expect(coreProblemMessage(problem(413, 'body_too_large', { max: 51 * 1024 * 1024 }))).toBe(
+      'Dosya çok büyük: sunucu tek seferde en fazla 20 MB kabul ediyor.',
+    );
+  });
 });
 
 describe('coreProblemMessage for a coded 413', () => {
@@ -499,16 +505,33 @@ describe('coreProblemMessage for any core refusal', () => {
     ['template_from_invalid', 400, 'Başlangıç şablonu geçersiz; listeden yeniden seç.'],
     ['template_id_required', 400, 'Şablon seç.'],
     ['template_binding_invalid', 400, 'Bu şablon burada kullanılamaz; başka bir şablon seç.'],
-    ['binding_scope_invalid', 400, 'Şablon yalnız etkinliğe, ekibe ya da kulübe atanır.'],
+    ['binding_scope_invalid', 400, 'Şablon buraya atanamaz; sayfayı yenileyip yeniden dene.'],
     [
       'binding_scope_key_invalid',
       400,
-      'Şablonun atanacağı ekip ya da etkinlik geçersiz; yeniden seç.',
+      'Şablonun atanacağı yer geçersiz; sayfayı yenileyip yeniden seç.',
     ],
+    [
+      'template_award_title_missing',
+      400,
+      'Bu şablonda "Ödül adı" katmanı yok. Şablona ekleyip yayınla ya da başka bir şablon seç.',
+    ],
+    [
+      'award_not_granted',
+      409,
+      'Son ilan edilen sürüm bu ödülü bu kişiye vermiyor; sertifika verilmez.',
+    ],
+    ['certificate_replaced', 409, 'Sertifikanın yenisi zaten verilmiş; sayfayı yenile.'],
     ['competition_status', 409, 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.'],
     ['competition_conflict', 409, 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.'],
     ['score_changed', 409, 'Bu arada başka biri puanı değiştirdi; sayfayı yenile.'],
+    ['result_changed', 409, 'Sonuç bu arada değişti; önizlemeyi yenileyip yeniden dene.'],
+    ['nothing_to_publish', 409, 'İlan edilecek değişiklik yok.'],
     ['ticket_taken', 409, 'Seçilenlerden biri zaten katılımcı; sayfayı yenileyip yeniden seç.'],
+    ['entrant_mode', 409, 'Yarışmanın katılım biçimi buna izin vermiyor; sayfayı yenile.'],
+    ['entrants_exist', 409, 'Yarışmaya katılımcı eklenmiş; katılım biçimi artık değişmez.'],
+    ['team_name_taken', 409, 'Bu yarışmada aynı adda bir takım var; başka bir ad yaz.'],
+    ['team_import_refused', 400, 'Listede hatalı satırlar var; hiçbir takım eklenmedi.'],
     ['own_entrant', 403, 'Kendi puanını yazamazsın; başka bir yönetici yazar.'],
     ['own_competitor', 403, 'Kendi puanını yazamazsın; başka bir yönetici yazar.'],
     ['reason_required', 400, 'Neden gerekli.'],
@@ -544,9 +567,10 @@ describe('coreProblemMessage with what core says to fix', () => {
     [
       'invalid_query',
       400,
-      { param: 'lifecycle' },
-      'Seçim geçersiz; sayfayı yenileyip tekrar dene.',
+      { param: 'season' },
+      'Seçim geçersiz (sezon); sayfayı yenileyip tekrar dene.',
     ],
+    ['invalid_query', 400, { param: 'include' }, 'Seçim geçersiz; sayfayı yenileyip tekrar dene.'],
     [
       'invalid_body',
       400,
@@ -563,6 +587,15 @@ describe('coreProblemMessage with what core says to fix', () => {
     ['cancel_reason_too_long', 400, { max: 500 }, 'İptal açıklaması en çok 500 karakter olabilir.'],
     ['field_required', 400, { field: 'location' }, 'Konum gerekli.'],
     ['field_required', 400, { field: 'ownerTeam' }, 'Sahip ekip gerekli.'],
+    ['field_required', 400, { field: 'posterId' }, 'Video kapağı gerekli.'],
+    ['workspace_invalid', 400, { field: 'dueAt' }, 'Son tarih geçersiz; düzeltip tekrar dene.'],
+    [
+      'workspace_invalid',
+      400,
+      { field: 'version' },
+      'Gönderilen bilgiler geçersiz; alanları denetle.',
+    ],
+    ['workspace_invalid', 400, {}, 'Değişen bir şey yok.'],
     ['field_required', 400, { field: 'newField' }, 'Zorunlu bir alan boş; alanları denetle.'],
     [
       'field_not_nullable',
@@ -644,6 +677,12 @@ describe('coreProblemMessage with what core says to fix', () => {
       'Listedeki bir oturum silinmiş ya da başka bir etkinliğe ait; sayfayı yenileyip tekrar kaydet.',
     ],
     ['competition_invalid', 400, { reason: 'name_required' }, 'Ad gerekli.'],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'entrant_person_unknown' },
+      'Bu katılımcı serinin öteki yarışmalarındaki kayıtlarla eşlenemiyor; adını yarışmanın kendi sayfasından gizle.',
+    ],
     ['competition_invalid', 400, { reason: 'name_too_long' }, 'Ad en çok 200 karakter olabilir.'],
     [
       'competition_invalid',
@@ -669,7 +708,47 @@ describe('coreProblemMessage with what core says to fix', () => {
       { reason: 'entrant_mode_invalid' },
       'Katılım biçimi geçersiz; sayfayı yenileyip tekrar dene.',
     ],
+    ...(
+      [
+        [
+          'team_size_invalid',
+          'Üye sayılarını 1 ile 100 arasında yaz; en azı en çoğundan büyük olamaz.',
+        ],
+        ['entrant_kind_invalid', 'Katılımcı türü geçersiz; sayfayı yenileyip tekrar dene.'],
+        ['team_name_required', 'Takımın adını yaz.'],
+        ['team_name_too_long', 'Takım adı en çok 100 karakter olabilir.'],
+        ['team_name_invalid', 'Takım adında geçersiz bir karakter var; adı yeniden yaz.'],
+        [
+          'team_empty',
+          'Takımda en az bir kişi kalmalı. Son üyeyi çıkarmak için önce takımı yarışmadan çek.',
+        ],
+        ['entrant_not_team', 'Bu katılımcı takım değil; sayfayı yenile.'],
+        ['ticket_not_member', 'Çıkarılacak kişi artık bu takımda değil; sayfayı yenile.'],
+        [
+          'import_columns_missing',
+          'Listede takım ve e-posta sütunu bulunamadı. İlk satıra "Takım;E-posta" yaz.',
+        ],
+      ] as const
+    ).map(([reason, message]): [string, number, Record<string, unknown>, string] => [
+      'competition_invalid',
+      400,
+      { reason },
+      message,
+    ]),
     ['competition_invalid', 400, { reason: 'ticket_list_empty' }, 'Önce kişi seç.'],
+    ['competition_invalid', 400, { reason: 'award_title_required' }, 'Ödülün adını yaz.'],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'award_ranks_invalid' },
+      'Dereceleri 1 ile 10000 arasında yaz; son derece ilk dereceden küçük olamaz.',
+    ],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'too_many_awards' },
+      'Bir yarışmada arşivdekilerle en çok 100 ödül olabilir.',
+    ],
     [
       'competition_invalid',
       400,
@@ -737,19 +816,26 @@ const DOCUMENTED: Record<number, string> = {
     certificate_rule_invalid certificate_flags_invalid session_list_invalid
     ticket_id_required ticket_invalid attendance_rule_required resend_scope_invalid
     template_from_invalid template_id_required template_binding_invalid binding_scope_invalid
-    binding_scope_key_invalid
-    competition_invalid reason_required invalid_points missing_field unknown_entrant unknown_stage
+    binding_scope_key_invalid template_award_title_missing
+    competition_invalid team_import_refused import_refused file_required file_unreadable reason_required invalid_points missing_field unknown_entrant unknown_stage
     guest_fields_required door_query_required door_target_invalid session_not_in_event
     request_key_too_long ticket_query_required user_id_invalid email_invalid phone_invalid
-    grade_invalid university_too_long department_too_long`,
+    grade_invalid university_too_long department_too_long
+    event_invalid ticket_request_invalid certificate_invalid workspace_invalid`,
   403: 'own_competitor own_entrant event_closed session_closed',
   409: `
     competitor_exists account_not_active event_archived event_not_published event_cancelled
     competition_conflict competition_status ticket_taken score_changed
+    entrant_mode entrants_exist team_name_taken
+    import_changed nothing_to_import import_reverted
+    result_changed nothing_to_publish result_outdated award_published award_not_granted
+    certificate_replaced
+    series_owner_mismatch series_changed
     already_checked_in ambiguous_match ticket_cancelled ticket_waitlisted event_full
     ticket_notification_off ticket_holder_erased ticket_checked_in ticket_in_competition
     event_ended registration_closed`,
-  413: 'body_too_large import_too_large import_too_many_rows',
+  404: 'series_not_found period_not_found award_not_found import_not_found',
+  413: 'body_too_large import_too_large import_too_many_rows import_too_many_columns',
   422: 'no_mail_recipients',
   429: 'walk_in_rate_limited ticket_resend_rate_limited resend_too_soon',
   502: 'mail_upstream_refused',
@@ -965,5 +1051,46 @@ describe('owner team refusals', () => {
         'x',
       ),
     ).toBe('Ekip listesi okunamadı; biraz sonra tekrar dene.');
+  });
+});
+
+describe('a Team’s own texts and logo', () => {
+  const refusal = (status: number, code: string, fields: Record<string, unknown> = {}) =>
+    coreProblemMessage(new ProblemError(status, 'Refused', { code, fields }), 'x');
+
+  it('names the field and its limit', () => {
+    expect(
+      refusal(400, 'team_profile_invalid', {
+        field: 'descriptionEn',
+        reason: 'too_long',
+        max: 255,
+      }),
+    ).toBe('Açıklama (İngilizce) en çok 255 karakter olabilir.');
+    expect(
+      refusal(400, 'team_profile_invalid', {
+        field: 'displayNameTr',
+        reason: 'invalid_characters',
+      }),
+    ).toBe('Görünen ad (Türkçe): satır sonu, < ve > gibi karakterler kullanılamaz.');
+  });
+
+  it('names an attribute of the whole-map save, one without a field by its key', () => {
+    expect(
+      refusal(400, 'group_attribute_too_long', { attribute: 'description_tr', max: 255 }),
+    ).toBe('Açıklama (Türkçe) en çok 255 karakter olabilir.');
+    expect(refusal(400, 'group_attribute_too_long', { attribute: 'slack_channel', max: 255 })).toBe(
+      'slack_channel en çok 255 karakter olabilir.',
+    );
+  });
+
+  it('words a logo core does not take', () => {
+    expect(refusal(422, 'media_not_square', { mediaId: 'm1', role: 'team_logo' })).toBe(
+      'Logo kare olmalı.',
+    );
+    expect(
+      refusal(422, 'media_purpose_mismatch', { purpose: 'event_cover', role: 'team_logo' }),
+    ).toBe(
+      'Bu dosya Etkinlik kapağı için yüklenmiş; ekip logosu olarak kullanılamaz. Dosyayı bu alan için yeniden yükle.',
+    );
   });
 });

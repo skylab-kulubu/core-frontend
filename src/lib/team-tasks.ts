@@ -217,6 +217,8 @@ export function refusalMessage(
 export function taskProblemMessage(error: unknown, fallback: string): string {
   if (error instanceof ProblemError) {
     switch (error.code) {
+      case P.moduleInvalid:
+        return 'Seçilen modül artık yok ya da arşivde.';
       case P.scopeInvalid:
         return 'Kapsam yalnız bu ekip ya da alt ekipleri olabilir.';
       case P.peopleInvalid:
@@ -323,6 +325,8 @@ export type TaskForm = {
   /** The task is for the people named alone. */
   named: boolean;
   people: string[];
+  /** The course module it belongs to; '' for none. */
+  moduleId: string;
 };
 
 /**

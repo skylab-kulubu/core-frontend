@@ -113,6 +113,7 @@ describe('DoorDesk', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    window.history.replaceState(null, '', '/events/e1/door');
     (eventsApi.list as jest.Mock).mockResolvedValue([event]);
     (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([event]);
     (eventDaysApi.listByEvent as jest.Mock).mockResolvedValue([
@@ -659,5 +660,86 @@ describe('DoorDesk', () => {
     await user.click(screen.getByRole('button', { name: 'Misafir QR’ı' }));
     expect(screen.getByRole('region', { name: "Misafir QR'ı" })).toBeInTheDocument();
     expect(ticketsApi.createDoorQr).toHaveBeenCalledWith('s1', 'door');
+  });
+
+  describe('after a reload', () => {
+    const second = { ...session, id: 's2', title: 'Kapanış', orderIndex: 1 };
+    const listed = (...rows: unknown[]) =>
+      (eventDaysApi.listSessions as jest.Mock).mockResolvedValue(rows);
+
+    it('stays at the chosen session', async () => {
+      const user = userEvent.setup();
+      listed(session, second);
+      const first = render(<DoorDesk eventId="e1" />);
+      await user.selectOptions(await screen.findByLabelText('Oturum'), 's2');
+      expect(window.location.search).toBe('?session=s2');
+      first.unmount();
+      render(<DoorDesk eventId="e1" />);
+      await waitFor(() => expect(screen.getByLabelText('Oturum')).toHaveValue('s2'));
+      expect(screen.queryByText(/Önceki oturum artık yok/)).not.toBeInTheDocument();
+      await user.type(box(), 'ada{Enter}');
+      await waitFor(() =>
+        expect(ticketsApi.resolveAndCheckIn).toHaveBeenCalledWith('s2', { query: 'ada' }),
+      );
+    });
+
+    it('keeps the session it opened on by itself', async () => {
+      render(<DoorDesk eventId="e1" />);
+      await ready();
+      expect(window.location.search).toBe('?session=s1');
+    });
+
+    it.each([
+      ['removed', [session]],
+      ['cancelled', [session, { ...second, cancelled: true }]],
+    ])('says the session it is at when the chosen one is %s', async (_, rows) => {
+      window.history.replaceState(null, '', '/events/e1/door?session=s2');
+      listed(...rows);
+      render(<DoorDesk eventId="e1" />);
+      await ready();
+      expect(screen.getByText('Önceki oturum artık yok. Oturum: Açılış')).toBeVisible();
+      expect(window.location.search).toBe('?session=s1');
+    });
+
+    const endedAgo = (hours: number) => ({
+      ...second,
+      startTime: new Date(Date.now() - (hours + 1) * 3600_000).toISOString(),
+      endTime: new Date(Date.now() - hours * 3600_000).toISOString(),
+    });
+    // Running now: the default beside a session that is over
+    const running = {
+      ...session,
+      startTime: new Date(Date.now() - 3600_000).toISOString(),
+      endTime: new Date(Date.now() + 3600_000).toISOString(),
+    };
+
+    it('stays at a session that ended an hour ago', async () => {
+      window.history.replaceState(null, '', '/events/e1/door?session=s2');
+      listed(running, endedAgo(1));
+      render(<DoorDesk eventId="e1" />);
+      await waitFor(() => expect(screen.getByLabelText('Oturum')).toHaveValue('s2'));
+      expect(screen.queryByText(/Önceki oturum/)).not.toBeInTheDocument();
+    });
+
+    it('does not go back to the session of the day before', async () => {
+      window.history.replaceState(null, '', '/events/e1/door?session=s2');
+      listed(running, endedAgo(24));
+      render(<DoorDesk eventId="e1" />);
+      await ready();
+      expect(screen.getByText(/^Önceki oturum bitti\. Oturum: Açılış/)).toBeVisible();
+      expect(window.location.search).toBe('?session=s1');
+    });
+
+    it('asks for a session when the chosen one is gone and none is the default', async () => {
+      const user = userEvent.setup();
+      window.history.replaceState(null, '', '/events/e1/door?session=gone');
+      listed(session, second);
+      render(<DoorDesk eventId="e1" />);
+      expect(await screen.findByText('Önceki oturum artık yok. Oturumu seç.')).toBeVisible();
+      expect(screen.getByLabelText('Oturum')).toHaveValue('');
+      expect(window.location.search).toBe('');
+      await user.selectOptions(screen.getByLabelText('Oturum'), 's1');
+      expect(screen.queryByText(/Önceki oturum artık yok/)).not.toBeInTheDocument();
+    });
   });
 });

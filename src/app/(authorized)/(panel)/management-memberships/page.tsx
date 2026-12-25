@@ -3,6 +3,7 @@
 import { Button, Notice } from '@skylab-kulubu/skylcn-ui';
 import { DataTable, type DataTableColumn } from '@skylab-kulubu/skylcn-ui/data-table';
 import { CalendarPlus, UserMinus, UserRoundPlus } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Drawer } from '@/components/chrome/Drawer';
@@ -20,6 +21,7 @@ import {
   usePickerSearch,
 } from '@/components/identity/use-person-search';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { ACCESS_REVIEWS_HREF, showsAccessReviews } from '@/lib/access-reviews';
 import { identityApi, type MemberCandidate } from '@/lib/api/identity';
 import {
   managementMembershipsApi,
@@ -368,6 +370,15 @@ export default function ManagementMembershipsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Dönem devri" />
+      {showsAccessReviews(capabilities) ? (
+        <p className="text-subtle-foreground text-[13px]">
+          Ekip üyelikleri{' '}
+          <Link href={ACCESS_REVIEWS_HREF} className="text-foreground underline underline-offset-4">
+            Erişim gözden geçirme
+          </Link>{' '}
+          sayfasında.
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="text-destructive text-sm">
           {termProblemMessage(error, 'Görevler yüklenemedi')}

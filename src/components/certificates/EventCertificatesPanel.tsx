@@ -39,9 +39,9 @@ import {
 import { ManualIssueDialog } from '@/components/certificates/ManualIssueDialog';
 import { EmptyState } from '@/components/chrome/PageState';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
-import { SaveButton } from '@/components/chrome/SaveButton';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { matchesQuery, paginateRows } from '@/lib/list-query';
+import { openPdf, samplePdfName } from '@/lib/open-pdf';
 import { pickerMatch } from '@/lib/picker';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import {
@@ -75,6 +75,7 @@ import {
   viewAttendance,
   type AttendanceView,
 } from '@/lib/certificate-attendance';
+import { GIVEN_ALREADY, giveAnew, lastOfTickets } from '@/lib/certificate-reissue';
 import { ruleSummaryParts } from '@/lib/certificate-rule';
 import type { Ticket } from '@/lib/api/tickets';
 import { listStatus } from '@/lib/list-status';
@@ -122,7 +123,29 @@ const batchReasonLabel: Record<CertificateBatch['reason'], string> = {
   manual: 'Elle verme',
   reissue: 'Yeniden verme',
   rescan: 'Yeniden tarama',
+  award: 'Derece sertifikası',
 };
+
+/**
+ * Tries a batch's failed jobs again and tells what came of it. core leaves out a job whose
+ * certificate was issued or revoked meanwhile, or whose new one waits; with none left it answers
+ * 409, which is no failure to the reader: there is nothing to make.
+ */
+async function retryFailed(batch: CertificateBatch): Promise<string> {
+  try {
+    const { queuedCount } = await certificatesApi.retryBatch(batch.id);
+    // The answer counts those that waited in the batch before too
+    const left =
+      queuedCount - batch.queuedCount < batch.failedCount
+        ? ' Ötekilerin sertifikası bu arada verilmiş, iptal edilmiş ya da hazırlanıyor.'
+        : '';
+    return `Partide ${queuedCount} sertifika kuyrukta.${left}`;
+  } catch (cause) {
+    if (cause instanceof ProblemError && cause.status === 409 && !cause.code)
+      return 'Yeniden üretilecek sertifika kalmadı: bu arada verilmiş, iptal edilmiş ya da hazırlanıyor.';
+    throw cause;
+  }
+}
 
 /** Batches with failed jobs, newest first: what "Yeniden dene" can act on. */
 export function failedBatches(batches: readonly CertificateBatch[]): CertificateBatch[] {
@@ -139,6 +162,7 @@ function ticketLabel(ticket: Ticket) {
 
 export function EventCertificatesPanel({
   eventId,
+  eventName,
   ownerTeam,
   attendanceRule,
   attendanceRatio,
@@ -164,6 +188,7 @@ export function EventCertificatesPanel({
   /** "Listeyi indir" beside the attendance list's heading (CertificateListDownload). */
   exportAction?: ReactNode;
   eventId: string;
+  eventName: string;
   ownerTeam: string;
   attendanceRule: string;
   attendanceRatio?: number;
@@ -316,9 +341,7 @@ export function EventCertificatesPanel({
   async function preview() {
     try {
       const blob = await certificatesApi.previewEvent(eventId);
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      openPdf(blob, samplePdfName('sertifika', eventName));
     } catch (cause) {
       setError(coreProblemMessage(cause, 'Önizleme üretilemedi'));
     }
@@ -381,7 +404,7 @@ export function EventCertificatesPanel({
   function askRevoke(certificate: IssuedCertificate) {
     confirm({
       title: `${certificate.recipientName} sertifikası iptal edilsin mi?`,
-      description: `Doğrulama sayfası ${certificate.serial} için "iptal edildi" gösterir. İptal geri alınamaz; gerekirse Yeniden ver yeni bir üretim başlatır.`,
+      description: `Doğrulama sayfası ${certificate.serial} için "iptal edildi" gösterir. Yeniden verilmesi sıradaysa o da iptal olur. İptal geri alınamaz; gerekirse Yeniden ver yeni bir üretim başlatır.`,
       actionLabel: 'Sertifikayı iptal et',
       onConfirm: async () => {
         setBusy(true);
@@ -401,8 +424,12 @@ export function EventCertificatesPanel({
     setBusy(true);
     setError(undefined);
     try {
-      await certificatesApi.reissue(certificate.serial);
-      done(`${certificate.recipientName} sertifikası yeniden sıraya alındı`);
+      const outcome = await giveAnew(certificate.serial);
+      done(
+        outcome === 'queued'
+          ? `${certificate.recipientName} sertifikası yeniden sıraya alındı`
+          : `${certificate.recipientName}: ${GIVEN_ALREADY[outcome]}`,
+      );
       await load();
     } catch (cause) {
       setError(coreProblemMessage(cause, 'Sertifika yeniden verilemedi'));
@@ -465,6 +492,8 @@ export function EventCertificatesPanel({
   const validRows = searched.filter((row) => !row.revokedAt);
   const revokedRows = searched.filter((row) => row.revokedAt);
   const shown = view === 'valid' ? validRows : view === 'revoked' ? revokedRows : searched;
+  // Of every certificate read, not of those the search and the view leave
+  const lastIssued = lastOfTickets(issued);
   const issuedTickets = new Set(issued.filter((row) => !row.revokedAt).map((row) => row.ticketId));
   const pickable = tickets
     .filter((ticket) => !issuedTickets.has(ticket.id))
@@ -566,7 +595,7 @@ export function EventCertificatesPanel({
               İptal et
             </MenuItem>
           ) : null}
-          {canIssue && row.revokedAt ? (
+          {canIssue && row.revokedAt && lastIssued.has(row.serial) ? (
             <MenuItem icon={RefreshCw} disabled={busy} onClick={() => void reissue(row)}>
               Yeniden ver
             </MenuItem>
@@ -978,6 +1007,7 @@ export function EventCertificatesPanel({
             {templateView ? (
               <EventTemplateRow
                 eventId={eventId}
+                eventName={eventName}
                 view={templateView}
                 canEdit={canEditEvent}
                 canPick={canPick}
@@ -1045,10 +1075,7 @@ export function EventCertificatesPanel({
                         onConfirm: async () => {
                           setBusy(true);
                           try {
-                            await certificatesApi.retryBatch(batch.id);
-                            settled(
-                              `${batch.failedCount} başarısız sertifika yeniden kuyruğa alındı.`,
-                            );
+                            settled(await retryFailed(batch));
                             await load();
                           } finally {
                             setBusy(false);

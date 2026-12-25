@@ -44,21 +44,50 @@ describe('event mail SkyNotify links', () => {
     );
   });
 
-  it('syncs the Event list then opens SkyNotify compose for that list', async () => {
-    const opened: string[] = [];
-    await openEventMail(
-      'e1',
-      async () => ({
-        mailListId: listId,
-        name: 'WEBLAB SkyDays',
-        recipientCount: 2,
-      }),
-      (href) => {
-        opened.push(href);
-      },
-    );
-    expect(opened).toEqual([
-      'https://notify.yildizskylab.com/mail-tasks/create?mail_list_id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-    ]);
+  describe('openEventMail', () => {
+    const compose = eventMailComposeHref(listId, DEFAULT_MAIL_ORIGIN);
+    const open = jest.spyOn(window, 'open');
+    const tabOf = (closed = false) => ({
+      closed,
+      opener: window as Window | null,
+      location: { href: '' },
+      close: jest.fn(),
+    });
+    beforeEach(() => open.mockReset());
+    afterAll(() => open.mockRestore());
+
+    it('opens the tab at the click, then shows compose for the synced list in it', async () => {
+      const tab = tabOf();
+      open.mockReturnValue(tab as unknown as Window);
+      const sync = jest.fn(async () => {
+        // Still in the click: the tab is there before the list is asked for
+        expect(open).toHaveBeenCalledWith('', '_blank');
+        return { mailListId: listId };
+      });
+      await expect(openEventMail('e1', sync)).resolves.toBeNull();
+      expect(sync).toHaveBeenCalledWith('e1');
+      expect(tab.location.href).toBe(compose);
+      expect(tab.opener).toBeNull();
+      expect(open).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers the address when the browser blocked the tab or it was closed', async () => {
+      open.mockReturnValueOnce(null);
+      await expect(openEventMail('e1', async () => ({ mailListId: listId }))).resolves.toBe(
+        compose,
+      );
+      open.mockReturnValueOnce(tabOf(true) as unknown as Window);
+      await expect(openEventMail('e1', async () => ({ mailListId: listId }))).resolves.toBe(
+        compose,
+      );
+    });
+
+    it('closes the empty tab when the list cannot be made', async () => {
+      const tab = tabOf();
+      open.mockReturnValue(tab as unknown as Window);
+      const down = new Error('503');
+      await expect(openEventMail('e1', () => Promise.reject(down))).rejects.toBe(down);
+      expect(tab.close).toHaveBeenCalled();
+    });
   });
 });

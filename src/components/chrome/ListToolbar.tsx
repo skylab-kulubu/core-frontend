@@ -80,8 +80,10 @@ export function ListToolbar<V extends string = string, S extends string = string
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="max-w-sm min-w-[180px] flex-1">
+        {/* skylcn-ui's compact box has a fixed width: beside short chips on a phone it ran under them */}
         <SearchInput
           compact
+          className="max-w-full"
           value={draft}
           onValueChange={setDraft}
           placeholder={placeholder}

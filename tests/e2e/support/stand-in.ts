@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import http from 'node:http';
 
 /**
@@ -25,6 +25,7 @@ export const TEAM_KEYS = [
   'competitor.delete',
   'competition.manage',
   'competition.archive',
+  'series.manage',
   'certificate.read',
   'certificate.issue',
   'certificate.revoke',
@@ -95,19 +96,23 @@ export const VIEWER_ALL = decisions(VIEWER_KEYS, VIEWER_KEYS);
 
 /**
  * A stand-in core: `reads` by path (a function gets the query), every other GET an empty list,
- * every write 404. `calls` records each request's method and path.
+ * every write 404 but those in `writes` ("PUT /v1/…"). `calls` records each request's method and
+ * path.
  */
 export function standInCore(
   reads: Record<string, unknown | ((query: URLSearchParams) => unknown)>,
   calls: { method: string; path: string }[] = [],
+  writes: Record<string, unknown> = {},
 ) {
   return http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://stand-in');
     calls.push({ method: req.method ?? 'GET', path: url.pathname });
     req.resume();
     req.on('end', () => {
-      res.writeHead(req.method === 'GET' ? 200 : 404, { 'Content-Type': 'application/json' });
-      if (req.method !== 'GET') return res.end(JSON.stringify({ status: 404 }));
+      const written = writes[`${req.method} ${url.pathname}`];
+      const found = req.method === 'GET' || written !== undefined;
+      res.writeHead(found ? 200 : 404, { 'Content-Type': 'application/json' });
+      if (req.method !== 'GET') return res.end(JSON.stringify(written ?? { status: 404 }));
       const known = reads[url.pathname];
       const body = typeof known === 'function' ? known(url.searchParams) : known;
       // Any other read is a collection: an empty list
@@ -176,4 +181,27 @@ export async function settle(page: Page) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }
   });
+}
+
+/** The words of a name that take more than one line: broken in the middle for want of room. */
+export const brokenWords = (name: Locator) =>
+  name.evaluate((box) => {
+    const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode()!;
+    return [...text.textContent!.matchAll(/\S+/g)]
+      .filter((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        return new Set([...range.getClientRects()].map((rect) => rect.top)).size > 1;
+      })
+      .map((word) => word[0]);
+  });
+
+/** A competition's commands stand on one line, none of them past the edge. */
+export async function commandsFit(page: Page) {
+  await settle(page);
+  const { needs, has } = await page
+    .getByRole('group', { name: 'Yarışma komutları' })
+    .evaluate((bar) => ({ needs: bar.scrollWidth, has: bar.clientWidth }));
+  expect(needs, `${needs} px, yer ${has} px`).toBeLessThanOrEqual(has);
 }

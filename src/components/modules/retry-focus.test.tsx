@@ -3,7 +3,12 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ModuleHostContext, type ModuleHost } from '@/lib/modules/host';
 import { shellAppsFrom } from '@/lib/shell-apps';
-import { forgetShellApps, SHELL_FAILURE_TTL_MS, useShellApps } from '@/lib/use-shell-apps';
+import {
+  forgetShellApps,
+  SHELL_FAILURE_TTL_MS,
+  SHELL_TTL_MS,
+  useShellApps,
+} from '@/lib/use-shell-apps';
 import { ModuleMenus } from './ModuleMenus';
 import { ModulePlace } from './ModulePlace';
 
@@ -176,6 +181,30 @@ describe('a page core’s answer left out', () => {
       jest.useRealTimers();
     }
     await expectFocusOnPage();
+  });
+
+  it('opens by itself when only its own read failed, after the sidebar had a whole answer', async () => {
+    const Sidebar = () => <ModuleMenus apps={useShellApps(host.user.id)} />;
+    const draw = (page: boolean) => (
+      <ModuleHostContext.Provider value={host}>
+        <Sidebar />
+        {page ? <ModulePlace prefix="/notify" /> : null}
+      </ModuleHostContext.Provider>
+    );
+    jest.useFakeTimers();
+    try {
+      get.mockResolvedValueOnce({ apps: [] });
+      const { rerender } = render(draw(false));
+      await act(() => jest.advanceTimersByTimeAsync(SHELL_TTL_MS));
+      get.mockRejectedValueOnce(new Error('timeout'));
+      rerender(draw(true));
+      await act(() => jest.advanceTimersByTimeAsync(0));
+      expect(screen.getByRole('alert')).toHaveTextContent('Sayfa yüklenemedi');
+      await act(() => jest.advanceTimersByTimeAsync(SHELL_FAILURE_TTL_MS));
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(await screen.findByRole('heading', { level: 1, name: 'Özet' })).toBeInTheDocument();
   });
 });
 

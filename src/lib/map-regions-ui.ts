@@ -1,6 +1,9 @@
 import type { MapRegion, MapRegionStatus } from '@/lib/api/map-regions';
 import type { StatusChipKind } from '@/lib/status-chip';
 
+/** How often the list is read again while a region is being prepared. */
+export const REGION_POLL_MS = 5000;
+
 export type BBox = [number, number, number, number];
 
 /** A region's status as the list shows it. */

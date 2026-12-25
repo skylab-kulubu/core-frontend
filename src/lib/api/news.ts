@@ -48,6 +48,25 @@ export type NewsLink = { url: string; label: string };
 export type NewsCta = { href: string; label: string };
 export type NewsSeo = { metaTitle?: string; metaDescription?: string; ogImageMediaId?: string };
 
+/** Who a News's e-mail goes to: every member, or the Teams named with those below them. */
+export type NewsEmailAudience = { all?: boolean; teamIds?: string[] | null };
+
+/** The whole text in the mail, or its summary with a link to the site. */
+export type NewsEmailFormat = 'full' | 'summary';
+
+/** A version's request to be e-mailed as it is published (core docs/news-workflow.md "E-mail"). */
+export type NewsEmail = {
+  requested: boolean;
+  /** Empty in a member's request: the Leader chooses as they pass it on. */
+  audience?: NewsEmailAudience | null;
+  format?: NewsEmailFormat;
+  /** Left out: the News's own title and summary. */
+  subject?: string;
+  preheader?: string;
+  /** The writer's statement that the mail promotes nothing; core takes no submission without it. */
+  commercialContentAbsent?: boolean;
+};
+
 /** What a version says: every field a person writes (core `news.Content`). */
 export type NewsContent = {
   title: string;
@@ -72,6 +91,35 @@ export type NewsContent = {
   seo: NewsSeo | null;
   credits: string;
   changeNote: string;
+  /** An older core leaves it out. */
+  email?: NewsEmail | null;
+};
+
+/** Where a site's answer to a version stands (core docs/news-workflow.md "Another Team's site"). */
+export type NewsSurfaceRequestState = 'waiting' | 'accepted' | 'declined' | 'dropped' | 'removed';
+
+/** Another Team's site a version asks for, and its Leaders' answer. */
+export type NewsSurfaceRequest = {
+  surface: string;
+  state: NewsSurfaceRequestState;
+  askedAt: string;
+  teamId?: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  note?: string;
+};
+
+/**
+ * What YK's approval would do now with one of the version's surfaces. `not_needed` is the owner
+ * Team's own site or everyone's surface, `not_asked` another Team's nobody asked.
+ */
+export type NewsSurfaceOutcome = {
+  surface: string;
+  answer: NewsSurfaceRequestState | 'not_needed' | 'not_asked';
+  /** An approval now leaves the surface out. */
+  drops: boolean;
+  /** The caller may accept or decline for the site now; for YK also where none is needed. */
+  canAnswer: boolean;
 };
 
 export type NewsVersion = NewsContent & {
@@ -96,9 +144,17 @@ export type NewsVersion = NewsContent & {
   approvedSurfaces?: string[];
   approvedPublishAt?: string;
   approvedFeaturedUntil?: string;
+  /** A member's request as the Leader passed it on, with the audience they chose. */
+  leaderEmail?: NewsEmail | null;
+  /** The e-mail as YK approved it; none when taken off. */
+  approvedEmail?: NewsEmail | null;
   publishedAt?: string;
   /** The scheduler ended its featuring. */
   featuredEndedAt?: string;
+  /** The other Teams' sites it asks for: on the waiting version alone; newer core only. */
+  surfaceRequests?: NewsSurfaceRequest[];
+  /** One for each surface, in order: only while the version waits for YK, from a newer core. */
+  surfaceOutcomes?: NewsSurfaceOutcome[];
 };
 
 /** What core's `can` says the caller may do with the News now: a hint for the buttons. */
@@ -118,13 +174,73 @@ export type NewsCan = Partial<
     | 'unpublish'
     | 'archive'
     | 'unarchive'
-    | 'removeMedia',
+    | 'removeMedia'
+    /** In the GET alone; newer core only. */
+    | 'withdrawEmail',
     boolean
   >
 >;
 
 /** Something a write took out of what was sent (core `news.Warning`). */
 export type NewsWarning = { code: string; field?: string; count?: number; detail?: string };
+
+/**
+ * One e-mail of a News. `waiting` without `createdAt`: approved for later, it goes with its
+ * version; with it: published, the sites do not have it yet. `pending`: to be handed to SkyNotify.
+ */
+export type NewsEmailSend = {
+  versionNumber: number;
+  state: 'waiting' | 'pending' | 'sent' | 'failed' | 'cancelled';
+  /**
+   * A `pending` one on its way right now, or whose last try got no answer: it cannot be taken
+   * back (newer core only).
+   */
+  sending?: boolean;
+  audience: NewsEmailAudience;
+  subject?: string;
+  format: NewsEmailFormat;
+  sentFormat?: NewsEmailFormat;
+  /** The send in SkyNotify. */
+  taskId?: string;
+  code?: string;
+  /** Cancelled or failed, though a try got no answer: it may have gone. */
+  maybeSent?: boolean;
+  counts?: {
+    members: number;
+    followers: number;
+    total: number;
+    alreadyReceived: number;
+    queued: number;
+    failed: number;
+  };
+  /** How the sending went since, as core last read it from SkyNotify. */
+  delivery?: {
+    status: string;
+    waiting: number;
+    sent: number;
+    failed: number;
+    undelivered: number | null;
+    checkedAt: string;
+  };
+  createdAt?: string;
+  doneAt?: string;
+};
+
+/** GET /v1/news/{id}/email/count: who the mail would reach now. */
+export type NewsEmailCount = {
+  audience: NewsEmailAudience;
+  counts: { members: number; followers: number; total: number };
+  /** Those left out, each under one reason. */
+  skipped?: Partial<Record<string, number>>;
+  format: NewsEmailFormat;
+  /** What goes: a summary goes as the whole text while the sites have no page to read on. */
+  sentFormat: NewsEmailFormat;
+  /** The News went, or is about to go, to this audience. */
+  alreadySent: boolean;
+};
+
+/** POST /v1/news/{id}/email/test. */
+export type NewsEmailTest = { sentTo: string; sentFormat: NewsEmailFormat };
 
 /** GET /v1/news/{id} and every write's answer. */
 export type NewsView = {
@@ -160,6 +276,10 @@ export type NewsView = {
    * `attachment`): only for who may remove one (`can.removeMedia`).
    */
   media?: Array<{ mediaId: string; roles: string[] }>;
+  /** The News's e-mails, the latest first: in the GET alone, no write answers them. */
+  emailSends?: NewsEmailSend[];
+  /** The Teams of every e-mail audience in the answer, by id: newer core only. */
+  emailTeams?: Record<string, NewsTeamRef>;
 };
 
 /** A News in a list (core `news.Summary`). */
@@ -272,15 +392,77 @@ export type NewsPreview = {
   credits: string;
 };
 
+/** A version another Team's site is asked to show, as that site's Leaders see it. */
+export type NewsSiteRequest = {
+  newsId: string;
+  versionId: string;
+  versionNumber: number;
+  kind: NewsKind;
+  title: string;
+  summary: string;
+  /** Null for the club's. */
+  ownerTeam: NewsTeamRef | null;
+  site: NewsSurface;
+  state: NewsSurfaceRequestState;
+  askedAt: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  note?: string;
+  /** The News is on the site now; this version would replace it. */
+  onSite: boolean;
+  /** The caller accepts and declines; DK only reads. */
+  canAnswer: boolean;
+};
+
+/** GET /v1/news/surface-requests: the longest waiting first, at most 200. */
+export type NewsSiteRequestList = { items: NewsSiteRequest[]; people?: NewsPeople };
+
+/** A News on a Team's site, or approved to be. */
+export type NewsSiteItem = {
+  newsId: string;
+  kind: NewsKind;
+  title: string;
+  slug?: string;
+  ownerTeam: NewsTeamRef | null;
+  live: boolean;
+  publishedAt?: string;
+  /** A version approved for later brings it there, or changes it there. */
+  scheduledAt?: string;
+  pinnedUntil?: string;
+};
+
+/** GET /v1/news/sites/{surface}. */
+export type NewsSitePage = {
+  site: NewsSurface;
+  items: NewsSiteItem[];
+  /** The site's pinned News, whatever page they are on. */
+  pinned: {
+    limit: number;
+    items: Array<{ id: string; kind: NewsKind; title: string; slug: string; pinnedUntil: string }>;
+  };
+  canManage: boolean;
+  nextCursor: string | null;
+};
+
 /** The capabilities' `news` field (core docs/news-workflow.md "Capabilities"). */
 export type NewsCapabilities = {
   mode: 'off' | 'on';
-  writableTeams: Array<NewsTeamRef & { basis: 'leader' | 'member' }>;
+  /** `surfaces`: the keys the Team's News targets without asking (newer core only). */
+  writableTeams: Array<NewsTeamRef & { basis: 'leader' | 'member'; surfaces?: string[] }>;
   reviewTeams: NewsTeamRef[];
   canApprove: boolean;
   canManage: boolean;
   canReadAll: boolean;
   surfaces: NewsSurface[];
+  /** The Teams' sites a News may ask for; an older core leaves it out. */
+  requestableSurfaces?: NewsSurface[];
+  /** The Teams' sites the person answers for: every one for YK, those they lead for a Leader. */
+  sites?: NewsSurface[];
+  /**
+   * News e-mails (NEWS_MAIL); an older core leaves it out. `summary` false: a summary goes as
+   * the whole text.
+   */
+  email?: { enabled: boolean; summary: boolean };
 };
 
 /** The fields a draft write takes: a JSON merge patch over them (RFC 7396). */
@@ -298,6 +480,8 @@ export type NewsApproveBody = {
   surfaces?: string[];
   publishAt?: string | null;
   featuredUntil?: string | null;
+  /** The answer to the version's e-mail request: core refuses an approval without one. */
+  email?: { approved: boolean };
   note?: string;
 };
 
@@ -386,7 +570,18 @@ export type NewsConsistencyReport = {
   error?: string;
 };
 
+/** The audience as the count's query names it. */
+function audienceQuery(audience: NewsEmailAudience): string {
+  return audience.all
+    ? '&all=true'
+    : `&teams=${(audience.teamIds ?? []).map(encodeURIComponent).join(',')}`;
+}
+
 const base = (id: string) => `/v1/news/${encodeURIComponent(id)}`;
+const requestOf = (id: string, surface: string) =>
+  `${base(id)}/surface-requests/${encodeURIComponent(surface)}`;
+const onSurface = (id: string, surface: string) =>
+  `${base(id)}/surfaces/${encodeURIComponent(surface)}`;
 /** The revision a write names: core's strong entity tag. */
 const ifMatch = (revision: number) => ({ 'If-Match': `"${revision}"` });
 
@@ -427,8 +622,13 @@ export const newsApi = {
     post<NewsView>(`${base(id)}/submit`, note ? { note } : {}, revision),
   withdraw: (id: string, note?: string) =>
     post<NewsView>(`${base(id)}/withdraw`, note ? { note } : {}),
-  forward: (id: string, versionId: string, note?: string) =>
-    post<NewsView>(`${base(id)}/review/forward`, { versionId, ...(note ? { note } : {}) }),
+  /** `audience`: who a member's e-mail request goes to, the Leader's choice. */
+  forward: (id: string, versionId: string, note?: string, audience?: NewsEmailAudience) =>
+    post<NewsView>(`${base(id)}/review/forward`, {
+      versionId,
+      ...(note ? { note } : {}),
+      ...(audience ? { email: { audience } } : {}),
+    }),
   leaderReturn: (id: string, versionId: string, note: string) =>
     post<NewsView>(`${base(id)}/review/return`, { versionId, note }),
   leaderReject: (id: string, versionId: string, note: string) =>
@@ -447,6 +647,15 @@ export const newsApi = {
     post<NewsView>(`${base(id)}/archive`, note ? { note } : {}),
   unarchive: (id: string, note?: string) =>
     post<NewsView>(`${base(id)}/unarchive`, note ? { note } : {}),
+  /** Who the version's e-mail would reach, or an e-mail to `audience`. */
+  emailCount: (id: string, version: 'latest' | 'pending', audience?: NewsEmailAudience) =>
+    coreFetch<NewsEmailCount>(
+      `${base(id)}/email/count?version=${version}${audience ? audienceQuery(audience) : ''}`,
+      { cache: 'no-store' },
+    ),
+  /** Mails the version to the person's own Primary address; three a minute. */
+  emailTest: (id: string, version: 'latest' | 'pending') =>
+    post<NewsEmailTest>(`${base(id)}/email/test?version=${version}`, undefined),
   versions: (id: string) =>
     coreFetch<NewsVersionList>(`${base(id)}/versions`, { cache: 'no-store' }),
   diff: (id: string, from: number, to: number) =>
@@ -465,6 +674,35 @@ export const newsApi = {
   featured: () => coreFetch<NewsFeaturedList>('/v1/news/featured', { cache: 'no-store' }),
   /** Every surface by key and name, those the person may not target included. */
   surfaces: () => coreFetch<NewsSurfaceList>('/v1/news/surfaces'),
+  /** What the person's sites are asked while the versions wait for YK, answered ones too. */
+  siteRequests: () =>
+    coreFetch<NewsSiteRequestList>('/v1/news/surface-requests', { cache: 'no-store' }),
+  /** The version asked, for the site's Leaders: they may not read the News itself. */
+  siteRequestPreview: (id: string, surface: string) =>
+    coreFetch<NewsPreview>(`${requestOf(id, surface)}/preview`, { cache: 'no-store' }),
+  acceptForSite: (id: string, surface: string, versionId: string) =>
+    post<NewsSiteRequest>(`${requestOf(id, surface)}/accept`, { versionId }),
+  declineForSite: (id: string, surface: string, versionId: string, note: string) =>
+    post<NewsSiteRequest>(`${requestOf(id, surface)}/decline`, { versionId, note }),
+  /** The News on a Team's site and those approved to be, the latest change first. */
+  siteNews: (surface: string, cursor?: string) =>
+    coreFetch<NewsSitePage>(
+      `/v1/news/sites/${encodeURIComponent(surface)}?limit=100${
+        cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
+      }`,
+      { cache: 'no-store' },
+    ),
+  /** Off that one site at once, without approval; the News stays where else it is. */
+  removeFromSite: (id: string, surface: string, note?: string) =>
+    post<void>(`${onSurface(id, surface)}/remove`, note ? { note } : {}),
+  /** Keeps it at the top of the site until then, or moves the end. */
+  pinOnSite: (id: string, surface: string, until: string) =>
+    coreFetch<void>(`${onSurface(id, surface)}/pin`, {
+      method: 'PUT',
+      body: JSON.stringify({ until }),
+    }),
+  unpinOnSite: (id: string, surface: string) =>
+    coreFetch<void>(`${onSurface(id, surface)}/pin`, { method: 'DELETE' }),
   /** The latest consistency check's report (YK, DK). */
   consistencyReport: () =>
     coreFetch<NewsConsistencyReport>('/v1/news/consistency-check', { cache: 'no-store' }),

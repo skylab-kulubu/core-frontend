@@ -23,6 +23,7 @@ import {
   regionErrorLabel,
   regionProgress,
   regionsInProgress,
+  REGION_POLL_MS,
   regionStatus,
 } from '@/lib/map-regions-ui';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -30,9 +31,6 @@ import { useConfirm } from '@/lib/ui/use-confirm';
 import { useListParams } from '@/lib/ui/use-list-params';
 import { useAppCan } from '@/lib/use-app-can';
 import { useNotify } from '@/lib/ui/use-notify';
-
-/** How often the list is read again while a region is being prepared. */
-export const REGION_POLL_MS = 5000;
 
 type LoadState =
   | { kind: 'loading' }

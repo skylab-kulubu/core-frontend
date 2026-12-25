@@ -6,11 +6,13 @@ import {
   emptyCertificateDraft,
 } from '@/components/certificates/CertificateTemplateEditor';
 import { certificatesApi } from '@/lib/api/certificates';
+import { knowsAwardLayers } from '@/lib/api/certificate-award-layers';
 import { teamsApi } from '@/lib/api/teams';
 import { capabilitiesApi } from '@/lib/api/capabilities';
-import { ProblemError } from '@/lib/api/core';
+import { problemFromResponse, ProblemError } from '@/lib/api/core';
 import { mediaApi } from '@/lib/api/media';
 import { backgroundNaturalSize } from '@/lib/background-size';
+import { openPdf } from '@/lib/open-pdf';
 // The same golden table as certificate-placement.test.ts (core-backend's copy)
 import golden from '@/lib/__fixtures__/background-placement.json';
 
@@ -37,6 +39,11 @@ let mockCurrentUser = {
   groups: ['/ADMIN'],
 };
 
+jest.mock('@/lib/open-pdf', () => ({
+  ...jest.requireActual('@/lib/open-pdf'),
+  openPdf: jest.fn(),
+}));
+
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mockReplace }),
 }));
@@ -60,6 +67,10 @@ jest.mock('@/lib/api/certificates', () => ({
     templateFonts: jest.fn(),
     fontFile: jest.fn(),
   },
+}));
+
+jest.mock('@/lib/api/certificate-award-layers', () => ({
+  knowsAwardLayers: jest.fn(() => Promise.resolve(false)),
 }));
 
 jest.mock('@/lib/api/media', () => ({
@@ -511,6 +522,52 @@ describe('CertificateTemplateEditor', () => {
     expect(layer('Etkinlik adı')).toBeUndefined();
   });
 
+  describe('the layers of an award certificate', () => {
+    const adding = () => screen.getByRole('complementary', { name: 'Katman ekle' });
+    const AWARD = [
+      ['Ödül adı', 'awardTitle', 'Birincilik'],
+      ['Yarışma adı', 'competitionName', 'SKY LAB Yarışması'],
+      ['Derece', 'rank', '1.'],
+      ['Takım adı', 'teamName', 'Örnek Takım'],
+    ] as const;
+
+    it('are added with their samples, and saved as core knows them', async () => {
+      (knowsAwardLayers as jest.Mock).mockResolvedValue(true);
+      const user = userEvent.setup();
+      render(<CertificateTemplateEditor templateId="system-default" />);
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      const group = await within(adding()).findByRole('region', { name: 'Derece sertifikası' });
+      for (const [name, , sample] of AWARD) {
+        await user.click(within(group).getByRole('button', { name }));
+        // On the page itself, not in the list of layers
+        expect(screen.getByText(sample).closest('button')).toHaveClass('absolute');
+      }
+      (certificatesApi.updateTemplate as jest.Mock).mockResolvedValue({});
+      await user.click(screen.getByRole('button', { name: 'Taslağı kaydet' }));
+      await waitFor(() => expect(certificatesApi.updateTemplate).toHaveBeenCalled());
+      const { layout } = (certificatesApi.updateTemplate as jest.Mock).mock.lastCall[1];
+      const kinds = layout.elements.map(({ kind, fit }: { kind: string; fit?: string }) => ({
+        kind,
+        fit,
+      }));
+      expect(kinds.slice(-4)).toEqual([
+        { kind: 'awardTitle', fit: 'shrink' },
+        { kind: 'competitionName', fit: 'shrink' },
+        { kind: 'rank', fit: undefined },
+        { kind: 'teamName', fit: 'shrink' },
+      ]);
+    });
+
+    it('are not offered over a core that refuses them', async () => {
+      (knowsAwardLayers as jest.Mock).mockResolvedValue(false);
+      render(<CertificateTemplateEditor templateId="system-default" />);
+      await screen.findByDisplayValue('SKY LAB Varsayılan Sertifika');
+      expect(within(adding()).getByRole('button', { name: 'Etkinlik tarihi' })).toBeInTheDocument();
+      for (const [name] of AWARD)
+        expect(within(adding()).queryByRole('button', { name })).not.toBeInTheDocument();
+    });
+  });
+
   it("draws an uploaded PDF from core's PNG and fits the page to it", async () => {
     const user = userEvent.setup();
     (mediaApi.upload as jest.Mock).mockResolvedValue(PDF_BACKGROUND);
@@ -641,35 +698,44 @@ describe('CertificateTemplateEditor', () => {
     expect(backgroundImage()).toBeNull();
   });
 
-  it('says so when pdf-tools is down, keeps the saved placement and the PDF preview', async () => {
-    const user = userEvent.setup();
-    const down = new ProblemError(503, 'Service Unavailable', { code: 'pdf_tools_unavailable' });
-    (certificatesApi.assetInfo as jest.Mock).mockRejectedValue(down);
-    (certificatesApi.assetPreview as jest.Mock).mockRejectedValue(down);
-    (certificatesApi.updateTemplate as jest.Mock).mockImplementation(async (id, body) => ({
-      id,
-      draftLayout: body.layout,
-    }));
-    withPdfBackground({ backgroundPlacement: { fit: 'contain', x: 0.5, y: 0.5, scale: 1 } });
-    render(<CertificateTemplateEditor templateId="tpl-pdf" />);
+  it.each([
+    ['pdf_tools_unavailable', '{"title":"Service Unavailable","code":"pdf_tools_unavailable"}'],
+    ['no code', '{"title":"Service Unavailable"}'],
+    ['service_unavailable', '{"title":"Service Unavailable","code":"service_unavailable"}'],
+    ['groups_unavailable', '{"title":"Service Unavailable","code":"groups_unavailable"}'],
+    ['account check', '{"title":"Service Unavailable","code":"account_check_unavailable"}'],
+  ])(
+    'says so when pdf-tools is down (%s), keeps the saved placement and the PDF',
+    async (_, body) => {
+      const user = userEvent.setup();
+      const down = problemFromResponse(503, body);
+      (certificatesApi.assetInfo as jest.Mock).mockRejectedValue(down);
+      (certificatesApi.assetPreview as jest.Mock).mockRejectedValue(down);
+      (certificatesApi.updateTemplate as jest.Mock).mockImplementation(async (id, body) => ({
+        id,
+        draftLayout: body.layout,
+      }));
+      withPdfBackground({ backgroundPlacement: { fit: 'contain', x: 0.5, y: 0.5, scale: 1 } });
+      render(<CertificateTemplateEditor templateId="tpl-pdf" />);
 
-    await screen.findByDisplayValue('PDF şablon');
-    expect(await screen.findByText('PDF önizlemesi şu an üretilemiyor.')).toBeInTheDocument();
-    expect(document.querySelector('[data-background-skeleton]')).toBeNull();
-    // The PDF is still seen, in a frame as before
-    expect(screen.getByTitle('PDF arka plan önizlemesi')).toHaveAttribute(
-      'src',
-      expect.stringContaining('sertifika.pdf#page=1'),
-    );
-    expect(screen.queryByLabelText('Yerleşim')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /PDF önizle/ })).toBeEnabled();
+      await screen.findByDisplayValue('PDF şablon');
+      expect(await screen.findByText('PDF önizlemesi şu an üretilemiyor.')).toBeInTheDocument();
+      expect(document.querySelector('[data-background-skeleton]')).toBeNull();
+      // The PDF is still seen, in a frame as before
+      expect(screen.getByTitle('PDF arka plan önizlemesi')).toHaveAttribute(
+        'src',
+        expect.stringContaining('sertifika.pdf#page=1'),
+      );
+      expect(screen.queryByLabelText('Yerleşim')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /PDF önizle/ })).toBeEnabled();
 
-    await user.click(screen.getByRole('button', { name: /Taslağı kaydet/ }));
-    await waitFor(() => expect(certificatesApi.updateTemplate).toHaveBeenCalled());
-    expect(
-      (certificatesApi.updateTemplate as jest.Mock).mock.calls[0][1].layout.backgroundPlacement,
-    ).toEqual({ fit: 'contain', x: 0.5, y: 0.5, scale: 1 });
-  });
+      await user.click(screen.getByRole('button', { name: /Taslağı kaydet/ }));
+      await waitFor(() => expect(certificatesApi.updateTemplate).toHaveBeenCalled());
+      expect(
+        (certificatesApi.updateTemplate as jest.Mock).mock.calls[0][1].layout.backgroundPlacement,
+      ).toEqual({ fit: 'contain', x: 0.5, y: 0.5, scale: 1 });
+    },
+  );
 
   it('reads a PDF again on PDF önizle once pdf-tools is back', async () => {
     const user = userEvent.setup();
@@ -680,8 +746,8 @@ describe('CertificateTemplateEditor', () => {
       id,
       draftLayout: body.layout,
     }));
-    (certificatesApi.previewTemplate as jest.Mock).mockResolvedValue(new Blob(['%PDF']));
-    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+    const sample = new Blob(['%PDF']);
+    (certificatesApi.previewTemplate as jest.Mock).mockResolvedValue(sample);
     withPdfBackground();
     render(<CertificateTemplateEditor templateId="tpl-pdf" />);
 
@@ -693,7 +759,7 @@ describe('CertificateTemplateEditor', () => {
     expect(screen.queryByText('PDF önizlemesi şu an üretilemiyor.')).toBeNull();
     expect(screen.queryByTitle('PDF arka plan önizlemesi')).toBeNull();
     expect(screen.getByLabelText('Yerleşim')).toHaveValue('fitHeight');
-    open.mockRestore();
+    expect(openPdf).toHaveBeenCalledWith(sample, 'ornek-sertifika-pdf-sablon.pdf');
   });
 
   it('says why core cannot read an encrypted PDF', async () => {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import EventEmailsPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/emails/page';
 import type { EventFormState } from '@/components/scheduling/EventEditor';
+import { eventDaysApi } from '@/lib/api/eventDays';
 import { eventsApi } from '@/lib/api/events';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 import {
@@ -10,6 +11,7 @@ import {
   renderEventTab,
   signInAs,
   workspaceEvent,
+  workspaceSession,
 } from '@/test/event-workspace';
 
 jest.mock('next/navigation', () => jest.requireActual('@/test/event-workspace').navigationModule);
@@ -55,6 +57,7 @@ describe('Postalar', () => {
       status: 'draft',
       attendanceWelcomeMail: true,
       attendanceRecordedMail: true,
+      attendanceSummaryMail: true,
       attendeeNote: 'Wi-Fi: SKYLAB',
       feedbackAutoSend: true,
       attendanceRule: 'once',
@@ -79,6 +82,7 @@ describe('Postalar', () => {
       'Bilet postası',
       'Hoş geldin postası',
       'Katılım postası',
+      'Gün sonu özeti',
       'Geri bildirim postası',
       'Sertifika postası',
     ]);
@@ -120,6 +124,45 @@ describe('Postalar', () => {
       ),
     );
     expect(await screen.findByText('Katılım postası açıldı')).toBeInTheDocument();
+  });
+
+  it('turns the day’s summary off', async () => {
+    const user = userEvent.setup();
+    await renderEventTab(<EventEmailsPage />, '/events/e1/emails');
+    await user.click(await screen.findByRole('switch', { name: 'Gün sonu özeti' }));
+    await waitFor(() =>
+      expect(saveEventWithSeason).toHaveBeenCalledWith(
+        expect.objectContaining({ attendanceSummaryMail: false, attendanceRecordedMail: true }),
+        'e1',
+        expect.objectContaining({ attendanceSummaryMail: true }),
+        { notifyTicketHolders: false },
+      ),
+    );
+    expect(await screen.findByText('Gün sonu özeti kapatıldı')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['over', -1, true],
+    ['still ahead', 1, false],
+  ])(
+    'says what turning the summary on later sends once a session is %s',
+    async (_, hours, said) => {
+      (eventDaysApi.listSessions as jest.Mock).mockResolvedValue([
+        { ...workspaceSession, endTime: new Date(Date.now() + hours * 3_600_000).toISOString() },
+      ]);
+      await renderEventTab(<EventEmailsPage />, '/events/e1/emails');
+      const row = await screen.findByRole('listitem', { name: 'Gün sonu özeti' });
+      const text = 'Sonradan açılırsa son 7 günün özeti de hemen gider.';
+      if (said) expect(row).toHaveTextContent(text);
+      else expect(row).not.toHaveTextContent(text);
+    },
+  );
+
+  it('offers no switch for the day’s summary where core sends none', async () => {
+    delete saved.attendanceSummaryMail;
+    await renderEventTab(<EventEmailsPage />, '/events/e1/emails');
+    expect(await screen.findByRole('switch', { name: 'Katılım postası' })).toBeInTheDocument();
+    expect(screen.queryByText('Gün sonu özeti')).not.toBeInTheDocument();
   });
 
   it('edits the welcome mail’s note in a drawer saved by its own Kaydet', async () => {

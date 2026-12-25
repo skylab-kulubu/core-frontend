@@ -2,6 +2,7 @@
 
 import { useToast } from '@skylab-kulubu/skylcn-ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { holdsWork, trackWork } from '@/lib/ui/unsent-work';
 import { undoFailureReason } from '@/lib/ui/use-notify';
 
 /** How long a taken-back entry waits for Vazgeç before core is asked. */
@@ -23,7 +24,8 @@ type Pending = { timer: ReturnType<typeof setTimeout>; toast: string; run: () =>
  * page). So `run` handles its error for the page and then rethrows it.
  *
  * Closing or reloading the tab cannot send it (the timer dies with the page), so while
- * something waits the browser asks before the tab goes.
+ * something waits the browser asks before the tab goes. The panel's own reload
+ * (src/lib/version-skew.ts) sends it first and waits for core's answer.
  */
 export function useDeferredUndo() {
   const { add, close } = useToast();
@@ -54,17 +56,17 @@ export function useDeferredUndo() {
         waiting.current.delete(key);
         close(found.toast);
         if (!gone.current) sync();
-        Promise.resolve()
-          .then(() => run())
-          .catch((err: unknown) => {
-            if (!gone.current) return;
-            add({
-              title: 'Geri alınamadı',
-              description: undoFailureReason(err),
-              type: 'error',
-              priority: 'high',
-            });
+        const sent = Promise.resolve().then(() => run());
+        trackWork(sent);
+        sent.catch((err: unknown) => {
+          if (!gone.current) return;
+          add({
+            title: 'Geri alınamadı',
+            description: undoFailureReason(err),
+            type: 'error',
+            priority: 'high',
           });
+        });
       };
       const toast = add({
         title,
@@ -95,12 +97,17 @@ export function useDeferredUndo() {
   useEffect(() => {
     const map = waiting.current;
     gone.current = false;
-    return () => {
-      gone.current = true;
+    const sendAll = () => {
       for (const found of [...map.values()]) {
         clearTimeout(found.timer);
         found.run();
       }
+    };
+    const release = holdsWork(sendAll);
+    return () => {
+      gone.current = true;
+      release();
+      sendAll();
     };
   }, []);
 

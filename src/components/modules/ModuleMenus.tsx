@@ -37,7 +37,7 @@ function Section({
   if (parts === 'loading') return <ModuleMenuLoading name={name} />;
   if (parts === 'failed') return <ModuleMenuFailed name={name} onRetry={reloadPage} />;
   return (
-    <div ref={place}>
+    <div ref={place} tabIndex={-1} className="outline-hidden">
       <ModuleBoundary
         module={module}
         fallback={(reset) => (

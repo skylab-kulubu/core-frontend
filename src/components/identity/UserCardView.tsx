@@ -44,6 +44,8 @@ type UserCardViewProps = {
   history?: ReactNode;
   /** The Biletler tab (the person's Tickets); no tab without it. */
   tickets?: ReactNode;
+  /** Yetki geçmişi, under the groups and the roles. */
+  accessHistory?: ReactNode;
 };
 
 /** One subject of the person card: a titled card with its own actions. */
@@ -276,6 +278,7 @@ export function UserCardView(props: UserCardViewProps) {
     account,
     history,
     tickets,
+    accessHistory,
     profileError,
   } = props;
   const [editing, setEditing] = useState(false);
@@ -414,6 +417,9 @@ export function UserCardView(props: UserCardViewProps) {
           >
             <RoleList card={card} onRemoveRole={onRemoveRole} />
           </CardSection>
+          {accessHistory ? (
+            <div className="min-w-0 empty:hidden lg:col-span-2">{accessHistory}</div>
+          ) : null}
         </div>
       ) : null}
       {open === 'biletler' ? tickets : null}

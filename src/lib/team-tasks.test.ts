@@ -29,6 +29,7 @@ function form(over: Partial<TaskForm> = {}): TaskForm {
     scope: [],
     named: false,
     people: [],
+    moduleId: '',
     ...over,
   };
 }

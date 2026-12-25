@@ -1,9 +1,10 @@
 import { coreFetch } from './core';
+import type { WorkNotice } from './workspace-notices';
 
 /**
  * core's Team workspace (e-skylab ADR 0096; core docs/team-workspace.md): a top Team's meetings,
- * their series and attendance, its tasks with their submissions and reviews, "İşlerim". Every
- * type and route the panel uses is here, so a change in core's contract is made in one file.
+ * their series, attendance and minutes, its tasks with their submissions and reviews, "İşlerim".
+ * Every type and route the panel uses is here, so a change in core's contract is made in one file.
  */
 
 /** `TEAM_WORKSPACE`: off (every route 404), pilot (the Teams named), on. */
@@ -32,7 +33,12 @@ export type WorkspaceCapabilities = {
   clubOverview: boolean;
 };
 
-export type WorkspaceSettings = { lateAfterMinutes: number; absenceNoticeExcused: boolean };
+export type WorkspaceSettings = {
+  lateAfterMinutes: number;
+  absenceNoticeExcused: boolean;
+  /** Members add to the resource library too; left out by a core before it. */
+  memberResources?: boolean;
+};
 
 /** GET /v1/workspaces/{groupId}. */
 export type WorkspaceSummary = {
@@ -360,6 +366,10 @@ export type Task = {
   counts: TaskCounts;
   /** The caller's own assignment; null without one. */
   mine: Assignment | null;
+  /** The meeting whose minutes the task came from; left out by a core before minutes. */
+  sourceMeeting?: { id: string; title: string; startsAt: string } | null;
+  /** The course module it belongs to; left out by a core before courses. */
+  moduleId?: string | null;
 };
 
 /** A task written: a draft changes every field; a published one title, description, due, close. */
@@ -375,6 +385,8 @@ export type TaskInput = {
   leadersIncluded?: boolean;
   scope?: string[];
   people?: string[];
+  /** null unlinks the module; a published task's changes too. */
+  moduleId?: string | null;
 };
 
 export type TaskQuery = {
@@ -444,6 +456,87 @@ export type MyWork = {
   attendanceRates: AttendanceRate[];
   /** Left out by a core before tasks. */
   tasks?: WorkTask[];
+  /** Left out by a core before polls. */
+  polls?: WorkPoll[];
+  /** The pinned and the last two weeks' notices; left out by a core before them, empty while off. */
+  notices?: WorkNotice[];
+};
+
+/**
+ * A person named in a record: `erased` once their account is, `removed` once the record is too
+ * old to name anyone. Either way the id and the names are gone.
+ */
+export type PersonName = {
+  userId: string | null;
+  firstName: string;
+  lastName: string;
+  erased: boolean;
+  removed: boolean;
+};
+
+export type MinutesState = 'none' | 'draft' | 'published';
+
+/** A task made from the minutes. */
+export type ActionItem = {
+  taskId: string;
+  title: string;
+  dueAt: string;
+  assignee: PersonName;
+  /** Archived after the minutes were published. */
+  archived: boolean;
+};
+
+/** GET …/meetings/{id}/minutes; 404 `minutes_not_published` for who may not read a draft. */
+export type Minutes = {
+  meetingId: string;
+  state: MinutesState;
+  /** What a write names as the version it read; 0 while there are none. */
+  version: number;
+  /** Markdown the panel draws as text (no HTML). */
+  notes: string;
+  decisions: string[];
+  createdAt: string | null;
+  updatedAt: string | null;
+  publishedAt: string | null;
+  /** The last change after the publication, and who made it. */
+  correctedAt: string | null;
+  correctedBy: PersonName | null;
+  author: PersonName | null;
+  chair: PersonName | null;
+  /** `people` (who came): the managers and Privileged readers only. */
+  participants: {
+    counts: AttendanceCounts;
+    people: Array<PersonName & { status: AttendanceStatus }> | null;
+  };
+  actionItems: ActionItem[];
+  can: { manage?: boolean };
+};
+
+/** The whole text again: a `chairId` left out names nobody. */
+export type MinutesInput = {
+  version: number;
+  notes: string;
+  decisions: string[];
+  chairId?: string;
+};
+
+export type ActionItemInput = {
+  title: string;
+  userId: string;
+  dueAt: string;
+  description?: string;
+};
+
+/** One of GET …/minutes?q=: `excerpt` is the first line that holds the text. */
+export type FoundMinutes = {
+  meetingId: string;
+  title: string;
+  startsAt: string;
+  seasonId: string | null;
+  scope: string[];
+  state: MinutesState;
+  publishedAt: string | null;
+  excerpt: string;
 };
 
 /** core's problem codes on these routes. */
@@ -478,6 +571,41 @@ export const WORKSPACE_PROBLEMS = {
   mediaScanning: 'media_scanning',
   mediaRejected: 'media_rejected',
   directoryUnavailable: 'directory_unavailable',
+  // A meeting's minutes
+  minutesNotPublished: 'minutes_not_published',
+  minutesPublished: 'minutes_published',
+  minutesEmpty: 'minutes_empty',
+  minutesChanged: 'minutes_changed',
+  meetingNotBegun: 'meeting_not_begun',
+  meetingCancelled: 'meeting_cancelled',
+  tooManyDecisions: 'too_many_decisions',
+  idempotencyConflict: 'idempotency_conflict',
+  // Polls
+  pollClosed: 'poll_closed',
+  pollNotClosed: 'poll_not_closed',
+  pollArchived: 'poll_archived',
+  pollNotArchived: 'poll_not_archived',
+  pollHasVotes: 'poll_has_votes',
+  optionsClosed: 'options_closed',
+  optionUnknown: 'option_unknown',
+  optionHasTask: 'option_has_task',
+  tooFewOptions: 'too_few_options',
+  tooManyOptions: 'too_many_options',
+  tooManyOwnOptions: 'too_many_own_options',
+  // Courses and resources
+  courseArchived: 'course_archived',
+  moduleArchived: 'module_archived',
+  moduleByTask: 'module_by_task',
+  moduleInvalid: 'module_invalid',
+  tooManyCourses: 'too_many_courses',
+  tooManyModules: 'too_many_modules',
+  resourcesClosed: 'resources_closed',
+  resourceArchived: 'resource_archived',
+  tooManyResources: 'too_many_resources',
+  tooManyOwnResources: 'too_many_own_resources',
+  // Notices
+  noticeArchived: 'notice_archived',
+  tooManyNotices: 'too_many_notices',
 } as const;
 
 const ws = (groupId: string) => `/v1/workspaces/${encodeURIComponent(groupId)}`;
@@ -492,6 +620,7 @@ const json = (method: string, body?: unknown): RequestInit => ({
 const live: RequestInit = { cache: 'no-store' };
 
 const task = (groupId: string, id: string) => `${ws(groupId)}/tasks/${encodeURIComponent(id)}`;
+const poll = (groupId: string, id: string) => `${ws(groupId)}/polls/${encodeURIComponent(id)}`;
 const assignment = (groupId: string, id: string, userId: string) =>
   `${task(groupId, id)}/assignments/${encodeURIComponent(userId)}`;
 
@@ -518,9 +647,84 @@ function meetingQuery(q: MeetingQuery): string {
   return text ? `?${text}` : '';
 }
 
+/** An opinion on each idea of a board, or a choice of one or of several options. */
+export type PollKind = 'ideas' | 'single' | 'multi';
+
+/** One's own vote: 1 support (or chosen), 0 neutral, −1 against; null takes it back. */
+export type VoteValue = 1 | 0 | -1 | null;
+
+export type PollWeights = { support: number; neutral: number; against: number };
+
+export type PollOption = {
+  id: string;
+  title: string;
+  description: string;
+  link: string;
+  proposedBy: PersonName;
+  mine: VoteValue;
+  /** Null while the results are not shown. */
+  result: { support: number; neutral: number; against: number; score: number } | null;
+  /** The task made from it, to the poll's managers and Privileged readers only. */
+  taskId: string | null;
+};
+
+/** A Team's poll. Nobody is told who voted or how: only the counts and one's own vote. */
+export type Poll = {
+  id: string;
+  teamId: string;
+  seasonId: string | null;
+  title: string;
+  description: string;
+  kind: PollKind;
+  /** An idea board's; null for a choice. */
+  weights: PollWeights | null;
+  membersMayAdd: boolean;
+  resultVisibility: 'live' | 'after_close';
+  closesAt: string;
+  status: 'open' | 'closed';
+  closedAt: string | null;
+  outcome: string;
+  scope: string[];
+  archivedAt?: string;
+  voters: number;
+  resultsVisible: boolean;
+  /** The highest score first while the results are shown. */
+  options: PollOption[];
+  can: { manage: boolean; vote: boolean; addOption: boolean };
+};
+
+export type PollOptionInput = { title: string; description?: string; link?: string };
+
+/** A new poll, or the settings changed: what is left out stays as it is. */
+export type PollInput = {
+  title?: string;
+  description?: string;
+  kind?: PollKind;
+  closesAt?: string;
+  membersMayAdd?: boolean;
+  resultVisibility?: Poll['resultVisibility'];
+  weights?: Partial<PollWeights>;
+  scope?: string[];
+  options?: PollOptionInput[];
+  /** A closed poll's, on its own. */
+  outcome?: string;
+};
+
+/** An open poll in İşlerim. */
+export type WorkPoll = {
+  id: string;
+  title: string;
+  kind: PollKind;
+  closesAt: string;
+  voted: boolean;
+  team: TeamRef;
+};
+
 export const workspacesApi = {
   myWork: () => coreFetch<MyWork>('/v1/users/me/work', live),
-  summary: (groupId: string) => coreFetch<WorkspaceSummary>(ws(groupId)),
+  /** `fresh`: past the read kept a moment for the whole page (core-read-cache). */
+  summary: (groupId: string, fresh = false) =>
+    coreFetch<WorkspaceSummary>(ws(groupId), fresh ? live : {}),
 
   listMeetings: (groupId: string, query: MeetingQuery = {}) =>
     coreFetch<Meeting[]>(`${ws(groupId)}/meetings${meetingQuery(query)}`, live),
@@ -605,5 +809,58 @@ export const workspacesApi = {
     coreFetch<ReadLink>(
       `${assignment(groupId, id, userId)}/files/${encodeURIComponent(mediaId)}/link`,
       json('POST'),
+    ),
+  // A meeting's minutes: two people may write them, so every read is core's own
+  getMinutes: (groupId: string, id: string) =>
+    coreFetch<Minutes>(`${meeting(groupId, id)}/minutes`, live),
+  putMinutes: (groupId: string, id: string, body: MinutesInput) =>
+    coreFetch<Minutes>(`${meeting(groupId, id)}/minutes`, json('PUT', body)),
+  publishMinutes: (groupId: string, id: string, version: number) =>
+    coreFetch<Minutes>(`${meeting(groupId, id)}/minutes/publish`, json('POST', { version })),
+  /** One published task for one person; the same key and body never make a second. */
+  addActionItem: (groupId: string, id: string, body: ActionItemInput, idempotencyKey: string) =>
+    coreFetch<Task>(`${meeting(groupId, id)}/minutes/action-items`, {
+      ...json('POST', body),
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
+  findMinutes: (groupId: string, query: { q?: string; season?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (query.q) params.set('q', query.q);
+    if (query.season) params.set('season', query.season);
+    const text = params.toString();
+    return coreFetch<FoundMinutes[]>(`${ws(groupId)}/minutes${text ? `?${text}` : ''}`, live);
+  },
+
+  // Polls: the counts move as people vote, so every read is core's own
+  listPolls: (groupId: string, query: { status?: Poll['status']; archived?: boolean } = {}) => {
+    const params = new URLSearchParams();
+    if (query.status) params.set('status', query.status);
+    if (query.archived) params.set('archived', 'true');
+    const text = params.toString();
+    return coreFetch<Poll[]>(`${ws(groupId)}/polls${text ? `?${text}` : ''}`, live);
+  },
+  getPoll: (groupId: string, id: string) => coreFetch<Poll>(poll(groupId, id), live),
+  createPoll: (groupId: string, body: PollInput) =>
+    coreFetch<Poll>(`${ws(groupId)}/polls`, json('POST', body)),
+  updatePoll: (groupId: string, id: string, body: PollInput) =>
+    coreFetch<Poll>(poll(groupId, id), json('PATCH', body)),
+  closePoll: (groupId: string, id: string, outcome: string) =>
+    coreFetch<Poll>(`${poll(groupId, id)}/close`, json('POST', { outcome })),
+  archivePoll: (groupId: string, id: string) =>
+    coreFetch<Poll>(`${poll(groupId, id)}/archive`, json('POST')),
+  restorePoll: (groupId: string, id: string) =>
+    coreFetch<Poll>(`${poll(groupId, id)}/restore`, json('POST')),
+  /** The option goes in the body: request logs keep addresses, and a vote is secret. */
+  vote: (groupId: string, id: string, optionId: string, value: VoteValue) =>
+    coreFetch<Poll>(`${poll(groupId, id)}/vote`, json('PUT', { optionId, value })),
+  addPollOption: (groupId: string, id: string, body: PollOptionInput) =>
+    coreFetch<Poll>(`${poll(groupId, id)}/options`, json('POST', body)),
+  removePollOption: (groupId: string, id: string, optionId: string) =>
+    coreFetch<void>(`${poll(groupId, id)}/options/${encodeURIComponent(optionId)}`, json('DELETE')),
+  /** A draft task from a closed poll's option. */
+  optionToTask: (groupId: string, id: string, optionId: string, dueAt: string) =>
+    coreFetch<Task>(
+      `${poll(groupId, id)}/options/${encodeURIComponent(optionId)}/to-task`,
+      json('POST', { dueAt }),
     ),
 };

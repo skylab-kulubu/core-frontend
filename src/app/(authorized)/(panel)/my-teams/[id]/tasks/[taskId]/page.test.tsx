@@ -31,6 +31,7 @@ jest.mock('@/components/workspace/TeamWorkspace', () => ({
 }));
 jest.mock('@/components/workspace/team-roster', () => ({
   ...jest.requireActual('@/components/workspace/team-roster'),
+  useSubTeamsOf: () => null,
   useTeamRoster: () => [
     { id: 'u1', name: 'Ege Kurt', subTeams: ['cv'] },
     { id: 'u2', name: 'Elif Tan', subTeams: ['rl'] },
@@ -178,7 +179,7 @@ it('opens a submission beside the table and accepts its last version with a scor
   api.review.mockResolvedValue(detail({ ...LINES[0], status: 'accepted', state: 'accepted' }));
   api.fileLink.mockResolvedValue({
     url: 'https://api.example/v1/media/m1/content?token=t',
-    expiresAt: '',
+    expiresAt: new Date(Date.now() + 300_000).toISOString(),
   });
   const view = { opener: {}, location: { href: '' }, close: jest.fn() };
   const open = jest.spyOn(window, 'open').mockReturnValue(view as unknown as Window);
@@ -192,6 +193,24 @@ it('opens a submission beside the table and accepts its last version with a scor
   await userEvent.click(within(panel).getAllByRole('button', { name: 'cnn-rapor.pdf: aç' })[0]);
   await waitFor(() => expect(api.fileLink).toHaveBeenCalledWith('airlab', 't1', 'u1', 'm1'));
   expect(view.location.href).toBe('https://api.example/v1/media/m1/content?token=t');
+
+  // Blocked: said, with the file's address to open by hand
+  open.mockReturnValue(null);
+  await userEvent.click(within(panel).getAllByRole('button', { name: 'cnn-rapor.pdf: aç' })[0]);
+  expect(await screen.findByText('Sekme açılamadı.')).toBeInTheDocument();
+  expect(open).toHaveBeenCalledTimes(2);
+  await userEvent.click(screen.getByRole('button', { name: 'Dosyayı aç' }));
+  expect(open).toHaveBeenLastCalledWith(
+    'https://api.example/v1/media/m1/content?token=t',
+    '_blank',
+    'noopener,noreferrer',
+  );
+  // Not taken, the offer leaves with the link's own time
+  await waitFor(() => expect(screen.queryByText('Sekme açılamadı.')).not.toBeInTheDocument());
+  await userEvent.click(within(panel).getAllByRole('button', { name: 'cnn-rapor.pdf: aç' })[0]);
+  expect(await screen.findByText('Sekme açılamadı.')).toBeInTheDocument();
+  act(() => jest.advanceTimersByTime(300_000));
+  await waitFor(() => expect(screen.queryByText('Sekme açılamadı.')).not.toBeInTheDocument());
 
   await userEvent.type(within(panel).getByRole('spinbutton'), '9');
   await userEvent.type(within(panel).getByLabelText('Yorum'), 'Güzel');
@@ -697,4 +716,19 @@ it('goes back to the Team’s page when the Team has no workspace (the switch of
   render(<TaskPage />);
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/my-teams/airlab'));
   expect(api.getTask).not.toHaveBeenCalled();
+});
+
+it('leads back to the minutes a task came from', async () => {
+  workspace('leader');
+  api.getTask.mockResolvedValue(
+    task({
+      status: 'published',
+      can: { manage: true },
+      sourceMeeting: { id: 'm1', title: 'Haftalık toplantı', startsAt: '2026-12-01T15:00:00Z' },
+    }),
+  );
+  render(<TaskPage />);
+  expect(
+    await screen.findByRole('link', { name: 'Haftalık toplantı · Salı 1 Aralık 2026' }),
+  ).toHaveAttribute('href', '/my-teams/airlab/meetings/m1/minutes');
 });

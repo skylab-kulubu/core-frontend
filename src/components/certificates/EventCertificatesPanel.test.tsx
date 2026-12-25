@@ -7,8 +7,14 @@ import {
 } from '@/components/certificates/EventCertificatesPanel';
 import { certificatesApi, type CertificateBatch } from '@/lib/api/certificates';
 import { ProblemError } from '@/lib/api/core';
+import { openPdf } from '@/lib/open-pdf';
 
 const mockPush = jest.fn();
+jest.mock('@/lib/open-pdf', () => ({
+  ...jest.requireActual('@/lib/open-pdf'),
+  openPdf: jest.fn(),
+}));
+
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
 
 jest.mock('@/lib/api/certificates', () => ({
@@ -85,6 +91,7 @@ function renderPanel(canIssue = true) {
   render(
     <EventCertificatesPanel
       eventId="e1"
+      eventName="GeceKodu"
       ownerTeam="GECEKODU"
       attendanceRule="once"
       finalizeOpen
@@ -110,6 +117,7 @@ describe('EventCertificatesPanel finalization', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="once"
         finalizeOpen={finalizeOpen}
@@ -175,10 +183,48 @@ describe('EventCertificatesPanel failed batches', () => {
     expect(api.retryBatch).toHaveBeenCalledWith('b-failed');
     expect(retry).toBeDisabled();
 
-    finish(batch('b-failed', 0, '2026-10-01T10:00:00Z'));
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      '2 başarısız sertifika yeniden kuyruğa alındı.',
+    finish({ ...batch('b-failed', 0, '2026-10-01T10:00:00Z'), queuedCount: 2 });
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Partide 2 sertifika kuyrukta\.$/);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('says how many core took when some have nothing left to make', async () => {
+    const user = userEvent.setup();
+    api.summary.mockResolvedValueOnce(summary(3)).mockResolvedValue(summary(0));
+    // Two waited before: of the three failed core took one
+    api.listBatches.mockResolvedValue([
+      { ...batch('b1', 3, '2026-10-01T10:00:00Z'), queuedCount: 2 },
+    ]);
+    api.retryBatch.mockResolvedValue({
+      ...batch('b1', 0, '2026-10-01T10:00:00Z'),
+      queuedCount: 3,
+    });
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yeniden dene' }),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Partide 3 sertifika kuyrukta. Ötekilerin sertifikası bu arada verilmiş, iptal edilmiş ya da hazırlanıyor.',
+    );
+  });
+
+  it('says that nothing is left to make, and reads the tab again', async () => {
+    const user = userEvent.setup();
+    api.summary.mockResolvedValueOnce(summary(1)).mockResolvedValue(summary(0));
+    api.listBatches.mockResolvedValue([batch('b1', 1, '2026-10-01T10:00:00Z')]);
+    api.retryBatch.mockRejectedValue(new ProblemError(409, 'Conflict'));
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yeniden dene' }),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Yeniden üretilecek sertifika kalmadı',
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument(),
     );
@@ -211,15 +257,13 @@ describe('EventCertificatesPanel failed batches', () => {
     const user = userEvent.setup();
     api.summary.mockResolvedValue(summary(1));
     api.listBatches.mockResolvedValue([batch('b1', 1, '2026-10-01T10:00:00Z')]);
-    api.retryBatch.mockRejectedValue(new ProblemError(409, 'Conflict'));
+    api.retryBatch.mockRejectedValue(new ProblemError(403, 'Forbidden'));
     renderPanel();
     await user.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
     await user.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yeniden dene' }),
     );
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Kayıt şu anki durumunda buna uygun değil',
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu işlem için yetkin yok.');
     expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeEnabled();
   });
 
@@ -279,6 +323,7 @@ describe('EventCertificatesPanel issued certificates', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="once"
         finalizeOpen
@@ -307,6 +352,7 @@ describe('EventCertificatesPanel issued certificates', () => {
     const confirm = await screen.findByRole('alertdialog', {
       name: 'Ada Lovelace sertifikası iptal edilsin mi?',
     });
+    expect(confirm).toHaveTextContent('Yeniden verilmesi sıradaysa o da iptal olur.');
     expect(api.revoke).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole('button', { name: 'Sertifikayı iptal et' }));
     await waitFor(() => expect(api.revoke).toHaveBeenCalledWith('SKY-0001'));
@@ -360,6 +406,62 @@ describe('EventCertificatesPanel issued certificates', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [undefined, 'Ada Lovelace: yeni sertifikası zaten hazırlanıyor'],
+    ['certificate_replaced', 'Ada Lovelace: daha yeni bir sertifikası var, listeye bak'],
+  ])('takes a reissue already asked for as done (409 %s)', async (code, said) => {
+    const user = userEvent.setup();
+    api.listIssued.mockResolvedValue([{ ...issued, revokedAt: '2026-10-11T10:00:00Z' }]);
+    api.reissue.mockRejectedValue(new ProblemError(409, 'Conflict', { code }));
+    renderIssued();
+    await choose(user, 'Yeniden ver');
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // The list as it is now
+    await waitFor(() => expect(api.listIssued).toHaveBeenCalledTimes(2));
+  });
+
+  describe('with two revoked certificates of one person', () => {
+    const older = { ...issued, revokedAt: '2026-10-11T10:00:00Z' };
+    const newer = {
+      ...older,
+      id: 'c2',
+      serial: 'SKY-0002',
+      issuedAt: '2026-10-11T10:00:00Z',
+      revokedAt: '2026-10-12T10:00:00Z',
+    };
+    const menuOf = async (user: ReturnType<typeof userEvent.setup>, serial: string) => {
+      const cell = await screen.findByText(serial);
+      const line = cell.closest<HTMLElement>('tr, li, [role="row"]')!;
+      await user.click(within(line).getByRole('button', { name: 'Ada Lovelace: eylemler' }));
+      await screen.findByRole('menuitem', { name: 'Doğrulama sayfası' });
+    };
+
+    it('gives only the last anew, whichever the list shows first', async () => {
+      const user = userEvent.setup();
+      api.listIssued.mockResolvedValue([older, newer]);
+      api.reissue.mockResolvedValue(undefined);
+      renderIssued();
+      await menuOf(user, 'SKY-0001');
+      expect(screen.queryByRole('menuitem', { name: 'Yeniden ver' })).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await menuOf(user, 'SKY-0002');
+      await user.click(screen.getByRole('menuitem', { name: 'Yeniden ver' }));
+      await waitFor(() => expect(api.reissue).toHaveBeenCalledWith('SKY-0002'));
+    });
+
+    it('does not take the older for the last while a search hides the newer', async () => {
+      const user = userEvent.setup();
+      api.listIssued.mockResolvedValue([newer, older]);
+      renderIssued();
+      await screen.findByText('SKY-0002');
+      await user.type(screen.getByRole('searchbox'), 'SKY-0001');
+      await waitFor(() => expect(screen.queryByText('SKY-0002')).not.toBeInTheDocument());
+      await menuOf(user, 'SKY-0001');
+      expect(screen.queryByRole('menuitem', { name: 'Yeniden ver' })).not.toBeInTheDocument();
+    });
+  });
+
   it('finds a certificate by name or code and narrows to the revoked', async () => {
     const user = userEvent.setup();
     api.listIssued.mockResolvedValue([
@@ -386,6 +488,7 @@ describe('EventCertificatesPanel issued certificates', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="once"
         finalizeOpen
@@ -441,6 +544,7 @@ describe('EventCertificatesPanel rule card', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="count"
         finalizeOpen
@@ -550,6 +654,7 @@ describe('EventCertificatesPanel attendance list', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="count"
         finalizeOpen={props.finalizeOpen ?? true}
@@ -780,6 +885,7 @@ describe('EventCertificatesPanel certificate mail', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="once"
         finalizeOpen
@@ -911,6 +1017,20 @@ describe('EventCertificatesPanel certificate mail', () => {
 });
 
 describe('EventCertificatesPanel without the figures', () => {
+  it('opens the sample from the bar while the template is still being read', async () => {
+    jest.clearAllMocks();
+    const pdf = new Blob(['%PDF']);
+    api.summary.mockResolvedValue(summary(0));
+    api.templates.mockResolvedValue([]);
+    api.listIssued.mockResolvedValue([]);
+    api.listBatches.mockResolvedValue([]);
+    api.eventTemplate.mockReturnValueOnce(new Promise(() => {}));
+    api.previewEvent.mockResolvedValue(pdf);
+    renderPanel();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Örnek PDF' }));
+    await waitFor(() => expect(openPdf).toHaveBeenCalledWith(pdf, 'ornek-sertifika-gecekodu.pdf'));
+  });
+
   it('shows the rule and the template when core refuses the figures (403)', async () => {
     jest.clearAllMocks();
     api.summary.mockRejectedValue(new ProblemError(403, 'Forbidden'));
@@ -919,6 +1039,7 @@ describe('EventCertificatesPanel without the figures', () => {
     render(
       <EventCertificatesPanel
         eventId="e1"
+        eventName="GeceKodu"
         ownerTeam="GECEKODU"
         attendanceRule="once"
         finalizeOpen

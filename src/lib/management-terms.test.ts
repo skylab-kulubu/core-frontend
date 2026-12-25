@@ -84,6 +84,12 @@ describe('management terms', () => {
     expect(termProblemMessage(new ProblemError(400, 'Bad Request'), 'x')).toBe(
       'Bitiş bugünden sonraki bir gün olmalı.',
     );
+    const refused = (code: string, fields = {}) =>
+      termProblemMessage(new ProblemError(400, 'Bad Request', { code, fields }), 'x');
+    expect(refused('ends_at_invalid')).toBe('Bitiş bugünden sonraki bir gün olmalı.');
+    expect(refused('term_invalid')).toMatch(/^Bu kişiye devredilemez/);
+    expect(refused('invalid_query', { param: 'season' })).toMatch(/^Seçim geçersiz \(sezon\)/);
+    expect(refused('new_code')).not.toMatch(/Bitiş/);
     expect(termProblemMessage(new ProblemError(403, 'Forbidden'), 'x')).toBe(
       'Bu işlem için yetkin yok.',
     );
