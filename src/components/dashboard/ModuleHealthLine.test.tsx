@@ -21,7 +21,7 @@ const line = () => screen.findByRole('region', { name: 'Modüller' });
 beforeEach(() => {
   jest.useFakeTimers({
     now: new Date('2026-12-25T12:00:00Z'),
-    doNotFake: ['setTimeout', 'queueMicrotask', 'nextTick'],
+    doNotFake: ['setTimeout', 'setInterval', 'clearInterval', 'queueMicrotask', 'nextTick'],
   });
 });
 afterEach(() => jest.useRealTimers());
