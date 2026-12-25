@@ -98,6 +98,7 @@ export function ModuleMenu({ module, host, focus }: Props) {
   if (menu.status === 'failed' || module.prefix === null) {
     return (
       <ModuleMenuFailed
+        id={module.id}
         name={module.name}
         onRetry={() => focus.ask(menu.retry)}
         onShown={focus.arrived}
@@ -135,7 +136,9 @@ function ModuleLinks({
 
   if (state.status === 'loading') return <ModuleMenuLoading name={label} />;
   if (state.status === 'failed') {
-    return <ModuleMenuFailed name={label} onRetry={() => ask(retry)} onShown={arrived} />;
+    return (
+      <ModuleMenuFailed id={module.id} name={label} onRetry={() => ask(retry)} onShown={arrived} />
+    );
   }
   if (!state.links.length) return null;
 
@@ -199,7 +202,14 @@ export function ModulePage({ module, prefix, host, focus }: Props & { prefix: st
 
   if (app.status === 'loading') return <PageSkeleton />;
   if (app.status === 'failed') {
-    return <ModulePageFailed name={module.name} onRetry={() => ask(app.retry)} onShown={arrived} />;
+    return (
+      <ModulePageFailed
+        id={module.id}
+        name={module.name}
+        onRetry={() => ask(app.retry)}
+        onShown={arrived}
+      />
+    );
   }
   return (
     <ModuleBoundary
@@ -207,6 +217,7 @@ export function ModulePage({ module, prefix, host, focus }: Props & { prefix: st
       resetKey={pathname}
       fallback={(reset) => (
         <ModulePageFailed
+          id={module.id}
           name={module.name}
           onRetry={() =>
             ask(async () => {
