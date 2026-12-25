@@ -679,7 +679,10 @@ describe('Üyelik: the year’s settings', () => {
     ];
     const user = userEvent.setup();
     render(<MembershipsPage />);
-    expect(await screen.findByText(/^\d{4}(–\d{4})? yılı açılmadı\.$/)).toBeInTheDocument();
+    // The days are counted from today: the year left may be within one calendar year
+    expect(
+      await screen.findByText(/^(\d{4}–\d{4}|Sonraki üyelik) yılı açılmadı\.$/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Yıl aç' }));
     const form = await screen.findByRole('dialog', { name: 'Yıl aç' });
     const choice = within(form).getByRole('combobox', { name: 'Yıl kaydı' });
