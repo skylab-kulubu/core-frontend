@@ -90,6 +90,8 @@ const YK = {
 
 for (const theme of ['dark', 'light'] as const) {
   test(`aşama ekle, geçir, geri al; 320, klavyeyle, ${theme}`, async ({ page, baseURL }) => {
+    // axe on every step
+    test.slow();
     const stages = stageCore(COMPETITION, PEOPLE);
     for (const [entrantId, points] of [
       ['n1', 90],
@@ -146,13 +148,18 @@ for (const theme of ['dark', 'light'] as const) {
       const bar = page.getByRole('region', { name: 'Aşamalar' });
       await expect(bar).toHaveCount(0);
 
-      await page.getByRole('button', { name: 'Diğer eylemler' }).press('Enter');
+      // The Event's page has one of its own
+      const commands = page
+        .getByRole('group', { name: 'Yarışma komutları' })
+        .getByRole('button', { name: 'Diğer eylemler' });
+      await commands.press('Enter');
       await page.getByRole('menuitem', { name: 'Aşama ekle…' }).press('Enter');
-      const form = page.getByRole('dialog', { name: 'Aşama ekle' });
-      await expect(form.getByLabel('Ad')).toBeFocused();
+      const form = page.getByRole('dialog', { name: 'Aşama ekle', exact: true });
+      const name = form.getByLabel('Ad', { exact: true });
+      await expect(name).toBeFocused();
       await sound('[role=dialog]');
-      await form.getByLabel('Ad').fill('Uluslararası Büyük Final');
-      await form.getByLabel('Ad').press('Enter');
+      await name.fill('Uluslararası Büyük Final');
+      await name.press('Enter');
       await expect(form).toBeHidden();
       const final = bar.getByRole('button', { name: 'Uluslararası Büyük Final' });
       await expect(final).toHaveAttribute('aria-pressed', 'true');
