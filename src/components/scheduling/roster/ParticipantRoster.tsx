@@ -19,6 +19,7 @@ import {
   ChevronsUp,
   Gift,
   Mail,
+  MessageSquare,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -155,6 +156,8 @@ export type ParticipantRosterProps = {
   onAddParticipant?: () => void;
   /** "İçe aktar": a list from another form turned into tickets (core docs/attendee-import.md). */
   onImport?: () => void;
+  /** The messages to the ticket holders: written ("Mesaj gönder") or only read ("Mesajlar"). */
+  messages?: { label: string; onOpen: () => void };
   /** "Çekiliş": the Event's raffles, for who edits the Event or assigns its Tickets. */
   raffleHref?: string;
   /** Mails the chosen (or shown) registrations; none for who may not mail them (DK): no boxes either. */
@@ -209,6 +212,7 @@ export function ParticipantRoster({
   onOpenTicket,
   onAddParticipant,
   onImport,
+  messages,
   raffleHref,
   onMail,
   onMarkAttended,
@@ -462,6 +466,9 @@ export function ParticipantRoster({
       <CommandBar label="Katılımcı komutları">
         {onAddParticipant ? (
           <Command icon={Plus} label="Katılımcı ekle" primary onClick={onAddParticipant} />
+        ) : null}
+        {messages ? (
+          <Command icon={MessageSquare} label={messages.label} onClick={messages.onOpen} />
         ) : null}
         {renderExport?.({ ticketIds: rows.map((row) => row.id), filtered })}
         <CommandMenu items={moreItems} name="Diğer katılımcı eylemleri" />

@@ -171,6 +171,14 @@ const CODE_MESSAGES: Record<string, string> = {
   invitation_rate: 'Davet sınırı dolu; daha sonra tekrar dene.',
   invitation_unavailable: 'Davetler şu an okunamıyor. Biraz sonra tekrar dene.',
   audit_unavailable: 'İşlem kaydı açılamadı; değişiklik yapılmadı. Biraz sonra tekrar dene.',
+  // A message to an Event's Ticket holders (core docs/event-messages.md); see event-messages.ts
+  event_message_invalid: 'Mesaj geçersiz; başlığı ve metni denetle.',
+  event_message_statement_required: 'Mesajın yalnız bu etkinlikle ilgili olduğunu işaretle.',
+  event_message_no_recipients: 'Seçtiğin listede mesaj gidecek kimse yok.',
+  event_message_already_sending: 'Geri alma süresi doldu; mesaj gönderiliyor.',
+  event_message_rate_limited:
+    'Bu etkinlikte 24 saatte en çok 5 mesaj gönderilir. Daha sonra tekrar dene.',
+  event_message_directory_unavailable: 'Alıcılar şu an okunamıyor. Biraz sonra tekrar dene.',
   // Kapıda kayıt (the door's walk-in): the three fields, a full event, too many at once
   guest_fields_required: 'Ad, soyad ve e-posta gerekli.',
   event_full: 'Kontenjan dolu.',
