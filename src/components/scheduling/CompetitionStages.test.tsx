@@ -573,7 +573,10 @@ describe('several Stages', () => {
     });
 
     it('says nothing of the table outside where the Event keeps it closed', async () => {
-      core = stageCore(competitionOf({ stages: [FIRST, { ...FINAL, visibility: 'live' }] }), PEOPLE);
+      core = stageCore(
+        competitionOf({ stages: [FIRST, { ...FINAL, visibility: 'live' }] }),
+        PEOPLE,
+      );
       scored('st1', QUALIFIER);
       core.advance('st1', { rule: 'top_n', n: 1, entrantIds: ['n1'], reason: 'Birinci' });
       lists['/leaderboard?stageId=st1'] = {
