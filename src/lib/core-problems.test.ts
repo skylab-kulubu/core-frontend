@@ -777,6 +777,12 @@ describe('coreProblemMessage with what core says to fix', () => {
     [
       'competition_invalid',
       400,
+      { reason: 'too_many_scores' },
+      'Tek seferde en çok 500 puan yazılır; bölerek yaz.',
+    ],
+    [
+      'competition_invalid',
+      400,
       { reason: 'candidate_query_too_long' },
       'Arama en çok 100 karakter olabilir.',
     ],

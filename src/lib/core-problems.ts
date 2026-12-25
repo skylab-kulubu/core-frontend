@@ -686,6 +686,7 @@ const COMPETITION_REASONS: Record<string, string> = {
   ticket_invalid:
     'Seçilenlerden birinin bu etkinlikte geçerli bileti yok; sayfayı yenileyip yeniden seç.',
   stage_not_manual: 'Bu aşamaya elle puan yazılmaz.',
+  too_many_scores: 'Tek seferde en çok 500 puan yazılır; bölerek yaz.',
   strategy_unknown: 'Puanlama yöntemi geçersiz; listeden yeniden seç.',
   stage_config_invalid: 'Puanlama ayarları geçersiz; alanları denetle.',
   stage_dates_invalid: 'Bitiş, başlangıçtan sonra olmalı.',
