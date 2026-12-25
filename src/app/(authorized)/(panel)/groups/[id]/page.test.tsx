@@ -2020,6 +2020,27 @@ describe('Group Üyeler: role, term end and when added (Paket 2)', () => {
     });
   });
 
+  it('marks who has not paid this year and counts them, with no amount', async () => {
+    (identityApi.members as jest.Mock).mockResolvedValue(
+      people.map((m) => ({ ...m, yearMember: m.id === 'u-ada' })),
+    );
+    render(<GroupPage />);
+    const row = async (name: string) =>
+      (await screen.findByRole('link', { name })).closest<HTMLElement>('[role="row"]')!;
+    expect(await row('Cem D')).toHaveTextContent('Üye değil');
+    expect(await row('Lale K')).toHaveTextContent('Üye değil');
+    expect(await row('Ada L')).not.toHaveTextContent('Üye değil');
+    expect(screen.queryByText(/TL/)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Üye olmayanlar\s*2$/ })).toBeInTheDocument();
+  });
+
+  it('says nothing of the year when core does not tell', async () => {
+    render(<GroupPage />);
+    await screen.findByRole('link', { name: 'Ada L' });
+    expect(screen.queryByText('Üye değil')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Üye olmayanlar/ })).toBeNull();
+  });
+
   it('takes the chosen members out together, asking once', async () => {
     (identityApi.removeMember as jest.Mock).mockResolvedValue(undefined);
     const user = userEvent.setup();
