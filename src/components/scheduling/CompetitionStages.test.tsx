@@ -437,8 +437,8 @@ describe('several Stages', () => {
       expect(drawer.queryByText(/^Puanı olmayan/)).not.toBeInTheDocument();
       await user.click(drawer.getByRole('checkbox', { name: 'Barbara Liskov' }));
       await user.click(drawer.getByRole('checkbox', { name: 'Ada Lovelace' }));
-      // The one without a score goes on
-      expect(drawer.queryByText(/^Puanı olmayan/)).not.toBeInTheDocument();
+      // Nobody has a score; who was picked goes on
+      expect(drawer.getByText('Puanı olmayan 3 kişi elenir.')).toBeInTheDocument();
       await user.click(drawer.getByRole('button', { name: 'Geçiş yap: 2 kişi' }));
       expect(await drawer.findByRole('alert')).toHaveTextContent(
         'Kendini ya da takımını elle seçemezsin',
