@@ -42,7 +42,7 @@ const APP = {
   admin: {
     id: 'admin',
     name: 'Yönetim',
-    description: 'Üyeler ve etkinlikler',
+    description: 'Kişiler ve etkinlikler',
     icon: 'shield-check',
     url: 'https://admin.yildizskylab.com',
   },
@@ -250,7 +250,7 @@ describe('AdminSidebar', () => {
       'Kısa link',
       'Kullanıcılar',
     ]);
-    for (const name of ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Sezonlar']) {
+    for (const name of ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Yıllar']) {
       const link = screen.getByRole('link', { name });
       expect(title.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }

@@ -9,7 +9,7 @@ export function ticketMix(tickets: ReadonlyArray<{ ticketType: string }>): Named
   }
   return [
     { label: 'Misafir', count: guest },
-    { label: 'Üye', count: member },
+    { label: 'Hesabıyla', count: member },
   ];
 }
 

@@ -148,7 +148,7 @@ export function ticketApplicantLabel(row: Ticket, people: Map<string, Person>): 
 
 export function ticketTypeLabel(ticketType: string): string {
   if (ticketType === 'GUEST') return 'Misafir';
-  if (ticketType === 'REGISTERED') return 'Üye';
+  if (ticketType === 'REGISTERED') return 'Hesabıyla';
   return ticketType;
 }
 
@@ -187,7 +187,7 @@ export function ticketSourceForm(
     return { label: 'Başvuru formu', href: row.formUrl };
   }
   if (row.ticketType === 'REGISTERED') {
-    return { label: 'Üye kaydı', href: null };
+    return { label: 'Hesabıyla kayıt', href: null };
   }
   if (event?.formAlias) {
     return { label: 'Başvuru formu', href: publicShortUrl(event.formAlias) };
@@ -384,7 +384,7 @@ export function ticketDetailFields(
     person('Telefon', dash(row.guestPhoneNumber)),
   ];
   if (row.ticketType === 'REGISTERED' && row.ownerId) {
-    fields.push(person('Üye', owner ? personLabel(owner) : row.ownerId, `/users/${row.ownerId}`));
+    fields.push(person('Hesap', owner ? personLabel(owner) : row.ownerId, `/users/${row.ownerId}`));
   }
   fields.push(
     person('Üniversite', dash(row.guestUniversity)),

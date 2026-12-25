@@ -6,6 +6,7 @@ import type {
   NewsEmailCount,
   NewsEmailFormat,
   NewsEmailSend,
+  NewsEmailYear,
   NewsKind,
   NewsVersion,
   NewsView,
@@ -22,16 +23,41 @@ export function emailOn(news: Pick<NewsCapabilities, 'email'> | null | undefined
 }
 
 /**
- * Who chooses the audience: YK and ADMIN any Team or every member, a Leader the Teams they lead
- * and those below, a member none (their Leader does as they pass the version on).
+ * Who chooses the audience: YK and ADMIN any Team, everyone registered or the year's members, a
+ * Leader the Teams they lead and those below, a member none (their Leader does as they pass the
+ * version on).
  */
 export type EmailRole = 'yk' | 'leader' | 'member';
 
-/** The e-mail request as the editor holds it. */
-export type NewsEmailForm = {
-  requested: boolean;
+/** The audience as it is chosen: one of the three, or none yet. */
+export type AudienceChoice = {
+  /** Everyone registered. */
   all: boolean;
   teamIds: string[];
+  /** The Season whose members it goes to; null for the other two. */
+  yearSeasonId: string | null;
+};
+
+export const NO_AUDIENCE: AudienceChoice = { all: false, teamIds: [], yearSeasonId: null };
+
+export function audienceChoice(audience: NewsEmailAudience | null | undefined): AudienceChoice {
+  return {
+    all: audience?.all === true,
+    teamIds: [...(audience?.teamIds ?? [])],
+    yearSeasonId: (audience?.yearMembers && audience.seasonId) || null,
+  };
+}
+
+/** The choice as core names it. */
+export function audienceOf(choice: AudienceChoice): NewsEmailAudience {
+  if (choice.all) return { all: true };
+  if (choice.yearSeasonId) return { yearMembers: true, seasonId: choice.yearSeasonId };
+  return { teamIds: choice.teamIds };
+}
+
+/** The e-mail request as the editor holds it. */
+export type NewsEmailForm = AudienceChoice & {
+  requested: boolean;
   format: NewsEmailFormat;
   subject: string;
   preheader: string;
@@ -47,8 +73,7 @@ export function defaultFormat(kind: NewsKind): NewsEmailFormat {
 export function emptyEmailForm(kind: NewsKind): NewsEmailForm {
   return {
     requested: false,
-    all: false,
-    teamIds: [],
+    ...NO_AUDIENCE,
     format: defaultFormat(kind),
     subject: '',
     preheader: '',
@@ -67,8 +92,7 @@ export function emailFormFrom(version: NewsVersion | null | undefined, kind: New
   if (!email?.requested) return empty;
   return {
     requested: true,
-    all: email.audience?.all === true,
-    teamIds: [...(email.audience?.teamIds ?? [])],
+    ...audienceChoice(email.audience),
     format: email.format ?? empty.format,
     subject: email.subject ?? '',
     preheader: email.preheader ?? '',
@@ -77,7 +101,7 @@ export function emailFormFrom(version: NewsVersion | null | undefined, kind: New
 }
 
 export function noAudience(audience: NewsEmailAudience | null | undefined): boolean {
-  return !audience?.all && !audience?.teamIds?.length;
+  return !audience?.all && !audience?.yearMembers && !audience?.teamIds?.length;
 }
 
 /**
@@ -85,20 +109,28 @@ export function noAudience(audience: NewsEmailAudience | null | undefined): bool
  * member asks. One it holds already (a member's, opened by their Leader) stays as it is.
  */
 export function emailWritable(form: NewsEmailForm, role: EmailRole): boolean {
-  return !form.requested || role === 'member' || !noAudience(form);
+  return !form.requested || role === 'member' || !noAudience(audienceOf(form));
+}
+
+/** Whether core knows the year's members as an audience: an older one takes no such field. */
+export function knowsYears(news: Pick<NewsCapabilities, 'email'>): boolean {
+  return news.email?.yearMembers !== undefined;
 }
 
 /**
- * The request as a draft write takes it, a merge patch inside: null for none, the Teams cleared
- * for every member.
+ * The request as a draft write takes it, a merge patch inside: null for none, and the audiences
+ * not chosen cleared. `years` (knowsYears): the year's fields are among them.
  */
-export function emailPayload(form: NewsEmailForm): NewsEmailPayload {
+export function emailPayload(form: NewsEmailForm, years = false): NewsEmailPayload {
   if (!form.requested) return null;
+  const { all, yearSeasonId } = form;
   return {
     requested: true,
-    audience: form.all
-      ? { all: true, teamIds: null }
-      : { all: false, teamIds: form.teamIds.length ? [...form.teamIds] : null },
+    audience: {
+      all,
+      teamIds: all || yearSeasonId || !form.teamIds.length ? null : [...form.teamIds],
+      ...(years ? { yearMembers: yearSeasonId ? true : null, seasonId: yearSeasonId } : {}),
+    },
     format: form.format,
     subject: form.subject.trim() || null,
     preheader: form.preheader.trim() || null,
@@ -113,12 +145,21 @@ export type NewsEmailPayload =
     })
   | null;
 
-/** What keeps the request from being submitted, in the editor's words. */
-export function emailBlockers(form: NewsEmailForm, role: EmailRole): string[] {
+/** What keeps the request from being submitted, in the editor's words; `year` is core's offer. */
+export function emailBlockers(
+  form: NewsEmailForm,
+  role: EmailRole,
+  year?: NewsEmailYear | null,
+): string[] {
   if (!form.requested) return [];
   const out: string[] = [];
-  if (role !== 'member' && noAudience(form)) out.push('E-postanın kime gideceğini seç.');
-  if (role === 'leader' && form.all) out.push('Bütün üyelere yalnız YK gönderebilir; ekip seç.');
+  if (role !== 'member' && noAudience(audienceOf(form)))
+    out.push('E-postanın kime gideceğini seç.');
+  if (role === 'leader' && form.all) out.push('Kayıtlı herkese yalnız YK gönderebilir; ekip seç.');
+  if (role === 'leader' && form.yearSeasonId)
+    out.push('Yılın üyelerine yalnız YK gönderebilir; ekip seç.');
+  if (role === 'yk' && form.yearSeasonId && form.yearSeasonId !== year?.seasonId)
+    out.push('E-postanın kitlesindeki yıl artık seçilemez; kitleyi yeniden seç.');
   if (!form.notPromotional) out.push('Tanıtım beyanını işaretle.');
   return out;
 }
@@ -152,18 +193,40 @@ export function emailSubject(email: NewsEmail, title: string, kind: NewsKind): s
 export function audienceKey(audience: NewsEmailAudience | null | undefined): string {
   if (!audience) return '';
   if (audience.all) return 'all';
+  if (audience.yearMembers) return `year:${audience.seasonId ?? ''}`;
   return [...new Set(audience.teamIds ?? [])].sort().join(',');
 }
 
 export type TeamName = (id: string) => string | undefined;
+/** A membership year's label ("2026–2027") by its Season's id. */
+export type YearLabel = (seasonId: string) => string | undefined;
 
-/** "Bütün üyeler", "WEBLAB, AIRLAB"; a Team whose name is not known is counted, never hidden. */
+/** "2026–2027 yılı üyeleri". */
+export const yearMembersText = (label: string | undefined) =>
+  label ? `${label} yılı üyeleri` : 'Yılın üyeleri';
+
+/** The years' labels: core's own of the years given, else the Seasons' names. */
+export function yearLabeler(
+  years: readonly (NewsEmailYear | null | undefined)[],
+  seasons: readonly { id: string; name: string }[] = [],
+): YearLabel {
+  return (id) =>
+    years.find((year) => year?.seasonId === id)?.label ??
+    seasons.find((season) => season.id === id)?.name;
+}
+
+/**
+ * "Kayıtlı herkes", "2026–2027 yılı üyeleri", "WEBLAB, AIRLAB"; a Team whose name is not known is
+ * counted, never hidden.
+ */
 export function audienceText(
   audience: NewsEmailAudience | null | undefined,
   teamName: TeamName,
+  yearLabel?: YearLabel,
 ): string {
   if (noAudience(audience)) return 'Seçilmedi';
-  if (audience?.all) return 'Bütün üyeler';
+  if (audience?.all) return 'Kayıtlı herkes';
+  if (audience?.yearMembers) return yearMembersText(yearLabel?.(audience.seasonId ?? ''));
   const ids = audience?.teamIds ?? [];
   const names = ids.map(teamName).filter((name): name is string => Boolean(name));
   const unknown = ids.length - names.length;
@@ -173,7 +236,8 @@ export function audienceText(
 
 /** Whether every Team of the audience has a name to show. */
 export function audienceNamed(audience: NewsEmailAudience | null | undefined, teamName: TeamName) {
-  return Boolean(audience?.all) || (audience?.teamIds ?? []).every((id) => Boolean(teamName(id)));
+  if (audience?.all || audience?.yearMembers) return true;
+  return (audience?.teamIds ?? []).every((id) => Boolean(teamName(id)));
 }
 
 export const FORMAT_LABEL: Record<NewsEmailFormat, string> = {
@@ -196,12 +260,21 @@ export function formatText(
 const NUMBER = new Intl.NumberFormat('tr-TR');
 export const people = (count: number) => `${NUMBER.format(count)} kişi`;
 
-/** How many the mail reaches, and how many of the audience it does not. */
+/** How many the mail reaches, and how many of the audience's accounts it does not. */
 export function countText(count: NewsEmailCount): string {
-  const skipped = Object.values(count.skipped ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  const skipped = Object.entries(count.skipped ?? {}).reduce(
+    (sum, [reason, n]) => (reason === 'noAccount' ? sum : sum + (n ?? 0)),
+    0,
+  );
   return skipped
     ? `${people(count.counts.total)} (${people(skipped)} e-posta almıyor)`
     : people(count.counts.total);
+}
+
+/** The year's members with no account to mail yet; null when there are none. */
+export function noAccountText(count: NewsEmailCount): string | null {
+  const members = count.skipped?.noAccount;
+  return members ? `${NUMBER.format(members)} üye hesabını açmadığı için almayacak.` : null;
 }
 
 /** Why the mail cannot go to a counted audience; null when it can. */
@@ -211,19 +284,55 @@ export function countProblem(count: NewsEmailCount): string | null {
   return null;
 }
 
-/** Why a send failed, for the codes a person can act on. */
+const PASSING_FAULT = 'Geçici bir arıza yüzünden gönderilemedi; yeni sürümle yeniden iste.';
+
+/** Why a send failed. A code that is not here is a fault of the request, not of the News. */
 const SEND_FAILURE: Record<string, string> = {
   expired: '24 saat içinde gönderilemedi.',
   team_gone: 'Kitledeki ekip artık yok.',
+  'news_send.year_changed': 'Kitledeki yıl gönderimden önce bitti.',
+  'news_send.year_not_set':
+    'Üyelik yılı bitti, yenisi açılmadı; e-posta gitmedi. Yıl açılınca haberi yeni sürümle gönder.',
   'news_send.no_recipients': 'Kitlede e-posta alacak kimse yoktu.',
   'news_send.not_published': 'Haber gönderim sırasında yayında değildi.',
   'news_send.template_missing': "SkyNotify'da haber şablonu yok.",
+  'news_send.private_record': 'Haber herkese açık değil.',
+  'news_send.team_unknown': 'Kitledeki ekip artık yok.',
+  'schedule.content_invalid': 'E-posta bu içerikle oluşturulamadı.',
+  'schedule.variables_missing': 'E-posta bu içerikle oluşturulamadı.',
+  'schedule.not_scheduled': 'Zamanlanmış gönderim o sırada değişti; yeni sürümle yeniden iste.',
+  // One scheduled in SkyNotify, when its time came
+  fire_failed: "Saati geldiğinde gönderilemedi; nedeni SkyNotify'da.",
+  sender_not_allowed: 'Zamanlayan kişinin gönderme yetkisi kalmamıştı.',
+  audience_unavailable: 'Kitle artık yoktu.',
+  audience_empty: 'Kitlede e-posta alacak kimse yoktu.',
+  category_unknown: 'Kitledeki ekip artık yok.',
+  membership_year_over: 'Kitledeki yıl gönderimden önce bitti.',
+  record_archived: 'Haber o sırada yayında ya da herkese açık değildi.',
+  template_unavailable: "SkyNotify'da haber şablonu yok.",
+  content_invalid: 'E-posta bu içerikle oluşturulamadı.',
+  content_gone: "E-postanın içeriği SkyNotify'da kalmamıştı.",
+  account_erased: 'E-postadaki bir kişinin hesabı silindi.',
+  restored: 'SkyNotify yedekten döndü; bekleyen gönderim durduruldu.',
+  too_late: 'SkyNotify zamanında gönderemedi.',
+  not_enabled: "SkyNotify'da haber gönderimi kapalıydı.",
+  keycloak_unavailable: PASSING_FAULT,
+  preference_unavailable: PASSING_FAULT,
+  record_unavailable: PASSING_FAULT,
+  internal_error: PASSING_FAULT,
 };
+/** The code is for whoever it is reported to. */
+const requestAtFault = (code?: string) =>
+  `Gönderim isteği hatalı; yöneticiye bildir.${code ? ` Kod: ${code}` : ''}`;
+
+/** core could not learn how a `sent` one ended, and asks no more: it may have gone. */
+const RESULT_UNKNOWN = 'result_unknown';
 
 /** SkyNotify is still sending it, or has it waiting. */
 function onItsWay(send: NewsEmailSend): boolean {
   return (
     send.state === 'sent' &&
+    send.code !== RESULT_UNKNOWN &&
     (!send.delivery || ['sending', 'scheduled'].includes(send.delivery.status))
   );
 }
@@ -258,11 +367,7 @@ export function sendStatus(send: NewsEmailSend): SendStatus {
       return {
         label: 'Gönderilemedi',
         chip: 'cancelled',
-        lines: [
-          (send.code && SEND_FAILURE[send.code]) ||
-            `SkyNotify kabul etmedi${send.code ? ` (${send.code})` : ''}.`,
-          ...maybe,
-        ],
+        lines: [(send.code && SEND_FAILURE[send.code]) || requestAtFault(send.code), ...maybe],
       };
     default:
       return sentStatus(send);
@@ -271,6 +376,17 @@ export function sendStatus(send: NewsEmailSend): SendStatus {
 
 function sentStatus(send: NewsEmailSend): SendStatus {
   const { delivery, counts } = send;
+  // Before `delivery`, which still says what core read last
+  if (send.code === RESULT_UNKNOWN) {
+    return {
+      label: 'Sonucu bilinmiyor',
+      chip: 'pending',
+      lines: ["Sonucu öğrenilemedi; SkyNotify'daki gönderimlere bak."],
+    };
+  }
+  if (delivery?.status === 'scheduled') {
+    return { label: 'Zamanlandı', chip: 'upcoming', lines: ['Saati gelince gidecek.'] };
+  }
   const lines: string[] = [];
   if (delivery) {
     lines.push(
