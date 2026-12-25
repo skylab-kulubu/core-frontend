@@ -36,6 +36,7 @@ Next.js 16 (App Router) ile geliştirilmiş SKY LAB yönetim paneli.
 Bir ürünün yönetim ekranları panelin içinde, ürünün kendi derlemesinden çalışır (`src/lib/modules`, `src/components/modules`). Core'un `GET /v1/users/me/shell` cevabında uygulamanın `module` kaydı varsa menüde o ürünün bölümü, `/<önek>` altında sayfaları açılır; kaydı core yalnız uygulamayı açabilen kişiye verir.
 
 - Panel yalnız kendi kökenindeki `/_mf/<uygulama>/sha-<7>/remoteEntry.js` dosyasını, kayıttaki SHA-384 özetiyle yükler. Kural dışı kayıt hiç istenmez; yerinde "yüklenemedi" kartı çıkar, neden konsola yazılır.
+- Modülü menüde olan uygulama sol üstteki konsol geçişinde ayrıca çıkmaz. Panel kaydı reddederse ya da modül yüklenemezse (dosya, özet, sözleşme sürümü, menüsü ya da sayfası) "yüklenemedi" kartı durdukça ürünün kendi adresi geçişte yeniden görünür. Core'da kayıt yoksa geçiş core'un listesidir.
 - Modülü olmayan ve hiç bilinmeyen adres aynı ekranı ve 404'ü verir. Bunun için `(authorized)/[module]`'ün üstünde `loading.tsx` olmaz; panelin kendi sayfaları `(authorized)/(panel)` altındadır.
 - Yeni bir üst sayfa eklerken adı `RESERVED_SEGMENTS`'e ve core'daki `reservedPrefixes`'e eklenir; testi eksikse söyler.
 - Yerel geliştirme: `PANEL_MODULES_DEV=notify=http://localhost:3105 pnpm dev`, `notify`'ın modülünü kendi geliştirme sunucusundan alır (yalnız `next dev`).
