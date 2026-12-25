@@ -39,6 +39,16 @@ describe('membershipsApi', () => {
     expect(sent).toEqual([once, once]);
   });
 
+  it('writes a year on its season, and cancels a record without a body', async () => {
+    const settings = { startsOn: '2026-10-01', endsOn: '2027-08-31', feeKurus: 2000 };
+    await membershipsApi.setYear('s1', settings);
+    await membershipsApi.cancel('m1');
+    expect(sent).toEqual([
+      { method: 'PUT', path: '/v1/seasons/s1/membership', key: null, body: settings },
+      { method: 'POST', path: '/v1/memberships/m1/cancel', key: null },
+    ]);
+  });
+
   it('sends the mail of one record again', async () => {
     await membershipsApi.resendMail('m1');
     expect(sent).toEqual([{ method: 'POST', path: '/v1/memberships/m1/resend-mail', key: null }]);
