@@ -2,13 +2,10 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { QrPreview } from '@/components/chrome/QrPreview';
-import { downloadBlob } from '@/lib/api/core';
+import { downloadBlob } from '@/lib/api/exports';
 import { shortQrFileName, shortQrPath, shortQrUrl } from '@/lib/api/urls';
 
-jest.mock('@/lib/api/core', () => {
-  const actual = jest.requireActual('@/lib/api/core') as typeof import('@/lib/api/core');
-  return { ...actual, downloadBlob: jest.fn() };
-});
+jest.mock('@/lib/api/exports', () => ({ downloadBlob: jest.fn() }));
 
 describe('QrPreview', () => {
   it('renders a logo QR and downloads the PNG through an authenticated blob', async () => {

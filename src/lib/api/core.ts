@@ -41,9 +41,25 @@ export class ProblemError extends Error {
 }
 
 /**
+ * core's codes that say no more than their status (docs/problem-codes.md "Any route"): sent where
+ * no reason has a code of its own, and by the routes of an older core not at all. The two of the
+ * sign-in gate (the caller's account or Groups could not be read) are as passing as a bare 503.
+ */
+const STATUS_CODES: Readonly<Record<number, readonly string[]>> = {
+  400: ['bad_request'],
+  401: ['token_missing', 'unauthorized'],
+  403: ['forbidden'],
+  404: ['not_found', 'route_not_found'],
+  405: ['method_not_allowed'],
+  500: ['internal_error'],
+  503: ['service_unavailable', 'account_check_unavailable', 'groups_unavailable'],
+};
+
+/**
  * The error for a failed response whose body is `text`: a problem+json body
  * gives its title (or, without one, its detail), code, detail and extension
- * fields; any other body gives `HTTP <status>`.
+ * fields; any other body gives `HTTP <status>`. A code that only repeats the
+ * status is left out, so an error without a code means the same from any core.
  */
 export function problemFromResponse(status: number, text: string): ProblemError {
   let body: Record<string, unknown> = {};
@@ -53,7 +69,10 @@ export function problemFromResponse(status: number, text: string): ProblemError 
       body = parsed as Record<string, unknown>;
     }
   } catch {}
-  const code = typeof body.code === 'string' ? body.code : undefined;
+  const code =
+    typeof body.code === 'string' && !STATUS_CODES[status]?.includes(body.code)
+      ? body.code
+      : undefined;
   const detail = typeof body.detail === 'string' ? body.detail : undefined;
   const title = (typeof body.title === 'string' && body.title) || detail || `HTTP ${status}`;
   const fields: Record<string, unknown> = {};
@@ -131,7 +150,11 @@ export async function coreFetchBlob(path: string, init: RequestInit = {}): Promi
     ...(init.headers as Record<string, string> | undefined),
   });
   if (!res.ok) {
-    throw problemFromResponse(res.status, await res.text());
+    const problem = problemFromResponse(res.status, await res.text());
+    // Some refusals say the wait in the header alone (503 `ticket_pdf_unavailable`)
+    const wait = typeof res.headers?.get === 'function' ? res.headers.get('Retry-After') : null;
+    if (wait && /^\d+$/.test(wait)) problem.fields.retryAfterSeconds ??= Number(wait);
+    throw problem;
   }
   return res.blob();
 }
@@ -149,16 +172,4 @@ export async function coreFetchResponse(path: string, init: RequestInit = {}): P
     throw problemFromResponse(res.status, await res.text());
   }
   return res;
-}
-
-export async function downloadBlob(path: string, fileName: string): Promise<void> {
-  const blob = await coreFetchBlob(path);
-  const href = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = href;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(href);
 }

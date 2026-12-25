@@ -239,13 +239,12 @@ export function useEventStatusActions({
   }
 
   function mailHolders(event: CoreEvent) {
-    void openEventMail(
-      event.id,
-      (eventId) => eventsApi.syncMailList(eventId),
-      (href) => {
-        window.open(href, '_blank', 'noopener,noreferrer');
+    openEventMail(event.id, (eventId) => eventsApi.syncMailList(eventId)).then(
+      (unopened) => {
+        if (unopened) notify.unopenedTab("SkyNotify'da aç", unopened);
       },
-    ).catch((err: unknown) => onError(coreProblemMessage(err, 'E-posta listesi hazırlanamadı')));
+      (err: unknown) => onError(coreProblemMessage(err, 'E-posta listesi hazırlanamadı')),
+    );
   }
 
   /** `holders`: the Event's Ticket count when the page has it; else it is read here. */

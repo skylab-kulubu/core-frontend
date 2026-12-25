@@ -13,15 +13,24 @@ import {
   Archive,
   ArchiveRestore,
   Ban,
+  Copy,
   History,
+  Layers,
+  ListChecks,
+  ListOrdered,
+  ListPlus,
+  Megaphone,
   Pencil,
   Plus,
   RefreshCw,
+  Scale,
+  SlidersHorizontal,
   Trophy,
   Undo2,
   UserPlus,
+  Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
@@ -33,36 +42,116 @@ import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { TextArea } from '@/components/chrome/TextArea';
+import { useRetryFocus } from '@/components/chrome/use-retry-focus';
 import { ProblemError } from '@/lib/api/core';
 import {
+  COMPETITION_STATUS_KIND,
   COMPETITION_STATUS_LABELS,
   MOVE_LABELS,
   competitionMoves,
   competitionsApi,
+  entrantWords,
+  forgetReads,
+  formatPoints,
+  isTeam,
+  keepsResults,
+  knowsStaff,
+  knowsTeams,
   parsePoints,
+  pointsProblem,
+  pointsText,
+  publishable,
+  rawScoreOf,
   takesEntrants,
+  tiedWith,
   type Competition,
   type CompetitionEntry,
-  type CompetitionStatus,
-  type EntrantCandidate,
+  type EntrantSettings,
   type Leaderboard,
   type LeaderboardRow,
 } from '@/lib/api/competitions';
+import {
+  asksQuestions,
+  countsSeconds,
+  isVerdict,
+  knowsQuestions,
+  methodOf,
+  methodsOf,
+  questionsApi,
+  restorableScores,
+  stageOf,
+  type Question,
+  type Strategy,
+} from '@/lib/api/competition-questions';
+import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
 import { coreProblemMessage } from '@/lib/core-problems';
+import {
+  AdjustmentDrawer,
+  CompetitionRecord,
+  ReadFailure,
+  ScoreAdjustment,
+  namesOf,
+  useRead,
+  useReadOf,
+  type AdjustTarget,
+} from '@/components/scheduling/CompetitionAdjustments';
+import type { AwardCertificateRights } from '@/components/scheduling/CompetitionAwardCertificates';
+import { CompetitionAwards } from '@/components/scheduling/CompetitionAwards';
+import { CandidateList, useCandidates } from '@/components/scheduling/CompetitionCandidates';
+import {
+  EntrantsOut,
+  outItems,
+  useEntrantMove,
+  useEntrants,
+} from '@/components/scheduling/CompetitionEntrants';
+import {
+  CompetitionResults,
+  HiddenNameNote,
+  MemberNames,
+  PublishDrawer,
+  hasShownName,
+  hideItem,
+  useHideName,
+} from '@/components/scheduling/CompetitionResults';
+import {
+  CompetitionQuestions,
+  PenaltyTime,
+  QuestionCells,
+  QuestionChips,
+  ReasonBox,
+} from '@/components/scheduling/CompetitionQuestions';
+import { ScoringDrawer, unanswered } from '@/components/scheduling/CompetitionScoring';
+import {
+  VerdictDrawer,
+  verdictText,
+  type VerdictTarget,
+} from '@/components/scheduling/CompetitionVerdicts';
+import { useCompetitionSeries, type SeriesEvent } from '@/components/scheduling/CompetitionSeries';
+import { MoreRows } from '@/components/scheduling/CompetitionImportDrawer';
+import { useCompetitionImports } from '@/components/scheduling/CompetitionImports';
+import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
+import {
+  TableVisibilityBar,
+  useTableRereads,
+  useTableRule,
+} from '@/components/scheduling/CompetitionVisibility';
+import { TeamImportDrawer } from '@/components/scheduling/CompetitionTeamImport';
+import {
+  EntrantSettingsFields,
+  TeamDrawer,
+  entrantSettingsChange,
+  entrantSettingsOf,
+  entrantsLine,
+  teamMenuItem,
+  type TeamTarget,
+} from '@/components/scheduling/CompetitionTeams';
+import { importedNote } from '@/lib/result-import';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
-const STATUS_KIND: Record<
-  CompetitionStatus,
-  'draft' | 'upcoming' | 'live' | 'ended' | 'cancelled'
-> = {
-  draft: 'draft',
-  open: 'upcoming',
-  running: 'live',
-  closed: 'ended',
-  cancelled: 'cancelled',
-};
+/** How many rows of the score history are drawn at first, and with each "Daha fazla". */
+const HISTORY_ROWS = 100;
 
 /** The address keeps the competition open: a link or a reload returns to it. */
 const PARAM = 'yarisma';
@@ -79,13 +168,13 @@ function writeOpen(id: string | null) {
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
 }
 
-const formatPoints = (value: number | null) =>
-  value === null ? '—' : new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(value);
+/** "Kendi puanını", or the reader's team's. */
+const ownScore = (row: LeaderboardRow) => (isTeam(row) ? 'Kendi takımının' : 'Kendi') + ' puanını';
 
 /** core's reason for a refused write, with the codes the panel can say better. */
-function scoreProblem(err: unknown): string {
+function scoreProblem(err: unknown, row: LeaderboardRow): string {
   if (err instanceof ProblemError) {
-    if (err.code === 'own_entrant') return 'Kendi puanını yazamazsın; başka bir yönetici yazar.';
+    if (err.code === 'own_entrant') return `${ownScore(row)} yazamazsın; başka bir yönetici yazar.`;
     if (err.code === 'invalid_points') return 'Puan en çok üç ondalıklı bir sayı olmalı.';
     if (err.code === 'competition_status') return 'Yarışmanın durumu buna izin vermiyor.';
     if (err.code === 'score_changed' || err.code === 'competition_conflict')
@@ -98,10 +187,11 @@ function scoreProblem(err: unknown): string {
 const REASON_REQUIRED = 'Neden gerekli';
 
 /** Why a revocation was refused, with the codes the panel can say better. */
-function revokeProblem(err: unknown): string {
+function revokeProblem(err: unknown, row: LeaderboardRow): string {
   if (err instanceof Error && err.message === REASON_REQUIRED) return `${REASON_REQUIRED}.`;
   if (err instanceof ProblemError) {
-    if (err.code === 'own_entrant') return 'Kendi puanını geri alamazsın; başka bir yönetici alır.';
+    if (err.code === 'own_entrant')
+      return `${ownScore(row)} geri alamazsın; başka bir yönetici alır.`;
     if (err.code === 'competition_status') return 'Yarışmanın durumu buna izin vermiyor.';
     if (err.code === 'competition_conflict')
       return 'Bu puan bu arada değişti ya da geri alındı; tablo yenilendi.';
@@ -111,73 +201,143 @@ function revokeProblem(err: unknown): string {
   return coreProblemMessage(err, 'Puan geri alınamadı');
 }
 
+/** Why a revoked score was not brought back. */
+function restoreProblem(err: unknown, entry: CompetitionEntry, row: LeaderboardRow): string {
+  if (err instanceof Error && err.message === REASON_REQUIRED) return `${REASON_REQUIRED}.`;
+  if (unanswered(err))
+    return 'Yanıt gelmedi; puan geri getirilmiş olabilir. Puan geçmişinden denetle.';
+  if (err instanceof ProblemError) {
+    switch (err.code) {
+      case 'score_changed': {
+        const live = err.fields.current as CompetitionEntry | null | undefined;
+        // The one asked for, by a request whose answer was lost or by somebody else
+        if (live?.restoresId === entry.id) return 'Bu puan zaten geri getirilmiş; tablo yenilendi.';
+        const now = live ? `${formatPoints(live.points)} puan` : 'başka bir puan';
+        return `Bu arada ${now} yazılmış; geri getirilmedi. Geçerli olan ${formatPoints(entry.points)} ise puanı sıralamada düzelt.`;
+      }
+      case 'competition_conflict':
+        return 'Bu arada başka biri puanı değiştirdi; tablo yenilendi.';
+      case 'own_entrant':
+        return `${ownScore(row)} geri getiremezsin; başka bir yönetici getirir.`;
+      case 'unknown_entrant':
+        return `Bu ${isTeam(row) ? 'takım' : 'kişi'} artık yarışmada değil; puan geri getirilmedi.`;
+      case 'competition_status':
+        return 'Yarışma iptal edilmiş; puan geri getirilmez.';
+    }
+  }
+  return coreProblemMessage(err, 'Puan geri getirilemedi');
+}
+
 /** A question asked without its reason says so; anything else is core's reason. */
 const askedProblem = (fallback: string) => (err: unknown) =>
   err instanceof Error && err.message === REASON_REQUIRED
     ? `${REASON_REQUIRED}.`
     : coreProblemMessage(err, fallback);
 
-/** One row's score cell: typed in place; changing a written score asks why. */
+/**
+ * One row's score cell: typed in place; changing a written score asks why. It shows and corrects
+ * the raw score: penalties and bonuses stay on top of it.
+ */
 function ScoreCell({
   row,
   editable,
+  presets,
   onSave,
 }: {
   row: LeaderboardRow;
   editable: boolean;
+  /** The id of the list of scores its Series offers, when it has any. */
+  presets?: string;
   /** Resolves once the write is done or given up; `revert` puts the saved score back. */
   onSave: (row: LeaderboardRow, points: number, revert: () => void) => Promise<void>;
 }) {
-  const saved = row.score === null ? '' : String(row.score);
+  const raw = rawScoreOf(row);
+  const saved = pointsText(raw);
+  const noteId = useId();
+  const problemId = useId();
   const [draft, setDraft] = useState(saved);
-  const [bad, setBad] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   // Enter and then leaving the cell is one write, not two: the second waits for none
   const saving = useRef(false);
   useEffect(() => {
-    setDraft(row.score === null ? '' : String(row.score));
-    setBad(false);
-  }, [row.score]);
+    setDraft(pointsText(raw));
+    setProblem(null);
+  }, [raw]);
   if (!editable) {
     return (
-      <span className="text-foreground text-sm font-semibold tabular-nums">
-        {formatPoints(row.score)}
+      <span className="flex flex-col items-end">
+        <span className="text-foreground text-sm font-semibold tabular-nums">
+          {formatPoints(row.score)}
+        </span>
+        <ScoreAdjustment row={row} />
       </span>
     );
   }
   const commit = () => {
     if (saving.current) return;
-    if (!draft.trim() || draft.trim() === saved) {
-      setBad(false);
+    if (!draft.trim()) {
+      setProblem(null);
       return;
     }
     const points = parsePoints(draft);
     if (points === null) {
-      setBad(true);
+      setProblem(pointsProblem(draft));
       return;
     }
-    setBad(false);
+    setProblem(null);
+    // The same score typed another way ("40.5", "40,50") is no correction
+    if (points === raw) {
+      setDraft(saved);
+      return;
+    }
     saving.current = true;
     void onSave(row, points, () => setDraft(saved)).finally(() => {
       saving.current = false;
     });
   };
   return (
-    <Field
-      inputMode="decimal"
-      aria-label={`${row.displayName}: puan`}
-      aria-invalid={bad}
-      value={draft}
-      placeholder="Puan"
-      onChange={(change) => setDraft(change.target.value)}
-      onBlur={commit}
-      onKeyDown={(key) => {
-        if (key.key === 'Enter') {
-          key.preventDefault();
-          commit();
+    <span className="flex flex-col items-end">
+      <Field
+        inputMode="decimal"
+        aria-label={`${row.displayName}: puan`}
+        aria-invalid={problem !== null}
+        aria-describedby={
+          [problem === null ? null : problemId, row.adjustments === undefined ? null : noteId]
+            .filter(Boolean)
+            .join(' ') || undefined
         }
-      }}
-      className="h-9 w-24 text-right tabular-nums"
-    />
+        list={presets}
+        value={draft}
+        placeholder="Puan"
+        onChange={(change) => setDraft(change.target.value)}
+        onBlur={commit}
+        onKeyDown={(key) => {
+          if (key.key === 'Enter') {
+            key.preventDefault();
+            commit();
+          }
+        }}
+        className="h-9 w-24 text-right tabular-nums"
+      />
+      {problem === null ? null : (
+        <span
+          id={problemId}
+          role="alert"
+          className="text-destructive text-right text-xs/4 whitespace-normal"
+        >
+          {problem}
+        </span>
+      )}
+      <ScoreAdjustment row={row} id={noteId} editable />
+    </span>
+  );
+}
+
+function RetryButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button className={BUTTON_TEXT} size="sm" variant="outline" onClick={onClick}>
+      Tekrar dene
+    </Button>
   );
 }
 
@@ -187,79 +347,74 @@ function AddEntrants({
   open,
   onClose,
   onAdded,
+  onLateFailure,
 }: {
   competition: Competition;
   open: boolean;
   onClose: () => void;
   onAdded: () => void;
+  /** A save that failed after its drawer was closed: said on the page. */
+  onLateFailure: (message: string) => void;
 }) {
-  const [query, setQuery] = useState('');
-  const [rows, setRows] = useState<EntrantCandidate[]>([]);
+  const candidates = useCandidates(competition.id, open);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const [onlyIn, setOnlyIn] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Someone picked was an entrant already: said until the reader picks again, whatever they
+  // search meanwhile
+  const [taken, setTaken] = useState(false);
   const [saving, setSaving] = useState(false);
-  // The search whose answer the list shows; an older one that comes late is left out
-  const search = useRef(0);
+  // One opening of the drawer: a save that outlives it changes nothing in the next one
+  const opening = useRef(0);
 
   useEffect(() => {
-    if (!open) return;
-    const turn = ++search.current;
-    const handle = window.setTimeout(() => {
-      competitionsApi
-        .candidates(competition.id, query)
-        .then((found) => {
-          if (turn === search.current) setRows(found);
-        })
-        .catch((err) => {
-          if (turn === search.current) setError(coreProblemMessage(err, 'Kayıtlar yüklenemedi'));
-        });
-    }, 250);
+    // Anew at each opening and closing
+    setPicked(new Set());
+    setError(null);
+    setTaken(false);
+    setSaving(false);
     return () => {
-      search.current += 1;
-      window.clearTimeout(handle);
+      opening.current += 1;
     };
-  }, [open, query, competition.id]);
-
-  useEffect(() => {
-    if (!open) {
-      setPicked(new Set());
-      setQuery('');
-      setError(null);
-    }
   }, [open]);
 
-  const shown = rows.filter((row) => !row.entrant && (!onlyIn || row.checkedIn));
-  const allIn = rows.filter((row) => !row.entrant && row.checkedIn).length;
+  // About the list, not the save: gone once the list is read again
+  const listError = candidates.error;
+  const listNote = listError
+    ? taken
+      ? 'Seçilenlerden biri zaten katılımcı; liste yenilenemedi.'
+      : listError
+    : taken
+      ? 'Seçilenlerden biri zaten katılımcı; liste yenilendi, yeniden seç.'
+      : null;
 
-  /** Someone picked was added meanwhile: the list anew, nothing picked. */
-  async function pickAgain(): Promise<string> {
-    setPicked(new Set());
-    const turn = ++search.current;
-    try {
-      const found = await competitionsApi.candidates(competition.id, query);
-      if (turn === search.current) setRows(found);
-      return 'Seçilenlerden biri zaten katılımcı; liste yenilendi, yeniden seç.';
-    } catch {
-      return 'Seçilenlerden biri zaten katılımcı; liste yenilenemedi. Kapatıp yeniden aç.';
-    }
+  function pick(ids: ReadonlySet<string>) {
+    setPicked(ids);
+    setTaken(false);
   }
 
   async function add() {
+    const turn = opening.current;
+    const here = () => turn === opening.current;
     setSaving(true);
     setError(null);
     try {
       await competitionsApi.addEntrants(competition.id, [...picked]);
       onAdded();
-      onClose();
+      if (here()) onClose();
     } catch (err) {
-      setError(
-        err instanceof ProblemError && err.code === 'ticket_taken'
-          ? await pickAgain()
-          : coreProblemMessage(err, 'Katılımcılar eklenemedi'),
-      );
+      if (here() && err instanceof ProblemError && err.code === 'ticket_taken') {
+        // Someone picked was added meanwhile: the list anew, nothing picked
+        setPicked(new Set());
+        await candidates.readAgain();
+        if (here()) {
+          setTaken(true);
+          return;
+        }
+      }
+      if (here()) setError(coreProblemMessage(err, 'Katılımcılar eklenemedi'));
+      else onLateFailure(`Katılımcılar eklenmedi: ${coreProblemMessage(err, 'Yeniden dene.')}`);
     } finally {
-      setSaving(false);
+      if (here()) setSaving(false);
     }
   }
 
@@ -275,99 +430,86 @@ function AddEntrants({
         </SaveButton>
       }
     >
-      <div className="space-y-3">
-        <Field
-          type="search"
-          aria-label="Kayıt ara"
-          placeholder="Ad"
-          value={query}
-          onChange={(change) => setQuery(change.target.value)}
-        />
-        <div className="flex items-center justify-between gap-2">
-          <FilterPills
-            aria-label="Kimler"
-            value={onlyIn ? 'in' : 'all'}
-            onValueChange={(value) => setOnlyIn(value === 'in')}
-            options={[
-              { value: 'in', label: 'Kapıdan girenler', count: allIn },
-              { value: 'all', label: 'Tümü', count: rows.filter((row) => !row.entrant).length },
-            ]}
-          />
-          {shown.length ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setPicked(new Set(shown.map((row) => row.ticketId)))}
-            >
-              Hepsini seç
-            </Button>
-          ) : null}
-        </div>
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
+      <div ref={candidates.place} tabIndex={-1} className="space-y-3 outline-hidden">
+        {competition.entrantMode === 'both' ? (
+          <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+            Tek başına eklenen kişi bu yarışmada sonradan takıma alınamaz.
           </p>
         ) : null}
-        {shown.length ? (
-          <ul className="border-border-subtle divide-border-subtle divide-y rounded-lg border">
-            {shown.map((row) => (
-              <li key={row.ticketId}>
-                <label className="hover:bg-accent flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2">
-                  <input
-                    type="checkbox"
-                    className="accent-skylab-400 size-4"
-                    checked={picked.has(row.ticketId)}
-                    onChange={() =>
-                      setPicked((current) => {
-                        const next = new Set(current);
-                        if (next.has(row.ticketId)) next.delete(row.ticketId);
-                        else next.add(row.ticketId);
-                        return next;
-                      })
-                    }
-                  />
-                  <span className="text-foreground min-w-0 flex-1 truncate text-sm">
-                    {row.displayName}
-                  </span>
-                  {row.ticketType === 'GUEST' ? <StatusChip kind="guest" /> : null}
-                  {row.checkedIn ? <StatusChip kind="checked-in" /> : null}
-                </label>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-            {onlyIn ? 'Kapıdan giren, eklenmemiş kayıt yok' : 'Eklenmemiş kayıt yok'}
-          </p>
-        )}
+        <CandidateList
+          candidates={candidates}
+          picked={picked}
+          onPick={(row, on) => {
+            const next = new Set(picked);
+            if (on) next.add(row.ticketId);
+            else next.delete(row.ticketId);
+            pick(next);
+          }}
+          onPickAll={(shown) => pick(new Set(shown.map((row) => row.ticketId)))}
+        >
+          {error ? (
+            <p role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          ) : null}
+          {listNote ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="alert" className="text-destructive text-sm">
+                {listNote}
+              </p>
+              {listError ? (
+                <RetryButton
+                  onClick={() => {
+                    setTaken(false);
+                    candidates.retry();
+                  }}
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </CandidateList>
       </div>
     </Drawer>
   );
 }
 
-/** Name and description of a new or existing competition. */
+/** Name and description of a new or existing competition, and who enters it. */
 function CompetitionForm({
   open,
   initial,
+  entrants,
   onClose,
   onSave,
 }: {
   open: boolean;
   initial?: Competition | null;
+  /** Who may enter: asked, shown because there are entrants, or left out. */
+  entrants: 'asked' | 'fixed' | null;
   onClose: () => void;
-  onSave: (body: { name: string; description: string }) => Promise<void>;
+  onSave: (body: { name: string; description: string } & EntrantSettings) => Promise<void>;
 }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [settings, setSettings] = useState(entrantSettingsOf());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    setName(initial?.name ?? '');
-    setDescription(initial?.description ?? '');
-    setError(null);
-  }, [open, initial]);
-  const dirty = name !== (initial?.name ?? '') || description !== (initial?.description ?? '');
+  // What was typed stays when the competition is read again after a refusal
+  const [was, setWas] = useState(false);
+  if (open !== was) {
+    setWas(open);
+    if (open) {
+      setName(initial?.name ?? '');
+      setDescription(initial?.description ?? '');
+      setSettings(entrantSettingsOf(initial));
+      setError(null);
+    }
+  }
+  const saved = entrantSettingsOf(initial);
+  const draft = entrants === 'fixed' ? { ...settings, mode: saved.mode } : settings;
+  const dirty =
+    name !== (initial?.name ?? '') ||
+    description !== (initial?.description ?? '') ||
+    (entrants !== null && JSON.stringify(draft) !== JSON.stringify(saved));
   return (
     <Drawer
       open={open}
@@ -384,9 +526,15 @@ function CompetitionForm({
             setError('Ad gerekli');
             return;
           }
+          const change = entrants === null ? {} : entrantSettingsChange(draft, saved);
+          if (!change) {
+            setError('Üye sayılarını 1 ile 100 arasında yaz; en azı en çoğundan büyük olamaz.');
+            return;
+          }
           setSaving(true);
+          setError(null);
           try {
-            await onSave({ name: name.trim(), description: description.trim() });
+            await onSave({ name: name.trim(), description: description.trim(), ...change });
             onClose();
           } catch (err) {
             setError(coreProblemMessage(err, 'Yarışma kaydedilemedi'));
@@ -408,6 +556,13 @@ function CompetitionForm({
             onChange={(change) => setDescription(change.target.value)}
           />
         </label>
+        {entrants === null ? null : (
+          <EntrantSettingsFields
+            draft={draft}
+            onChange={setSettings}
+            fixed={entrants === 'fixed'}
+          />
+        )}
         {error ? (
           <p role="alert" className="text-destructive text-sm">
             {error}
@@ -419,21 +574,48 @@ function CompetitionForm({
   );
 }
 
+const NO_CERTIFICATE_RIGHTS: AwardCertificateRights = { bindTemplate: false, revoke: false };
+
 /**
  * The event's competitions (core's competition module, ADR-0068): one picked at a time with its
  * status steps, its table (ranks, scores typed in place, a correction asking why), a bar of the
  * leaders and the score history.
  */
 export function CompetitionBoard({
-  eventId,
-  canManage,
+  eventId = '',
+  canManage = false,
   canArchive = false,
+  canReadTickets = false,
+  certificateRights = NO_CERTIFICATE_RIGHTS,
+  seriesEvent = null,
+  eventDated,
+  only = null,
 }: {
-  eventId: string;
-  canManage: boolean;
-  /** Archives and restores: core's competition.archive (not the members' team setting). */
+  /** Whose Competitions; left out with `only`. */
+  eventId?: string;
+  /** Opens new ones in the Event; each Competition's own `can` says who manages it. */
+  canManage?: boolean;
+  /**
+   * Archives and restores, and hides a name in the published results: core's
+   * competition.archive (not the members' team setting).
+   */
   canArchive?: boolean;
+  /** Reads the Event's tickets, so may download the ranking with the e-mails. */
+  canReadTickets?: boolean;
+  /** The reader's rights in the Event's certificates; none with `only`. */
+  certificateRights?: AwardCertificateRights;
+  /** The Event as its Series see it; null over a core without Series. */
+  seriesEvent?: SeriesEvent | null;
+  /** Whether the Event has a date, for when its staff's right ends; left out with `only`. */
+  eventDated?: boolean;
+  /**
+   * One Competition for its staff: nothing of the Event is asked for. `onClosed` is told when core
+   * does not give it to the reader (`onClosed` stays the same function).
+   */
+  only?: { id: string; onClosed: (status: 403 | 404) => void } | null;
 }) {
+  const onlyId = only?.id;
+  const onClosed = only?.onClosed;
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
   const [competitions, setCompetitions] = useState<Competition[] | null>(null);
@@ -442,25 +624,39 @@ export function CompetitionBoard({
   const [board, setBoard] = useState<Leaderboard | null>(null);
   const [entries, setEntries] = useState<CompetitionEntry[] | null>(null);
   const [entriesError, setEntriesError] = useState<string | null>(null);
-  const [entriesTry, setEntriesTry] = useState(0);
   const [boardError, setBoardError] = useState<string | null>(null);
-  const [rowError, setRowError] = useState<string | null>(null);
+  // A write that failed, with its competition: another may be on screen by the time it is known
+  const [writeError, setWriteError] = useState<{ of: Competition; message: string } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [team, setTeam] = useState<TeamTarget | null>(null);
+  const [importing, setImporting] = useState(false);
   const [form, setForm] = useState<'new' | 'edit' | null>(null);
   const [history, setHistory] = useState(false);
+  const [historyRows, setHistoryRows] = useState(HISTORY_ROWS);
+  // The competition a "Yenile" is running for
+  const [refreshing, setRefreshing] = useState<string | null>(null);
   // The archived competitions, for who may restore them
   const [archived, setArchived] = useState<Competition[]>([]);
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const [adjusting, setAdjusting] = useState<AdjustTarget | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [scoring, setScoring] = useState(false);
+  const [judging, setJudging] = useState<VerdictTarget | null>(null);
   const [archivedError, setArchivedError] = useState<string | null>(null);
+  const [archivedFailed, setArchivedFailed] = useState(false);
+  const boardFocus = useRetryFocus();
+  const historyFocus = useRetryFocus();
+  const archiveFocus = useRetryFocus();
   const reason = useRef('');
 
   const loadArchived = useCallback(async () => {
     if (!canArchive) return;
     try {
       setArchived(await competitionsApi.listByEvent(eventId, 'inactive'));
+      setArchivedFailed(false);
     } catch {
-      // The current ones still show; the archive is read again on the next change
-      setArchived([]);
+      // What was read before stays, under the failure
+      setArchivedFailed(true);
     }
   }, [eventId, canArchive]);
 
@@ -468,24 +664,33 @@ export function CompetitionBoard({
     void loadArchived();
   }, [loadArchived]);
 
+  const readList = useCallback(async () => {
+    const rows = onlyId
+      ? [await competitionsApi.get(onlyId)]
+      : await competitionsApi.listByEvent(eventId);
+    setCompetitions(rows);
+    setFailed(null);
+    const wanted = readOpen();
+    setOpenId((current) => {
+      const keep = current ?? wanted;
+      if (rows.some((row) => row.id === keep)) return keep;
+      // The one being played first, then one taking entrants, then the oldest
+      const by = (status: Competition['status']) => rows.find((row) => row.status === status);
+      return (by('running') ?? by('open') ?? rows[0])?.id ?? null;
+    });
+  }, [eventId, onlyId]);
   const load = useCallback(async () => {
     try {
-      const rows = await competitionsApi.listByEvent(eventId);
-      setCompetitions(rows);
-      setFailed(null);
-      const wanted = readOpen();
-      setOpenId((current) => {
-        const keep = current ?? wanted;
-        if (rows.some((row) => row.id === keep)) return keep;
-        // The one being played first, then one taking entrants, then the oldest
-        const by = (status: Competition['status']) => rows.find((row) => row.status === status);
-        return (by('running') ?? by('open') ?? rows[0])?.id ?? null;
-      });
+      await readList();
     } catch (err) {
-      setFailed(coreProblemMessage(err, 'Yarışmalar yüklenemedi'));
+      if (onClosed && err instanceof ProblemError && (err.status === 403 || err.status === 404)) {
+        onClosed(err.status);
+        return;
+      }
+      setFailed(coreProblemMessage(err, onlyId ? 'Yarışma yüklenemedi' : 'Yarışmalar yüklenemedi'));
       setCompetitions([]);
     }
-  }, [eventId]);
+  }, [readList, onlyId, onClosed]);
 
   useEffect(() => {
     void load();
@@ -493,54 +698,225 @@ export function CompetitionBoard({
 
   const current = competitions?.find((row) => row.id === openId) ?? null;
 
+  // The read whose answer the ranking shows, of the competition on screen; an older one that
+  // comes late, or a save that ends after another was picked, is left out
+  const boardRead = useRef(0);
+  const boardOf = useRef<string | null>(null);
+  const rule = useTableRule(current);
+  const { asked: ruleAsked, answered: ruleAnswered } = rule;
   const loadBoard = useCallback(async () => {
-    if (!openId) return;
+    if (!openId || boardOf.current !== openId) return;
+    const turn = ++boardRead.current;
+    const by = ruleAsked();
     try {
-      setBoard(await competitionsApi.leaderboard(openId));
+      const found = await competitionsApi.leaderboard(openId);
+      if (turn !== boardRead.current) return;
+      setBoard(found);
       setBoardError(null);
+      ruleAnswered(by);
     } catch (err) {
+      if (turn !== boardRead.current) return;
       setBoardError(coreProblemMessage(err, 'Sıralama yüklenemedi'));
+    }
+  }, [openId, ruleAsked, ruleAnswered]);
+
+  useEffect(() => {
+    setBoard(null);
+    setBoardError(null);
+    setEntries(null);
+    setEntriesError(null);
+    setHistory(false);
+    setHistoryRows(HISTORY_ROWS);
+    setAdjusting(null);
+    setPublishing(false);
+    setScoring(false);
+    setJudging(null);
+    setTeam(null);
+    setImporting(false);
+    // Leaving a cell for another competition writes its score: that failure goes along, once
+    const left = boardOf.current;
+    setWriteError((shown) => (shown && shown.of.id === left ? shown : null));
+    boardOf.current = openId;
+    void loadBoard();
+    return () => {
+      boardRead.current += 1;
+    };
+  }, [openId, loadBoard]);
+  useTableRereads(current, board, rule, loadBoard);
+
+  // The read whose answer the history shows; an older one that comes late is left out
+  const entriesRead = useRef(0);
+  const loadEntries = useCallback(async () => {
+    if (!openId) return;
+    const turn = ++entriesRead.current;
+    try {
+      const found = await competitionsApi.entries(openId);
+      if (turn !== entriesRead.current) return;
+      setEntries(found);
+      setEntriesError(null);
+    } catch (err) {
+      if (turn !== entriesRead.current) return;
+      setEntriesError(coreProblemMessage(err, 'Puan geçmişi yüklenemedi'));
     }
   }, [openId]);
 
   useEffect(() => {
-    setBoard(null);
-    setEntries(null);
-    setHistory(false);
-    setRowError(null);
-    void loadBoard();
-  }, [loadBoard]);
-
-  useEffect(() => {
-    if (!history || !openId) return;
-    let cancelled = false;
-    setEntriesError(null);
-    competitionsApi
-      .entries(openId)
-      .then((found) => {
-        if (!cancelled) setEntries(found);
-      })
-      .catch((err) => {
-        if (!cancelled) setEntriesError(coreProblemMessage(err, 'Puan geçmişi yüklenemedi'));
-      });
+    if (!history) return;
+    void loadEntries();
     return () => {
-      cancelled = true;
+      entriesRead.current += 1;
     };
-  }, [history, openId, board, entriesTry]);
+  }, [history, board, loadEntries]);
 
-  const replaceCompetition = (next: Competition) =>
+  // It opens under the ranking, out of sight of the button or the menu that asked for it
+  const historyPlace = historyFocus.place;
+  useEffect(() => {
+    if (history) historyPlace.current?.scrollIntoView?.({ block: 'start' });
+  }, [history, historyPlace]);
+
+  // The read whose answer the competition shows; one a later write or read overtook is left out
+  const currentRead = useRef(0);
+  const replaceCompetition = useCallback((next: Competition) => {
+    currentRead.current += 1;
     setCompetitions((rows) => (rows ?? []).map((row) => (row.id === next.id ? next : row)));
+  }, []);
+
+  // A score may leave the published result behind, and another organizer may have published
+  const withResults = current !== null && keepsResults(current);
+  /** Whether the competition was read: what is on screen is what core has now. */
+  const refresh = useCallback(async () => {
+    const readCurrent = async () => {
+      if (!openId || !withResults) return false;
+      const turn = ++currentRead.current;
+      try {
+        const found = await competitionsApi.get(openId);
+        if (turn === currentRead.current) replaceCompetition(found);
+        return true;
+      } catch {
+        // What was read before stays; the ranking read beside it says what is wrong
+        return false;
+      }
+    };
+    const [, read] = await Promise.all([loadBoard(), readCurrent()]);
+    return read;
+  }, [openId, withResults, loadBoard, replaceCompetition]);
 
   function pick(id: string) {
     setOpenId(id);
     writeOpen(id);
   }
 
-  const editable = canManage && current !== null && current.status !== 'cancelled';
+  const presetsId = useId();
+  const series = useCompetitionSeries({
+    event: seriesEvent,
+    competition: current,
+    canManage,
+    confirm,
+    onChanged: replaceCompetition,
+    onOpened: (created) => {
+      setCompetitions((rows) => [...(rows ?? []), created]);
+      pick(created.id);
+    },
+  });
+  const copying = useCompetitionCopy({
+    eventId,
+    canManage,
+    onCopied: (copy, here) => {
+      setCompetitions((rows) => [...(rows ?? []).filter((row) => row.id !== copy.id), copy]);
+      // Left meanwhile: what the reader went on with stays on screen
+      if (here) pick(copy.id);
+      else setOpenId((shown) => shown ?? copy.id);
+    },
+    // What was read before stays when the list cannot be read either
+    onRefused: () => readList().catch(() => undefined),
+  });
+
+  // core's word on this one: its staff manage it without a right on the Event
+  const manages = canManage || current?.can?.publish === true;
+  const archives = !onlyId && (current?.can?.archive ?? canArchive);
+  const editable = manages && current !== null && current.status !== 'cancelled';
+  const imports = useCompetitionImports({
+    competition: current,
+    turn: board,
+    editable,
+    canReadTickets,
+    confirm,
+    onStage: (next) => {
+      replaceCompetition(next);
+      void refresh();
+    },
+    onChanged: refresh,
+    onFailure: (of, message) => setWriteError({ of, message }),
+  });
+  // Nothing else to do here: a menu would hide the two commands there are
+  const readsOnly = !manages && !archives && !series.items.length;
+  const historyLabel = history ? 'Geçmişi gizle' : 'Geçmiş';
+  const toggleHistory = () => setHistory((shown) => !shown);
+
+  // How it is scored: a core without `can`, or that scores by hand alone, has nothing to ask
+  const stage = current?.can ? stageOf(current) : null;
+  const strategies = useRead<Strategy[]>(questionsApi.strategies, stage !== null, stage?.id);
+  const methods = Array.isArray(strategies.found) ? strategies.found : [];
+  const byQuestions = asksQuestions(stage);
+  // By hand it is told only to who misses "Geri getir" by it; an older core has none to read
+  const olderCore = strategies.error instanceof ProblemError && strategies.error.status === 404;
+  const rulesUnread =
+    Boolean(strategies.error) &&
+    !methods.length &&
+    (byQuestions || (editable && stage !== null && !olderCore));
+  const stageId = stage?.id;
+  // The questions, and the version of the scoring known when they were asked for: they are no older
+  const configVersion = stage?.configVersion;
+  const knownVersion = useRef(configVersion);
+  useEffect(() => {
+    knownVersion.current = configVersion;
+  }, [configVersion]);
+  const loadQuestions = useCallback(async () => {
+    const version = knownVersion.current;
+    return { version, list: await questionsApi.list(openId ?? '', stageId ?? '') };
+  }, [openId, stageId]);
+  const questionsRead = useReadOf<{ version?: number; list: Question[] }>(
+    stageId,
+    loadQuestions,
+    // Scored by hand it may still have some from before: a rule may not take them as they are
+    byQuestions || scoring,
+    // Read again once the scoring or a question has changed
+    `${stage?.strategy} ${configVersion}`,
+  );
+  const questions = { ...questionsRead, found: questionsRead.found?.list ?? null };
+  const loadLedger = useCallback(() => questionsApi.entries(openId ?? ''), [openId]);
+  const ledger = useReadOf<CompetitionEntry[]>(
+    openId,
+    loadLedger,
+    editable && (byQuestions || scoring),
+    board,
+  );
+  const judges =
+    editable &&
+    byQuestions &&
+    knowsQuestions(methods) &&
+    Boolean(questions.found?.some((one) => !one.archivedAt));
+
+  const busy = refreshing !== null && refreshing === openId;
+  /**
+   * "Yenile": what is on the page read again from core, shown on its button or the closed menu
+   * while it runs; pressed again meanwhile, it asks for nothing more.
+   */
+  async function readAgain() {
+    if (!current || busy) return;
+    setRefreshing(openId);
+    forgetReads(current);
+    await Promise.all([
+      refresh(),
+      stage ? strategies.read() : null,
+      byQuestions ? questions.read() : null,
+    ]);
+    setRefreshing((running) => (running === openId ? null : running));
+  }
 
   async function save(row: LeaderboardRow, points: number, revert: () => void) {
     if (!current) return;
-    setRowError(null);
+    setWriteError(null);
     const write = async (why?: string) => {
       try {
         await competitionsApi.score(current.id, {
@@ -550,9 +926,9 @@ export function CompetitionBoard({
         });
         notify.success(`${row.displayName}: ${formatPoints(points)} puan`);
       } catch (err) {
-        setRowError(`${row.displayName}: ${scoreProblem(err)}`);
+        setWriteError({ of: current, message: `${row.displayName}: ${scoreProblem(err, row)}` });
       } finally {
-        await loadBoard();
+        await refresh();
       }
     };
     if (!row.entryId) {
@@ -566,8 +942,11 @@ export function CompetitionBoard({
       settle = resolve;
     });
     confirm({
-      title: `${row.displayName}: puan ${formatPoints(row.score)} → ${formatPoints(points)}`,
-      description: 'Eski puan geçmişte kalır.',
+      title: `${row.displayName}: puan ${formatPoints(rawScoreOf(row))} → ${formatPoints(points)}`,
+      description:
+        row.adjustments === undefined
+          ? 'Eski puan geçmişte kalır.'
+          : 'Eski puan geçmişte kalır. Ceza ve ek puan yeni puanın üstüne işler.',
       content: (
         <label className="block space-y-1">
           <FieldLabel>Neden</FieldLabel>
@@ -599,10 +978,11 @@ export function CompetitionBoard({
 
   async function move(to: 'open' | 'start' | 'close' | 'reopen') {
     if (!current) return;
+    setWriteError(null);
     try {
       replaceCompetition(await competitionsApi.move(current.id, to));
     } catch (err) {
-      setBoardError(coreProblemMessage(err, 'Durum değiştirilemedi'));
+      setWriteError({ of: current, message: coreProblemMessage(err, 'Durum değiştirilemedi') });
     }
   }
 
@@ -662,8 +1042,11 @@ export function CompetitionBoard({
     const entryId = row.entryId;
     reason.current = '';
     confirm({
-      title: `${row.displayName}: ${formatPoints(row.score)} puan geri alınsın mı?`,
-      description: 'Yerine puan yazılmaz; satır puan geçmişinde nedeniyle kalır.',
+      title: `${row.displayName}: ${formatPoints(rawScoreOf(row))} puan geri alınsın mı?`,
+      description:
+        row.adjustments === undefined
+          ? 'Yerine puan yazılmaz; satır puan geçmişinde nedeniyle kalır.'
+          : 'Yerine puan yazılmaz; satır puan geçmişinde nedeniyle kalır. Ceza ve ek puan da kalır, yeni puan yazılınca sayılır.',
       content: (
         <label className="block space-y-1">
           <FieldLabel>Neden</FieldLabel>
@@ -677,24 +1060,106 @@ export function CompetitionBoard({
         </label>
       ),
       actionLabel: 'Puanı geri al',
-      failure: revokeProblem,
+      failure: (err) => revokeProblem(err, row),
       onConfirm: async () => {
         if (!reason.current.trim()) throw new Error(REASON_REQUIRED);
         try {
           await competitionsApi.revoke(current.id, entryId, reason.current.trim());
         } finally {
-          await loadBoard();
+          await refresh();
         }
         notify.success(`${row.displayName}: puan geri alındı`);
       },
     });
   }
 
+  function askRestore(entry: CompetitionEntry, row: LeaderboardRow) {
+    if (!current) return;
+    reason.current = '';
+    confirm({
+      title: `${row.displayName}: ${formatPoints(entry.points)} puan geri getirilsin mi?`,
+      description: 'Sıralamada yeniden sayılır.',
+      content: (
+        <ReasonBox
+          onChange={(typed) => {
+            reason.current = typed;
+          }}
+        />
+      ),
+      actionLabel: 'Geri getir',
+      destructive: false,
+      failure: (err) => restoreProblem(err, entry, row),
+      // The row's button goes away with it
+      focusAfter: () => historyPlace.current,
+      onConfirm: async () => {
+        const why = reason.current.trim();
+        if (!why) throw new Error(REASON_REQUIRED);
+        try {
+          await competitionsApi.restoreEntry(current.id, entry.id, why);
+        } finally {
+          await refresh();
+          // The ranking may not have been read, and the history says whether it was written
+          if (boardOf.current === current.id) await loadEntries();
+        }
+        notify.success(`${row.displayName}: ${formatPoints(entry.points)} puan geri getirildi`);
+      },
+    });
+  }
+
+  // Newest first; an import writes thousands at once
+  const newestEntries = (entries ?? []).slice(-historyRows).reverse();
   const rows = board?.rows ?? [];
   const scored = rows.filter((row) => row.score !== null);
-  const leaders = scored
-    .slice(0, 8)
-    .map((row) => ({ key: row.entrantId, label: row.displayName, value: row.score ?? 0 }));
+  // Every core that scores questions brings a score back; none does in a Stage scored by them
+  const restores = editable && stage !== null && !byQuestions && knowsQuestions(methods);
+  const back = restorableScores(restores ? (entries ?? []) : []);
+  // Penalties are written only over a core that tells the raw score: over an older one the cell
+  // would correct the score with the penalty in it
+  const adjustable = rows.some((row) => row.rawScore !== undefined);
+  const entrants = useEntrants(openId, board);
+  const nameOf = namesOf(entrants.all, rows);
+  const rowOf = (id: string) =>
+    boardFocus.place.current?.querySelector<HTMLElement>(`[data-entrant="${id}"]`);
+  const askMove = useEntrantMove({
+    competitionId: openId,
+    confirm,
+    onDone: () => Promise.all([refresh(), entrants.read()]),
+    // Their row, in the ranking or among those out, else the list it would be in
+    place: (id) => rowOf(id) ?? entrants.place.current ?? boardFocus.place.current,
+  });
+  const askHide = useHideName({
+    competitionId: openId,
+    version: current?.latestResult?.version,
+    confirm,
+    onDone: () => Promise.all([refresh(), entrants.read()]),
+    place: (id) => rowOf(id) ?? boardFocus.place.current,
+  });
+  // The organizers' alone, in every status: an objection does not wait for the competition
+  const canHide = (current?.can?.archive ?? canArchive) && withResults;
+  const entrantOf = (id: string) => entrants.all.find((one) => one.id === id);
+  /** Said under a person whose name the published results do not show; nothing under another. */
+  const hiddenNote = (one: ReturnType<typeof entrantOf>) =>
+    one?.nameHidden || one?.nameHiddenInSeries ? (
+      <HiddenNameNote inSeries={!one.nameHidden} />
+    ) : null;
+  const hideItemOf = (who: Parameters<typeof askHide>[0]) =>
+    canHide && hasShownName(who) ? hideItem(who, askHide) : null;
+  const words = entrantWords(current?.entrantMode ?? 'individual');
+  const takesPeople = current?.entrantMode !== 'team';
+  const takesTeams = current !== null && current.entrantMode !== 'individual';
+  // A core without teams answers no limits; asked before there is a competition to tell it by,
+  // where the Series it came after are there
+  const known = competitions?.[0] ?? archived[0];
+  const teamsOffered = known ? knowsTeams(known) : seriesEvent !== null;
+  const leaders = scored.slice(0, 8).map((row) => ({
+    key: row.entrantId,
+    // BarList cuts its labels at one line; these are read whole, as in the table
+    label: <span className="block break-words whitespace-normal">{row.displayName}</span>,
+    value: row.score ?? 0,
+  }));
+
+  // Its ranking could not be read: no figures and no empty cards beside the failure
+  const boardUnread = Boolean(boardError) && !board;
 
   if (competitions === null) return <PageSkeleton variant="list" />;
 
@@ -705,7 +1170,7 @@ export function CompetitionBoard({
   const columns: DataListColumn<LeaderboardRow>[] = [
     {
       id: 'rank',
-      width: '3rem',
+      width: { base: '1.75rem', sm: '2.25rem' },
       header: 'Sıra',
       cell: (row) => (
         <span
@@ -721,54 +1186,149 @@ export function CompetitionBoard({
     {
       id: 'name',
       width: 'minmax(0,1fr)',
-      header: 'Katılımcı',
+      header: words.title,
       cell: (row) => (
         <span className="text-foreground flex min-w-0 items-center gap-2 text-sm">
-          <span className="truncate">{row.displayName}</span>
-          {row.rank === 1 ? <Trophy className="text-warning size-4 shrink-0" aria-hidden /> : null}
+          <span className="min-w-0">
+            {/* Read whole, on as many lines as it takes */}
+            <span className="block leading-[18px] break-words">{row.displayName}</span>
+            {isTeam(row) ? <MemberNames members={row.members} /> : null}
+            {hiddenNote(entrantOf(row.entrantId))}
+            {byQuestions ? <QuestionChips items={row.items} className="md:hidden" /> : null}
+          </span>
+          {row.rank === 1 ? (
+            <Trophy className="text-warning size-4 shrink-0 max-sm:hidden" aria-hidden />
+          ) : null}
         </span>
       ),
     },
+    ...(byQuestions
+      ? [
+          {
+            id: 'questions',
+            from: 'md',
+            width: 'minmax(0,2fr)',
+            header: 'Sorular',
+            cell: (row: LeaderboardRow) => <QuestionCells items={row.items} />,
+          } satisfies DataListColumn<LeaderboardRow>,
+        ]
+      : []),
     {
       id: 'score',
-      width: '7.5rem',
+      width: { base: '6rem', sm: '7rem' },
       align: 'end',
       header: 'Puan',
-      interactive: editable,
-      cell: (row) => <ScoreCell row={row} editable={editable} onSave={save} />,
+      interactive: editable && !byQuestions,
+      cell: (row) =>
+        byQuestions ? (
+          <span className="flex flex-col items-end">
+            <ScoreCell row={row} editable={false} onSave={save} />
+            <PenaltyTime penaltyTime={row.penaltyTime} penaltySeconds={row.penaltySeconds} />
+          </span>
+        ) : (
+          <ScoreCell
+            row={row}
+            editable={editable}
+            presets={current?.scorePresets?.length ? presetsId : undefined}
+            onSave={save}
+          />
+        ),
     },
-    ...(editable
+    ...(editable || canHide
       ? [
           {
             id: 'menu',
-            width: '2.5rem',
+            width: { base: '2.25rem', sm: '2.5rem' },
             interactive: true,
-            cell: (row: LeaderboardRow) =>
-              row.entryId ? (
-                <RowMenu rowName={row.displayName}>
-                  <MenuItem icon={Undo2} destructive onClick={() => askRevoke(row)}>
-                    Puanı geri al…
-                  </MenuItem>
-                </RowMenu>
-              ) : null,
+            cell: (row: LeaderboardRow) => {
+              const who = entrantOf(row.entrantId) ?? {
+                id: row.entrantId,
+                displayName: row.displayName,
+                kind: row.kind,
+                members: row.members,
+              };
+              const edits = editable && isTeam(row);
+              const corrects = editable && adjustable;
+              const hide = hideItemOf(who);
+              if (!corrects && !(editable && row.entryId) && !edits && !hide && !judges)
+                return null;
+              return (
+                <span data-entrant={row.entrantId}>
+                  <RowMenu rowName={row.displayName}>
+                    {judges ? (
+                      <MenuItem
+                        icon={ListChecks}
+                        onClick={() => setJudging({ entrantId: row.entrantId })}
+                      >
+                        Gönderimler…
+                      </MenuItem>
+                    ) : null}
+                    {edits ? teamMenuItem(row.entrantId, setTeam) : null}
+                    {corrects ? (
+                      <MenuItem
+                        icon={Scale}
+                        onClick={() => setAdjusting({ of: 'points', entrantId: row.entrantId })}
+                      >
+                        Ceza ya da ek puan…
+                      </MenuItem>
+                    ) : null}
+                    {corrects && tiedWith(rows, row).length ? (
+                      <MenuItem
+                        icon={ListOrdered}
+                        onClick={() => setAdjusting({ of: 'tie', entrantId: row.entrantId })}
+                      >
+                        Eşitlik kararı…
+                      </MenuItem>
+                    ) : null}
+                    {editable && row.entryId ? (
+                      <MenuItem icon={Undo2} destructive onClick={() => askRevoke(row)}>
+                        Puanı geri al…
+                      </MenuItem>
+                    ) : null}
+                    {corrects ? outItems(who, askMove) : null}
+                    {hide}
+                  </RowMenu>
+                </span>
+              );
+            },
           } satisfies DataListColumn<LeaderboardRow>,
         ]
       : []),
   ];
 
   return (
-    <div className="space-y-4">
-      {failed ? <EmptyState kind="failed" title={failed} onRetry={() => void load()} /> : null}
+    <div ref={boardFocus.place} tabIndex={-1} className="space-y-4 outline-hidden">
+      {failed ? (
+        <EmptyState kind="failed" title={failed} onRetry={() => boardFocus.retry(load)} />
+      ) : null}
       {!failed && competitions.length === 0 ? (
         <EmptyState
           kind="first-use"
-          title={archived.length ? 'Güncel yarışma yok' : 'Henüz yarışma yok'}
+          title={archived.length || archivedFailed ? 'Güncel yarışma yok' : 'Henüz yarışma yok'}
           action={
             canManage ? (
-              <Button variant="primary" size="sm" onClick={() => setForm('new')}>
-                <Plus aria-hidden />
-                Yarışma ekle
-              </Button>
+              <span className="flex flex-wrap justify-center gap-2">
+                {series.open ? (
+                  <Button variant="primary" size="sm" onClick={series.open}>
+                    <Layers aria-hidden />
+                    Seriye bağlı yarışma aç
+                  </Button>
+                ) : null}
+                <Button
+                  variant={series.open ? 'outline' : 'primary'}
+                  size="sm"
+                  onClick={() => setForm('new')}
+                >
+                  <Plus aria-hidden />
+                  Yarışma ekle
+                </Button>
+                {copying.offered ? (
+                  <Button variant="outline" size="sm" onClick={copying.ask}>
+                    <Copy aria-hidden />
+                    Yarışma kopyala…
+                  </Button>
+                ) : null}
+              </span>
             ) : undefined
           }
         />
@@ -789,28 +1349,79 @@ export function CompetitionBoard({
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-foreground-strong text-lg font-semibold">{current.name}</h2>
               <StatusChip
-                kind={STATUS_KIND[current.status]}
+                kind={COMPETITION_STATUS_KIND[current.status]}
                 label={COMPETITION_STATUS_LABELS[current.status]}
               />
+              {current.unpublishedChanges ? (
+                <StatusChip kind="pending" label="İlan edilmemiş değişiklik" />
+              ) : null}
             </div>
+            {current.unpublishedChanges ? (
+              // Also when a person changed the name on their own profile
+              <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+                {takesTeams
+                  ? 'Sıra, puan, ödüller, adlar ya da takım üyeleri değişti.'
+                  : byQuestions
+                    ? 'Sıra, puan, soru sonuçları, ödüller ya da adlar değişti.'
+                    : 'Sıra, puan, ödüller ya da adlar değişti.'}
+              </p>
+            ) : null}
             {current.description ? (
               <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
                 {current.description}
               </p>
             ) : null}
+            {takesTeams ? (
+              <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+                {entrantsLine(current)}
+              </p>
+            ) : null}
+            {series.line}
             {current.status === 'cancelled' && current.cancelReason ? (
               <p className={cn('text-destructive', TEXT_SECONDARY)}>{current.cancelReason}</p>
             ) : null}
             <CommandBar label="Yarışma komutları">
-              {canManage && takesEntrants(current.status) ? (
+              {judges ? (
                 <Command
-                  primary
-                  icon={UserPlus}
-                  label="Katılımcı ekle"
-                  onClick={() => setAdding(true)}
+                  primary={current.status === 'running'}
+                  icon={ListChecks}
+                  label="Gönderim yaz"
+                  onClick={() => setJudging({ entrantId: '' })}
                 />
               ) : null}
-              {canManage
+              {manages && takesEntrants(current.status) ? (
+                <>
+                  {takesPeople ? (
+                    <Command
+                      primary={!judges || current.status !== 'running'}
+                      icon={UserPlus}
+                      label="Katılımcı ekle"
+                      onClick={() => setAdding(true)}
+                    />
+                  ) : null}
+                  {takesTeams ? (
+                    <Command
+                      primary={!takesPeople && (!judges || current.status !== 'running')}
+                      icon={Users}
+                      label="Takım ekle"
+                      onClick={() => setTeam({ entrantId: null })}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {publishable(current) ? (
+                <Command
+                  // The one to do now, once it is over and something is left to publish
+                  primary={
+                    current.status === 'closed' &&
+                    (!current.latestResult || current.unpublishedChanges)
+                  }
+                  icon={Megaphone}
+                  label={current.latestResult ? 'Yeniden ilan et…' : 'İlan et…'}
+                  onClick={() => setPublishing(true)}
+                />
+              ) : null}
+              {manages
                 ? competitionMoves(current.status).map((to) => (
                     <Command
                       key={to}
@@ -820,33 +1431,81 @@ export function CompetitionBoard({
                     />
                   ))
                 : null}
-              <Command icon={RefreshCw} label="Yenile" onClick={() => void loadBoard()} />
-              <Command
-                icon={History}
-                label={history ? 'Geçmişi gizle' : 'Geçmiş'}
-                onClick={() => setHistory((shown) => !shown)}
-              />
-              {canManage || canArchive ? (
+              {readsOnly ? (
+                <>
+                  <Command
+                    icon={RefreshCw}
+                    label="Yenile"
+                    busy={busy}
+                    onClick={() => void readAgain()}
+                  />
+                  <Command icon={History} label={historyLabel} onClick={toggleHistory} />
+                  {imports.commands}
+                </>
+              ) : (
                 <CommandMenu
+                  busy={busy ? 'Yenileniyor…' : undefined}
                   items={[
-                    ...(canManage
+                    ...(manages && takesEntrants(current.status) && takesTeams
+                      ? [
+                          <MenuItem key="import" icon={ListPlus} onClick={() => setImporting(true)}>
+                            Listeden takım ekle…
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...imports.items,
+                    <MenuItem key="refresh" icon={RefreshCw} onClick={() => void readAgain()}>
+                      Yenile
+                    </MenuItem>,
+                    <MenuItem key="history" icon={History} onClick={toggleHistory}>
+                      {historyLabel}
+                    </MenuItem>,
+                    ...(manages
                       ? [
                           <MenuItem key="edit" icon={Pencil} onClick={() => setForm('edit')}>
                             Düzenle
                           </MenuItem>,
-                          <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
-                            Yarışma ekle
+                        ]
+                      : []),
+                    ...(editable && stage && knowsQuestions(methods)
+                      ? [
+                          <MenuItem
+                            key="scoring"
+                            icon={SlidersHorizontal}
+                            onClick={() => setScoring(true)}
+                          >
+                            Puanlama…
                           </MenuItem>,
                         ]
                       : []),
-                    ...(canManage && current.status !== 'cancelled'
+                    ...(canManage
+                      ? [
+                          <MenuItem key="new" icon={Plus} onClick={() => setForm('new')}>
+                            Yarışma ekle
+                          </MenuItem>,
+                          series.open ? (
+                            <MenuItem key="new-in-series" icon={Layers} onClick={series.open}>
+                              Seriye bağlı yarışma aç…
+                            </MenuItem>
+                          ) : null,
+                        ]
+                      : []),
+                    ...(copying.offered
+                      ? [
+                          <MenuItem key="copy" icon={Copy} onClick={copying.ask}>
+                            Yarışma kopyala…
+                          </MenuItem>,
+                        ]
+                      : []),
+                    ...series.items,
+                    ...(manages && current.status !== 'cancelled'
                       ? [
                           <MenuItem key="cancel" icon={Ban} onClick={askCancel}>
                             İptal et…
                           </MenuItem>,
                         ]
                       : []),
-                    ...(canArchive
+                    ...(archives
                       ? [
                           <MenuItem key="archive" icon={Archive} onClick={askArchive}>
                             Arşivle…
@@ -855,153 +1514,381 @@ export function CompetitionBoard({
                       : []),
                   ]}
                 />
-              ) : null}
+              )}
             </CommandBar>
+            <p role="status" className="sr-only">
+              {busy ? 'Yenileniyor…' : ''}
+            </p>
           </div>
 
-          <SummaryStrip
-            items={[
-              { key: 'entrants', label: 'Katılımcı', value: rows.length },
-              { key: 'scored', label: 'Puanlanan', value: scored.length },
-              {
-                key: 'top',
-                label: 'En yüksek',
-                value: scored.length ? formatPoints(scored[0].score) : '—',
-                hint: scored.length ? scored[0].displayName : undefined,
-              },
-            ]}
-          />
+          {boardUnread ? null : (
+            <SummaryStrip
+              items={[
+                { key: 'entrants', label: words.title, value: rows.length },
+                { key: 'scored', label: 'Puanlanan', value: scored.length },
+                {
+                  key: 'top',
+                  label: 'En yüksek',
+                  value: scored.length ? formatPoints(scored[0].score) : '—',
+                  hint: scored.length ? scored[0].displayName : undefined,
+                },
+              ]}
+            />
+          )}
 
           {boardError ? (
-            <EmptyState kind="failed" title={boardError} onRetry={() => void loadBoard()} />
+            <EmptyState
+              kind="failed"
+              title={boardError}
+              onRetry={() => boardFocus.retry(loadBoard)}
+            />
           ) : null}
-          {rowError ? (
+          {writeError ? (
             <p role="alert" className="text-destructive text-sm">
-              {rowError}
+              {writeError.of.id === current.id
+                ? writeError.message
+                : `${writeError.of.name} · ${writeError.message}`}
             </p>
           ) : null}
 
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <ObjectCard title="Sıralama">
-              {rows.length ? (
-                <DataList
-                  columns={columns}
-                  rows={rows}
-                  getRowId={(row) => row.entrantId}
-                  loading={!board}
-                />
-              ) : board ? (
-                <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Henüz katılımcı yok</p>
-              ) : (
-                <PageSkeleton variant="list" />
-              )}
-            </ObjectCard>
-            <ObjectCard title="İlk sıradakiler">
-              {leaders.length ? (
-                <BarList
-                  highlightTop
-                  max={Math.max(...leaders.map((row) => row.value), 1)}
-                  items={leaders.map((row) => ({ ...row, value: row.value }))}
-                />
-              ) : (
-                <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                  Puan yazılınca burada görünür
-                </p>
-              )}
-            </ObjectCard>
-          </div>
+          {rulesUnread ? (
+            <ReadFailure
+              message={
+                byQuestions
+                  ? coreProblemMessage(strategies.error, 'Puanlama kuralları yüklenemedi')
+                  : 'Puanlama kuralları yüklenemedi; geri alınmış puanlar şimdilik geri getirilemez.'
+              }
+              onRetry={strategies.retry}
+            />
+          ) : null}
+          {stage && byQuestions ? (
+            <CompetitionQuestions
+              key={`sorular-${current.id}`}
+              competition={current}
+              stage={stage}
+              strategies={methods}
+              questions={questions}
+              ledger={ledger.found}
+              editable={editable}
+              onScoring={knowsQuestions(methods) ? () => setScoring(true) : undefined}
+              onChanged={refresh}
+            />
+          ) : null}
+          {boardUnread ? null : (
+            // Side by side only where a name still has room: the event's own menu is beside them
+            <div className="@container">
+              <div
+                className={cn(
+                  'grid gap-4',
+                  // The questions take the width of both
+                  !byQuestions && '@2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
+                )}
+              >
+                <ObjectCard title="Sıralama">
+                  <TableVisibilityBar
+                    key={`tablo-${current.id}`}
+                    competition={current}
+                    board={board}
+                    reading={rule.stale ? (boardError ? 'failed' : 'again') : null}
+                    onSaved={(next) => {
+                      replaceCompetition(next);
+                      void refresh();
+                    }}
+                    onRefused={refresh}
+                  />
+                  {rows.length ? (
+                    <DataList
+                      // The name takes the room on a phone
+                      className="max-sm:[&_[role=row]]:gap-2 max-sm:[&_[role=row]]:px-0"
+                      columns={columns}
+                      rows={rows}
+                      getRowId={(row) => row.entrantId}
+                      loading={!board}
+                    />
+                  ) : board ? (
+                    <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                      {entrants.out.length
+                        ? 'Sıralamada kimse yok'
+                        : `Henüz ${words.title.toLocaleLowerCase('tr-TR')} yok`}
+                    </p>
+                  ) : (
+                    <PageSkeleton variant="list" />
+                  )}
+                </ObjectCard>
+                <ObjectCard title="İlk sıradakiler">
+                  {leaders.length ? (
+                    <BarList
+                      highlightTop
+                      max={Math.max(...leaders.map((row) => row.value), 1)}
+                      items={leaders.map((row) => ({ ...row, value: row.value }))}
+                    />
+                  ) : (
+                    <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                      {byQuestions
+                        ? 'Gönderim yazılınca burada görünür'
+                        : 'Puan yazılınca burada görünür'}
+                    </p>
+                  )}
+                </ObjectCard>
+              </div>
+            </div>
+          )}
 
+          {board ? (
+            <EntrantsOut
+              entrants={entrants}
+              known={adjustable || !rows.length}
+              editable={editable}
+              onMove={askMove}
+              hiddenNote={hiddenNote}
+              teamItem={(one) => (isTeam(one) ? teamMenuItem(one.id, setTeam) : null)}
+              hideItem={hideItemOf}
+            />
+          ) : null}
+          {imports.card}
+          {withResults ? (
+            <CompetitionResults
+              key={`sonuc-${current.id}`}
+              competition={current}
+              canManage={manages}
+              onSaved={replaceCompetition}
+              onStale={refresh}
+            />
+          ) : null}
+          {withResults ? (
+            <CompetitionAwards
+              key={`odul-${current.id}`}
+              competition={current}
+              board={board}
+              canManage={manages}
+              certificateRights={certificateRights}
+              nameOf={nameOf}
+              onChanged={refresh}
+            />
+          ) : null}
+          {knowsStaff(current) ? (
+            <CompetitionStaff
+              key={`gorevli-${current.id}`}
+              competition={current}
+              eventDated={eventDated}
+              onChanged={refresh}
+            />
+          ) : null}
           {history ? (
-            <ObjectCard title="Puan geçmişi">
-              {entriesError ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
-                    {entriesError}
-                  </p>
-                  <Button
-                    className={BUTTON_TEXT}
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setEntriesTry((n) => n + 1)}
-                  >
-                    Tekrar dene
-                  </Button>
-                </div>
-              ) : entries === null ? (
-                <PageSkeleton variant="list" />
-              ) : entries.length ? (
-                <ul className="divide-border-subtle divide-y">
-                  {[...entries].reverse().map((entry) => {
-                    const who =
-                      rows.find((row) => row.entrantId === entry.entrantId)?.displayName ??
-                      'Katılımcı';
-                    return (
-                      <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
-                        <span
-                          className={cn(
-                            'text-foreground min-w-0 flex-1 truncate',
-                            entry.revokedAt && 'text-subtle-foreground line-through',
-                          )}
-                        >
-                          {who}: {formatPoints(entry.points)}
-                        </span>
-                        <span className={cn('text-subtle-foreground shrink-0', TEXT_SECONDARY)}>
-                          {entry.revokedAt
-                            ? entry.revokeReason || 'Geri alındı'
-                            : new Date(entry.recordedAt).toLocaleString('tr-TR', {
+            <div
+              ref={historyFocus.place}
+              tabIndex={-1}
+              className="scroll-mt-28 outline-hidden md:scroll-mt-16"
+            >
+              <ObjectCard title="Puan geçmişi">
+                {entriesError ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
+                      {entriesError}
+                    </p>
+                    <RetryButton onClick={() => historyFocus.retry(loadEntries)} />
+                  </div>
+                ) : entries === null ? (
+                  <PageSkeleton variant="list" />
+                ) : entries.length ? (
+                  <ul className="divide-border-subtle divide-y">
+                    {newestEntries.map((entry) => {
+                      const who = nameOf(entry.entrantId);
+                      const verdict = isVerdict(entry);
+                      const imported = importedNote(entry);
+                      // Who left the ranking takes no score
+                      const row = back.has(entry.id)
+                        ? rows.find((one) => one.entrantId === entry.entrantId)
+                        : undefined;
+                      return (
+                        <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
+                          <span className="min-w-0 flex-1 break-words">
+                            <span
+                              className={cn(
+                                'block',
+                                entry.revokedAt
+                                  ? 'text-subtle-foreground line-through'
+                                  : 'text-foreground',
+                              )}
+                            >
+                              {who}:{' '}
+                              {verdict
+                                ? verdictText(entry, questions.found ?? [], countsSeconds(stage))
+                                : formatPoints(entry.points)}
+                            </span>
+                            {entry.revokedAt ? (
+                              <span className={cn('text-subtle-foreground block', TEXT_SECONDARY)}>
+                                Geri alındı{entry.revokeReason ? `: ${entry.revokeReason}` : ''}
+                              </span>
+                            ) : null}
+                            {imported ? (
+                              <span className={cn('text-subtle-foreground block', TEXT_SECONDARY)}>
+                                {imported}
+                              </span>
+                            ) : null}
+                          </span>
+                          {row ? (
+                            <Button
+                              className={cn('shrink-0', BUTTON_TEXT)}
+                              size="sm"
+                              variant="outline"
+                              aria-label={`${who}, ${formatPoints(entry.points)} puan: geri getir`}
+                              onClick={() => askRestore(entry, row)}
+                            >
+                              Geri getir
+                            </Button>
+                          ) : null}
+                          {entry.revokedAt ? null : (
+                            <span className={cn('text-subtle-foreground shrink-0', TEXT_SECONDARY)}>
+                              {new Date(entry.recordedAt).toLocaleString('tr-TR', {
                                 day: 'numeric',
                                 month: 'short',
                                 hour: '2-digit',
                                 minute: '2-digit',
                               })}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Puan yazılmadı</p>
-              )}
-            </ObjectCard>
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Puan yazılmadı</p>
+                )}
+                <MoreRows
+                  left={(entries?.length ?? 0) - historyRows}
+                  name="Puan geçmişi"
+                  onMore={() => setHistoryRows((shown) => shown + HISTORY_ROWS)}
+                />
+              </ObjectCard>
+            </div>
+          ) : null}
+          {history ? (
+            <CompetitionRecord
+              key={`gecmis-${current.id}`}
+              competition={current}
+              board={board}
+              adjustable={board && !rows.length ? null : adjustable}
+              canRevoke={editable}
+              nameOf={nameOf}
+              seriesNameOf={series.nameOf}
+              scoring={{ strategies: methods, questions: questions.found ?? [] }}
+              entrants={entrants.all}
+              canReadTickets={manages}
+              onChanged={refresh}
+            />
           ) : null}
 
           <AddEntrants
+            key={current.id}
             competition={current}
             open={adding}
             onClose={() => setAdding(false)}
+            onLateFailure={(message) => setWriteError({ of: current, message })}
             onAdded={() => {
               notify.success('Katılımcılar eklendi');
-              void loadBoard();
+              void refresh();
             }}
           />
+          {editable && stage && knowsQuestions(methods) ? (
+            <ScoringDrawer
+              key={`puanlama-${current.id}`}
+              competition={current}
+              stage={stage}
+              strategies={methods}
+              questions={questions.found}
+              questionsVersion={questionsRead.found?.version}
+              ledger={ledger.found}
+              open={scoring}
+              onClose={() => setScoring(false)}
+              onSaved={(next) => {
+                replaceCompetition(next);
+                void refresh();
+                void questions.read();
+              }}
+              onRefused={async () => (await Promise.all([refresh(), questions.read()]))[0]}
+            />
+          ) : null}
+          {editable && stage && byQuestions ? (
+            <VerdictDrawer
+              key={`gonderim-${current.id}`}
+              competition={current}
+              stage={stage}
+              method={methodOf(methodsOf(methods), stage)}
+              questions={questions.found ?? []}
+              ledger={ledger}
+              rows={rows}
+              words={words}
+              nameOf={nameOf}
+              target={judging}
+              onClose={() => setJudging(null)}
+              onChanged={refresh}
+              onQuestions={questions.read}
+            />
+          ) : null}
+          {editable && takesTeams ? (
+            <>
+              <TeamDrawer
+                key={`takim-${current.id}`}
+                competition={current}
+                target={team}
+                entrants={entrants.all}
+                onClose={() => setTeam(null)}
+                onChanged={() => Promise.all([refresh(), entrants.read()])}
+                onLateFailure={(message) => setWriteError({ of: current, message })}
+              />
+              <TeamImportDrawer
+                key={`liste-${current.id}`}
+                competition={current}
+                open={importing}
+                onClose={() => setImporting(false)}
+                onChanged={() => Promise.all([refresh(), entrants.read()])}
+                onLateFailure={(message) => setWriteError({ of: current, message })}
+              />
+            </>
+          ) : null}
         </>
       ) : competitions.length === 0 ? null : (
         <CommandBar label="Yarışma komutları">{add}</CommandBar>
       )}
-      {canArchive && archived.length ? (
-        <section aria-label="Arşivdeki yarışmalar" className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-foreground text-sm font-semibold">
-              Arşivdeki yarışmalar
-              <span className="text-subtle-foreground ml-1 font-normal tabular-nums">
-                {archived.length}
-              </span>
-            </h3>
-            <button
-              type="button"
-              className="text-skylab-300 text-[13px]/5 hover:underline"
-              aria-expanded={archivedOpen}
-              onClick={() => setArchivedOpen((open) => !open)}
-            >
-              {archivedOpen ? 'Gizle' : 'Göster'}
-            </button>
-          </div>
+      {canArchive && (archived.length || archivedFailed) ? (
+        <section
+          ref={archiveFocus.place}
+          tabIndex={-1}
+          aria-label="Arşivdeki yarışmalar"
+          className="space-y-2 outline-hidden"
+        >
+          {archivedFailed ? (
+            <EmptyState
+              kind="failed"
+              title="Arşivdeki yarışmalar yüklenemedi"
+              onRetry={() => archiveFocus.retry(loadArchived)}
+            />
+          ) : null}
+          {archived.length ? (
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-foreground text-sm font-semibold">
+                Arşivdeki yarışmalar
+                <span className="text-subtle-foreground ml-1 font-normal tabular-nums">
+                  {archived.length}
+                </span>
+              </h3>
+              <button
+                type="button"
+                className="text-skylab-300 text-[13px]/5 hover:underline"
+                aria-expanded={archivedOpen}
+                onClick={() => setArchivedOpen((open) => !open)}
+              >
+                {archivedOpen ? 'Gizle' : 'Göster'}
+              </button>
+            </div>
+          ) : null}
           {archivedError ? (
             <p role="alert" className="text-destructive text-sm">
               {archivedError}
             </p>
           ) : null}
-          {archivedOpen ? (
+          {archivedOpen && archived.length ? (
             <ul className="border-border-subtle divide-border-subtle divide-y rounded-lg border">
               {archived.map((row) => (
                 <li key={row.id} className="flex min-h-11 items-center gap-3 px-3 py-2">
@@ -1009,7 +1896,7 @@ export function CompetitionBoard({
                     {row.name}
                   </span>
                   <StatusChip
-                    kind={STATUS_KIND[row.status]}
+                    kind={COMPETITION_STATUS_KIND[row.status]}
                     label={COMPETITION_STATUS_LABELS[row.status]}
                   />
                   <Button
@@ -1035,13 +1922,31 @@ export function CompetitionBoard({
           ) : null}
         </section>
       ) : null}
+      {copying.dialog}
       <CompetitionForm
         open={form !== null}
         initial={form === 'edit' ? current : null}
+        entrants={
+          !teamsOffered
+            ? null
+            : form !== 'edit' || !current
+              ? 'asked'
+              : current.status !== 'draft' && current.status !== 'open'
+                ? null
+                : entrants.all.length
+                  ? 'fixed'
+                  : 'asked'
+        }
         onClose={() => setForm(null)}
         onSave={async (body) => {
           if (form === 'edit' && current) {
-            replaceCompetition(await competitionsApi.update(current.id, body));
+            try {
+              replaceCompetition(await competitionsApi.update(current.id, body));
+            } catch (err) {
+              // Started, or given its first entrant, meanwhile
+              if (err instanceof ProblemError && err.status === 409) void refresh();
+              throw err;
+            }
             return;
           }
           const created = await competitionsApi.create(eventId, body);
@@ -1049,6 +1954,37 @@ export function CompetitionBoard({
           pick(created.id);
         }}
       />
+      {current && editable && (adjustable || adjusting) ? (
+        <AdjustmentDrawer
+          key={`duzeltme-${current.id}`}
+          competitionId={current.id}
+          target={adjusting}
+          rows={rows}
+          words={words}
+          nameOf={nameOf}
+          onClose={() => setAdjusting(null)}
+          onChanged={refresh}
+        />
+      ) : null}
+      {current && withResults ? (
+        <PublishDrawer
+          key={`ilan-${current.id}`}
+          competition={current}
+          open={publishing}
+          nameOf={nameOf}
+          onClose={() => setPublishing(false)}
+          onChanged={refresh}
+        />
+      ) : null}
+      {editable && current?.scorePresets?.length ? (
+        <datalist id={presetsId}>
+          {current.scorePresets.map((points) => (
+            <option key={points} value={pointsText(points)} />
+          ))}
+        </datalist>
+      ) : null}
+      {imports.drawer}
+      {series.drawers}
       {confirmDialog}
     </div>
   );

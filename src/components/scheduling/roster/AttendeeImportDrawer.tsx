@@ -4,6 +4,7 @@ import { Badge, Button, Notice, Radio, RadioGroup } from '@skylab-kulubu/skylcn-
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
+import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { Switch } from '@/components/chrome/Switch';
@@ -132,11 +133,7 @@ export function AttendeeImportDrawer({
       dirty={step !== 'done' && Boolean(text.trim())}
     >
       <div className="space-y-5">
-        {error ? (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        ) : null}
+        {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         {step === 'input' ? (
           <>
             <p className={`text-subtle-foreground ${TEXT_SECONDARY}`}>
@@ -179,6 +176,10 @@ export function AttendeeImportDrawer({
                   aria-label="CSV dosyası"
                   type="file"
                   accept=".csv,.tsv,.txt,text/csv,text/plain"
+                  // The same file, corrected under its name, is no change to a field that still has it
+                  onClick={({ currentTarget }) => {
+                    currentTarget.value = '';
+                  }}
                   onChange={(e) => void pick(e.target.files?.[0])}
                   className="file:bg-skylab-700 file:text-foreground block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-1.5 file:text-sm"
                 />

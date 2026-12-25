@@ -23,7 +23,7 @@ import {
 /** What the overview reads, worked out once. */
 function useOverview() {
   const ws = useEventWorkspace();
-  const { event, sessions, tickets } = ws;
+  const { event, sessions } = ws;
   const status = eventDisplayStatus(event);
   const href = (tab: EventTab) => eventTabHref(event.id, tab);
   const readiness = eventReadiness(event, sessions.length);

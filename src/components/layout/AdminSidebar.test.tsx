@@ -330,4 +330,51 @@ describe('AdminSidebar', () => {
     expect(screen.getByRole('link', { name: 'Özet' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Etkinlikler' })).toBeInTheDocument();
   });
+
+  it('marks how many access requests wait, and only their page as current', () => {
+    currentPathname = '/my-teams/requests';
+    const leads = { managedTeamsVisible: true, workspaceVisible: true };
+    render(
+      <AppShell
+        storageKey={null}
+        sidebar={
+          <AdminSidebar
+            user={{ ...user, groups: ['/UYELER/ARGE/WEBLAB/LIDERLER'] }}
+            navigationContext={{
+              ...leads,
+              accessRequestsVisible: true,
+              accessRequestsWaiting: 3,
+            }}
+          />
+        }
+      >
+        <p>İçerik</p>
+      </AppShell>,
+    );
+    const link = screen.getByRole('link', { name: /^Katılma talepleri/ });
+    expect(link).toHaveTextContent('Katılma talepleri, 3 bekleyen');
+    expect(link).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Ekibim' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('keeps Ekibim current on a Team’s pages', () => {
+    currentPathname = '/my-teams/g1/members';
+    render(
+      <AppShell
+        storageKey={null}
+        sidebar={
+          <AdminSidebar
+            user={{ ...user, groups: ['/UYELER/ARGE/WEBLAB/LIDERLER'] }}
+            navigationContext={{ managedTeamsVisible: true, accessRequestsVisible: true }}
+          />
+        }
+      >
+        <p>İçerik</p>
+      </AppShell>,
+    );
+    expect(screen.getByRole('link', { name: 'Ekibim' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Katılma talepleri' })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
 });

@@ -34,6 +34,7 @@ export default function EventCertificatesPage() {
   return (
     <EventCertificatesPanel
       eventId={event.id}
+      eventName={event.name}
       ownerTeam={event.ownerTeam}
       attendanceRule={event.attendanceRule ?? 'none'}
       attendanceRatio={event.attendanceRatio}

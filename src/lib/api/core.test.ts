@@ -1,4 +1,11 @@
-import { BFF_CORE_PATH, coreFetch, coreFetchResponse, ProblemError } from '@/lib/api/core';
+import {
+  BFF_CORE_PATH,
+  coreFetch,
+  coreFetchBlob,
+  coreFetchResponse,
+  problemFromResponse,
+  ProblemError,
+} from '@/lib/api/core';
 import { noteSessionEnded } from '@/lib/auth/session-ended';
 import { SESSION_RENEWED_EVENT } from '@/lib/auth/session-renewal';
 import { githubActivityPath } from '@/lib/dashboard/github-activity';
@@ -35,6 +42,28 @@ describe('core calls through the panel’s server (ADR-0058)', () => {
   afterEach(() => {
     global.fetch = realFetch;
     jest.mocked(noteSessionEnded).mockClear();
+  });
+
+  it('takes the wait of a refused file from Retry-After unless the body has its own', async () => {
+    const refuse = (body: object) => {
+      global.fetch = jest.fn(
+        async () =>
+          ({
+            ok: false,
+            status: 503,
+            text: async () => JSON.stringify(body),
+            headers: { get: (name: string) => (name === 'Retry-After' ? '30' : null) },
+          }) as unknown as Response,
+      ) as typeof fetch;
+      return coreFetchBlob('/v1/x', { method: 'POST' }).catch((cause: unknown) => cause);
+    };
+    expect(await refuse({ code: 'ticket_pdf_unavailable' })).toMatchObject({
+      code: 'ticket_pdf_unavailable',
+      fields: { retryAfterSeconds: 30 },
+    });
+    expect(await refuse({ retryAfterSeconds: 5 })).toMatchObject({
+      fields: { retryAfterSeconds: 5 },
+    });
   });
 
   it('calls core on this origin, with the BFF header and the session cookies, never a token', async () => {
@@ -108,6 +137,38 @@ describe('core calls through the panel’s server (ADR-0058)', () => {
     } finally {
       window.removeEventListener(SESSION_RENEWED_EVENT, renewed);
     }
+  });
+});
+
+describe('problemFromResponse', () => {
+  const answer = (status: number, code?: string) =>
+    problemFromResponse(status, JSON.stringify({ status, title: 'x', code }));
+
+  it.each([
+    [400, 'bad_request'],
+    [401, 'token_missing'],
+    [401, 'unauthorized'],
+    [403, 'forbidden'],
+    [404, 'not_found'],
+    [404, 'route_not_found'],
+    [405, 'method_not_allowed'],
+    [500, 'internal_error'],
+    [503, 'service_unavailable'],
+    [503, 'account_check_unavailable'],
+    [503, 'groups_unavailable'],
+  ])('reads a %i with only its status’s code (%s) as one without a code', (status, code) => {
+    expect(answer(status, code).code).toBeUndefined();
+    expect(answer(status, code)).toEqual(answer(status));
+  });
+
+  it.each([
+    [404, 'event_not_found'],
+    [403, 'event_closed'],
+    [503, 'busy'],
+    // The code of another status is a reason
+    [409, 'forbidden'],
+  ])('keeps the reason of a %i (%s)', (status, code) => {
+    expect(answer(status, code).code).toBe(code);
   });
 });
 

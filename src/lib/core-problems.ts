@@ -1,4 +1,5 @@
 import { ProblemError } from '@/lib/api/core';
+import { GROUP_TEXTS, groupTextBadCharacters, groupTextTooLong } from '@/lib/group-attrs';
 import { mediaPurposeLabel, mediaRoleName } from '@/lib/media-purposes';
 import { rolePlacementMessage } from '@/lib/role-placement';
 import { passwordPolicyMessage } from '@/lib/user-account';
@@ -61,6 +62,8 @@ function within(seconds: number): string {
  * connection, before any purpose is read.
  */
 export const SINGLE_STEP_MAX_BYTES = 20 * MIB;
+
+const SINGLE_STEP_TOO_LARGE = `Dosya çok büyük: sunucu tek seferde en fazla ${formatBytes(SINGLE_STEP_MAX_BYTES)} kabul ediyor.`;
 
 /**
  * Whether core refused an upload for the file itself (too large, wrong type),
@@ -133,6 +136,9 @@ const CODE_MESSAGES: Record<string, string> = {
   ticket_checked_in: 'Girişi olan bilet iptal edilemez; önce girişi geri al.',
   ticket_in_competition: 'Kişi yarışmada; önce yarışmadan çıkar.',
   ticket_status_unavailable: 'Bilet durumuna şu an ulaşılamıyor; yöneticiye haber ver.',
+  event_invalid: 'Etkinlik bilgileri geçersiz; alanları denetleyip tekrar dene.',
+  ticket_request_invalid: 'Bilet isteği geçersiz; bilgileri denetleyip tekrar dene.',
+  certificate_invalid: 'Sertifika bilgileri geçersiz; alanları denetleyip tekrar dene.',
   ticket_query_required: 'Aramak için e-posta ya da kişi gerekli.',
   request_key_too_long: 'İstek geçersiz; sayfayı yenileyip tekrar dene.',
   user_id_invalid: 'Kişi geçersiz; listeden yeniden seç.',
@@ -144,7 +150,27 @@ const CODE_MESSAGES: Record<string, string> = {
   session_not_in_event: 'Bu bilet oturumun etkinliğine ait değil.',
   skypass_qr_expired: 'SkyPass kodunun süresi dolmuş; karttaki yeni kodu okut.',
   skypass_wallet_code_used: 'Bu SkyPass kodu kullanılmış; bir dakika içinde çıkan yeni kodu okut.',
-  audit_unavailable: 'İşlem kaydı açılamadı; hiçbir şey gönderilmedi. Biraz sonra tekrar dene.',
+  // Deciding an access request (core docs/access-requests.md)
+  access_request_own: 'Kendi talebine karar veremezsin.',
+  access_request_closed: 'Bu talep sonuçlanmış.',
+  access_request_void: 'Bu talep artık geçerli değil.',
+  access_request_unavailable: 'Talepler şu an okunamıyor. Biraz sonra tekrar dene.',
+  // The access reviews (core docs/access-reviews.md)
+  self_review: 'Kendi üyeliğine karar veremezsin.',
+  review_not_open: 'Dönem henüz açılmadı.',
+  review_closed: 'Dönem kapandı; artık karar alınmıyor.',
+  review_running: 'Kapanmamış bir dönem var.',
+  review_period: 'Dönem 3–60 gün sürer ve en çok 30 gün sonra başlar.',
+  review_trial: 'Bu dönem deneme; kararlar uygulanmaz.',
+  review_busy: 'Kararlar şu an uygulanıyor. Biraz sonra tekrar dene.',
+  // Inviting to a Team by e-mail (core docs/team-invitations.md)
+  invitation_target: 'Bu gruba e-postayla davet gönderilmez; kişiyi Üye ekle ile ekle.',
+  invitation_email: 'Bu adrese davet gönderilmez; kişinin kendi adresini yaz.',
+  invitation_team_full: 'Ekipte bekleyen davet sınırı dolu (50).',
+  invitation_closed: 'Bu davet bitmiş.',
+  invitation_rate: 'Davet sınırı dolu; daha sonra tekrar dene.',
+  invitation_unavailable: 'Davetler şu an okunamıyor. Biraz sonra tekrar dene.',
+  audit_unavailable: 'İşlem kaydı açılamadı; değişiklik yapılmadı. Biraz sonra tekrar dene.',
   // Kapıda kayıt (the door's walk-in): the three fields, a full event, too many at once
   guest_fields_required: 'Ad, soyad ve e-posta gerekli.',
   event_full: 'Kontenjan dolu.',
@@ -212,13 +238,45 @@ const CODE_MESSAGES: Record<string, string> = {
   template_from_invalid: 'Başlangıç şablonu geçersiz; listeden yeniden seç.',
   template_id_required: 'Şablon seç.',
   template_binding_invalid: 'Bu şablon burada kullanılamaz; başka bir şablon seç.',
-  binding_scope_invalid: 'Şablon yalnız etkinliğe, ekibe ya da kulübe atanır.',
-  binding_scope_key_invalid: 'Şablonun atanacağı ekip ya da etkinlik geçersiz; yeniden seç.',
+  template_award_title_missing:
+    'Bu şablonda "Ödül adı" katmanı yok. Şablona ekleyip yayınla ya da başka bir şablon seç.',
+  binding_scope_invalid: 'Şablon buraya atanamaz; sayfayı yenileyip yeniden dene.',
+  binding_scope_key_invalid: 'Şablonun atanacağı yer geçersiz; sayfayı yenileyip yeniden seç.',
   // Competitions and competitors (core docs/problem-codes.md); a board words its own refusals
   competition_status: 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.',
   competition_conflict: 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.',
+  stage_changed: 'Yarışmanın ayarları bu arada değişti; sayfayı yenileyip tekrar dene.',
   score_changed: 'Bu arada başka biri puanı değiştirdi; sayfayı yenile.',
+  result_changed: 'Sonuç bu arada değişti; önizlemeyi yenileyip yeniden dene.',
+  nothing_to_publish: 'İlan edilecek değişiklik yok.',
   ticket_taken: 'Seçilenlerden biri zaten katılımcı; sayfayı yenileyip yeniden seç.',
+  entrant_mode: 'Yarışmanın katılım biçimi buna izin vermiyor; sayfayı yenile.',
+  entrants_exist: 'Yarışmaya katılımcı eklenmiş; katılım biçimi artık değişmez.',
+  team_name_taken: 'Bu yarışmada aynı adda bir takım var; başka bir ad yaz.',
+  team_import_refused: 'Listede hatalı satırlar var; hiçbir takım eklenmedi.',
+  // An import of external results; what it words otherwise is in result-import.ts
+  file_required: 'Önce dosyayı seç.',
+  file_unreadable: 'Dosya okunamadı. CSV dosyasını UTF-8 olarak kaydedip yeniden yükle.',
+  import_refused: 'Yarışma bu arada değişti; hiçbir sonuç yazılmadı. Yeni önizlemeye bak.',
+  import_changed: 'Yarışma bu arada değişti; hiçbir sonuç yazılmadı. Yeni önizlemeye bak.',
+  nothing_to_import: 'Yazılacak yeni sonuç yok.',
+  import_not_found: 'Bu aktarma bulunamadı; sayfayı yenile.',
+  import_reverted: 'Bu aktarma zaten geri alınmış; liste yenilendi.',
+  import_too_many_columns: 'Dosyada çok fazla sütun var (en çok 100). Gerekmeyenleri sil.',
+  staff_assigned: 'Bu kişi zaten görevli; sayfayı yenile.',
+  staff_expired: 'Etkinlik biteli 30 günü geçti; artık görevli eklenemez.',
+  staff_not_found: 'Bu kişi artık görevli değil; sayfayı yenile.',
+  award_not_found: 'Ödül silinmiş ya da arşivlenmiş; sayfayı yenile.',
+  award_published: 'Ödül ilan edilmiş bir sonuçta var; silinmez, arşivle.',
+  award_not_granted: 'Son ilan edilen sürüm bu ödülü bu kişiye vermiyor; sertifika verilmez.',
+  certificate_replaced: 'Sertifikanın yenisi zaten verilmiş; sayfayı yenile.',
+  result_outdated: 'Bu arada yeni bir sürüm ilan edilmiş; sayfayı yenileyip yeniden dene.',
+  // Series: the standing tables of a Team's Competitions
+  series_owner_mismatch:
+    'Bu etkinlik serinin ekibinin ya da alt ekiplerinin değil; başka bir seri seç.',
+  series_not_found: 'Seri artık yok ya da arşivde; başka bir seri seç.',
+  series_changed: 'Seri bu arada değişti; sayfayı yenileyip tekrar dene.',
+  period_not_found: 'Bu dönem artık yok; başka bir dönem seç.',
   own_entrant: 'Kendi puanını yazamazsın; başka bir yönetici yazar.',
   own_competitor: 'Kendi puanını yazamazsın; başka bir yönetici yazar.',
   reason_required: 'Neden gerekli.',
@@ -282,6 +340,9 @@ const CODE_MESSAGES: Record<string, string> = {
   reserved_name: 'Bu grup adı ayrılmış; başka bir ad seç.',
   // A Team core could not check because Keycloak's Groups could not be read (core owner teams)
   directory_unavailable: 'Ekip listesi okunamadı; biraz sonra tekrar dene.',
+  // Every Team side by side (core docs/team-workspace.md)
+  club_overview_timeout: 'Ekipler zamanında sayılamadı; biraz sonra tekrar dene.',
+  area_invalid: 'Bu alan artık yok; listeden yeniden seç.',
   name_taken: 'Bu ad başka bir grupta ya da kayıtta kullanılıyor; başka bir ad seç.',
   privileged_root: 'Bu grubun adı değiştirilemez: üyelerinin yönetim yetkisi değişirdi.',
   // Role rules (core rol-temizligi 06): access comes through Groups only
@@ -430,6 +491,19 @@ export function groupWriteProblemMessage(
   return coreProblemMessage(error, fallback);
 }
 
+/** A Group's name, description or other attribute core cannot store, by its label on the page. */
+function groupTextMessage(error: ProblemError): string {
+  const { field, attribute, reason, max } = error.fields;
+  const row = GROUP_TEXTS.find((text) => text.field === field || text.key === attribute);
+  const label = row?.label ?? (text(attribute) || 'Alan');
+  if (reason === 'invalid_characters') {
+    return groupTextBadCharacters(label);
+  }
+  return Number(max) > 0
+    ? groupTextTooLong(label, Number(max))
+    : `${label} geçersiz; düzeltip tekrar dene.`;
+}
+
 /** Deleting a Group has stricter safeguards than renaming or changing membership. */
 export function groupDeleteProblemMessage(error: unknown): string {
   if (error instanceof ProblemError) {
@@ -491,8 +565,19 @@ const PARAM_NAMES: Record<string, string> = {
   userId: 'kişi',
   seasonId: 'sezon',
   raffleId: 'çekiliş',
+  mediaId: 'dosya',
+  jobId: 'gönderim',
   template: 'şablon',
   status: 'durum',
+  season: 'sezon',
+  series: 'toplantı serisi',
+  scope: 'kapsam',
+  from: 'başlangıç',
+  to: 'bitiş',
+  limit: 'liste uzunluğu',
+  lifecycle: 'arşiv',
+  drafts: 'taslaklar',
+  max: 'önizleme boyutu',
 };
 
 function paramName(value: unknown): string {
@@ -513,8 +598,37 @@ const EVENT_FIELD_LABELS: Record<string, string> = {
   waitlistEnabled: 'Bekleme listesi',
   attendanceWelcomeMail: 'Hoş geldin postası',
   attendanceRecordedMail: 'Katılım postası',
+  attendanceSummaryMail: 'Gün sonu özeti',
   notifyTicketHolders: 'Bilet sahiplerine bildir',
   formResponsesAutoTicket: 'Otomatik bilet gönder',
+  posterId: 'Video kapağı',
+};
+
+/** The Team workspace fields `workspace_invalid` names, as the panel labels them. */
+const WORKSPACE_FIELD_LABELS: Record<string, string> = {
+  title: 'Başlık',
+  description: 'Açıklama',
+  agenda: 'Gündem',
+  startsAt: 'Gün ve saat',
+  endsAt: 'Bitiş',
+  durationMinutes: 'Süre',
+  location: 'Yer',
+  onlineUrl: 'Çevrim içi bağlantı',
+  weekday: 'Gün',
+  startTime: 'Saat',
+  startsOn: 'Başlangıç günü',
+  endsOn: 'Bitiş günü',
+  dueAt: 'Son tarih',
+  closeAt: 'Teslim kapanışı',
+  submissionType: 'Teslim türü',
+  maxScore: 'Puan üst sınırı',
+  score: 'Puan',
+  comment: 'Yorum',
+  body: 'Mesaj',
+  note: 'Not',
+  text: 'Metin',
+  files: 'Dosyalar',
+  links: 'Bağlantılar',
 };
 
 const RELOAD_AND_SAVE = 'sayfayı yenileyip tekrar kaydet.';
@@ -547,6 +661,24 @@ const COMPETITION_REASONS: Record<string, string> = {
   reason_too_long: 'Neden en çok 1000 karakter olabilir.',
   team_mode_unavailable: 'Takımlı yarışma henüz açılamıyor; bireysel yarışma oluştur.',
   entrant_mode_invalid: 'Katılım biçimi geçersiz; sayfayı yenileyip tekrar dene.',
+  team_size_invalid: 'Üye sayılarını 1 ile 100 arasında yaz; en azı en çoğundan büyük olamaz.',
+  entrant_kind_invalid: 'Katılımcı türü geçersiz; sayfayı yenileyip tekrar dene.',
+  team_name_required: 'Takımın adını yaz.',
+  team_name_too_long: 'Takım adı en çok 100 karakter olabilir.',
+  team_name_invalid: 'Takım adında geçersiz bir karakter var; adı yeniden yaz.',
+  team_empty: 'Takımda en az bir kişi kalmalı. Son üyeyi çıkarmak için önce takımı yarışmadan çek.',
+  entrant_not_team: 'Bu katılımcı takım değil; sayfayı yenile.',
+  ticket_not_member: 'Çıkarılacak kişi artık bu takımda değil; sayfayı yenile.',
+  import_columns_missing:
+    'Listede takım ve e-posta sütunu bulunamadı. İlk satıra "Takım;E-posta" yaz.',
+  import_format_unknown: 'Dosya biçimi geçersiz; listeden yeniden seç.',
+  import_format_stage: 'Bu biçim aşamanın puanlama yöntemine uymuyor.',
+  import_result_columns_missing: 'Dosyada gereken sütunlar yok. İlk satıra sütun adlarını yaz.',
+  import_columns_ambiguous:
+    'Aynı bilgi için birden çok sütun var (ör. "puan" ve "toplam"). Birini sil.',
+  import_mapping_required: 'Codeforces için eşleme listesi gerekir.',
+  import_mapping_invalid:
+    'Eşleme listesi okunamadı. Her satırda bir hesap ve bir yarışmacı olmalı; aynı hesap iki kez geçmemeli.',
   ticket_list_empty: 'Önce kişi seç.',
   too_many_tickets: 'Tek seferde en çok 500 kişi eklenir; bölerek ekle.',
   ticket_id_required: 'Seçim geçersiz; sayfayı yenileyip kişileri yeniden seç.',
@@ -554,7 +686,56 @@ const COMPETITION_REASONS: Record<string, string> = {
   ticket_invalid:
     'Seçilenlerden birinin bu etkinlikte geçerli bileti yok; sayfayı yenileyip yeniden seç.',
   stage_not_manual: 'Bu aşamaya elle puan yazılmaz.',
+  strategy_unknown: 'Puanlama yöntemi geçersiz; listeden yeniden seç.',
+  stage_config_invalid: 'Puanlama ayarları geçersiz; alanları denetle.',
+  stage_dates_invalid: 'Bitiş, başlangıçtan sonra olmalı.',
+  stage_start_required: 'Bu kural süreyi başlangıçtan sayar; başlangıç zamanını yaz.',
+  stage_dates_exclude_verdicts:
+    'Bu saatlerin dışında kalan gönderimler var. Saatleri onları kapsayacak biçimde yaz ya da önce o gönderimleri geri al.',
+  stage_visibility_unknown: 'Bu seçim geçersiz; sayfayı yenileyip yeniden seç.',
+  stage_freeze_required: 'Donma anını yaz.',
+  stage_freeze_invalid: 'Tablonun donma anı yarışmanın başlangıcı ile bitişi arasında olmalı.',
+  stage_takes_no_items: 'Yarışma artık sorularla puanlanmıyor; sayfayı yenile.',
+  item_key_invalid:
+    'Kod harf ya da rakamla başlar; yalnız A–Z, rakam, - ve _ içerir, en çok 32 karakterdir.',
+  item_key_taken: 'Bu kodla başka bir soru var; başka bir kod yaz.',
+  item_name_invalid: 'Soru adı en çok 200 karakter olabilir.',
+  item_config_invalid: 'Sorunun puanı geçersiz; sıfırdan büyük, en çok üç ondalıklı bir sayı yaz.',
+  item_position_invalid: 'Soru listesi bu arada değişti; sayfayı yenile.',
+  too_many_items: 'Bir yarışmada kaldırılanlarla birlikte en çok 100 soru olabilir.',
+  unknown_item: 'Bu soru kaldırılmış; listeden yeniden seç.',
+  verdict_invalid: 'Gönderimin sonucunu seç.',
+  verdict_subtasks_invalid:
+    'Alt görev puanlarını denetle: her biri en çok o alt görevin puanı kadar olur. Hepsi tamsa Tam puan seç.',
+  verdict_outside_stage: 'Gönderim zamanı yarışmanın başlangıcı ile bitişi arasında olmalı.',
+  verdict_in_future: 'Gönderim zamanı gelecekte; tarihi ve saati denetle.',
+  verdict_time_required: 'Gönderimin yapıldığı zamanı yaz.',
   candidate_query_too_long: 'Arama en çok 100 karakter olabilir.',
+  staff_query_too_short: 'Aramak için en az 3 karakter yaz.',
+  staff_query_too_long: 'Arama en çok 64 karakter olabilir.',
+  staff_not_member: 'Bu kişi kulüp üyesi değil; görevli olamaz.',
+  staff_no_account: 'Bu kişi henüz giriş yapmamış; bir kez giriş yapınca görevli olabilir.',
+  owner_team_required: 'Sahip ekibi seç.',
+  aggregation_invalid: 'Toplama kuralı geçersiz; sayfayı yenileyip yeniden seç.',
+  tie_rule_invalid: 'Eşitlik kuralı geçersiz; sayfayı yenileyip yeniden seç.',
+  best_n_invalid: 'Kaç sonucun sayılacağını 1 ile 100 arasında yaz.',
+  rank_points_invalid: 'En az bir, en çok 100 sıra puanı yaz; hiçbiri eksi olamaz.',
+  too_many_score_presets: 'En çok 20 hazır puan olabilir.',
+  too_many_periods: 'Bir seride en çok 100 dönem olabilir.',
+  award_title_required: 'Ödülün adını yaz.',
+  award_title_too_long: 'Ödülün adı en çok 200 karakter olabilir.',
+  award_kind_invalid: 'Ödülün türü geçersiz; sayfayı yenileyip tekrar dene.',
+  award_ranks_invalid:
+    'Dereceleri 1 ile 10000 arasında yaz; son derece ilk dereceden küçük olamaz.',
+  award_position_invalid: 'Ödüllerin sırası bu arada değişti; sayfayı yenile.',
+  award_not_manual: 'Bu ödül dereceye göre verilir; elle verilmez.',
+  too_many_awards: 'Bir yarışmada arşivdekilerle en çok 100 ödül olabilir.',
+  period_dates_invalid: 'İlk ve son günü yaz; son gün ilk günden önce olamaz.',
+  period_overlap: 'Günleri başka bir dönemle çakışıyor.',
+  period_slug_taken: 'Bu ad başka bir dönemin adıyla aynı adresi verir; adı değiştir.',
+  slug_invalid: 'Bu addan adres üretilemiyor; adı değiştir.',
+  entrant_person_unknown:
+    'Bu katılımcı serinin öteki yarışmalarındaki kayıtlarla eşlenemiyor; adını yarışmanın kendi sayfasından gizle.',
 };
 
 /** `retryAfterSeconds` as when to try again. */
@@ -636,6 +817,11 @@ export function coreProblemMessage(
     }
     case 'media_not_linkable':
       return 'Seçilen dosya artık kullanılamıyor: silinmiş, arşivlenmiş ya da kaydedilmeden süresi dolmuş. Dosyayı yeniden yükle.';
+    case 'media_not_square':
+      return 'Logo kare olmalı.';
+    case 'team_profile_invalid':
+    case 'group_attribute_too_long':
+      return groupTextMessage(error);
     case 'role_placement':
       return rolePlacementMessage(fields.reason);
     case 'event_incomplete': {
@@ -666,6 +852,8 @@ export function coreProblemMessage(
       return 'Gönderilen bilgiler okunamadı; alanları denetle, sürerse sayfayı yenile.';
     case 'body_too_large': {
       const max = Number(fields.max);
+      // The HTTP server's own ceiling (a file and its form), which an older core answers bare
+      if (max >= SINGLE_STEP_MAX_BYTES) return SINGLE_STEP_TOO_LARGE;
       const limit = max > 0 ? ` (en çok ${formatBytes(max)})` : '';
       return `Gönderilen bilgiler çok uzun${limit}; kısaltıp tekrar dene.`;
     }
@@ -674,6 +862,13 @@ export function coreProblemMessage(
     case 'field_required': {
       const label = EVENT_FIELD_LABELS[text(fields.field)];
       return label ? `${label} gerekli.` : 'Zorunlu bir alan boş; alanları denetle.';
+    }
+    case 'workspace_invalid': {
+      if (!fields.field) return 'Değişen bir şey yok.';
+      const label = WORKSPACE_FIELD_LABELS[text(fields.field)];
+      return label
+        ? `${label} geçersiz; düzeltip tekrar dene.`
+        : 'Gönderilen bilgiler geçersiz; alanları denetle.';
     }
     case 'field_not_nullable': {
       const label = EVENT_FIELD_LABELS[text(fields.field)];
@@ -698,9 +893,15 @@ export function coreProblemMessage(
         COMPETITION_REASONS[text(fields.reason)] ??
         'Yarışma bilgileri geçersiz; alanları denetleyip tekrar dene.'
       );
+    case 'staff_search_rate_limited':
+      return `Çok fazla arama yapıldı; ${tryAgain(fields)}`;
     case 'walk_in_rate_limited':
     case 'guest_apply_rate_limited':
       return `Çok fazla kayıt; ${tryAgain(fields)}`;
+    case 'ticket_preview_rate_limited':
+      return `Çok fazla örnek bilet açıldı; ${tryAgain(fields)}`;
+    case 'ticket_pdf_unavailable':
+      return `Bilet şu an çizilemiyor; ${tryAgain(fields)}`;
     case 'skypass_wallet_rate_limited':
       return `Bu SkyPass ile çok fazla yanlış kod okundu; ${tryAgain(fields)}`;
     case 'event_closed':
@@ -715,9 +916,7 @@ export function coreProblemMessage(
       if (error.status === 413) {
         // Only a bare 413 is the HTTP server's single-step ceiling; a coded
         // one is some other limit this table does not know yet.
-        return error.code
-          ? 'Dosya çok büyük.'
-          : `Dosya çok büyük: sunucu tek seferde en fazla ${formatBytes(SINGLE_STEP_MAX_BYTES)} kabul ediyor.`;
+        return error.code ? 'Dosya çok büyük.' : SINGLE_STEP_TOO_LARGE;
       }
       if (TITLE_MESSAGES[error.title]) return TITLE_MESSAGES[error.title];
       return (

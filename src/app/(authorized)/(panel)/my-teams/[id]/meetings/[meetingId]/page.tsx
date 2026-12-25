@@ -21,6 +21,7 @@ import {
 } from '@/components/workspace/AttendanceScreen';
 import { CheckInForm } from '@/components/workspace/CheckInForm';
 import { MeetingDrawer } from '@/components/workspace/MeetingForms';
+import { MeetingTabs, useHasMinutes } from '@/components/workspace/MeetingTabs';
 import {
   LeaveForTeamPage,
   WorkspaceSummaryNotice,
@@ -38,6 +39,7 @@ import { coreProblemMessage } from '@/lib/core-problems';
 import {
   ATTENDANCE_LABELS,
   OPEN_BEFORE_MS,
+  asKnown,
   attendanceChipKind,
   attendanceOpensNow,
   attendanceLabel,
@@ -141,7 +143,7 @@ export default function MeetingPage() {
         workspacesApi.getMeeting(teamId, meetingId),
         workspacesApi.attendance(teamId, meetingId),
       ]);
-      setMeeting(m);
+      setMeeting(asKnown(m));
       setList(a);
       setError(null);
     } catch (cause) {
@@ -172,6 +174,7 @@ export default function MeetingPage() {
     return () => clearInterval(timer);
   }, [open, readsRows, load]);
 
+  const hasMinutes = useHasMinutes(teamId, meetingId);
   const code = useMeetingCode(teamId, meetingId, open && manages);
   useChromeCrumbName(meetingHref(teamId, meetingId), meeting?.title);
 
@@ -259,7 +262,9 @@ export default function MeetingPage() {
     .filter(Boolean)
     .join(' · ');
   const mine = list.mine ?? meeting.mine;
-  const own = meeting.can.self && !manages && mine;
+  // A meeting that is off waits for nobody: only a line already written is shown
+  const off = meeting.status === 'cancelled';
+  const own = meeting.can.self && !manages && mine && !(off && mine.status === 'pending');
 
   const columns = [
     {
@@ -336,6 +341,7 @@ export default function MeetingPage() {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <WorkspaceSummaryNotice workspace={workspace} />
+      {hasMinutes ? <MeetingTabs teamId={teamId} meetingId={meetingId} active="meeting" /> : null}
       {manages ? (
         <CommandBar label="Toplantı komutları">
           {meeting.status === 'scheduled' ? (
@@ -379,7 +385,8 @@ export default function MeetingPage() {
               ) : null}
             </>
           ) : null}
-          {meeting.status === 'cancelled' ? (
+          {/* An archived one comes back with its series alone */}
+          {meeting.status === 'cancelled' && !meeting.archivedAt ? (
             <Command
               icon={RotateCcw}
               label="İptali geri al"
@@ -399,38 +406,41 @@ export default function MeetingPage() {
         </p>
       ) : null}
 
-      <div
-        className={cn(
-          'grid min-w-0 gap-4',
-          open && manages ? 'lg:grid-cols-[minmax(0,1fr)_22rem]' : undefined,
-        )}
-      >
-        <ObjectCard title={`${meeting.title} · ${dateLabel(meeting.startsAt)}`}>
-          <div className="flex flex-col gap-1">
-            <p className="text-foreground-strong font-medium">{where}</p>
-            {meeting.onlineUrl ? (
-              <a
-                href={meeting.onlineUrl}
-                target="_blank"
-                rel="noreferrer"
-                className={cn('text-skylab-300 truncate hover:underline', TEXT_SECONDARY)}
-              >
-                {meeting.onlineUrl}
-              </a>
-            ) : null}
-            {meeting.agenda ? (
-              <p className={cn('text-muted-foreground whitespace-pre-line', TEXT_SECONDARY)}>
-                Gündem: {meeting.agenda}
-              </p>
-            ) : null}
-            <p className={cn(state.tone, TEXT_SECONDARY)}>{state.text}</p>
-          </div>
-        </ObjectCard>
-        {open && manages ? (
-          <ObjectCard title="Yoklama kodu">
-            <CodeBlock state={code} />
+      {/* Beside each other by the room the page has: the menus beside it take theirs from the window */}
+      <div className="@container min-w-0">
+        <div
+          className={cn(
+            'grid min-w-0 gap-4',
+            open && manages ? '@2xl:grid-cols-[minmax(0,1fr)_22rem]' : undefined,
+          )}
+        >
+          <ObjectCard title={`${meeting.title} · ${dateLabel(meeting.startsAt)}`}>
+            <div className="flex flex-col gap-1">
+              <p className="text-foreground-strong font-medium">{where}</p>
+              {meeting.onlineUrl ? (
+                <a
+                  href={meeting.onlineUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={cn('text-skylab-300 truncate hover:underline', TEXT_SECONDARY)}
+                >
+                  {meeting.onlineUrl}
+                </a>
+              ) : null}
+              {meeting.agenda ? (
+                <p className={cn('text-muted-foreground whitespace-pre-line', TEXT_SECONDARY)}>
+                  Gündem: {meeting.agenda}
+                </p>
+              ) : null}
+              <p className={cn(state.tone, TEXT_SECONDARY)}>{state.text}</p>
+            </div>
           </ObjectCard>
-        ) : null}
+          {open && manages ? (
+            <ObjectCard title="Yoklama kodu">
+              <CodeBlock state={code} />
+            </ObjectCard>
+          ) : null}
+        </div>
       </div>
 
       {own ? (

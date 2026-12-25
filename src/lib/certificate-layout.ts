@@ -1,4 +1,4 @@
-import type { CertificateElementKind } from '@/lib/api/certificates';
+import type { AwardElementKind, CertificateElementKind } from '@/lib/api/certificates';
 
 /** What each layer of a certificate is called in the editor. */
 export const ELEMENT_LABELS: Record<CertificateElementKind, string> = {
@@ -9,10 +9,28 @@ export const ELEMENT_LABELS: Record<CertificateElementKind, string> = {
   issueDate: 'Verilme tarihi',
   ownerTeam: 'Sahip ekip',
   serial: 'Sertifika kodu',
+  awardTitle: 'Ödül adı',
+  competitionName: 'Yarışma adı',
+  rank: 'Derece',
+  teamName: 'Takım adı',
   verificationQr: 'Doğrulama QR',
   image: 'Görsel',
   shape: 'Şekil',
 };
+
+/** The layers of an Award certificate, in the editor's order. */
+export const AWARD_LAYERS: readonly AwardElementKind[] = [
+  'awardTitle',
+  'competitionName',
+  'rank',
+  'teamName',
+];
+
+/**
+ * The club's own template of an Award certificate, which core seeds with these layers: a core
+ * that answers 404 for it refuses them.
+ */
+export const AWARD_TEMPLATE_ID = '7a1e0b9e-8b79-4f84-a6d2-2cf2bd4e8f02';
 
 /** The sample a layer shows until a real certificate fills it. */
 export const SAMPLE: Record<CertificateElementKind, string> = {
@@ -23,6 +41,10 @@ export const SAMPLE: Record<CertificateElementKind, string> = {
   issueDate: '21.09.2026',
   ownerTeam: 'SKY LAB',
   serial: 'A1B2C3D4E5F6',
+  awardTitle: 'Birincilik',
+  competitionName: 'SKY LAB Yarışması',
+  rank: '1.',
+  teamName: 'Örnek Takım',
   verificationQr: '',
   image: '',
   shape: '',

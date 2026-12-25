@@ -252,7 +252,8 @@ const SUMMARY_PRESSABLE =
  * A list's figures on one line, as SkyForms writes them by its lists ("42 form · 3 onay
  * bekliyor"): the name, the figure, a few words after it, `·` between them. A figure that
  * filters is a button that turns the list to its view (P6 A), the view shown marked; one
- * that counts a page is a link to it. Wraps on narrow screens.
+ * that counts a page is a link to it. Wraps on narrow screens; a line does not begin with `·`:
+ * it stands in the gap before its figure, which at a line's start is outside the strip and cut.
  */
 export function SummaryStrip({
   items,
@@ -270,7 +271,8 @@ export function SummaryStrip({
       aria-label={label}
       data-slot="summary-strip"
       className={cn(
-        'text-subtle-foreground flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs',
+        // The padding leaves a focus ring its room inside what is cut
+        'text-subtle-foreground -mx-1 flex flex-wrap items-baseline gap-x-5 gap-y-1 overflow-x-clip px-1 text-xs',
         className,
       )}
     >
@@ -284,9 +286,9 @@ export function SummaryStrip({
         );
         const look = cn(SUMMARY_ITEM, item.active && 'text-foreground decoration-skylab-400');
         return (
-          <span key={item.key} className="inline-flex max-w-full min-w-0 items-baseline gap-x-2">
+          <span key={item.key} className="relative inline-flex max-w-full min-w-0 items-baseline">
             {index > 0 ? (
-              <span aria-hidden className="text-faint-foreground">
+              <span aria-hidden className="text-faint-foreground absolute top-0 -left-3">
                 ·
               </span>
             ) : null}
@@ -457,14 +459,20 @@ export function useRowSelection(resetKey = '') {
         : new Set([...current, ...ids]),
     );
   }, []);
+  /** Leaves these out of the choice, chosen or not: rows that are gone. */
+  const drop = useCallback((ids: readonly string[]) => {
+    setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))));
+  }, []);
   const clear = useCallback(() => setSelected(new Set()), []);
   return useMemo(
-    () => ({ selected, count: selected.size, toggle, toggleAll, clear }),
-    [selected, toggle, toggleAll, clear],
+    () => ({ selected, count: selected.size, toggle, toggleAll, drop, clear }),
+    [selected, toggle, toggleAll, drop, clear],
   );
 }
 
 const CHECKBOX = 'accent-skylab-400 size-3.5 shrink-0';
+/** 24px around the box: a near miss would open the row's link under it. */
+const CHECKBOX_AREA = 'grid size-6 place-items-center';
 
 /**
  * A DataList column of checkboxes: one per row and one in the header for the rows
@@ -477,7 +485,7 @@ export function selectionColumn<T>({
   nameOf,
 }: {
   selection: ReturnType<typeof useRowSelection>;
-  /** The ids of the rows on the page shown, for the header's box. */
+  /** The ids of the rows on the page shown that can be chosen; the others have no box. */
   pageIds: readonly string[];
   idOf: (row: T) => string;
   /** Names each box for screen readers: "<name> seç". */
@@ -491,27 +499,32 @@ export function selectionColumn<T>({
     label: 'Seç',
     interactive: true,
     header: (
-      <input
-        type="checkbox"
-        className={CHECKBOX}
-        aria-label="Sayfadakilerin hepsini seç"
-        checked={all}
-        // Some of the page chosen: neither ticked nor empty
-        ref={(box) => {
-          if (box) box.indeterminate = some;
-        }}
-        onChange={() => selection.toggleAll(pageIds)}
-      />
+      <label className={CHECKBOX_AREA}>
+        <input
+          type="checkbox"
+          className={CHECKBOX}
+          aria-label="Sayfadakilerin hepsini seç"
+          checked={all}
+          // Some of the page chosen: neither ticked nor empty
+          ref={(box) => {
+            if (box) box.indeterminate = some;
+          }}
+          onChange={() => selection.toggleAll(pageIds)}
+        />
+      </label>
     ),
-    cell: (row) => (
-      <input
-        type="checkbox"
-        className={CHECKBOX}
-        aria-label={`${nameOf(row)} seç`}
-        checked={selection.selected.has(idOf(row))}
-        onChange={() => selection.toggle(idOf(row))}
-      />
-    ),
+    cell: (row) =>
+      pageIds.includes(idOf(row)) ? (
+        <label className={CHECKBOX_AREA}>
+          <input
+            type="checkbox"
+            className={CHECKBOX}
+            aria-label={`${nameOf(row)} seç`}
+            checked={selection.selected.has(idOf(row))}
+            onChange={() => selection.toggle(idOf(row))}
+          />
+        </label>
+      ) : null,
   };
 }
 
@@ -544,7 +557,16 @@ export function RowMenu({ rowName, children }: { rowName: string; children: Reac
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<IconButton icon={MoreHorizontal} size="icon-sm" variant="ghost" label={name} />}
+        render={
+          <IconButton
+            icon={MoreHorizontal}
+            size="icon-sm"
+            variant="ghost"
+            label={name}
+            // The row says the name: a long one in the tooltip is wider than a phone
+            title="Eylemler"
+          />
+        }
       />
       <DropdownMenuContent align="end">{children}</DropdownMenuContent>
     </DropdownMenu>

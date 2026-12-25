@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import MyWorkPage from '@/app/(authorized)/(panel)/my-work/page';
@@ -6,6 +6,7 @@ import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { seasonsApi } from '@/lib/api/seasons';
 import { workspacesApi, type MyWork, type WorkMeeting } from '@/lib/api/workspaces';
+import { notice } from '@/test/team-notices';
 
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
@@ -347,4 +348,73 @@ it('shows no task card for a core that does not answer tasks yet', async () => {
   render(<MyWorkPage />);
   expect(await screen.findByRole('heading', { name: 'İşlerim' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Görevlerim' })).not.toBeInTheDocument();
+});
+
+describe('Açık oylamalar', () => {
+  const poll = {
+    id: 'p1',
+    title: 'Sıradaki proje',
+    kind: 'ideas' as const,
+    closesAt: '2026-12-08T18:00:00Z',
+    voted: true,
+    team: AIRLAB,
+  };
+
+  it('lists the open polls, the ones still to vote in first', async () => {
+    api.myWork.mockResolvedValue({
+      ...WORK,
+      polls: [poll, { ...poll, id: 'p2', title: 'Tişört rengi', voted: false, team: ARTLAB }],
+    });
+    render(<MyWorkPage />);
+    const links = await screen.findAllByRole('link', { name: /kapanış/ });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/my-teams/artlab/polls/p2',
+      '/my-teams/airlab/polls/p1',
+    ]);
+    expect(links[0]).toHaveTextContent('Oy bekliyor');
+    expect(links[1]).toHaveTextContent('Oy verdin');
+  });
+
+  it('is not there with a core before polls', async () => {
+    api.myWork.mockResolvedValue(WORK);
+    render(<MyWorkPage />);
+    expect(await screen.findByText('Devam oranım')).toBeInTheDocument();
+    expect(screen.queryByText('Açık oylamalar')).not.toBeInTheDocument();
+  });
+});
+
+it('has the last notices, their HTML as text, and no card without one', async () => {
+  const user = userEvent.setup();
+  const row = (id: string, body: string, over = {}) => ({
+    ...notice({ id, body, ...over }),
+    team: AIRLAB,
+  });
+  api.myWork.mockResolvedValue({
+    ...WORK,
+    notices: [
+      row('n1', '<img src=x onerror="alert(1)"> [a](javascript:alert(1))', { pinned: true }),
+      row('n2', 'İkinci'),
+      row('n3', 'Üçüncü'),
+      row('n4', 'Dördüncü'),
+    ],
+  });
+  const { container, unmount } = render(<MyWorkPage />);
+  const list = await screen.findByRole('list', { name: 'Notlar' });
+  const rows = within(list).getAllByRole('listitem');
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toHaveTextContent('Sabit');
+  expect(rows[0]).toHaveTextContent('onerror="alert(1)"');
+  expect(container.querySelector('img, a[href^="javascript:"]')).toBeNull();
+  expect(within(rows[0]).getByRole('link', { name: 'AIR LAB' })).toHaveAttribute(
+    'href',
+    '/my-teams/airlab',
+  );
+  await user.click(screen.getByRole('button', { name: 'Hepsini göster (4)' }));
+  expect(screen.getByText('Dördüncü')).toBeInTheDocument();
+  unmount();
+
+  api.myWork.mockResolvedValue({ ...WORK, notices: [] });
+  render(<MyWorkPage />);
+  await screen.findByRole('heading', { name: 'Toplantılar' });
+  expect(screen.queryByRole('heading', { name: 'Notlar' })).not.toBeInTheDocument();
 });

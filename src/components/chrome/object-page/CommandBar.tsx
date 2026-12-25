@@ -8,7 +8,7 @@ import {
   cn,
 } from '@skylab-kulubu/skylcn-ui';
 import type { LucideIcon } from 'lucide-react';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
@@ -39,6 +39,7 @@ export function Command({
   disabled,
   primary,
   title,
+  busy,
 }: {
   icon: LucideIcon;
   label: string;
@@ -47,6 +48,8 @@ export function Command({
   disabled?: boolean;
   primary?: boolean;
   title?: string;
+  /** What it does is running: its icon turns. */
+  busy?: boolean;
 }) {
   return (
     <Button
@@ -55,10 +58,11 @@ export function Command({
       className={cn(BUTTON_TEXT, 'shrink-0')}
       disabled={disabled}
       title={title}
+      aria-busy={busy || undefined}
       onClick={onClick}
       render={href ? <Link href={href} /> : undefined}
     >
-      <Icon aria-hidden />
+      <Icon aria-hidden className={busy ? 'motion-safe:animate-spin' : undefined} />
       {label}
     </Button>
   );
@@ -69,11 +73,14 @@ export function CommandMenu({
   items,
   label = 'Diğer',
   name = 'Diğer eylemler',
+  busy,
 }: {
   items: ReactNode[];
   label?: string;
   /** The button's name for screen readers; it starts with the written label. */
   name?: string;
+  /** What a command of the closed menu is doing now ("Yenileniyor…"): its button turns. */
+  busy?: string;
 }) {
   if (!items.length) return null;
   return (
@@ -84,9 +91,15 @@ export function CommandMenu({
             variant="ghost"
             size="sm"
             aria-label={name}
+            aria-busy={busy ? true : undefined}
+            title={busy}
             className={cn(BUTTON_TEXT, 'shrink-0')}
           >
-            <MoreHorizontal aria-hidden />
+            {busy ? (
+              <RefreshCw aria-hidden className="motion-safe:animate-spin" />
+            ) : (
+              <MoreHorizontal aria-hidden />
+            )}
             {label}
           </Button>
         }

@@ -145,7 +145,7 @@ APP_URL=http://localhost:3000
 
 - İmaj: `.github/workflows/ghcr.yml` GHCR'a derler (`Dockerfile`); sandbox ve production imajı ayrı `NEXT_PUBLIC_*` değerleriyle derlenir (adresler iş akışında). Dokploy imajı çeker.
 - Adresler: production `https://admin.yildizskylab.com`, sandbox `https://sandbox-admin.yildizskylab.com`.
-- `NEXT_PUBLIC_*` değerleri derlemede gömülür; Dokploy'da çalışırken değiştirilemez. Hesap merkezi bağlantısı `NEXT_PUBLIC_ACCOUNT_URL` ile gelir; sandbox imajında boştur (sandbox'ta hesap merkezi yok), bağlantı gösterilmez.
+- `NEXT_PUBLIC_*` değerleri derlemede gömülür; Dokploy'da çalışırken değiştirilemez. Hesap merkezi bağlantısı `NEXT_PUBLIC_ACCOUNT_URL` ile gelir; sandbox imajında boştur (sandbox'ta hesap merkezi yok), bağlantı gösterilmez. Kulüp sitesinin adresi `NEXT_PUBLIC_SITE_URL`'dir; bir yarışmanın herkese açık tablosu `<site>/yarisma/<slug>` diye bağlanır.
 
 ## Kod Standartları
 

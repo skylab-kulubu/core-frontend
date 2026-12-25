@@ -1,5 +1,10 @@
 import { coreFetch } from '@/lib/api/core';
-import { CORE_READ_MAX_AGE_MS, clearCoreReads, keptReadCount } from '@/lib/api/core-read-cache';
+import {
+  CORE_READ_MAX_AGE_MS,
+  clearCoreReads,
+  dropCoreReads,
+  keptReadCount,
+} from '@/lib/api/core-read-cache';
 import { SESSION_RENEWED_EVENT } from '@/lib/auth/session-renewal';
 
 // jsdom has no Response
@@ -47,6 +52,17 @@ describe('coreFetch reads', () => {
     expect(coreCalls).toHaveLength(1);
     expect(a).toEqual(b);
     expect(a).not.toBe(b);
+  });
+
+  it('drops the answers of one thing alone', async () => {
+    const own = ['/v1/competitions/c1', '/v1/competitions/c1/entries', '/v1/competitions/c1?x=1'];
+    const others = ['/v1/competitions/c10/entries', '/v1/competitions', '/v1/events/e1'];
+    for (const path of [...own, ...others]) await coreFetch(path);
+    dropCoreReads('/v1/competitions/c1');
+    expect(keptReadCount()).toBe(others.length);
+    coreCalls = [];
+    for (const path of [...own, ...others]) await coreFetch(path);
+    expect(coreCalls.map(({ url }) => url.slice(url.indexOf('/v1')))).toEqual(own);
   });
 
   it('answers a repeated GET from memory for a short while, then asks core again', async () => {

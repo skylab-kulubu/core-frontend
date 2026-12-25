@@ -251,6 +251,34 @@ describe('Geçmiş', () => {
     expect(audit).toHaveTextContent('Sistem');
   });
 
+  it('names a site’s answer and the end of its pin', async () => {
+    const row = (id: string, kind: string, note?: string) => ({
+      id,
+      newsId: ID,
+      kind,
+      occurredAt: '2026-12-02T10:00:00Z',
+      actorBasis: 'leader',
+      versionNumber: 2,
+      source: 'panel',
+      surfaces: ['ana-site'],
+      selfApproved: false,
+      note,
+    });
+    (newsApi.events as jest.Mock).mockResolvedValue({
+      items: [
+        row('e1', 'surface_declined', 'Konu dışı'),
+        row('e2', 'surface_pinned', 'until 2026-12-30T09:00:00Z'),
+      ],
+      people: PEOPLE,
+    });
+    render(<NewsHistoryPage />);
+    expect(await screen.findByText('Site geri çevirdi')).toBeInTheDocument();
+    expect(screen.getByText('Not: Konu dışı')).toBeInTheDocument();
+    expect(screen.getByText('Sitede sabitlendi')).toBeInTheDocument();
+    expect(screen.getByText('Bitiş: 30 Ara 2026 12:00')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('until');
+  });
+
   it('shows a version’s change from the one before', async () => {
     const user = userEvent.setup();
     (newsApi.diff as jest.Mock).mockResolvedValue({

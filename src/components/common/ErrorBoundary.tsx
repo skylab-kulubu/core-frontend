@@ -3,6 +3,8 @@
 import React from 'react';
 import { ProblemError } from '@/lib/api/core';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { reloadPage } from '@/lib/reload-page';
+import { isVersionSkew, recoverFromVersionSkew } from '@/lib/version-skew';
 
 /** core's English title never reaches the reader; other errors keep their message. */
 function readableMessage(error: unknown, fallback: string): string {
@@ -35,10 +37,14 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
   componentDidCatch(error: unknown, _errorInfo: unknown) {
     // İleriye dönük: burada bir log servisine gönderebiliriz
-    if (typeof window !== 'undefined') {
+    const announce = () => {
       const message = readableMessage(error, 'Bilinmeyen bir hata');
       window.dispatchEvent(new CustomEvent('frontend-error', { detail: { message } }));
-    }
+    };
+    if (!isVersionSkew(error)) return announce();
+    void recoverFromVersionSkew(error, reloadPage).then((reloading) => {
+      if (!reloading) announce();
+    });
   }
 
   render() {

@@ -16,8 +16,10 @@ export type MediaPurpose =
   | 'answer_file_large'
   | 'video'
   | 'team_submission'
+  | 'team_resource'
   | 'news_image'
   | 'news_file'
+  | 'team_logo'
   | 'legacy';
 
 /** The roles superadmin links a Media under; core names each after the purpose it takes. */
@@ -47,8 +49,10 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, MediaPurposeInfo> = {
   answer_file_large: { label: 'Büyük yanıt dosyası' },
   video: { label: 'Video' },
   team_submission: { label: 'Görev teslimi' },
+  team_resource: { label: 'Ekip kaynağı' },
   news_image: { label: 'Haber görseli' },
   news_file: { label: 'Haber dosyası' },
+  team_logo: { label: 'Ekip logosu', roleName: 'ekip logosu' },
   legacy: { label: 'Eski kayıt (legacy)' },
 };
 

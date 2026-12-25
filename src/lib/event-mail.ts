@@ -1,3 +1,5 @@
+import { openInTab } from '@/lib/open-tab';
+
 export const DEFAULT_MAIL_ORIGIN = 'https://notify.yildizskylab.com';
 
 export function mailOrigin(env = process.env.NEXT_PUBLIC_MAIL_URL): string {
@@ -16,11 +18,10 @@ export function eventMailListHref(mailListId: string, origin = mailOrigin()): st
 
 export type EventMailSync = (eventId: string) => Promise<{ mailListId: string }>;
 
-export async function openEventMail(
-  eventId: string,
-  sync: EventMailSync,
-  open: (href: string) => void,
-): Promise<void> {
-  const got = await sync(eventId);
-  open(eventMailComposeHref(got.mailListId));
+/**
+ * Makes the Event's mailing list and opens SkyNotify's compose page for it, from the click itself.
+ * Answers the page's address when no tab shows it (openInTab), else null.
+ */
+export function openEventMail(eventId: string, sync: EventMailSync): Promise<string | null> {
+  return openInTab(async () => eventMailComposeHref((await sync(eventId)).mailListId));
 }

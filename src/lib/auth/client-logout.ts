@@ -8,6 +8,24 @@ type LogoutClientOptions = {
   navigate?: (target: string) => void;
 };
 
+/**
+ * Unsaved work of the panel itself, which a sign-out does not throw away: event drafts
+ * (lib/event-draft) and uploads to go on with (lib/uploads/direct-upload). Written out here, so
+ * the sign-in page does not load the event editor for a name.
+ */
+const KEPT = ['superadmin:eventDraft:', 'skylab.upload:'];
+
+/**
+ * Clears the tab's storage but for KEPT. A module writes there under names the panel does not
+ * know, such as the address last searched for, and the next person must not find them.
+ */
+function clearTabStorage() {
+  const keys = Array.from({ length: sessionStorage.length }, (_, at) => sessionStorage.key(at)!);
+  for (const key of keys) {
+    if (!KEPT.some((prefix) => key.startsWith(prefix))) sessionStorage.removeItem(key);
+  }
+}
+
 export async function performClientLogout(options: LogoutClientOptions = {}): Promise<void> {
   const request = options.request ?? fetch;
   let signedOut = false;
@@ -20,7 +38,7 @@ export async function performClientLogout(options: LogoutClientOptions = {}): Pr
     if (typeof window !== 'undefined') {
       localStorage.removeItem('auth_token');
       localStorage.removeItem('user');
-      sessionStorage.removeItem('auth_user');
+      clearTabStorage();
       const navigate = options.navigate ?? ((target: string) => (window.location.href = target));
       navigate(signedOut ? '/login?logout=1' : '/login?logout=failed');
     }

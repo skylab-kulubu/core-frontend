@@ -77,6 +77,19 @@ describe('chromeCrumbs', () => {
     ]);
   });
 
+  it('names the access requests under Ekibim', () => {
+    expect(chromeCrumbs('/my-teams/requests').map((crumb) => crumb.label)).toEqual([
+      'Ekibim',
+      'Katılma talepleri',
+    ]);
+  });
+
+  it('names the access reviews', () => {
+    expect(chromeCrumbs('/access-reviews').map((crumb) => crumb.label)).toEqual([
+      'Erişim gözden geçirme',
+    ]);
+  });
+
   it('labels the certificate pages in Turkish', () => {
     expect(chromeCrumbs('/certificates/templates')).toEqual([
       { href: '/certificates', label: 'Sertifikalar' },
@@ -119,6 +132,14 @@ describe('chromeDocumentTitle', () => {
       'Yıldız Hackathon · Katılımcılar · SKY LAB',
     );
     expect(chromeDocumentTitle(`${event}/door`, names)).toBe('Yıldız Hackathon · Kapı · SKY LAB');
+  });
+
+  it('puts a staffed Competition right after Etkinlikler', () => {
+    const page = '/events/competitions/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    expect(chromeCrumbs(page, { [page]: 'Hafta 4' })).toEqual([
+      { href: '/events', label: 'Etkinlikler' },
+      { href: page, label: 'Hafta 4' },
+    ]);
   });
 
   it('leaves out an id still waiting for its name', () => {
