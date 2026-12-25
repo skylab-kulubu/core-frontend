@@ -574,7 +574,7 @@ export function eventTone(kind: string): 'neutral' | 'brand' | 'success' | 'warn
 /** Why someone could do it, as the timeline says it beside their name. */
 export const ACTOR_BASIS: Record<string, string> = {
   leader: 'lider',
-  member: 'üye',
+  member: 'ekip üyesi',
   manager: 'YK',
   approver: 'YK',
   system: 'sistem',

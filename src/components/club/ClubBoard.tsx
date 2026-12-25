@@ -339,7 +339,7 @@ function ClubFigures({ overview, narrowed }: { overview: ClubOverview; narrowed:
           hint={now('Son 21 günde toplandı')}
         />
         <StatCard
-          label="Aktif üye"
+          label="Aktif ekip üyesi"
           value={`${members.active} / ${members.total}`}
           hint={now('Son 28 gün')}
         />

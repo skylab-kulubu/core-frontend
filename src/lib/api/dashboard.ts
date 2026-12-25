@@ -63,6 +63,15 @@ export type DashboardSummary = {
     newByMonth: MonthCount[];
     recentJoiners: RecentJoiner[];
     asOf: string;
+    /** The membership year today is in; null or left out when there is none to show. */
+    yearMembers?: null | {
+      seasonId: string;
+      /** "2026–2027" */
+      label: string;
+      count: number;
+      /** People in a team who have not paid; null when the teams could not be read. */
+      teamNotMembers: number | null;
+    };
   };
   /** The caller may see members, but Keycloak could not be read. */
   membersUnavailable?: boolean;
@@ -83,6 +92,14 @@ export type DashboardTodo = {
   failedCertificates: Array<{ eventId: string; eventName: string; failed: number }>;
   /** Only for who handles data subject requests. */
   subjectRequests: { open: number; overdue: number } | null;
+  /** The next membership year waiting to be opened; only for who opens them. */
+  membershipYear?: null | {
+    state: 'missing' | 'ending';
+    /** The year to open, "2027–2028"; empty when there was none before. */
+    label: string;
+    /** The last day (YYYY-MM-DD) of the year that is ending. */
+    endsOn: string | null;
+  };
 };
 
 export type WeekEvent = {

@@ -247,7 +247,7 @@ describe('Geçmiş', () => {
     expect(text.indexOf('Sitelere yazıldı')).toBeLessThan(text.indexOf('Onaylandı'));
     expect(text.indexOf('Onaylandı')).toBeLessThan(text.indexOf('YK geri gönderdi'));
     expect(audit).toHaveTextContent('Yasin YK (YK) · Sürüm 2 · kendi onayı · Ana site');
-    expect(audit).toHaveTextContent('Ece Üye (üye) · Sürüm 1');
+    expect(audit).toHaveTextContent('Ece Üye (ekip üyesi) · Sürüm 1');
     expect(audit).toHaveTextContent('Sistem');
   });
 

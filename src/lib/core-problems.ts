@@ -201,7 +201,7 @@ const CODE_MESSAGES: Record<string, string> = {
   private_media_unavailable: 'Dosya deposuna şu an ulaşılamıyor; biraz sonra tekrar dene.',
   ticket_image_invalid:
     'Bilet görseli geçersiz: görseli yeniden seç, seçili alan görselin içinde kalsın.',
-  raffle_directory_unavailable: 'Üye listesi okunamadı; biraz sonra tekrar dene.',
+  raffle_directory_unavailable: 'Kişi listesi okunamadı; biraz sonra tekrar dene.',
   // A form is used in one place only (ADR 0069); the named Event: formInUseOf
   form_in_use: 'Bu form başka bir yerde kullanılıyor; başka bir form seç.',
   // Linking a form the person is not on the team of in Forms (core docs/form-respondents.md)
