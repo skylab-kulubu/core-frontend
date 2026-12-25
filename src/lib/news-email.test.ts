@@ -220,7 +220,8 @@ describe('the request a version stands with', () => {
     expect(countText({ ...mixed, skipped: { noAccount: 0 } })).toBe(
       '1.205 kişi: 1.200 hesabı olan, 5 hesabını açmamış üye',
     );
-    expect(noAccountText({ ...mixed, skipped: { noAccount: 0 } })).toBeNull();
+    // One whose address is no longer held is left out for that, not for want of an account
+    expect(noAccountText({ ...mixed, skipped: { noAccount: 2 } })).toBeNull();
     const none = { ...count, counts: { ...count.counts, withoutAccount: 0 }, skipped: {} };
     expect(countText(none)).toBe('1.200 kişi');
     // An older core leaves them out and says so

@@ -278,7 +278,7 @@ export function countText(count: NewsEmailCount): string {
 
 /** The year's members an older core does not mail for want of an account; null when none. */
 export function noAccountText(count: NewsEmailCount): string | null {
-  const members = count.skipped?.noAccount;
+  const members = count.counts.withoutAccount === undefined && count.skipped?.noAccount;
   return members ? `${NUMBER.format(members)} üye hesabını açmadığı için almayacak.` : null;
 }
 
