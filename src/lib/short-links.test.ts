@@ -42,12 +42,13 @@ describe('linkKind', () => {
     expect(linkKindLabel('news')).toBe('Haber');
   });
 
-  it('offers Tümü first, then the kinds core filters by, as the list filter', () => {
+  it('offers Tümü first, then the four kinds, as the list filter', () => {
     expect(LINK_KIND_FILTERS).toEqual([
       { value: 'all', label: 'Tümü' },
       { value: 'personal', label: 'Kişisel' },
       { value: 'form', label: 'Form' },
       { value: 'event', label: 'Etkinlik' },
+      { value: 'news', label: 'Haber' },
     ]);
   });
 });

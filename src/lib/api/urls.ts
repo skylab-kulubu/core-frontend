@@ -19,11 +19,11 @@ export type ShortUrl = {
   updatedAt: string;
 };
 
-/** Who manages a Short link. */
+/** Who manages a Short link; also the values of the list endpoints' `?source=`. */
 export type LinkKind = 'personal' | 'form' | 'event' | 'news';
 
-/** A list filter: every link, or one of the kinds the list endpoints' `?source=` takes. */
-export type LinkKindFilter = 'all' | Exclude<LinkKind, 'news'>;
+/** A list filter: every link, or one kind. */
+export type LinkKindFilter = 'all' | LinkKind;
 
 /** core's answer to `GET /v1/urls/availability`; reason is invalid, reserved or taken. */
 export type AliasAvailability = {

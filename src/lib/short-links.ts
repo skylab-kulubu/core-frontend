@@ -53,6 +53,7 @@ export const LINK_KIND_FILTERS: ReadonlyArray<{ value: LinkKindFilter; label: st
   { value: 'personal', label: LINK_KINDS.personal.label },
   { value: 'form', label: LINK_KINDS.form.label },
   { value: 'event', label: LINK_KINDS.event.label },
+  { value: 'news', label: LINK_KINDS.news.label },
 ];
 
 /** Whether a Form, an Event or a News manages the link: this page may not rename or retarget it. */
