@@ -24,6 +24,7 @@ import {
 import { useCapabilities } from '@/lib/capabilities-context';
 import {
   lira,
+  mailProblem,
   membershipProblem,
   METHOD_LABELS,
   missingNextYear,
@@ -108,6 +109,8 @@ export default function MembershipsPage() {
   const can = useAppCan(false);
   const canRead = can('membership.read');
   const canRecord = can('membership.record');
+  // False too while core sends no membership mails
+  const canMail = can('membership.mail');
   const canManage = can('membership.manage');
   const notify = useNotify();
   const [confirm, confirmDialog] = useConfirm();
@@ -200,7 +203,7 @@ export default function MembershipsPage() {
       description: row.email,
       actionLabel: 'Gönder',
       destructive: false,
-      failure: (error) => membershipProblem(error, 'Posta gönderilemedi. Yeniden dene.').message,
+      failure: mailProblem,
       onConfirm: async () => {
         await membershipsApi.resendMail(row.id);
         notify.success('Posta gönderiliyor');
@@ -325,7 +328,7 @@ export default function MembershipsPage() {
         </div>
       ),
     },
-    ...(canRecord || canManage
+    ...(canMail || canManage
       ? [
           {
             id: 'actions',
@@ -334,7 +337,7 @@ export default function MembershipsPage() {
             label: 'Eylemler',
             interactive: true,
             cell: (row: Membership) => {
-              const mails = canRecord && row.state === 'unlinked' && Boolean(row.email);
+              const mails = canMail && row.state === 'unlinked' && Boolean(row.email);
               const cancels = canManage && row.state !== 'cancelled';
               return mails || cancels ? (
                 <RowMenu rowName={nameOr(row)}>

@@ -22,6 +22,7 @@ import {
   lira,
   membershipProblem,
   METHOD_LABELS,
+  nameOr,
   recordLeftOpen,
   standingLine,
   standingRecord,
@@ -41,7 +42,7 @@ type Form = {
   name: string;
   email: string;
   method: MembershipMethod | null;
-  /** Null: the recorder took the money. */
+  /** Who took the money: stays for the next person. Null: the recorder. */
   receiver: MembershipActor | null;
   /** Null: the current year. */
   seasonId: string | null;
@@ -119,7 +120,9 @@ export function RecordDrawer({
   const who = form.noAccount ? form.name.trim() : (form.picked?.name ?? '');
   const person = form.noAccount ? form.name.trim() && form.email.trim() : form.picked;
   const ready = Boolean(person && form.method && year && day);
-  const dirty = lost !== null || JSON.stringify(form) !== JSON.stringify(EMPTY);
+  // The receiver stays, so leaving loses nothing of it
+  const dirty =
+    lost !== null || JSON.stringify({ ...form, receiver: null }) !== JSON.stringify(EMPTY);
 
   function set(change: Partial<Form>) {
     setForm((now) => ({ ...now, ...change }));
@@ -128,7 +131,7 @@ export function RecordDrawer({
   }
 
   function clear() {
-    setForm(EMPTY);
+    setForm((now) => ({ ...EMPTY, receiver: now.receiver }));
     setLost(null);
     setAnswer(null);
     setProblem(null);
@@ -170,7 +173,9 @@ export function RecordDrawer({
         });
         return;
       }
-      setSaved(`${attempt.who} kaydedildi (${attempt.yearLabel})`);
+      // As core wrote it: the fee may have changed since the drawer opened
+      const paid = `${lira(membership.amountKurus)} · parayı alan: ${nameOr(membership.receivedBy)}`;
+      setSaved(`${attempt.who} kaydedildi (${attempt.yearLabel}) · ${paid}`);
       next();
     } catch (error) {
       if (recordLeftOpen(error, retried)) {
