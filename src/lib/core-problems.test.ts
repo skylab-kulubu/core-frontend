@@ -777,6 +777,12 @@ describe('coreProblemMessage with what core says to fix', () => {
     [
       'competition_invalid',
       400,
+      { reason: 'too_many_scores' },
+      'Tek seferde en çok 500 puan yazılır; bölerek yaz.',
+    ],
+    [
+      'competition_invalid',
+      400,
       { reason: 'candidate_query_too_long' },
       'Arama en çok 100 karakter olabilir.',
     ],
@@ -829,12 +835,14 @@ const DOCUMENTED: Record<number, string> = {
     entrant_mode entrants_exist team_name_taken
     import_changed nothing_to_import import_reverted
     result_changed nothing_to_publish result_outdated award_published award_not_granted
+    stage_overlap stage_advanced stage_has_weight first_stage no_next_stage nobody_advances
+    advance_changed last_stage_empty
     certificate_replaced
     series_owner_mismatch series_changed
     already_checked_in ambiguous_match ticket_cancelled ticket_waitlisted event_full
     ticket_notification_off ticket_holder_erased ticket_checked_in ticket_in_competition
     event_ended registration_closed`,
-  404: 'series_not_found period_not_found award_not_found import_not_found',
+  404: 'series_not_found period_not_found award_not_found import_not_found stage_not_found',
   413: 'body_too_large import_too_large import_too_many_rows import_too_many_columns',
   422: 'no_mail_recipients',
   429: 'walk_in_rate_limited ticket_resend_rate_limited resend_too_soon',

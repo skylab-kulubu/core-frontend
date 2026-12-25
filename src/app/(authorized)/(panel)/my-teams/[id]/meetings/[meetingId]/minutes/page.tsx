@@ -1,10 +1,10 @@
 'use client';
 
 import { Button, Notice, cn } from '@skylab-kulubu/skylcn-ui';
-import { ListPlus, Pencil, Printer, RefreshCw, Send } from 'lucide-react';
+import { ListPlus, Pencil, Printer, Send } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -435,7 +435,7 @@ export default function MinutesPage() {
               onClick={() => window.print()}
             />
           ) : null}
-          {editing ? null : <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />}
+          {editing ? null : <RefreshCommand onClick={() => void load()} />}
         </CommandBar>
       ) : null}
       {error ? <EmptyState kind="failed" title={error} onRetry={() => void load()} /> : null}

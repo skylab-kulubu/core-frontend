@@ -1,12 +1,12 @@
 'use client';
 
 import { Button, DataListTitle, MenuItem, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
-import { Pin, RefreshCw } from 'lucide-react';
+import { Pin } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { ListPage, RowMenu } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { StateCard } from '@/components/chrome/StateCard';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -375,7 +375,7 @@ export function NewsSites() {
         <>
           <NewsTabs active={NEWS_SITE_HREF} />
           <CommandBar label={`${sitesLabel(news)} komutları`}>
-            <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+            <RefreshCommand onClick={() => void load()} />
           </CommandBar>
         </>
       }

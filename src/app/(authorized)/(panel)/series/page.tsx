@@ -1,14 +1,14 @@
 'use client';
 
 import { DataListTitle, MenuItem, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
-import { ArchiveRestore, Plus, RefreshCw } from 'lucide-react';
+import { ArchiveRestore, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { DataList } from '@/components/chrome/DataList';
 import { ListPage, RowMenu } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState, NotFoundState } from '@/components/chrome/PageState';
 import { Select } from '@/components/chrome/Select';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -194,7 +194,7 @@ export default function SeriesListPage() {
           {canCreate ? (
             <Command primary icon={Plus} label="Seri ekle" onClick={() => setAdding(true)} />
           ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+          <RefreshCommand onClick={() => void load()} />
         </CommandBar>
       }
       toolbar={

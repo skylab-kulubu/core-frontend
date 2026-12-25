@@ -166,18 +166,16 @@ export function scoringLines(
   });
 }
 
+/** When a Stage is: "2 Eki 18:00 – 2 Eki 21:00"; null without dates. */
+export function stageTime({ startsAt, endsAt }: Pick<Stage, 'startsAt' | 'endsAt'>): string | null {
+  if (startsAt && endsAt) return `${when(startsAt)} – ${when(endsAt)}`;
+  if (startsAt) return `${when(startsAt)} başlar, bitişi yok`;
+  return endsAt ? `${when(endsAt)} biter` : null;
+}
+
 /** The line under the "Sorular" card's title: the rule and the contest's time. */
 export function scoringSummary(stage: Stage, strategies: Strategy[]): string {
   const strategy = strategies.find((one) => one.key === stage.strategy);
   const preset = strategy?.presets.find((one) => one.config.preset === stage.config?.preset);
-  const { startsAt, endsAt } = stage;
-  const time =
-    startsAt && endsAt
-      ? `${when(startsAt)} – ${when(endsAt)}`
-      : startsAt
-        ? `${when(startsAt)} başlar, bitişi yok`
-        : endsAt
-          ? `${when(endsAt)} biter`
-          : 'Yarışma saati yok';
-  return [preset?.title, time].filter(Boolean).join(' · ');
+  return [preset?.title, stageTime(stage) ?? 'Yarışma saati yok'].filter(Boolean).join(' · ');
 }

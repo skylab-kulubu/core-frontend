@@ -27,6 +27,9 @@ jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listDoorEvents: jest.fn() 
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/competitions', () => ({ competitionsApi: { mineStaff: jest.fn() } }));
 jest.mock('@/lib/api/news', () => ({ newsApi: { list: jest.fn(), siteRequests: jest.fn() } }));
+jest.mock('@/components/dashboard/ModuleHealthLine', () => ({
+  ModuleHealthLine: () => <p data-testid="modules" />,
+}));
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
@@ -188,6 +191,17 @@ it('gives a Leader the week and the charts of their teams', async () => {
   expect(await screen.findByText('Bu hafta etkinlik yok')).toBeInTheDocument();
   expect(screen.getByTestId('charts')).toHaveTextContent('GECEKODU|false');
   expect(mockReplace).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['/ADMIN', 1],
+  ['/YK', 0],
+])('shows %s the modules’ line %i times', async (group, times) => {
+  signIn([group]);
+  (dashboardApi.summary as jest.Mock).mockResolvedValue(base);
+  render(<DashboardPage />);
+  await screen.findByTestId('charts').catch(() => undefined);
+  expect(screen.queryAllByTestId('modules')).toHaveLength(times);
 });
 
 it('says when nothing waits on the reader', async () => {

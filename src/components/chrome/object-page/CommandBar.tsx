@@ -11,6 +11,7 @@ import type { LucideIcon } from 'lucide-react';
 import { MoreHorizontal, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { clearCoreReads } from '@/lib/api/core-read-cache';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
 /**
@@ -65,6 +66,23 @@ export function Command({
       <Icon aria-hidden className={busy ? 'motion-safe:animate-spin' : undefined} />
       {label}
     </Button>
+  );
+}
+
+/**
+ * "Yenile": `onClick` reads the page again, and from core: the answers kept from the last half
+ * minute (core-read-cache.ts) go first, else someone else's change would not be there yet.
+ */
+export function RefreshCommand({ onClick }: { onClick: () => void }) {
+  return (
+    <Command
+      icon={RefreshCw}
+      label="Yenile"
+      onClick={() => {
+        clearCoreReads();
+        onClick();
+      }}
+    />
   );
 }
 
