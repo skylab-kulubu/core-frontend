@@ -83,7 +83,11 @@ export function ModuleHealthLine({ userId }: { userId: string }) {
   useEffect(() => {
     let current = true;
     bffFetch(MODULE_REPORTS_PATH, { cache: 'no-store' }, {})
-      .then(async (answer) => (answer.ok ? ((await answer.json()) as ModuleHealthAnswer) : null))
+      .then(async (answer) => {
+        // Read whatever came: an unread body keeps the request open
+        const body: unknown = await answer.json();
+        return answer.ok ? (body as ModuleHealthAnswer) : null;
+      })
       .then((read) => current && setHealth(read))
       .catch(() => undefined);
     return () => {

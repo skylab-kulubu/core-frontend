@@ -18,7 +18,7 @@ async function send(event: ModuleEvent): Promise<void> {
   if (sent >= MAX_REPORTS_PER_PAGE) return;
   sent += 1;
   try {
-    await fetch(MODULE_REPORTS_PATH, {
+    const answer = await fetch(MODULE_REPORTS_PATH, {
       method: 'POST',
       credentials: 'same-origin',
       headers: {
@@ -30,6 +30,8 @@ async function send(event: ModuleEvent): Promise<void> {
       keepalive: true,
       redirect: 'manual',
     });
+    // An unread body keeps the request open
+    await answer.text();
   } catch {
     // The console has the error itself
   }

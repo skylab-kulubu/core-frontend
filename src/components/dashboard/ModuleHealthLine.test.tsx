@@ -62,6 +62,13 @@ it('opens to the numbers', async () => {
   expect(screen.getByText('sha-1b2c3d4')).toBeVisible();
 });
 
+it('reads a refusal’s body too, so that the request ends', async () => {
+  const json = jest.fn(async () => ({ status: 503 }));
+  (bffFetch as jest.Mock).mockResolvedValue({ ok: false, json });
+  render(<ModuleHealthLine userId="u1" />);
+  await waitFor(() => expect(json).toHaveBeenCalled());
+});
+
 it.each([
   ['no module was opened', () => answer([])],
   ['every module works', () => answer([row])],
