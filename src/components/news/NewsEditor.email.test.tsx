@@ -719,6 +719,21 @@ describe('YK’s answer', () => {
     expect(within(dialog).getByText('FARLAB')).toBeInTheDocument();
   });
 
+  it('says of the count that who had the News already may be in it', async () => {
+    const hadIt = /daha önce alanlar da olabilir; onlara yeniden gitmez/;
+    api.get.mockResolvedValue({ ...waiting(), emailSends: [send({ audience: { all: true } })] });
+    const { unmount } = render(<NewsRecordPage />);
+    const dialog = await ask('Onayla');
+    await mailOffered(dialog);
+    expect(within(dialog).getByText(hadIt)).toBeInTheDocument();
+    unmount();
+    api.get.mockResolvedValue(waiting());
+    render(<NewsRecordPage />);
+    const first = await ask('Onayla');
+    await mailOffered(first);
+    expect(within(first).queryByText(hadIt)).toBeNull();
+  });
+
   it('without the mail is an answer too, and needs no count', async () => {
     api.emailCount.mockImplementation(never);
     render(<NewsRecordPage />);

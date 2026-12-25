@@ -278,8 +278,18 @@ export function countText(count: NewsEmailCount): string {
 
 /** The year's members an older core does not mail for want of an account; null when none. */
 export function noAccountText(count: NewsEmailCount): string | null {
-  const members = count.counts.withoutAccount === undefined && count.skipped?.noAccount;
+  const members = count.skipped?.noAccount;
   return members ? `${NUMBER.format(members)} üye hesabını açmadığı için almayacak.` : null;
+}
+
+/**
+ * What the count does not know: core counts who had the News by an earlier e-mail of it too, and
+ * SkyNotify leaves them out as it sends. Null while none has gone.
+ */
+export function hadItText(sends: readonly NewsEmailSend[] | undefined): string | null {
+  return sends?.some((send) => send.state === 'sent' || send.maybeSent || send.sending)
+    ? 'Sayıda bu haberi daha önce alanlar da olabilir; onlara yeniden gitmez.'
+    : null;
 }
 
 /** Why the mail cannot go to a counted audience; null when it can. */
@@ -428,7 +438,8 @@ function sentStatus(send: NewsEmailSend): SendStatus {
         .join(' · '),
     );
   } else if (counts) {
-    lines.push(people(counts.queued || counts.total));
+    // Nobody queued: who is left once those who had it already are out
+    lines.push(people(counts.queued || Math.max(0, counts.total - counts.alreadyReceived)));
   }
   if (counts?.alreadyReceived) lines.push(`${people(counts.alreadyReceived)} daha önce almıştı.`);
   // Before `status`, which may say sending, sent or failed of a stopped one

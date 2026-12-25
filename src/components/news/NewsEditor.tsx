@@ -996,6 +996,7 @@ export function NewsEditor({
               kind={kind}
               news={news}
               names={view.emailTeams}
+              sends={view.emailSends}
               onChange={(mail) => (answer.mail = mail)}
             />
           ) : null}
@@ -1007,6 +1008,7 @@ export function NewsEditor({
               kind={kind}
               news={news}
               names={view.emailTeams}
+              sends={view.emailSends}
               onChange={(next) => (passed.email = next)}
             />
           ) : null}
@@ -1939,6 +1941,7 @@ export function NewsEditor({
                 named={view?.emailTeams}
                 own={versionEmail(shownVersion(view))?.audience}
                 newsId={view?.id ?? null}
+                sends={view?.emailSends}
                 title={payload.title}
                 summarySends={news.email?.summary === true}
                 error={emailError}
