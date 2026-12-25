@@ -17,8 +17,8 @@ import {
 /**
  * A Competition of several Stages against a stand-in core, on a narrow phone (320) by keyboard with
  * axe (WCAG 2.2 AA, dark and light): a final is added, two are asked for and three go on because
- * they share a place, a corrected score is warned of, and the advancement is taken back. Runs like
- * a11y.spec.ts:
+ * they share a place, a corrected score is warned of, the advancement is taken back, and the result
+ * is made of both by weights, each one's part in the preview. Runs like a11y.spec.ts:
  *
  *   E2E_CORE_PORT=48701 PLAYWRIGHT_BASE_URL=http://localhost:3000 \
  *     pnpm exec playwright test tests/e2e/competition-stages.spec.ts --project=chromium
@@ -81,6 +81,46 @@ const PEOPLE = [
   { entrantId: 'n3', displayName: 'Ceyda Örnek' },
   { entrantId: 'n4', displayName: 'Deniz Uzunsoyadlı Örnekoğlu' },
 ];
+const PREVIEW = {
+  basedOn: 'd1',
+  version: 1,
+  nothingToPublish: false,
+  composite: {
+    kind: 'weighted_sum',
+    normalization: 'max',
+    stages: [
+      { stageId: 'st1', position: 1, name: '', weight: 40 },
+      { stageId: 'st2', position: 2, name: 'Uluslararası Büyük Final', weight: 60 },
+    ],
+  },
+  rows: [
+    {
+      rank: 1,
+      entrantId: 'n1',
+      displayName: 'Abdurrahman Karaoğlu-Büyükçekmecelioğlu',
+      nameState: 'shown',
+      score: 86.667,
+      rawScore: 86.667,
+      stages: [
+        { stageId: 'st1', rank: 1, score: 90, points: 40 },
+        { stageId: 'st2', rank: 2, score: 1250.5, points: 46.667 },
+      ],
+    },
+    {
+      rank: 2,
+      entrantId: 'n2',
+      displayName: 'Bora Örnek',
+      nameState: 'shown',
+      score: 31.111,
+      rawScore: 31.111,
+      stages: [
+        { stageId: 'st1', rank: 2, score: 70, points: 31.111 },
+        { stageId: 'st2', rank: null, score: null, points: 0 },
+      ],
+    },
+  ],
+  warnings: [{ code: 'missing_stage_scores', entrantIds: ['n2'] }],
+};
 const YK = {
   id: 'aaaaaaaa-0000-4000-8000-000000000071',
   first: 'Yasemin',
@@ -89,7 +129,10 @@ const YK = {
 };
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`aşama ekle, geçir, geri al; 320, klavyeyle, ${theme}`, async ({ page, baseURL }) => {
+  test(`aşama ekle, geçir, geri al, birleştir; 320, klavyeyle, ${theme}`, async ({
+    page,
+    baseURL,
+  }) => {
     const stages = stageCore(COMPETITION, PEOPLE);
     for (const [entrantId, points] of [
       ['n1', 90],
@@ -117,6 +160,10 @@ for (const theme of ['dark', 'light'] as const) {
         async (route) => {
           const request = route.request();
           const { pathname, search } = new URL(request.url());
+          if (pathname.endsWith('/results/preview')) {
+            await route.fulfill({ json: PREVIEW });
+            return;
+          }
           const { status, json } = stageAnswer(
             stages,
             request.method(),
@@ -194,6 +241,28 @@ for (const theme of ['dark', 'light'] as const) {
       expect(stages.advancements()).toMatchObject([
         { rule: 'top_n', n: 2, reason: 'İlk iki', revokedAt: expect.any(String) },
       ]);
+
+      await page.getByRole('button', { name: 'Diğer eylemler' }).press('Enter');
+      await page.getByRole('menuitem', { name: 'Birleşik sonuç…' }).press('Enter');
+      const rule = page.getByRole('dialog', { name: 'Birleşik sonuç' });
+      await rule.getByRole('button', { name: 'Ağırlıklı' }).press('Enter');
+      await rule.getByLabel('1. aşama').fill('40');
+      await expect(rule.getByRole('status')).toHaveText('Toplam 90, 100 olmalı');
+      await sound('[role=dialog]');
+      await rule.getByLabel('Uluslararası Büyük Final').fill('60');
+      await rule.getByLabel('Neden').fill('Kural');
+      await rule.getByLabel('Neden').press('Tab');
+      await page.keyboard.press('Enter');
+      await expect(rule).toBeHidden();
+      await expect(bar).toContainText('Sonuç: 1. aşama %40 + Uluslararası Büyük Final %60');
+      await sound();
+
+      await page.getByRole('button', { name: 'İlan et…' }).press('Enter');
+      const results = page.getByRole('dialog', { name: 'Sonuç ilanı' });
+      await expect(results.getByRole('table', { name: 'Önizleme' })).toContainText(
+        'Uluslararası Büyük Final: 2. sıra, 1.250,5 puan → 46,667',
+      );
+      await sound('[role=dialog]');
     } finally {
       await close(core);
     }

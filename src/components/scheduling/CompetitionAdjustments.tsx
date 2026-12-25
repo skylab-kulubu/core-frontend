@@ -720,6 +720,7 @@ const FIELD_LABELS: Record<string, string> = {
   entrantMode: 'katılım biçimi',
   teamMin: 'en az üye',
   teamMax: 'en çok üye',
+  composite: 'birleşik sonuç kuralı',
 };
 
 const AWARD_FIELD_LABELS: Record<string, string> = {
