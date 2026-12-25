@@ -16,6 +16,7 @@ import {
   emptyEmailForm,
   formatText,
   isEmailRefusal,
+  hadItText,
   mailTaskHref,
   noAccountText,
   versionEmail,
@@ -212,6 +213,18 @@ describe('the request a version stands with', () => {
     };
     expect(countText(count)).toBe('1.200 kişi (34 kişi e-posta almıyor)');
     expect(noAccountText(count)).toBeNull();
+    // Members who opened no account yet are mailed as well
+    const mixed = { ...count, counts: { ...count.counts, withoutAccount: 5, total: 1205 } };
+    expect(countText(mixed)).toBe(
+      '1.205 kişi: 1.200 hesabı olan, 5 hesabını açmamış üye (34 kişi e-posta almıyor)',
+    );
+    expect(countText({ ...mixed, skipped: { noAccount: 0 } })).toBe(
+      '1.205 kişi: 1.200 hesabı olan, 5 hesabını açmamış üye',
+    );
+    expect(noAccountText({ ...mixed, skipped: { noAccount: 0 } })).toBeNull();
+    const none = { ...count, counts: { ...count.counts, withoutAccount: 0 }, skipped: {} };
+    expect(countText(none)).toBe('1.200 kişi');
+    // An older core leaves them out and says so
     const year = { ...count, skipped: { ...count.skipped, noAccount: 5 } };
     expect(countText(year)).toBe('1.200 kişi (34 kişi e-posta almıyor)');
     expect(noAccountText(year)).toBe('5 üye hesabını açmadığı için almayacak.');
@@ -220,6 +233,27 @@ describe('the request a version stands with', () => {
     expect(countProblem({ ...count, counts: { members: 0, followers: 0, total: 0 } })).toMatch(
       /kimse yok/,
     );
+  });
+});
+
+describe('who had the News by an earlier e-mail', () => {
+  const said = 'Sayıda bu haberi daha önce alanlar da olabilir; onlara yeniden gitmez.';
+  it.each([
+    ['none was asked for', undefined, null],
+    ['none has gone yet', [send({ state: 'waiting' }), send({ state: 'failed' })], null],
+    ['one went', [send({ state: 'failed' }), send()], said],
+    ['one is on its way', [send({ state: 'pending', sending: true })], said],
+    ['one may have gone', [send({ state: 'cancelled', maybeSent: true })], said],
+  ])('is said when %s', (_name, sends, line) => {
+    expect(hadItText(sends)).toBe(line);
+  });
+
+  it('is not in what a send says it reached', () => {
+    const counts = { members: 417, followers: 0, total: 417, queued: 0, failed: 0 };
+    const lines = (over: object) =>
+      sendStatus(send({ counts: { ...counts, alreadyReceived: 185, ...over } })).lines;
+    expect(lines({ queued: 232 })).toEqual(['232 kişi', '185 kişi daha önce almıştı.']);
+    expect(lines({})).toEqual(['232 kişi', '185 kişi daha önce almıştı.']);
   });
 });
 

@@ -44,6 +44,7 @@ import {
   countText,
   emailSubject,
   formatText,
+  hadItText,
   mailTaskHref,
   noAccountText,
   noAudience,
@@ -127,16 +128,27 @@ function RetryLine({ children, onRetry }: { children: ReactNode; onRetry: () => 
   );
 }
 
-function CountLine({ state, retry }: { state: EmailCountState; retry: () => void }) {
+function CountLine({
+  state,
+  retry,
+  sends,
+}: {
+  state: EmailCountState;
+  retry: () => void;
+  /** The News's e-mails so far. */
+  sends: NewsView['emailSends'];
+}) {
   if (state.status === 'idle') return null;
   if (state.status === 'loading') return <>Sayılıyor…</>;
   if (state.status === 'error') return <RetryLine onRetry={retry}>{state.message}</RetryLine>;
   const problem = countProblem(state.count);
   const noAccount = noAccountText(state.count);
+  const hadIt = problem ? null : hadItText(sends);
   return (
     <>
       {countText(state.count)}
       {noAccount ? <span className="block">{noAccount}</span> : null}
+      {hadIt ? <span className="block">{hadIt}</span> : null}
       {problem ? <span className="text-warning block">{problem}</span> : null}
     </>
   );
@@ -291,6 +303,7 @@ export function NewsEmailFields({
   named,
   own,
   newsId,
+  sends,
   title,
   summarySends,
   error,
@@ -311,6 +324,7 @@ export function NewsEmailFields({
   own: NewsEmailAudience | null | undefined;
   /** The record, once it is saved: core counts for a record. */
   newsId: string | null;
+  sends: NewsView['emailSends'];
   title: string;
   /** Whether a summary goes as one (core's `news.email.summary`). */
   summarySends: boolean;
@@ -359,7 +373,7 @@ export function NewsEmailFields({
                 ) : !newsId ? (
                   'Kişi sayısı taslak kaydedilince görünür.'
                 ) : (
-                  <CountLine state={state} retry={retry} />
+                  <CountLine state={state} retry={retry} sends={sends} />
                 )}
               </p>
             </>
@@ -448,6 +462,7 @@ export function NewsEmailDecision({
   kind,
   news,
   names,
+  sends,
   onChange,
 }: {
   email: NewsEmail;
@@ -456,6 +471,7 @@ export function NewsEmailDecision({
   kind: NewsKind;
   news: NewsCapabilities;
   names: NewsView['emailTeams'];
+  sends: NewsView['emailSends'];
   onChange: (approved: boolean) => void;
 }) {
   const id = useId();
@@ -489,7 +505,7 @@ export function NewsEmailDecision({
             {moved ? (
               'Bekleyen sürüm değişti; sayfayı yenile.'
             ) : (
-              <CountLine state={state} retry={retry} />
+              <CountLine state={state} retry={retry} sends={sends} />
             )}
           </span>
         </Fact>
@@ -527,6 +543,7 @@ export function NewsEmailForward({
   kind,
   news,
   names,
+  sends,
   onChange,
 }: {
   email: NewsEmail;
@@ -535,6 +552,7 @@ export function NewsEmailForward({
   kind: NewsKind;
   news: NewsCapabilities;
   names: NewsView['emailTeams'];
+  sends: NewsView['emailSends'];
   onChange: (value: ForwardEmail) => void;
 }) {
   const role = news.canManage || news.canApprove ? 'yk' : 'leader';
@@ -579,7 +597,7 @@ export function NewsEmailForward({
         onChange={setChoice}
       />
       <p role="status" className={cn(HINT, 'empty:hidden')}>
-        <CountLine state={state} retry={retry} />
+        <CountLine state={state} retry={retry} sends={sends} />
       </p>
       <NewsEmailTestButton version="pending" prepare={async () => newsId} />
     </div>

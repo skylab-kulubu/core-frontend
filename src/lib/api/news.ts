@@ -246,8 +246,15 @@ export type NewsEmailCount = {
   audience: NewsEmailAudience;
   /** The year of the year's members; left out for the others. */
   year?: NewsEmailYear;
-  counts: { members: number; followers: number; total: number };
-  /** Those left out, each under one reason; `noAccount`: a year's member without an account. */
+  /**
+   * `withoutAccount`: this year's members who opened no account yet; in `total`, not in
+   * `members`. An older core leaves it out.
+   */
+  counts: { members: number; followers: number; withoutAccount?: number; total: number };
+  /**
+   * Those left out, each under one reason; `noAccount`: a year's member without an account, whom
+   * an older core does not mail.
+   */
   skipped?: Partial<Record<string, number>>;
   format: NewsEmailFormat;
   /** What goes: a summary goes as the whole text while the sites have no page to read on. */

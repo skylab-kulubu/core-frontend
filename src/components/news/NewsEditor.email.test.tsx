@@ -298,10 +298,15 @@ describe('the request in the editor', () => {
       caps({ ...over, email: { ...EMAIL_ON, yearMembers } });
     const option = () => screen.queryByRole('radio', { name: /yılı üyeleri$/ });
 
-    it('YK chooses them, sees who has no account yet, and may go back to everyone', async () => {
+    it('YK chooses them, sees how many opened no account yet, and may go back to everyone', async () => {
       capabilities = offered(YEAR, YK);
       api.emailCount.mockResolvedValue(
-        count({ audience: year, year: YEAR, skipped: { optedOut: 3, noAccount: 5 } }),
+        count({
+          audience: year,
+          year: YEAR,
+          counts: { members: 42, followers: 0, withoutAccount: 5, total: 47 },
+          skipped: { optedOut: 3, noAccount: 0 },
+        }),
       );
       render(<NewsRecordPage />);
       await user.click(await emailBox());
@@ -313,8 +318,12 @@ describe('the request in the editor', () => {
         teamIds: null,
         ...year,
       });
-      expect(await screen.findByText(/42 kişi \(3 kişi e-posta almıyor\)/)).toBeInTheDocument();
-      expect(screen.getByText('5 üye hesabını açmadığı için almayacak.')).toBeInTheDocument();
+      expect(
+        await screen.findByText(
+          /47 kişi: 42 hesabı olan, 5 hesabını açmamış üye \(3 kişi e-posta almıyor\)/,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/almayacak/)).toBeNull();
       await user.click(screen.getByRole('radio', { name: 'Kayıtlı herkes' }));
       await rest();
       expect(api.emailCount).toHaveBeenLastCalledWith(ID, 'latest', { all: true });
@@ -347,9 +356,7 @@ describe('the request in the editor', () => {
         screen.getByText('Yılın üyeleri seçili; onu yalnız YK gönderebilir.'),
       ).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Onaya sun' }));
-      expect(
-        await screen.findByText(/Yılın üyelerine yalnız YK gönderebilir/),
-      ).toBeInTheDocument();
+      expect(await screen.findByText(/Yılın üyelerine yalnız YK gönderebilir/)).toBeInTheDocument();
       expect(api.submit).not.toHaveBeenCalled();
       expect(api.patchDraft).not.toHaveBeenCalled();
     });
@@ -710,6 +717,21 @@ describe('YK’s answer', () => {
     const dialog = await ask('Onayla');
     await mailOffered(dialog);
     expect(within(dialog).getByText('FARLAB')).toBeInTheDocument();
+  });
+
+  it('says of the count that who had the News already may be in it', async () => {
+    const hadIt = /daha önce alanlar da olabilir; onlara yeniden gitmez/;
+    api.get.mockResolvedValue({ ...waiting(), emailSends: [send({ audience: { all: true } })] });
+    const { unmount } = render(<NewsRecordPage />);
+    const dialog = await ask('Onayla');
+    await mailOffered(dialog);
+    expect(within(dialog).getByText(hadIt)).toBeInTheDocument();
+    unmount();
+    api.get.mockResolvedValue(waiting());
+    render(<NewsRecordPage />);
+    const first = await ask('Onayla');
+    await mailOffered(first);
+    expect(within(first).queryByText(hadIt)).toBeNull();
   });
 
   it('without the mail is an answer too, and needs no count', async () => {
