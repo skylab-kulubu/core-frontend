@@ -20,6 +20,7 @@ import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { TextArea } from '@/components/chrome/TextArea';
 import { useRetryFocus } from '@/components/chrome/use-retry-focus';
+import { stageName } from '@/lib/api/competition-stages';
 import { ProblemError } from '@/lib/api/core';
 import {
   COMPETITION_STATUS_LABELS,
@@ -171,8 +172,17 @@ export function useReadOf<T>(
   return { ...rest, found: found?.of === of ? (found?.answer ?? null) : null };
 }
 
-function useAdjustments(competitionId: string, active: boolean, turn: unknown) {
-  const load = useCallback(() => competitionsApi.adjustments(competitionId), [competitionId]);
+/** Those of the one Stage with `stageId`. */
+function useAdjustments(
+  competitionId: string,
+  stageId: string | undefined,
+  active: boolean,
+  turn: unknown,
+) {
+  const load = useCallback(async () => {
+    const all = await competitionsApi.adjustments(competitionId);
+    return stageId ? all.filter((one) => one.stageId === stageId) : all;
+  }, [competitionId, stageId]);
   return useRead<Adjustment[]>(load, active, turn);
 }
 
@@ -390,6 +400,7 @@ export type AdjustTarget = { of: 'points' | 'tie'; entrantId: string };
  */
 export function AdjustmentDrawer({
   competitionId,
+  stageId,
   target,
   rows,
   stale,
@@ -400,6 +411,8 @@ export function AdjustmentDrawer({
   focusAfter,
 }: {
   competitionId: string;
+  /** The Stage on screen, where there are several. */
+  stageId?: string;
   /** Null: closed. */
   target: AdjustTarget | null;
   rows: LeaderboardRow[];
@@ -456,7 +469,7 @@ export function AdjustmentDrawer({
     read,
     retry,
     place,
-  } = useAdjustments(competitionId, target !== null, rows);
+  } = useAdjustments(competitionId, stageId, target !== null, rows);
   const onDone = async () => {
     await onChanged();
     await read();
@@ -487,6 +500,7 @@ export function AdjustmentDrawer({
     }
     const body: AdjustmentInput = {
       entrantId,
+      ...(stageId ? { stageId } : {}),
       ...(tie
         ? { kind: 'tiebreak' as const, aheadOf }
         : { kind, points: Math.abs(change as number) }),
@@ -737,9 +751,10 @@ function eventText(
       return 'Yarışma, etkinlik kopyalanırken oluştu';
     case 'updated': {
       const all = Array.isArray(data.fields) ? data.fields.map(String) : [];
-      if (all.some(isScoringField)) return scoringLines(data, scoring).join('\n');
       const fields = all.map((field) => FIELD_LABELS[field]).filter(Boolean);
-      return fields.length ? `Düzenlendi: ${fields.join(', ')}` : 'Düzenlendi';
+      const edited = fields.length ? [`Düzenlendi: ${fields.join(', ')}`] : [];
+      if (all.some(isScoringField)) return [...edited, ...scoringLines(data, scoring)].join('\n');
+      return edited[0] ?? 'Düzenlendi';
     }
     case 'status': {
       const label = (value: unknown) =>
@@ -797,11 +812,35 @@ function eventText(
       return `Dış sonuç içe aktarıldı (${Number(data.rows ?? 0).toLocaleString('tr-TR')} satır)`;
     case 'import_reverted':
       return `İçe aktarma geri alındı (${Number(data.rows ?? 0).toLocaleString('tr-TR')} satır)`;
+    case 'stage_added':
+      return `"${String(data.stage)}" aşaması eklendi`;
+    case 'stage_archived':
+      return `"${String(data.stage)}" aşaması arşivlendi`;
+    case 'stage_advanced':
+      return `${Number(data.entrants ?? 0).toLocaleString('tr-TR')} yarışmacı sonraki aşamaya geçti`;
+    case 'advancement_revoked':
+      return `${Number(data.entrants ?? 0).toLocaleString('tr-TR')} yarışmacının sonraki aşamaya geçişi geri alındı`;
     case 'emails_exported':
       return `Sıralama e-postalarla indirildi (${Number(data.rows ?? 0).toLocaleString('tr-TR')} adres)`;
     default:
       return 'Yarışmada değişiklik';
   }
+}
+
+/**
+ * Which Stage a change was of, said before it; nothing where there was never more than one, nor of
+ * a Stage's own coming and going, which name it.
+ */
+function stageNamesOf({ stages }: Competition, events: CompetitionEvent[]) {
+  const names = new Map(stages.map((stage) => [stage.id, stageName(stages, stage)]));
+  // Archived ones are in the history alone
+  for (const { data } of events)
+    if (typeof data.stage === 'string' && data.stage && !names.has(String(data.stageId)))
+      names.set(String(data.stageId), data.stage);
+  return ({ kind, data }: CompetitionEvent) =>
+    names.size < 2 || kind === 'stage_added' || kind === 'stage_archived'
+      ? undefined
+      : names.get(String(data.stageId));
 }
 
 /**
@@ -811,6 +850,7 @@ function eventText(
  */
 export function CompetitionRecord({
   competition,
+  stageId,
   board,
   stale,
   adjustable,
@@ -823,6 +863,8 @@ export function CompetitionRecord({
   onChanged,
 }: {
   competition: Competition;
+  /** The Stage on screen, where there are several: the corrections are its own. */
+  stageId?: string;
   board: Leaderboard | null;
   /** Its last read failed: `board` is older than the corrections. */
   stale: boolean;
@@ -841,7 +883,7 @@ export function CompetitionRecord({
   onChanged: () => Promise<unknown>;
 }) {
   const id = competition.id;
-  const adjustments = useAdjustments(id, adjustable !== false, board);
+  const adjustments = useAdjustments(id, stageId, adjustable !== false, board);
   const loadHistory = useCallback(() => competitionsApi.history(id), [id]);
   const history = useRead<CompetitionEvent[]>(loadHistory, true, competition, board);
   const members = new Map(
@@ -865,6 +907,7 @@ export function CompetitionRecord({
     },
     list: adjustments.place,
   });
+  const stageOfEvent = stageNamesOf(competition, history.found ?? []);
   const missing = (err: unknown) => err instanceof ProblemError && err.status === 404;
   const without = missing(history.error);
   // Everyone may have left the ranking: theirs still show, and nothing over a core without them
@@ -914,7 +957,12 @@ export function CompetitionRecord({
                 {history.found.map((event) => (
                   <li key={event.id} className="py-2 text-sm break-words">
                     <p className="text-foreground whitespace-pre-line">
-                      {eventText(event, nameOf, seriesNameOf, memberNameOf, scoring)}
+                      {[
+                        stageOfEvent(event),
+                        eventText(event, nameOf, seriesNameOf, memberNameOf, scoring),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </p>
                     {typeof event.data.reason === 'string' && event.data.reason ? (
                       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>

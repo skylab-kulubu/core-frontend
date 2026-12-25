@@ -54,6 +54,8 @@ type Who = {
 };
 
 const PUBLISH_REASON_REQUIRED = 'Gerekçe gerekli.';
+const LAST_STAGE_EMPTY =
+  'Son aşamaya henüz kimse geçmedi; ilan edilecek sonuç yok. Önce geçiş yap ya da son aşamayı arşivle.';
 const REASON_REQUIRED = 'Neden gerekli.';
 const REASON_MAX = 1000;
 /** How many names a warning writes out before it only counts. */
@@ -169,6 +171,8 @@ function publishProblem(err: unknown): string {
         return 'Sonuç bu arada değişti; önizlemeyi denetleyip yeniden dene.';
       case 'nothing_to_publish':
         return 'İlan edilecek değişiklik yok.';
+      case 'last_stage_empty':
+        return LAST_STAGE_EMPTY;
       case 'competition_status':
         return 'Yarışmanın durumu ilana izin vermiyor.';
       case 'reason_required':
@@ -191,6 +195,8 @@ function previewNotes(
     const ids = preview.warnings.find((warning) => warning.code === code)?.entrantIds ?? [];
     return ids.length ? { count: ids.length, names: namedList(ids.map(nameOf), one) } : null;
   };
+  if (preview.warnings.some((warning) => warning.code === 'last_stage_empty'))
+    return [LAST_STAGE_EMPTY];
   if (preview.nothingToPublish)
     return [
       preview.version > 1
