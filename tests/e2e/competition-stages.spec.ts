@@ -133,6 +133,8 @@ for (const theme of ['dark', 'light'] as const) {
     page,
     baseURL,
   }) => {
+    // axe on every step
+    test.slow();
     const stages = stageCore(COMPETITION, PEOPLE);
     for (const [entrantId, points] of [
       ['n1', 90],
@@ -193,13 +195,18 @@ for (const theme of ['dark', 'light'] as const) {
       const bar = page.getByRole('region', { name: 'Aşamalar' });
       await expect(bar).toHaveCount(0);
 
-      await page.getByRole('button', { name: 'Diğer eylemler' }).press('Enter');
+      // The Event's page has one of its own
+      const commands = page
+        .getByRole('group', { name: 'Yarışma komutları' })
+        .getByRole('button', { name: 'Diğer eylemler' });
+      await commands.press('Enter');
       await page.getByRole('menuitem', { name: 'Aşama ekle…' }).press('Enter');
-      const form = page.getByRole('dialog', { name: 'Aşama ekle' });
-      await expect(form.getByLabel('Ad')).toBeFocused();
+      const form = page.getByRole('dialog', { name: 'Aşama ekle', exact: true });
+      const name = form.getByLabel('Ad', { exact: true });
+      await expect(name).toBeFocused();
       await sound('[role=dialog]');
-      await form.getByLabel('Ad').fill('Uluslararası Büyük Final');
-      await form.getByLabel('Ad').press('Enter');
+      await name.fill('Uluslararası Büyük Final');
+      await name.press('Enter');
       await expect(form).toBeHidden();
       const final = bar.getByRole('button', { name: 'Uluslararası Büyük Final' });
       await expect(final).toHaveAttribute('aria-pressed', 'true');
@@ -242,9 +249,9 @@ for (const theme of ['dark', 'light'] as const) {
         { rule: 'top_n', n: 2, reason: 'İlk iki', revokedAt: expect.any(String) },
       ]);
 
-      await page.getByRole('button', { name: 'Diğer eylemler' }).press('Enter');
+      await commands.press('Enter');
       await page.getByRole('menuitem', { name: 'Birleşik sonuç…' }).press('Enter');
-      const rule = page.getByRole('dialog', { name: 'Birleşik sonuç' });
+      const rule = page.getByRole('dialog', { name: 'Birleşik sonuç', exact: true });
       await rule.getByRole('button', { name: 'Ağırlıklı' }).press('Enter');
       await rule.getByLabel('1. aşama').fill('40');
       await expect(rule.getByRole('status')).toHaveText('Toplam 90, 100 olmalı');
@@ -258,7 +265,7 @@ for (const theme of ['dark', 'light'] as const) {
       await sound();
 
       await page.getByRole('button', { name: 'İlan et…' }).press('Enter');
-      const results = page.getByRole('dialog', { name: 'Sonuç ilanı' });
+      const results = page.getByRole('dialog', { name: 'Sonuç ilanı', exact: true });
       await expect(results.getByRole('table', { name: 'Önizleme' })).toContainText(
         'Uluslararası Büyük Final: 2. sıra, 1.250,5 puan → 46,667',
       );
