@@ -253,7 +253,7 @@ describe('the request in the editor', () => {
     // No audience yet: core would refuse the request, so nothing is sent
     expect(api.patchDraft).not.toHaveBeenCalled();
     expect(screen.getByText('Seçmeden e-posta isteği kaydedilmez.')).toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: 'Bütün üyeler' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Kayıtlı herkes' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Onaya sun' }));
     expect(await screen.findByText(/E-postanın kime gideceğini seç\./)).toBeInTheDocument();
     expect(api.submit).not.toHaveBeenCalled();
@@ -281,7 +281,7 @@ describe('the request in the editor', () => {
     capabilities = caps(YK);
     render(<NewsRecordPage />);
     await user.click(await emailBox());
-    await user.click(screen.getByRole('radio', { name: 'Bütün üyeler' }));
+    await user.click(screen.getByRole('radio', { name: 'Kayıtlı herkes' }));
     await user.click(screen.getByRole('checkbox', { name: /asıl amacı tanıtım değildir/ }));
     await rest();
     expect(api.emailCount).toHaveBeenCalledWith(ID, 'latest', { all: true });
@@ -407,7 +407,7 @@ describe('the request in the editor', () => {
       });
     api.get.mockResolvedValue(approved({ approvedEmail: email({ audience: { all: true } }) }));
     const { unmount } = render(<NewsRecordPage />);
-    expect(await screen.findByText(/^Onaylanan e-posta:/)).toHaveTextContent('Bütün üyeler');
+    expect(await screen.findByText(/^Onaylanan e-posta:/)).toHaveTextContent('Kayıtlı herkes');
     unmount();
     api.get.mockResolvedValue(approved({}));
     render(<NewsRecordPage />);
@@ -424,7 +424,7 @@ describe('the request in the editor', () => {
     expect(await emailBox()).toBeChecked();
     await pass(310);
     expect(api.emailCount.mock.calls).toEqual([[ID, 'latest']]);
-    await user.click(screen.getByRole('radio', { name: 'Bütün üyeler' }));
+    await user.click(screen.getByRole('radio', { name: 'Kayıtlı herkes' }));
     await pass(310);
     expect(api.emailCount).toHaveBeenLastCalledWith(ID, 'latest', { all: true });
   });
@@ -446,7 +446,7 @@ describe('the request in the editor', () => {
     });
     render(<NewsRecordPage />);
     await user.click(await emailBox());
-    await user.click(screen.getByRole('radio', { name: 'Bütün üyeler' }));
+    await user.click(screen.getByRole('radio', { name: 'Kayıtlı herkes' }));
     await user.click(screen.getByRole('checkbox', { name: /asıl amacı tanıtım değildir/ }));
     await user.type(screen.getByLabelText('Başlık'), '!');
     await rest();

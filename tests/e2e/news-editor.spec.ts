@@ -677,7 +677,7 @@ test.describe('Haber e-postası', () => {
       await expect(asks).toBeChecked();
       await expect(page.getByText('42 kişi (3 kişi e-posta almıyor)')).toBeVisible();
       await clean(page, 'main');
-      await page.getByRole('radio', { name: 'Bütün üyeler' }).press('Space');
+      await page.getByRole('radio', { name: 'Kayıtlı herkes' }).press('Space');
       await expect.poll(() => writes.length).toBe(1);
       expect(writes[0].body).toMatchObject({
         email: { requested: true, audience: { all: true, teamIds: null } },

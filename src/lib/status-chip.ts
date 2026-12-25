@@ -49,7 +49,7 @@ export const STATUS_CHIPS: Record<StatusChipKind, StatusChipSpec> = {
     dotClassName: 'bg-skylab-400 shadow-[0_0_6px] shadow-skylab-400/40',
   },
   member: {
-    label: 'Üye',
+    label: 'Hesabıyla',
     className: 'border-white/20 bg-white/10 text-neutral-200',
     dotClassName: 'bg-neutral-400 shadow-[0_0_6px] shadow-neutral-400/40',
   },

@@ -25,7 +25,7 @@ const APPS: Record<string, string> = {
 /** Roles by their key (core-backend internal/authz), the same on every client unless the pair is listed. */
 const ROLES: Record<string, string> = {
   'event:manage': 'Etkinlik yönetimi',
-  'season:manage': 'Sezon yönetimi',
+  'season:manage': 'Yıl yönetimi',
   'ticket:manage': 'Bilet yönetimi',
   'ticket:validate': 'Kapıda bilet okuma',
   'competitor:manage': 'Yarışmacı yönetimi',

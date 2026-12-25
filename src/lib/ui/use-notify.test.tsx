@@ -6,7 +6,7 @@ import { undoFailureReason, useNotify } from '@/lib/ui/use-notify';
 function Saver() {
   const notify = useNotify();
   return (
-    <button type="button" onClick={() => notify.success('Sezon kaydedildi')}>
+    <button type="button" onClick={() => notify.success('Yıl kaydedildi')}>
       Kaydet
     </button>
   );
@@ -19,7 +19,7 @@ describe('useNotify', () => {
 
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
-    const note = await screen.findByText('Sezon kaydedildi');
+    const note = await screen.findByText('Yıl kaydedildi');
     expect(note.closest('[aria-live="polite"]')).not.toBeNull();
   });
 });

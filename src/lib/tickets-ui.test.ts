@@ -60,7 +60,7 @@ describe('ticket roster row', () => {
     expect(row.statusLabel).toBe('Kayıtlı');
   });
 
-  it('shows a member by account name and Üye type, not the public form', () => {
+  it('shows a member by account name and Hesabıyla type, not the public form', () => {
     const people = new Map<string, Person>([
       [
         'u1',
@@ -97,8 +97,8 @@ describe('ticket roster row', () => {
     );
     expect(row.name).toBe('Grace Hopper');
     expect(row.email).toBe('grace@skylab.com');
-    expect(row.ticketTypeLabel).toBe('Üye');
-    expect(row.sourceFormLabel).toBe('Üye kaydı');
+    expect(row.ticketTypeLabel).toBe('Hesabıyla');
+    expect(row.sourceFormLabel).toBe('Hesabıyla kayıt');
     expect(row.sourceFormHref).toBeNull();
     expect(row.createdAtLabel).toBe('05 Oca');
     expect(row.statusLabel).toBe('Girdi');
@@ -148,7 +148,7 @@ describe('filter applicant roster', () => {
     ).toEqual(['t-guest']);
   });
 
-  it('filters to Üye tickets that already checked in', () => {
+  it('filters to Hesabıyla tickets that already checked in', () => {
     expect(
       filterApplicantRoster([guest, member], people, {
         query: '',
@@ -258,8 +258,8 @@ describe('ticket detail fields', () => {
     );
     const byLabel = Object.fromEntries(fields.map((field) => [field.label, field]));
     expect(byLabel['Ad']?.value).toBe('Grace Hopper');
-    expect(byLabel['Üye']?.href).toBe('/users/u1');
-    expect(byLabel['Kaynak form']?.value).toBe('Üye kaydı');
+    expect(byLabel['Hesap']?.href).toBe('/users/u1');
+    expect(byLabel['Kaynak form']?.value).toBe('Hesabıyla kayıt');
     expect(byLabel['Açılış']).toEqual({ label: 'Açılış', value: 'Bugün, 09:00', group: 'Giriş' });
   });
 });

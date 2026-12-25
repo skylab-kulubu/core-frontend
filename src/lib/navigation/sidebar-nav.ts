@@ -297,7 +297,7 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
   },
   {
     href: '/seasons',
-    label: 'Sezonlar',
+    label: 'Yıllar',
     section: 'club',
     visibleWhen: ({ privileged }) => privileged,
   },

@@ -568,7 +568,7 @@ describe('coreProblemMessage with what core says to fix', () => {
       'invalid_query',
       400,
       { param: 'season' },
-      'Seçim geçersiz (sezon); sayfayı yenileyip tekrar dene.',
+      'Seçim geçersiz (yıl); sayfayı yenileyip tekrar dene.',
     ],
     ['invalid_query', 400, { param: 'include' }, 'Seçim geçersiz; sayfayı yenileyip tekrar dene.'],
     [

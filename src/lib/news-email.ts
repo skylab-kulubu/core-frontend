@@ -118,7 +118,7 @@ export function emailBlockers(form: NewsEmailForm, role: EmailRole): string[] {
   if (!form.requested) return [];
   const out: string[] = [];
   if (role !== 'member' && noAudience(form)) out.push('E-postanın kime gideceğini seç.');
-  if (role === 'leader' && form.all) out.push('Bütün üyelere yalnız YK gönderebilir; ekip seç.');
+  if (role === 'leader' && form.all) out.push('Kayıtlı herkese yalnız YK gönderebilir; ekip seç.');
   if (!form.notPromotional) out.push('Tanıtım beyanını işaretle.');
   return out;
 }
@@ -157,13 +157,13 @@ export function audienceKey(audience: NewsEmailAudience | null | undefined): str
 
 export type TeamName = (id: string) => string | undefined;
 
-/** "Bütün üyeler", "WEBLAB, AIRLAB"; a Team whose name is not known is counted, never hidden. */
+/** "Kayıtlı herkes", "WEBLAB, AIRLAB"; a Team whose name is not known is counted, never hidden. */
 export function audienceText(
   audience: NewsEmailAudience | null | undefined,
   teamName: TeamName,
 ): string {
   if (noAudience(audience)) return 'Seçilmedi';
-  if (audience?.all) return 'Bütün üyeler';
+  if (audience?.all) return 'Kayıtlı herkes';
   const ids = audience?.teamIds ?? [];
   const names = ids.map(teamName).filter((name): name is string => Boolean(name));
   const unknown = ids.length - names.length;

@@ -337,7 +337,7 @@ describe('Its table', () => {
     const user = userEvent.setup();
     const { rerender } = render(<SeriesPage />);
     await screen.findByText('Ada Lovelace');
-    const pick = screen.getByRole('combobox', { name: 'Dönem ya da sezon' });
+    const pick = screen.getByRole('combobox', { name: 'Dönem ya da yıl' });
     expect(pick).toHaveValue('d:2026-guz');
     expect(api.leaderboard).toHaveBeenLastCalledWith('s1', { period: '', season: '' });
     await user.selectOptions(pick, '2026 Bahar');
@@ -391,7 +391,7 @@ describe('Its table', () => {
     api.leaderboard.mockResolvedValue(seriesTable({ period: null }));
     render(<SeriesPage />);
     await screen.findByText('Ada Lovelace');
-    expect(screen.getByRole('combobox', { name: 'Dönem ya da sezon' })).toHaveDisplayValue(
+    expect(screen.getByRole('combobox', { name: 'Dönem ya da yıl' })).toHaveDisplayValue(
       'Bütün yarışmalar',
     );
   });
@@ -409,7 +409,7 @@ describe('Its table', () => {
     const user = userEvent.setup();
     render(<SeriesPage />);
     await screen.findByText('İlan edilen sonuç yok');
-    const pick = screen.getByRole('combobox', { name: 'Dönem ya da sezon' });
+    const pick = screen.getByRole('combobox', { name: 'Dönem ya da yıl' });
     expect(pick).toHaveDisplayValue('Sonraki dönem');
     await user.selectOptions(pick, 'Bütün yarışmalar');
     expect(mockReplace).toHaveBeenLastCalledWith('/series/s1', { scroll: false });

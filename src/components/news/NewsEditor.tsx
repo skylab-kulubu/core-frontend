@@ -1971,15 +1971,15 @@ export function NewsEditor({
                 ))}
               </Select>
             </Labelled>
-            <Labelled label="Sezon">
+            <Labelled label="Yıl">
               <Select
-                aria-label="Sezon"
+                aria-label="Yıl"
                 value={form.seasonId}
                 onChange={(event) => update({ seasonId: event.target.value })}
               >
                 <option value="">Yok</option>
                 {form.seasonId && !options.seasons.some((row) => row.id === form.seasonId) ? (
-                  <option value={form.seasonId}>Seçili sezon</option>
+                  <option value={form.seasonId}>Seçili yıl</option>
                 ) : null}
                 {options.seasons.map((row) => (
                   <option key={row.id} value={row.id}>

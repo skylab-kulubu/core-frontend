@@ -164,12 +164,12 @@ function AudienceField({
             onChange({ all: next === 'all', teamIds: [] });
           }}
         >
-          <Radio value="all" label="Bütün üyeler" />
+          <Radio value="all" label="Kayıtlı herkes" />
           <Radio value="teams" label="Ekipler" />
         </RadioGroup>
       ) : null}
       {role === 'leader' && value.all ? (
-        <p className={HINT}>Bütün üyeler seçili; onu yalnız YK gönderebilir.</p>
+        <p className={HINT}>Kayıtlı herkes seçili; onu yalnız YK gönderebilir.</p>
       ) : null}
       {picks ? (
         <>

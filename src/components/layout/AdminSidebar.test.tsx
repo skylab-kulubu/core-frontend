@@ -250,7 +250,7 @@ describe('AdminSidebar', () => {
       'Kısa link',
       'Kullanıcılar',
     ]);
-    for (const name of ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Sezonlar']) {
+    for (const name of ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Yıllar']) {
       const link = screen.getByRole('link', { name });
       expect(title.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }

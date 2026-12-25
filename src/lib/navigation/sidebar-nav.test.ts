@@ -55,7 +55,7 @@ describe('buildSidebarNavigation', () => {
       ],
       [
         'Kulüp yönetimi',
-        ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Sezonlar', 'KVKK başvuruları'],
+        ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Yıllar', 'KVKK başvuruları'],
       ],
       ['Ayarlar', ['Uygulamalar', "SkyApp'ten geçiş", 'Harita bölgeleri']],
     ]);

@@ -142,7 +142,7 @@ describe('the request a version stands with', () => {
 
   it('names its audience, and counts a Team without a name instead of hiding it', () => {
     const name = (id: string) => ({ a: 'AIRLAB', b: 'WEBLAB' })[id];
-    expect(audienceText({ all: true }, name)).toBe('Bütün üyeler');
+    expect(audienceText({ all: true }, name)).toBe('Kayıtlı herkes');
     expect(audienceText({ teamIds: ['a', 'b'] }, name)).toBe('AIRLAB, WEBLAB');
     expect(audienceText({ teamIds: ['a', 'x'] }, name)).toBe('AIRLAB, 1 ekip daha');
     expect(audienceText({ teamIds: ['x'] }, name)).toBe('1 ekip');

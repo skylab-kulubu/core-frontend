@@ -80,7 +80,7 @@ function HandoverFields({
         </Select>
       </label>
       <label className="block space-y-1">
-        <FieldLabel>Yeni bitiş (boşsa sezon sonu)</FieldLabel>
+        <FieldLabel>Yeni bitiş (boşsa yıl kaydının bitişi)</FieldLabel>
         <Field
           type="date"
           value={endsAt}
