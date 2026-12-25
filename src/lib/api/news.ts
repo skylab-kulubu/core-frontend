@@ -231,6 +231,10 @@ export type NewsEmailSend = {
     sent: number;
     failed: number;
     undelivered: number | null;
+    /** Stopped in SkyNotify, which `status` alone does not tell; left out by an older core too. */
+    stopped?: 'paused' | 'cancelled_partway' | 'cancelled_before_time';
+    /** Who waits while it is paused, or was left out by the cancellation (0 too). */
+    remaining?: number;
     checkedAt: string;
   };
   createdAt?: string;
