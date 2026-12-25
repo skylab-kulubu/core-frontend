@@ -75,6 +75,7 @@ function formatSegment(part: string): string {
     learning: 'Öğrenme',
     resources: 'Kaynaklar',
     history: 'Geçmiş',
+    results: 'Sonuçlar',
   };
   if (known[part]) return known[part];
   return part.replace(/[-_]/g, ' ').replace(/^\S/u, (ch) => ch.toLocaleUpperCase('tr-TR'));
