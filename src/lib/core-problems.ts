@@ -713,7 +713,7 @@ const COMPETITION_REASONS: Record<string, string> = {
   candidate_query_too_long: 'Arama en çok 100 karakter olabilir.',
   staff_query_too_short: 'Aramak için en az 3 karakter yaz.',
   staff_query_too_long: 'Arama en çok 64 karakter olabilir.',
-  staff_not_member: 'Bu kişi ekipte değil ya da hesabı kapalı; görevli olamaz.',
+  staff_not_member: 'Yalnız SKY LAB hesabı açık olanlar görevli olabilir.',
   staff_no_account: 'Bu kişi henüz giriş yapmamış; bir kez giriş yapınca görevli olabilir.',
   owner_team_required: 'Sahip ekibi seç.',
   aggregation_invalid: 'Toplama kuralı geçersiz; sayfayı yenileyip yeniden seç.',

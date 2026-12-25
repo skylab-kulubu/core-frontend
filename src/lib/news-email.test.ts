@@ -240,11 +240,6 @@ describe('where a send stands', () => {
       'Üyelik yılı bitti, yenisi açılmadı; e-posta gitmedi. Yıl açılınca haberi yeni sürümle gönder.',
     ],
     [
-      send({ state: 'failed', code: 'news_send.new_one' }),
-      'Gönderilemedi',
-      'SkyNotify kabul etmedi (news_send.new_one).',
-    ],
-    [
       send({ state: 'cancelled', maybeSent: true }),
       'İptal edildi',
       "SkyNotify'dan yanıt gelmedi; e-posta gitmiş olabilir.",
@@ -265,11 +260,67 @@ describe('where a send stands', () => {
       '5 kişiye gönderildi',
     ],
     [send({ delivery: delivery('fire_failed') }), 'Gönderilemedi', '0 kişiye gönderildi'],
+    [send({ delivery: delivery('scheduled') }), 'Zamanlandı', 'Saati gelince gidecek.'],
   ])('%#: %j', (row, label, line) => {
     const status = sendStatus(row);
     expect(status.label).toBe(label);
     expect(status.lines).toContain(line);
   });
+
+  it.each([
+    ['expired', '24 saat içinde gönderilemedi.'],
+    ['team_gone', 'Kitledeki ekip artık yok.'],
+    ['fire_failed', "Saati geldiğinde gönderilemedi; nedeni SkyNotify'da."],
+    ['news_send.private_record', 'Haber herkese açık değil.'],
+    ['news_send.team_unknown', 'Kitledeki ekip artık yok.'],
+    ['news_send.year_changed', 'Kitledeki yıl gönderimden önce bitti.'],
+    ['news_send.no_recipients', 'Kitlede e-posta alacak kimse yoktu.'],
+    ['news_send.not_published', 'Haber gönderim sırasında yayında değildi.'],
+    ['news_send.template_missing', "SkyNotify'da haber şablonu yok."],
+    ['schedule.content_invalid', 'E-posta bu içerikle oluşturulamadı.'],
+    ['schedule.variables_missing', 'E-posta bu içerikle oluşturulamadı.'],
+    ['schedule.not_scheduled', 'Zamanlanmış gönderim o sırada değişti; yeni sürümle yeniden iste.'],
+  ])('says why it failed: %s', (code, line) => {
+    expect(sendStatus(send({ state: 'failed', code })).lines).toEqual([line]);
+  });
+
+  it.each([
+    undefined,
+    'refused',
+    'validation.error',
+    'request.malformed',
+    'request.too_large',
+    'request.headers_too_large',
+    'attachment.not_allowed',
+    'send.inbox_not_supported',
+    'schedule.not_supported',
+    'news_send.teams_invalid',
+    'news_send.year_invalid',
+    'news_send.slug_too_long',
+    'news_send.commercial_statement_required',
+    'news_send.idempotency_key_required',
+    'news_send.idempotency_key_reused',
+    'news_send.already_sent',
+    'news_send.new_one',
+  ])('calls the request at fault without its code: %s', (code) => {
+    expect(sendStatus(send({ state: 'failed', code })).lines).toEqual([
+      'Gönderim isteği hatalı; yöneticiye bildir.',
+    ]);
+  });
+
+  it.each([undefined, delivery('sending', { sent: 90 }), delivery('scheduled')])(
+    'neither failed nor on its way once core cannot learn how it ended (%#)',
+    (last) => {
+      const unknown = send({ code: 'result_unknown', delivery: last });
+      expect(sendStatus(unknown)).toEqual({
+        label: 'Sonucu bilinmiyor',
+        chip: 'pending',
+        lines: ["Sonucu öğrenilemedi; SkyNotify'daki gönderimlere bak."],
+      });
+      expect(takenOffText([unknown])).toBe('');
+      expect(sendsOn({ publication: 'unpublished', emailSends: [unknown] })).toBe(false);
+    },
+  );
 
   it('a cancelled one that surely did not go says nothing more', () => {
     expect(sendStatus(send({ state: 'cancelled' })).lines).toEqual([]);

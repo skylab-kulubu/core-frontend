@@ -284,7 +284,7 @@ export function countProblem(count: NewsEmailCount): string | null {
   return null;
 }
 
-/** Why a send failed, for the codes a person can act on. */
+/** Why a send failed. A code that is not here is a fault of the request, not of the News. */
 const SEND_FAILURE: Record<string, string> = {
   expired: '24 saat içinde gönderilemedi.',
   team_gone: 'Kitledeki ekip artık yok.',
@@ -294,12 +294,23 @@ const SEND_FAILURE: Record<string, string> = {
   'news_send.no_recipients': 'Kitlede e-posta alacak kimse yoktu.',
   'news_send.not_published': 'Haber gönderim sırasında yayında değildi.',
   'news_send.template_missing': "SkyNotify'da haber şablonu yok.",
+  'news_send.private_record': 'Haber herkese açık değil.',
+  'news_send.team_unknown': 'Kitledeki ekip artık yok.',
+  'schedule.content_invalid': 'E-posta bu içerikle oluşturulamadı.',
+  'schedule.variables_missing': 'E-posta bu içerikle oluşturulamadı.',
+  'schedule.not_scheduled': 'Zamanlanmış gönderim o sırada değişti; yeni sürümle yeniden iste.',
+  fire_failed: "Saati geldiğinde gönderilemedi; nedeni SkyNotify'da.",
 };
+const REQUEST_AT_FAULT = 'Gönderim isteği hatalı; yöneticiye bildir.';
+
+/** core could not learn how a `sent` one ended, and asks no more: it may have gone. */
+const RESULT_UNKNOWN = 'result_unknown';
 
 /** SkyNotify is still sending it, or has it waiting. */
 function onItsWay(send: NewsEmailSend): boolean {
   return (
     send.state === 'sent' &&
+    send.code !== RESULT_UNKNOWN &&
     (!send.delivery || ['sending', 'scheduled'].includes(send.delivery.status))
   );
 }
@@ -334,11 +345,7 @@ export function sendStatus(send: NewsEmailSend): SendStatus {
       return {
         label: 'Gönderilemedi',
         chip: 'cancelled',
-        lines: [
-          (send.code && SEND_FAILURE[send.code]) ||
-            `SkyNotify kabul etmedi${send.code ? ` (${send.code})` : ''}.`,
-          ...maybe,
-        ],
+        lines: [(send.code && SEND_FAILURE[send.code]) || REQUEST_AT_FAULT, ...maybe],
       };
     default:
       return sentStatus(send);
@@ -347,6 +354,17 @@ export function sendStatus(send: NewsEmailSend): SendStatus {
 
 function sentStatus(send: NewsEmailSend): SendStatus {
   const { delivery, counts } = send;
+  // Before `delivery`, which still says what core read last
+  if (send.code === RESULT_UNKNOWN) {
+    return {
+      label: 'Sonucu bilinmiyor',
+      chip: 'pending',
+      lines: ["Sonucu öğrenilemedi; SkyNotify'daki gönderimlere bak."],
+    };
+  }
+  if (delivery?.status === 'scheduled') {
+    return { label: 'Zamanlandı', chip: 'upcoming', lines: ['Saati gelince gidecek.'] };
+  }
   const lines: string[] = [];
   if (delivery) {
     lines.push(
