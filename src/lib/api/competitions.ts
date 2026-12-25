@@ -130,6 +130,11 @@ export type LeaderboardRow = {
   rawScore?: number | null;
   /** What the live penalties and bonuses add up to; absent without any. */
   adjustments?: number;
+  /**
+   * It shares its rank in a tie whose decision no longer counts: it has to be decided again.
+   * Absent from an older core.
+   */
+  tieReopened?: boolean;
   /** The live score's Entry: what a correction replaces; null in a Stage scored by verdicts. */
   entryId: string | null;
 } & QuestionScore;
@@ -182,6 +187,11 @@ export type Adjustment = {
   points?: number;
   /** The Entrants a tiebreak puts its own ahead of. */
   aheadOf?: string[];
+  /**
+   * A tiebreak that no longer counts though not revoked: somebody else reached the tie, or a later
+   * one replaced it. Worked out at each read; absent from an older core.
+   */
+  lapsed?: boolean;
   reason: string;
   recordedAt: string;
   revokedAt?: string;
@@ -317,6 +327,20 @@ export type EntrantCandidate = {
   entrant: boolean;
 };
 
+/** Whom `addArrivals` adds: who came in, or every registration. */
+export type ArrivalScope = 'checked_in' | 'all';
+
+/** One score core refused in `scoreMany`: `index` is its place in the items. */
+export type ScoreRefusal = {
+  index: number;
+  code: string;
+  /** With `score_changed`: the live Entry another organizer wrote meanwhile, null without one. */
+  current?: CompetitionEntry | null;
+};
+
+/** The most scores core takes in one request. */
+export const SCORES_MAX = 500;
+
 /** What a list of teams makes, or would make: its teams, and the rows that refuse it. */
 export type TeamImport = {
   dryRun: boolean;
@@ -404,6 +428,16 @@ export const competitionsApi = {
       method: 'POST',
       body: JSON.stringify({ ticketIds }),
     }),
+  /**
+   * An Entrant for each registration of the scope that is in none yet. `skipped` counts those who
+   * are in one (withdrawn and disqualified too) and deleted accounts; sent again it adds nobody
+   * twice. 409 `entrant_mode`: only teams enter.
+   */
+  addArrivals: (id: string, scope: ArrivalScope) =>
+    coreFetch<{ added: Entrant[]; skipped: number }>(
+      `${competition(id)}/entrants/from-attendance`,
+      { method: 'POST', body: JSON.stringify({ scope }) },
+    ),
   /** One team of all the tickets. 409 `team_name_taken`, `ticket_taken`, `entrant_mode`. */
   addTeam: (id: string, teamName: string, ticketIds: string[]) =>
     coreFetch<Entrant[]>(`${competition(id)}/entrants`, {
@@ -445,6 +479,16 @@ export const competitionsApi = {
     coreFetch<CompetitionEntry>(`${competition(id)}/scores`, {
       method: 'POST',
       body: JSON.stringify(body),
+    }),
+  /**
+   * First scores of up to `SCORES_MAX` Entrants, all or none: one refused item refuses them all
+   * and the problem's `errors` lists every one (`ScoreRefusal`). The same `key` writes once.
+   */
+  scoreMany: (id: string, items: Array<{ entrantId: string; points: number }>, key: string) =>
+    coreFetch<CompetitionEntry[]>(`${competition(id)}/scores/bulk`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: JSON.stringify({ items }),
     }),
   /** Takes a live score back with its reason, nothing written instead; already revoked: 409. */
   revoke: (id: string, entryId: string, reason: string) =>
@@ -559,16 +603,22 @@ export const knowsTeams = ({ teamMin }: Competition) => teamMin !== undefined;
 export const isTeam = ({ kind }: { kind?: string }) => kind === 'team';
 
 /** What the Entrants of a Competition are called, by its `entrantMode`. */
-export type EntrantWords = { title: string; one: string; of: string; many: string };
+export type EntrantWords = { title: string; one: string; of: string; to: string; many: string };
 
 export function entrantWords(mode: string): EntrantWords {
   switch (mode) {
     case 'team':
-      return { title: 'Takım', one: 'takım', of: 'takımın', many: 'takımlar' };
+      return { title: 'Takım', one: 'takım', of: 'takımın', to: 'takıma', many: 'takımlar' };
     case 'both':
-      return { title: 'Katılımcı', one: 'katılımcı', of: 'katılımcının', many: 'katılımcılar' };
+      return {
+        title: 'Katılımcı',
+        one: 'katılımcı',
+        of: 'katılımcının',
+        to: 'katılımcıya',
+        many: 'katılımcılar',
+      };
     default:
-      return { title: 'Katılımcı', one: 'kişi', of: 'kişinin', many: 'kişiler' };
+      return { title: 'Katılımcı', one: 'kişi', of: 'kişinin', to: 'kişiye', many: 'kişiler' };
   }
 }
 
