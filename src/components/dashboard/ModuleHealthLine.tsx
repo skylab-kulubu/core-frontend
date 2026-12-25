@@ -1,7 +1,8 @@
 'use client';
 
 import { StatusDot } from '@skylab-kulubu/skylcn-ui';
-import { useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
 import { bffFetch } from '@/lib/api/core';
 import {
   MODULE_REPORTS_PATH,
@@ -10,15 +11,16 @@ import {
   type ModuleHealthAnswer,
   type ModuleStage,
 } from '@/lib/modules/telemetry';
+import { possessiveEnding } from '@/lib/text/turkish-number';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useShellApps } from '@/lib/use-shell-apps';
 
 const STAGE: Record<ModuleStage, string> = {
   menu: 'menü yüklenirken',
   app: 'sayfa yüklenirken',
-  links: 'menü bağlantılarında',
+  links: 'menü bağlantıları alınırken',
   draw: 'sayfa çizilirken',
-  module: 'modülün içinde',
+  module: 'modül kullanılırken',
 };
 const ERROR: Record<ModuleErrorKind, string> = {
   refused: 'kayıt reddedildi',
@@ -28,31 +30,51 @@ const ERROR: Record<ModuleErrorKind, string> = {
   other: 'hata',
 };
 
-const time = (iso: string) =>
-  new Date(iso).toLocaleString('tr-TR', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+const DATE = { day: 'numeric', month: 'long' } as const;
 
-function summaryOf({ loads, failedLoads, errors, medianMs }: ModuleHealth): string {
-  const percent = loads ? Math.round((failedLoads / loads) * 100) : 0;
+/** The hour alone for today, the day with it otherwise. */
+function when(iso: string): string {
+  const at = new Date(iso);
+  const hour = at.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  if (at.toDateString() === new Date().toDateString()) return hour;
+  return `${at.toLocaleDateString('tr-TR', DATE)} ${hour}`;
+}
+
+/** "21 yüklemenin 1'inde": the possessive ending, then the locative that follows its vowel. */
+function among(count: number, total: number): string {
+  const ending = possessiveEnding(count);
+  return `${total} yüklemenin ${count}'${ending}${/[ıu]$/.test(ending) ? 'nda' : 'nde'}`;
+}
+
+/** What went wrong, in one sentence; the rest is under it. */
+const problemOf = ({ loads, failedLoads, errors }: ModuleHealth) =>
+  failedLoads ? `${among(failedLoads, loads)} açılmadı.` : `çalışırken ${errors} kez hata verdi.`;
+
+function detailsOf({ loads, failedLoads, errors, medianMs, last }: ModuleHealth, since: string) {
   return [
-    `${loads} yükleme`,
-    failedLoads ? `${failedLoads} başarısız (%${percent})` : null,
-    errors ? `${errors} hata` : null,
-    medianMs === null
-      ? null
-      : `ortanca ${(medianMs / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sn`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+    ['Yükleme', `${loads}, ${failedLoads} başarısız`],
+    ['Çalışırken hata', `${errors}`],
+    ...(medianMs === null
+      ? []
+      : [
+          [
+            'Açılma süresi',
+            `genelde ${(medianMs / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sn`,
+          ],
+        ]),
+    ...(last
+      ? [
+          ['Son hata', `${ERROR[last.error]}, ${STAGE[last.stage]}`],
+          ['Sürüm', last.version === 'unknown' ? 'bilinmiyor' : last.version],
+        ]
+      : []),
+    ['Sayım başlangıcı', when(since)],
+  ];
 }
 
 /**
- * How the products' modules loaded in the last 24 hours, a line each, for ADMIN. Nothing while no
- * module has been opened, and nothing when it cannot be read: the overview does not wait on it.
+ * For ADMIN: the products' modules that did not load or broke in the last 24 hours, a sentence
+ * each that opens to its numbers. Nothing while all is well or when it cannot be read.
  */
 export function ModuleHealthLine({ userId }: { userId: string }) {
   const [health, setHealth] = useState<ModuleHealthAnswer | null>(null);
@@ -69,29 +91,38 @@ export function ModuleHealthLine({ userId }: { userId: string }) {
     };
   }, [userId]);
 
-  if (!health?.modules?.length) return null;
+  const broken = health?.modules.filter(({ last }) => last) ?? [];
+  if (!health || !broken.length) return null;
   return (
-    <section
-      aria-label="Modüller"
-      className={`border-border-subtle bg-card text-secondary-foreground flex flex-col gap-1.5 rounded-lg border px-4 py-2.5 ${TEXT_SECONDARY}`}
-    >
-      {health.modules.map((row) => {
-        const { module, last } = row;
-        return (
-          <p key={module} className="flex min-w-0 items-baseline gap-2">
-            <StatusDot tone={last ? 'warning' : 'success'} label={last ? 'Hata var' : 'Sorunsuz'} />
-            <span className="min-w-0 tabular-nums">
+    <section aria-label="Modüller" className="flex flex-col gap-2">
+      {broken.map((row) => (
+        <details
+          key={row.module}
+          className={`border-border-subtle bg-card text-secondary-foreground group rounded-lg border [&_summary::-webkit-details-marker]:hidden ${TEXT_SECONDARY}`}
+        >
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 select-none">
+            <StatusDot tone="warning" label="Sorun var" />
+            <span className="min-w-0 flex-1 tabular-nums">
               <span className="text-foreground font-medium">
-                {apps?.find((app) => app.id === module)?.name ?? module}
+                {apps?.find((app) => app.id === row.module)?.name ?? row.module}
               </span>{' '}
-              modülü, {time(health.since)} sonrası: {summaryOf(row)}
-              {last
-                ? ` · Son hata ${time(last.at)}, ${STAGE[last.stage]}, ${ERROR[last.error]} (${last.version})`
-                : null}
+              modülü {problemOf(row)} Son hata {when(row.last!.at)}.
             </span>
-          </p>
-        );
-      })}
+            <ChevronRight
+              className="text-subtle-foreground size-4 shrink-0 transition-transform group-open:rotate-90"
+              aria-hidden
+            />
+          </summary>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 px-4 pb-3 tabular-nums">
+            {detailsOf(row, health.since).map(([name, value]) => (
+              <Fragment key={name}>
+                <dt className="text-muted-foreground">{name}</dt>
+                <dd className="min-w-0">{value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </details>
+      ))}
     </section>
   );
 }

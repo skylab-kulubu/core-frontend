@@ -3,21 +3,31 @@
 import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
 import { GET, POST } from '@/app/api/module-reports/route';
-import { forgetModuleEvents, MAX_EVENTS_PER_MINUTE } from '@/lib/modules/health';
+import {
+  forgetModuleEvents,
+  MAX_EVENTS_PER_MINUTE,
+  MAX_EVENTS_PER_PERSON,
+  MAX_KEPT,
+  moduleHealth,
+  noteModuleEvent,
+} from '@/lib/modules/health';
 
 jest.mock('next/headers', () => ({ cookies: jest.fn() }));
 
 const ORIGIN = 'http://localhost:3000';
 const REPORT = { module: 'notify', version: 'sha-1b2c3d4', stage: 'app', ms: 412.6 };
 
+const NOTIFY = { id: 'notify', name: 'Notify', url: 'https://notify.example.com' };
+const SHELL = { apps: [{ ...NOTIFY, module: { prefix: '/notify' } }] };
+
 const encoded = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const now = () => Math.floor(Date.now() / 1000);
 
-function signIn(groups: string[] | null) {
+function signIn(groups: string[] | null, sub = 'person-1') {
   const values: Record<string, string> = groups
     ? {
         session_auth_time: String(now() - 60),
-        auth_token: `${encoded({ alg: 'none' })}.${encoded({ sub: 'person-1', groups, exp: now() + 300 })}.s`,
+        auth_token: `${encoded({ alg: 'none' })}.${encoded({ sub, groups, exp: now() + 300 })}.s`,
       }
     : {};
   (cookies as jest.Mock).mockResolvedValue({
@@ -48,7 +58,7 @@ beforeEach(() => {
   delete process.env.OAUTH2_REDIRECT_URI;
   forgetModuleEvents();
   signIn(['/UYELER/YK']);
-  core = jest.fn(async () => new Response('{}'));
+  core = jest.fn(async () => Response.json(SHELL));
   global.fetch = core as typeof fetch;
   info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
   warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -115,19 +125,42 @@ describe('POST /api/module-reports', () => {
     expect(logged()).toEqual([]);
   });
 
-  it('takes so many a minute, then says how many it dropped', async () => {
+  it.each([
+    ['a made-up module', SHELL, { ...REPORT, module: 'uydurma' }, 400],
+    ['an app without a module', { apps: [NOTIFY] }, REPORT, 400],
+    ['any module when the list cannot be read', { nope: 1 }, REPORT, 503],
+  ])('neither logs nor sums up %s', async (_what, shell, body, status) => {
+    core.mockImplementation(async () => Response.json(shell));
+    expect(await post(body)).toBe(status);
+    expect(logged()).toEqual([]);
+    expect(moduleHealth().modules).toEqual([]);
+  });
+
+  it('takes so many a minute of one person, and still another’s', async () => {
     jest.useFakeTimers({ now: new Date('2026-12-25T10:00:00Z'), doNotFake: ['nextTick'] });
     try {
       signIn(['/UYELER/YK']);
-      for (let i = 0; i < MAX_EVENTS_PER_MINUTE; i += 1) await post(REPORT);
+      for (let i = 0; i < MAX_EVENTS_PER_PERSON; i += 1) await post(REPORT);
       expect(await post(REPORT)).toBe(429);
-      expect(core).toHaveBeenCalledTimes(MAX_EVENTS_PER_MINUTE);
+      expect(core).toHaveBeenCalledTimes(MAX_EVENTS_PER_PERSON);
+      signIn(['/UYELER/YK'], 'person-2');
+      expect(await post(REPORT)).toBe(204);
       jest.setSystemTime(new Date('2026-12-25T10:01:01Z'));
       expect(await post(REPORT)).toBe(204);
       expect(logged()).toContain('panel-module dropped=1');
+      expect(logged().join()).not.toContain('person-');
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('takes so many a minute of everyone', async () => {
+    for (let i = 0; i < MAX_EVENTS_PER_MINUTE; i += 1) {
+      signIn(['/UYELER/YK'], `person-${i}`);
+      await post(REPORT);
+    }
+    signIn(['/UYELER/YK'], 'one-more');
+    expect(await post(REPORT)).toBe(429);
   });
 });
 
@@ -169,6 +202,15 @@ describe('GET /api/module-reports', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('counts from the oldest event left once there are too many', () => {
+    const start = Date.now();
+    const event = { module: 'notify', version: 'sha-1b2c3d4', stage: 'app' } as const;
+    for (let i = 0; i < MAX_KEPT + 3; i += 1) noteModuleEvent(event, start + i);
+    const { since, modules } = moduleHealth(start + MAX_KEPT + 3);
+    expect(since).toBe(new Date(start + 3).toISOString());
+    expect(modules[0].loads).toBe(MAX_KEPT);
   });
 
   it.each([['/YK'], ['/DK'], ['/UYELER/ARGE/ADMIN']])('is not for %s', async (group) => {

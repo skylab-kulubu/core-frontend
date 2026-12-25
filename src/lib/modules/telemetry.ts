@@ -43,7 +43,7 @@ export type ModuleHealth = Readonly<{
   }> | null;
 }>;
 
-/** `since`: 24 hours ago, or the server's start when that is later. */
+/** `since`: 24 hours ago; later when the server started, or let old events go, after that. */
 export type ModuleHealthAnswer = Readonly<{ since: string; modules: ModuleHealth[] }>;
 
 export const MODULE_REPORTS_PATH = '/api/module-reports';
