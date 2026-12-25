@@ -661,6 +661,33 @@ describe('several Stages', () => {
           /^Son aşamaya henüz kimse geçmedi; ilan edilecek sonuç yok/,
         ),
       ).toBeInTheDocument();
+      expect(drawer).not.toHaveTextContent('Sonuç:');
+    });
+
+    it('says which Stage the result is of, whichever is on screen', async () => {
+      lists['/results/preview'] = {
+        basedOn: 'd1',
+        version: 1,
+        nothingToPublish: false,
+        rows: [
+          {
+            rank: 1,
+            entrantId: 'n1',
+            displayName: 'Ada Lovelace',
+            nameState: 'shown',
+            score: 5,
+            rawScore: 5,
+          },
+        ],
+        warnings: [],
+      };
+      const user = await show();
+      await screen.findByLabelText('Ada Lovelace: puan');
+      await user.click(within(bar()).getByRole('button', { name: '1. aşama' }));
+      await screen.findByLabelText('Grace Hopper: puan');
+      await user.click(screen.getByRole('button', { name: 'İlan et…' }));
+      const drawer = await screen.findByRole('dialog', { name: 'Sonuç ilanı' });
+      expect(await within(drawer).findByText('Sonuç: Final')).toBeInTheDocument();
     });
   });
 
