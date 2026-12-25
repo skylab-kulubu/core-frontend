@@ -16,7 +16,7 @@ import { forgetShellApps, readShellApps } from '@/lib/use-shell-apps';
 import { version as contractVersion } from '../../../packages/panel-modul/package.json';
 import type { ModuleHost } from './host';
 import { DEV_VERSION, moduleEntry, moduleProduct, type PanelModule } from './registry';
-import { reportModuleError } from './report';
+import { reportModuleError, reportModuleLoad } from './report';
 import { watchModuleStyles } from './styles';
 
 /**
@@ -192,17 +192,24 @@ export function loadPart<K extends keyof ModuleExports>(
   let load = loads.get(key);
   if (!load) {
     const build = firstBuild(module);
+    const start = performance.now();
     load = within(readPart(build, part), LOAD_TIMEOUT_MS, `./${part}`);
     loads.set(key, load);
-    load.catch((error: unknown) => {
-      loads.delete(key);
-      reportModuleError(build, error, { stage: `./${part}` });
-    });
+    load.then(
+      () => reportModuleLoad(build, part, performance.now() - start),
+      (error: unknown) => {
+        loads.delete(key);
+        reportModuleError(build, error, { stage: `./${part}` }, performance.now() - start);
+      },
+    );
   }
   return load as Promise<ModuleExports[K]>;
 }
 
 const builds = new Map<string, PanelModule>();
+
+/** The build of a module this page runs, whatever core names by now. */
+export const runningBuild = (module: PanelModule): PanelModule => builds.get(module.id) ?? module;
 
 function firstBuild(module: PanelModule): PanelModule {
   const held = builds.get(module.id);
@@ -221,7 +228,7 @@ export async function retryHere(module: PanelModule, userId: string): Promise<bo
   forgetShellApps();
   const answer = await readShellApps(userId);
   const now = answer?.apps.find((app) => app.id === module.id)?.module;
-  const held = builds.get(module.id) ?? module;
+  const held = runningBuild(module);
   if (!now || JSON.stringify(now) === JSON.stringify(held)) return true;
   window.location.reload();
   return false;

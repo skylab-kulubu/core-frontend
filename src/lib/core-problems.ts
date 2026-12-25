@@ -171,6 +171,21 @@ const CODE_MESSAGES: Record<string, string> = {
   invitation_rate: 'Davet sınırı dolu; daha sonra tekrar dene.',
   invitation_unavailable: 'Davetler şu an okunamıyor. Biraz sonra tekrar dene.',
   audit_unavailable: 'İşlem kaydı açılamadı; değişiklik yapılmadı. Biraz sonra tekrar dene.',
+  // A message to an Event's Ticket holders (core docs/event-messages.md); see event-messages.ts
+  event_message_invalid: 'Mesaj geçersiz; başlığı ve metni denetle.',
+  event_message_statement_required: 'Mesajın yalnız bu etkinlikle ilgili olduğunu işaretle.',
+  event_message_no_recipients: 'Seçtiğin listede mesaj gidecek kimse yok.',
+  event_message_already_sending: 'Geri alma süresi doldu; mesaj gönderiliyor.',
+  event_message_rate_limited:
+    'Bu etkinlikte 24 saatte en çok 5 mesaj gönderilir. Daha sonra tekrar dene.',
+  event_message_directory_unavailable: 'Alıcılar şu an okunamıyor. Biraz sonra tekrar dene.',
+  // The app's problem reports (core docs/problem-reports.md); see problem-reports.ts
+  problem_report_invalid: 'Gönderilen bilgiler geçersiz; alanları denetle.',
+  problem_report_app_unknown: 'Bu uygulama sorun bildirimi almıyor.',
+  problem_report_forbidden: 'Bu bildirim için yetkin yok.',
+  problem_report_not_found: 'Bildirim bulunamadı; silinmiş olabilir.',
+  problem_report_changed: 'Bildirim bu arada değişti. Güncel hâline bakıp yeniden kaydet.',
+  problem_report_unavailable: 'Bildirimler şu an okunamıyor. Biraz sonra tekrar dene.',
   // Kapıda kayıt (the door's walk-in): the three fields, a full event, too many at once
   guest_fields_required: 'Ad, soyad ve e-posta gerekli.',
   event_full: 'Kontenjan dolu.',
@@ -181,6 +196,8 @@ const CODE_MESSAGES: Record<string, string> = {
   // An upload, the ticket image, a raffle's member list
   media_name_invalid: 'Dosya adında geçersiz karakter var; dosyayı yeniden adlandırıp yükle.',
   media_busy: 'Sunucu şu an başka görselleri işliyor; biraz sonra tekrar yükle.',
+  media_link_invalid: 'Dosya bağlantısı geçersiz; yeniden dene.',
+  media_link_expired: 'Dosya bağlantısının süresi doldu; yeniden dene.',
   private_media_unavailable: 'Dosya deposuna şu an ulaşılamıyor; biraz sonra tekrar dene.',
   ticket_image_invalid:
     'Bilet görseli geçersiz: görseli yeniden seç, seçili alan görselin içinde kalsın.',
@@ -246,6 +263,15 @@ const CODE_MESSAGES: Record<string, string> = {
   competition_status: 'Yarışmanın durumu buna izin vermiyor; sayfayı yenile.',
   competition_conflict: 'Yarışma bu arada değişti; sayfayı yenileyip tekrar dene.',
   stage_changed: 'Yarışmanın ayarları bu arada değişti; sayfayı yenileyip tekrar dene.',
+  stage_overlap: 'Bir aşama, öncekinin bitişinden önce başlayamaz; tarihleri denetle.',
+  stage_advanced: 'Bu aşamada geçiş var; önce geçişi geri al.',
+  stage_has_weight: 'Bu aşama birleşik sonuçta sayılıyor; önce ağırlığını sıfırla.',
+  stage_not_found: 'Aşama bulunamadı; sayfayı yenile.',
+  first_stage: 'İlk aşama arşivlenmez.',
+  no_next_stage: 'Bu son aşama; önce yeni bir aşama ekle.',
+  nobody_advances: 'Bu kurala uyan kimse yok.',
+  advance_changed: 'Sıralama bu arada değişti; sayfayı yenileyip yeniden dene.',
+  last_stage_empty: 'Son aşamaya henüz kimse geçmedi; önce geçiş yap.',
   score_changed: 'Bu arada başka biri puanı değiştirdi; sayfayı yenile.',
   result_changed: 'Sonuç bu arada değişti; önizlemeyi yenileyip yeniden dene.',
   nothing_to_publish: 'İlan edilecek değişiklik yok.',
@@ -686,6 +712,7 @@ const COMPETITION_REASONS: Record<string, string> = {
   ticket_invalid:
     'Seçilenlerden birinin bu etkinlikte geçerli bileti yok; sayfayı yenileyip yeniden seç.',
   stage_not_manual: 'Bu aşamaya elle puan yazılmaz.',
+  too_many_scores: 'Tek seferde en çok 500 puan yazılır; bölerek yaz.',
   strategy_unknown: 'Puanlama yöntemi geçersiz; listeden yeniden seç.',
   stage_config_invalid: 'Puanlama ayarları geçersiz; alanları denetle.',
   stage_dates_invalid: 'Bitiş, başlangıçtan sonra olmalı.',
@@ -695,6 +722,17 @@ const COMPETITION_REASONS: Record<string, string> = {
   stage_visibility_unknown: 'Bu seçim geçersiz; sayfayı yenileyip yeniden seç.',
   stage_freeze_required: 'Donma anını yaz.',
   stage_freeze_invalid: 'Tablonun donma anı yarışmanın başlangıcı ile bitişi arasında olmalı.',
+  too_many_stages: 'Bir yarışmada en çok 10 aşama olabilir.',
+  composite_kind_invalid: 'Bu kural sunucuda yok; sayfayı yenileyip yeniden seç.',
+  composite_needs_stages: 'Yarışmada tek aşama kaldı; sayfayı yenile.',
+  normalization_invalid: 'Puanların nasıl sayılacağını yeniden seç.',
+  normalization_required: 'Aşamalar farklı kurallarla puanlanıyor; puanları olduğu gibi toplanmaz.',
+  stage_weights_invalid: 'Ağırlıkların toplamı 100 olmalı.',
+  advance_rule_invalid: 'Geçiş kuralı geçersiz; sayfayı yenileyip yeniden seç.',
+  advance_n_invalid: 'Kaç kişinin geçeceğini 1 ile 10000 arasında yaz.',
+  advance_threshold_invalid: 'Eşik puanı yaz.',
+  advance_entrants_required: 'Geçecekleri seç.',
+  entrant_not_in_stage: 'Bu yarışmacı bu aşamada değil; sayfayı yenile.',
   stage_takes_no_items: 'Yarışma artık sorularla puanlanmıyor; sayfayı yenile.',
   item_key_invalid:
     'Kod harf ya da rakamla başlar; yalnız A–Z, rakam, - ve _ içerir, en çok 32 karakterdir.',
@@ -898,6 +936,9 @@ export function coreProblemMessage(
     case 'walk_in_rate_limited':
     case 'guest_apply_rate_limited':
       return `Çok fazla kayıt; ${tryAgain(fields)}`;
+    case 'problem_report_rate_limited':
+    case 'problem_report_image_status_rate_limited':
+      return `Çok fazla istek gönderildi; ${tryAgain(fields)}`;
     case 'ticket_preview_rate_limited':
       return `Çok fazla örnek bilet açıldı; ${tryAgain(fields)}`;
     case 'ticket_pdf_unavailable':

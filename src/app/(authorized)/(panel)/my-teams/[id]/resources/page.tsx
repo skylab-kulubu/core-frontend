@@ -1,12 +1,12 @@
 'use client';
 
 import { MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
-import { Library, Plus, RefreshCw, Settings } from 'lucide-react';
+import { Library, Plus, Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { ListBody, RowMenu, useListFitsScreen } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { Select } from '@/components/chrome/Select';
 import { ModuleOptions } from '@/components/workspace/ModuleSelect';
@@ -221,7 +221,7 @@ export default function ResourcesPage() {
         {summary?.can.manage ? (
           <Command icon={Settings} label="Ayarlar" onClick={() => setSettings(true)} />
         ) : null}
-        <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+        <RefreshCommand onClick={() => void load()} />
       </CommandBar>
       {actionError ? (
         <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>

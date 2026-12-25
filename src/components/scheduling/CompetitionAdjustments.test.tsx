@@ -494,6 +494,113 @@ describe('corrections of a competition', () => {
     });
   });
 
+  describe('a tie decision that lapsed', () => {
+    const decision: Adjustment = {
+      id: 'a5',
+      entrantId: 'n2',
+      kind: 'tiebreak',
+      aheadOf: ['n3'],
+      reason: 'Ani ölüm turu',
+      recordedAt: '2026-12-22T10:00:00Z',
+      lapsed: true,
+    };
+    const again = (one: typeof LINUS) => ({ ...one, tieReopened: true });
+    const NEWCOMER = row('n5', 'Edsger Dijkstra', 1, 50);
+
+    it('is told on the tied rows, which open the decision again', async () => {
+      api.leaderboard.mockResolvedValue(boardOf(ADA, again(LINUS), again(KEN), again(NEWCOMER)));
+      api.adjustments.mockResolvedValue([decision]);
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      expect(await screen.findAllByText('Eşitlik kararı düştü')).toHaveLength(3);
+      expect(
+        screen.queryByRole('button', { name: 'Ada Lovelace: öne geçir' }),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Linus Torvalds: öne geçir' }));
+      const drawer = await screen.findByRole('dialog', { name: 'Linus Torvalds: eşitlik kararı' });
+      expect(
+        await within(drawer).findByText('Karar düştü: aynı puana yeni yarışmacı geldi'),
+      ).toBeInTheDocument();
+      await user.type(within(drawer).getByLabelText('Neden'), 'Yeni tur');
+      api.leaderboard.mockResolvedValue(boardOf(ADA, LINUS, KEN, NEWCOMER));
+      await user.click(within(drawer).getByRole('button', { name: 'Kararı yaz' }));
+      await waitFor(() =>
+        expect(screen.queryByText('Eşitlik kararı düştü')).not.toBeInTheDocument(),
+      );
+      // The button that opened it is gone; its row's menu is there
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Linus Torvalds: eylemler' })).toHaveFocus(),
+      );
+    });
+
+    it('is told apart in the history from one a later decision replaced', async () => {
+      api.adjustments.mockResolvedValue([decision, { ...decision, id: 'a6', lapsed: false }]);
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      await screen.findByLabelText('Linus Torvalds: puan');
+      await pickCommand(user, 'Geçmiş');
+      expect(await screen.findAllByText('Karar düştü: yerine yeni karar yazıldı')).toHaveLength(1);
+      expect(screen.queryByText(/aynı puana yeni yarışmacı/)).not.toBeInTheDocument();
+    });
+
+    it('names a later decision of another only where one counts, not a ranking read too early', async () => {
+      // A third one reached the tie since the ranking was read: its rows do not say so yet
+      const later = { ...decision, id: 'a6', entrantId: 'n3', aheadOf: ['n2'], lapsed: false };
+      const drawerWith = async (...others: Adjustment[]) => {
+        api.adjustments.mockResolvedValue([decision, ...others]);
+        const user = userEvent.setup();
+        const { unmount } = render(<CompetitionBoard eventId="e1" canManage />);
+        await user.click(await screen.findByRole('button', { name: 'Linus Torvalds: eylemler' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Ceza ya da ek puan…' }));
+        const text = (await screen.findByText(/^Karar düştü/)).textContent;
+        unmount();
+        return text;
+      };
+      expect(await drawerWith()).toBe('Karar düştü');
+      expect(await drawerWith({ ...later, lapsed: true })).toBe('Karar düştü');
+      expect(await drawerWith({ ...later, revokedAt: '2026-12-23T10:00:00Z' })).toBe('Karar düştü');
+      expect(await drawerWith({ ...later, entrantId: 'n1', aheadOf: ['n5'] })).toBe('Karar düştü');
+      expect(await drawerWith(later)).toBe('Karar düştü: yerine yeni karar yazıldı');
+    });
+
+    it('gives no reason when the ranking that tells it could not be read again', async () => {
+      api.adjustments.mockResolvedValue([late, { ...decision, lapsed: false }]);
+      api.revokeAdjustment.mockResolvedValue({ ...late, revokedAt: '2026-12-23T10:00:00Z' });
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      await screen.findByLabelText('Linus Torvalds: puan');
+      await pickCommand(user, 'Geçmiş');
+      await user.click(
+        await screen.findByRole('button', { name: 'Ada Lovelace: Ceza −10, geri al' }),
+      );
+      const dialog = await screen.findByRole('alertdialog');
+      await user.type(within(dialog).getByLabelText('Neden'), 'İtiraz');
+      api.leaderboard.mockRejectedValue(new ProblemError(503, 'Service Unavailable'));
+      api.adjustments.mockResolvedValue([decision]);
+      await user.click(within(dialog).getByRole('button', { name: 'Geri al' }));
+      expect(await screen.findByText('Karar düştü')).toBeInTheDocument();
+      expect(screen.queryByText(/yerine yeni karar/)).not.toBeInTheDocument();
+    });
+
+    it('is told to who only reads, without the button', async () => {
+      api.leaderboard.mockResolvedValue(boardOf(again(LINUS), again(KEN)));
+      render(<CompetitionBoard eventId="e1" />);
+      expect(await screen.findAllByText('Eşitlik kararı düştü')).toHaveLength(2);
+      expect(screen.queryByRole('button', { name: /öne geçir/ })).not.toBeInTheDocument();
+    });
+
+    it('says nothing over a core that does not tell', async () => {
+      const { lapsed: _, ...older } = decision;
+      api.adjustments.mockResolvedValue([older]);
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      await screen.findByLabelText('Linus Torvalds: puan');
+      await pickCommand(user, 'Geçmiş');
+      expect(await screen.findByText(/önüne geçtiği: Ken Thompson/)).toBeInTheDocument();
+      expect(screen.queryByText(/düştü/)).not.toBeInTheDocument();
+    });
+  });
+
   describe('the histories', () => {
     it('takes a correction back with its reason', async () => {
       api.revokeAdjustment.mockResolvedValue({ ...late, revokedAt: '2026-12-23T10:00:00Z' });

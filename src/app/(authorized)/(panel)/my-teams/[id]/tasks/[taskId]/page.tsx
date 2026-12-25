@@ -1,14 +1,14 @@
 'use client';
 
 import { DataListTitle, MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
-import { Archive, ArchiveRestore, CalendarClock, Pencil, RefreshCw, Send } from 'lucide-react';
+import { Archive, ArchiveRestore, CalendarClock, Pencil, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { RowMenu, SummaryStrip } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
 import { SidePanel, panelNeighbours } from '@/components/chrome/SidePanel';
@@ -398,7 +398,7 @@ export default function TaskPage() {
               }
             />
           ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+          <RefreshCommand onClick={() => void load()} />
         </CommandBar>
       ) : null}
 
