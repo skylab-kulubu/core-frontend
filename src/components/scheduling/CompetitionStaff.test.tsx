@@ -77,7 +77,7 @@ describe('CompetitionStaff', () => {
     ]);
     show();
     expect(await itemOf('Biten Örnek')).toHaveTextContent(/Süresi doldu.*bitti 2 Kas 2026/);
-    expect(await itemOf('Ayrılan Örnek')).toHaveTextContent('Hesabı yok');
+    expect(await itemOf('Ayrılan Örnek')).toHaveTextContent('Açık hesabı yok');
     expect(await itemOf('Belirsiz Örnek')).toHaveTextContent('Durumu okunamadı');
   });
 

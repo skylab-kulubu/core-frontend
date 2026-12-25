@@ -199,7 +199,7 @@ test.describe('Görevliler', () => {
       const item = (name: string) => page.getByRole('listitem').filter({ hasText: name });
       await expect(item(LONG_NAME)).toContainText('Leyla Lider atadı');
       await expect(item('Bora Örnek')).toContainText('Süresi doldu');
-      await expect(item('Ceyda Örnek')).toContainText('Hesabı yok');
+      await expect(item('Ceyda Örnek')).toContainText('Açık hesabı yok');
       await sound(page);
 
       const sent: unknown[] = [];
