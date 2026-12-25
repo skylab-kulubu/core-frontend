@@ -35,11 +35,12 @@ function count(value: number | null | undefined, smallGroup = false): ReactNode 
 }
 
 /** A share that is not none never reads as "%0". */
-function shareText(part: number, whole: number): string {
+export function shareText(part: number, whole: number): string {
   return part > 0 && part / whole < 0.01 ? "%1'den az" : percentText(part / whole);
 }
 
-function InPlace({ children }: { children: ReactNode }) {
+/** Words in a card where its number would be. */
+export function InPlace({ children }: { children: ReactNode }) {
   return (
     <span className={`text-secondary-foreground block font-normal ${TEXT_SECONDARY}`}>
       {children}

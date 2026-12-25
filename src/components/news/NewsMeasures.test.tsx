@@ -115,6 +115,8 @@ function record(over: Partial<NewsView> = {}): NewsView {
 beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
+  // The area's Sonuçlar tab is known: only the list's own reads are asked here
+  window.localStorage.setItem('skylab.admin.news.year', '1');
   mockSearch = '';
   asked = [];
   answer = items(USUAL, QUIET);
