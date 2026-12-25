@@ -284,6 +284,8 @@ export function countProblem(count: NewsEmailCount): string | null {
   return null;
 }
 
+const PASSING_FAULT = 'Geçici bir arıza yüzünden gönderilemedi; yeni sürümle yeniden iste.';
+
 /** Why a send failed. A code that is not here is a fault of the request, not of the News. */
 const SEND_FAILURE: Record<string, string> = {
   expired: '24 saat içinde gönderilemedi.',
@@ -299,7 +301,25 @@ const SEND_FAILURE: Record<string, string> = {
   'schedule.content_invalid': 'E-posta bu içerikle oluşturulamadı.',
   'schedule.variables_missing': 'E-posta bu içerikle oluşturulamadı.',
   'schedule.not_scheduled': 'Zamanlanmış gönderim o sırada değişti; yeni sürümle yeniden iste.',
+  // One scheduled in SkyNotify, when its time came
   fire_failed: "Saati geldiğinde gönderilemedi; nedeni SkyNotify'da.",
+  sender_not_allowed: 'Zamanlayan kişinin gönderme yetkisi kalmamıştı.',
+  audience_unavailable: 'Kitle artık yoktu.',
+  audience_empty: 'Kitlede e-posta alacak kimse yoktu.',
+  category_unknown: 'Kitledeki ekip artık yok.',
+  membership_year_over: 'Kitledeki yıl gönderimden önce bitti.',
+  record_archived: 'Haber o sırada yayında ya da herkese açık değildi.',
+  template_unavailable: "SkyNotify'da haber şablonu yok.",
+  content_invalid: 'E-posta bu içerikle oluşturulamadı.',
+  content_gone: "E-postanın içeriği SkyNotify'da kalmamıştı.",
+  account_erased: 'E-postadaki bir kişinin hesabı silindi.',
+  restored: 'SkyNotify yedekten döndü; bekleyen gönderim durduruldu.',
+  too_late: 'SkyNotify zamanında gönderemedi.',
+  not_enabled: "SkyNotify'da haber gönderimi kapalıydı.",
+  keycloak_unavailable: PASSING_FAULT,
+  preference_unavailable: PASSING_FAULT,
+  record_unavailable: PASSING_FAULT,
+  internal_error: PASSING_FAULT,
 };
 const REQUEST_AT_FAULT = 'Gönderim isteği hatalı; yöneticiye bildir.';
 
