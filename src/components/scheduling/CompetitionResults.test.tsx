@@ -194,6 +194,8 @@ describe('publishing a competition’s result', () => {
     expect(notes).toHaveTextContent('2 kişi derecesini paylaşıyor: Ada Lovelace, Linus Torvalds.');
     // The first version needs no reason
     expect(within(drawer).queryByLabelText('Gerekçe')).not.toBeInTheDocument();
+    // With one Stage nothing is said of it
+    expect(drawer).not.toHaveTextContent('Sonuç:');
     shown(published);
     api.results.mockResolvedValue([version(1)]);
     await who.click(within(drawer).getByRole('button', { name: 'İlan et' }));

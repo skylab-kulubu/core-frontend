@@ -5,14 +5,13 @@ import {
   LayoutDashboard,
   Link2,
   Pencil,
-  RefreshCw,
   Settings2,
   type LucideIcon,
 } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectPage, ObjectPageHeader } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { EmptyState, NotFoundState } from '@/components/chrome/PageState';
@@ -219,7 +218,7 @@ export default function SeasonPage() {
           {canWrite && section !== 'ayarlar' ? (
             <Command icon={Pencil} label="Düzenle" href={seasonHref(season.id, 'ayarlar')} />
           ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+          <RefreshCommand onClick={() => void load()} />
         </CommandBar>
       }
       menu={{

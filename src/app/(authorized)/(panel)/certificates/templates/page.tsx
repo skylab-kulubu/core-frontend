@@ -1,7 +1,7 @@
 'use client';
 
 import { Badge } from '@skylab-kulubu/skylcn-ui';
-import { Plus, RefreshCw } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CertificateTabs } from '@/components/certificates/CertificateTabs';
@@ -12,7 +12,7 @@ import {
 } from '@/components/certificates/use-template-backgrounds';
 import { ListFooter, ListPage } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -99,7 +99,7 @@ export default function CertificateTemplatesPage() {
                 href="/certificates/templates/new"
               />
             ) : null}
-            <Command icon={RefreshCw} label="Yenile" onClick={load} />
+            <RefreshCommand onClick={load} />
           </CommandBar>
         </>
       }

@@ -7,7 +7,7 @@ import {
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { Plus, RefreshCw, UserRound, UsersRound } from 'lucide-react';
+import { Plus, UserRound, UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/chrome/Avatar';
@@ -20,7 +20,7 @@ import {
   useRowSelection,
 } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard, ObjectEssentials } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
@@ -443,7 +443,7 @@ export function UsersDirectory({
             {canCreate ? (
               <Command primary icon={Plus} label="Kullanıcı ekle" onClick={onCreate} />
             ) : null}
-            <Command icon={RefreshCw} label="Yenile" onClick={() => setRound((n) => n + 1)} />
+            <RefreshCommand onClick={() => setRound((n) => n + 1)} />
           </CommandBar>
         )
       }

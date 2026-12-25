@@ -7,6 +7,7 @@
     "entrant_ambiguous",
     "email_ambiguous",
     "entrant_inactive",
+    "entrant_not_in_stage",
     "own_entrant",
     "duplicate_entrant",
     "score_exists",

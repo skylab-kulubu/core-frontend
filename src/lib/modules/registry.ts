@@ -52,6 +52,7 @@ export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set([
   'news',
   'playground',
   'playground-assets',
+  'problem-reports',
   'qr',
   'sandbox-api',
   'seasons',

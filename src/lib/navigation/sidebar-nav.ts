@@ -64,6 +64,12 @@ export type SidebarNavigationContext = Readonly<{
   /** core's `subjectRequest.manage`: the KVKK md. 11 register (ADMIN and YK, never DK). */
   subjectRequestsVisible?: boolean;
   /**
+   * core's `problemReport.read`: the reports from the app are on, and the person's Team owns it
+   * or they are Privileged; `openProblemReports` is how many are open.
+   */
+  problemReportsVisible?: boolean;
+  openProblemReports?: number;
+  /**
    * core's `media.delete`, the media:manage write the map regions are decided by
    * (ADMIN and YK, never DK).
    */
@@ -295,6 +301,15 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: ({ context }) => context.accessReviewsVisible === true,
     waiting: ({ context }) => context.accessReviewsWaiting,
   },
+  // The app's own Team answers them as its day's work
+  {
+    href: '/problem-reports',
+    label: 'Sorun bildirimleri',
+    section: ({ privileged }) => (privileged ? 'club' : undefined),
+    keywords: 'skyapp hata öneri geri bildirim',
+    visibleWhen: ({ context }) => context.problemReportsVisible === true,
+    waiting: ({ context }) => context.openProblemReports,
+  },
   {
     href: '/seasons',
     label: 'Yıllar',
@@ -429,6 +444,7 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   clubOverviewVisible: true,
   managementTermsVisible: true,
   subjectRequestsVisible: true,
+  problemReportsVisible: true,
   mapRegionsVisible: true,
   seriesVisible: true,
   seriesKnown: true,
