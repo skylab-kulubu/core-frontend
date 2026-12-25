@@ -1,0 +1,192 @@
+import type {
+  Membership,
+  MembershipCandidate,
+  MembershipYearSummary,
+  NewMembership,
+} from '@/lib/api/memberships';
+import { todayInTurkey } from '@/lib/subject-requests';
+
+/** `days` after today in Turkey, as YYYY-MM-DD. */
+export function dayAt(days: number): string {
+  const [y, m, d] = todayInTurkey().split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+export const ME = { id: 'u-elif', name: 'Elif Kaya' };
+export const MERT = { id: 'u-mert', name: 'Mert Ak' };
+
+const year = (over: Partial<MembershipYearSummary>): MembershipYearSummary => ({
+  seasonId: 's-now',
+  label: '2026–2027',
+  startsOn: dayAt(-100),
+  endsOn: dayAt(200),
+  feeKurus: 2000,
+  state: 'current',
+  members: 0,
+  unlinked: 0,
+  duplicates: 0,
+  cancelled: 0,
+  amountKurus: 0,
+  receivers: [],
+  ...over,
+});
+
+export const THIS_YEAR = year({});
+export const LAST_YEAR = year({
+  seasonId: 's-old',
+  label: '2025–2026',
+  startsOn: dayAt(-465),
+  endsOn: dayAt(-101),
+  feeKurus: 1500,
+  state: 'past',
+});
+
+export const membership = (over: Partial<Membership>): Membership => ({
+  id: 'm1',
+  seasonId: 's-now',
+  state: 'active',
+  userId: 'u-ayse',
+  name: 'Ayşe Yılmaz',
+  email: 'a***@example.test',
+  amountKurus: 2000,
+  method: 'cash',
+  receivedBy: MERT,
+  receivedOn: dayAt(-3),
+  recordedBy: ME,
+  recordedAt: new Date().toISOString(),
+  ...over,
+});
+
+const PEOPLE: MembershipCandidate[] = [
+  { id: 'u-ayse', name: 'Ayşe Yılmaz', email: 'a***@example.test', yearMember: false },
+  { id: 'u-deniz', name: 'Deniz Er', email: 'd***@example.test', yearMember: false },
+  { id: MERT.id, name: MERT.name, email: 'm***@example.test', yearMember: false },
+];
+
+type Call = { method: string; path: string; body?: NewMembership; key?: string };
+
+/**
+ * core's membership routes over `fetch` (docs/club-membership.md): one record per key, one per
+ * person and year. `lose` drops the answer of the next record after core wrote it; `refuse`
+ * answers the next one in core's place and writes nothing.
+ */
+export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]) {
+  const core = {
+    years,
+    rows: [] as Membership[],
+    calls: [] as Call[],
+    people: PEOPLE,
+    lose: false,
+    refuse: null as { status: number; body: Record<string, unknown> } | null,
+    /** The accounts of verified addresses. */
+    accounts: {} as Record<string, { id: string; name: string }>,
+    /** Holds the next record's answer until it is called. */
+    hold: null as Promise<void> | null,
+    resend: { status: 202, body: { id: 'm1' } } as {
+      status: number;
+      body: Record<string, unknown>;
+    },
+    sent: () => core.calls.filter((call) => call.path === '/v1/memberships' && call.body),
+  };
+  const keys = new Map<string, string>();
+
+  function record(entry: NewMembership, key: string) {
+    const replayed = core.rows.find((row) => row.id === keys.get(key));
+    if (replayed) return { status: 200, body: { membership: replayed, replayed: true } };
+    const account = entry.email ? core.accounts[entry.email] : undefined;
+    const existing = core.rows.find(
+      (row) =>
+        row.seasonId === entry.seasonId &&
+        row.state !== 'cancelled' &&
+        (entry.userId ? row.userId === entry.userId : row.email === entry.email),
+    );
+    if (existing) {
+      const { id, name, receivedOn, recordedAt, recordedBy } = existing;
+      return {
+        status: 409,
+        body: {
+          code: 'membership_exists',
+          membership: { id, name, receivedOn, recordedAt, recordedBy },
+        },
+      };
+    }
+    if (account) {
+      return { status: 409, body: { code: 'membership_address_has_account', person: account } };
+    }
+    const of = core.years.find((one) => one.seasonId === entry.seasonId)!;
+    const receivedOn = entry.receivedOn ?? todayInTurkey();
+    if (receivedOn < of.startsOn || receivedOn > of.endsOn) {
+      return { status: 422, body: { code: 'membership_received_outside_year' } };
+    }
+    const person = core.people.find((one) => one.id === entry.userId);
+    const row = membership({
+      id: `m${core.rows.length + 1}`,
+      seasonId: entry.seasonId,
+      state: entry.userId ? 'active' : 'unlinked',
+      userId: entry.userId,
+      name: person?.name ?? entry.name ?? 'Ayşe Yılmaz',
+      email: person?.email ?? entry.email,
+      amountKurus: of.feeKurus,
+      method: entry.method,
+      receivedBy: entry.receivedBy
+        ? { id: entry.receivedBy, name: core.people.find((p) => p.id === entry.receivedBy)!.name }
+        : ME,
+      receivedOn,
+      recordedBy: ME,
+    });
+    core.rows.unshift(row);
+    keys.set(key, row.id);
+    return { status: 201, body: { membership: row, replayed: false } };
+  }
+
+  async function answer(call: Call, url: URL): Promise<{ status: number; body: unknown }> {
+    if (call.path === '/v1/memberships/years') return { status: 200, body: core.years };
+    if (call.path === '/v1/memberships/people') {
+      const q = url.searchParams.get('q')!.toLocaleLowerCase('tr');
+      const found = core.people.filter((one) => one.name.toLocaleLowerCase('tr').includes(q));
+      return { status: 200, body: found };
+    }
+    if (call.path.endsWith('/resend-mail')) return core.resend;
+    if (call.method === 'GET') {
+      const state = url.searchParams.get('state');
+      const items = core.rows.filter(
+        (row) =>
+          row.seasonId === url.searchParams.get('seasonId') &&
+          (state === 'active' ? row.state !== 'cancelled' : row.state === state),
+      );
+      return { status: 200, body: { items, total: items.length, page: 1, size: 25 } };
+    }
+    if (core.hold) await core.hold;
+    if (core.refuse) {
+      const refused = core.refuse;
+      core.refuse = null;
+      return refused;
+    }
+    const written = record(call.body!, call.key!);
+    if (core.lose) {
+      core.lose = false;
+      throw new TypeError('Failed to fetch');
+    }
+    return written;
+  }
+
+  global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input).replace(/^\/api\/bff\/core/, ''), 'https://core.test');
+    const headers = new Headers(init?.headers);
+    const call: Call = {
+      method: init?.method ?? 'GET',
+      path: url.pathname,
+      ...(init?.body ? { body: JSON.parse(String(init.body)) as NewMembership } : {}),
+      key: headers.get('Idempotency-Key') ?? undefined,
+    };
+    core.calls.push(call);
+    const { status, body } = await answer(call, url);
+    return {
+      status,
+      ok: status < 300,
+      headers: new Headers(),
+      text: async () => JSON.stringify(body),
+    } as Response;
+  }) as typeof fetch;
+  return core;
+}

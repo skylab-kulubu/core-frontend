@@ -46,6 +46,7 @@ export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set([
   'map',
   'map-regions',
   'media',
+  'memberships',
   'my-teams',
   'my-work',
   'news',
