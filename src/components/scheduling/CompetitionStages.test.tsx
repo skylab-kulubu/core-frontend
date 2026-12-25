@@ -190,6 +190,11 @@ describe('several Stages', () => {
       await pickCommand(user, 'Aşama ekle…');
       const drawer = within(await screen.findByRole('dialog', { name: 'Aşama ekle' }));
       const add = drawer.getByRole('button', { name: 'Aşama ekle' });
+      expect(
+        drawer.getByText(
+          'Sonuç artık bu aşamadan çıkar. Geçiş yapılana kadar boş kalır. Tablosu gizli başlar.',
+        ),
+      ).toBeInTheDocument();
       await user.click(add);
       expect(drawer.getByRole('alert')).toHaveTextContent('Ad gerekli.');
       await user.type(drawer.getByLabelText('Ad'), 'Final');

@@ -309,7 +309,7 @@ function StageDrawer({
         ))}
         {stage ? null : (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-            Geçiş yapılana kadar boş kalır. Tablosu gizli başlar.
+            Sonuç artık bu aşamadan çıkar. Geçiş yapılana kadar boş kalır. Tablosu gizli başlar.
           </p>
         )}
         {asks ? <ReasonField value={reason} onChange={setReason} /> : null}
