@@ -444,6 +444,10 @@ function sentStatus(send: NewsEmailSend): SendStatus {
   if (delivery && stillSending(delivery)) {
     return { label: 'Gönderiliyor', chip: 'upcoming', lines };
   }
+  // It went, though some addresses failed: only one that reached nobody is not sent
+  if (delivery?.status === 'failed' && delivery.sent > 0) {
+    return { label: 'Gönderildi', chip: 'live', lines };
+  }
   switch (delivery?.status) {
     case 'cancelled':
       return { label: "SkyNotify'da iptal edildi", chip: 'cancelled', lines };

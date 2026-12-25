@@ -354,14 +354,27 @@ describe('where a send stands', () => {
     expect(sendStatus({ ...going, code: 'result_unknown' }).label).toBe('Sonucu bilinmiyor');
   });
 
-  it.each([0, undefined])('failed once nobody waits (%s)', (waiting) => {
-    const failed = send({ delivery: delivery('failed', { sent: 95, waiting, failed: 5 }) });
+  it.each([0, undefined])(
+    'went, though some addresses failed, once nobody waits (%s)',
+    (waiting) => {
+      const went = send({ delivery: delivery('failed', { sent: 95, waiting, failed: 5 }) });
+      expect(sendStatus(went)).toEqual({
+        label: 'Gönderildi',
+        chip: 'live',
+        lines: ['95 kişiye gönderildi · 5 başarısız'],
+      });
+      expect(takenOffText([went])).toBe('');
+      expect(sendsOn({ publication: 'unpublished', emailSends: [went] })).toBe(false);
+    },
+  );
+
+  it('failed when it reached nobody', () => {
+    const failed = send({ delivery: delivery('failed', { sent: 0, failed: 5 }) });
     expect(sendStatus(failed)).toEqual({
       label: 'Gönderilemedi',
       chip: 'cancelled',
-      lines: ['95 kişiye gönderildi · 5 başarısız'],
+      lines: ['0 kişiye gönderildi · 5 başarısız'],
     });
-    expect(takenOffText([failed])).toBe('');
     expect(sendsOn({ publication: 'unpublished', emailSends: [failed] })).toBe(false);
   });
 
