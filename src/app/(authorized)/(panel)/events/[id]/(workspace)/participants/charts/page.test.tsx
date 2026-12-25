@@ -47,7 +47,7 @@ describe('Katılımcılar › Grafikler', () => {
     (ticketsApi.listByEvent as jest.Mock).mockResolvedValue([guestTicket]);
     await renderCharts();
     expect(await screen.findByText('Kayıtlar')).toBeInTheDocument();
-    expect(screen.getByText('Misafir / hesabıyla')).toBeInTheDocument();
+    expect(screen.getByText('Kayıt türü')).toBeInTheDocument();
     const parts = screen.getByRole('navigation', { name: 'Katılımcılar' });
     expect(within(parts).getByRole('link', { name: 'Grafikler' })).toHaveAttribute(
       'aria-current',

@@ -7,6 +7,7 @@ import { Drawer } from '@/components/chrome/Drawer';
 import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
+import { PillsRow } from '@/components/chrome/ListToolbar';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { ReadFailure, useReadOf } from '@/components/scheduling/CompetitionAdjustments';
@@ -502,14 +503,14 @@ export function useStageCommands({
   const composite = compositeText(competition.composite, all);
   const bar = several ? (
     <section ref={place} aria-label="Aşamalar" className="space-y-2">
-      <div className="-mx-1 overflow-x-auto px-1 [&_button]:whitespace-nowrap">
+      <PillsRow>
         <FilterPills
           aria-label="Aşama"
           value={stage.id}
           onValueChange={stages.pick}
           options={all.map((one) => ({ value: one.id, label: stageName(all, one) }))}
         />
-      </div>
+      </PillsRow>
       {past.error ? (
         <ReadFailure
           message={coreProblemMessage(past.error, 'Aşama geçişleri yüklenemedi')}

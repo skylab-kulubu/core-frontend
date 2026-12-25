@@ -55,7 +55,7 @@ export function ChannelLink({ link, focus }: { link: NewsShortLink; focus?: bool
     <div className="max-w-md space-y-3">
       {channels.length ? (
         <label className="block space-y-1">
-          <FieldLabel>Kanal</FieldLabel>
+          <FieldLabel>Paylaşacağın kanal</FieldLabel>
           <Select value={source} onChange={(event) => setSource(event.target.value)}>
             {channels.map((channel) => (
               <option key={channel.code} value={channel.source}>

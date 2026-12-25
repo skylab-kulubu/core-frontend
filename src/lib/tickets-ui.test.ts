@@ -40,6 +40,13 @@ describe('ticket roster row', () => {
     expect(row.createdAtLabel).toBe('—');
   });
 
+  it('names a guest without a name or an address in words, never by the id', () => {
+    const guest = { id: 'd3000000-0000', eventId: 'e1', ticketType: 'GUEST' } as Ticket;
+    expect(ticketRosterRow(guest, new Map(), null).name).toBe('Adsız misafir');
+    const reached = { ...guest, guestEmail: 'ada@example.com' };
+    expect(ticketRosterRow(reached, new Map(), null).name).toBe('ada@example.com');
+  });
+
   it('shows guest name, email, Misafir type, apply form, and kayıtlı status', () => {
     const row = ticketRosterRow(
       ada,

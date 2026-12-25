@@ -679,7 +679,10 @@ describe('Üyelik: the year’s settings', () => {
     ];
     const user = userEvent.setup();
     render(<MembershipsPage />);
-    expect(await screen.findByText(/^\d{4}(–\d{4})? yılı açılmadı\.$/)).toBeInTheDocument();
+    // The days are counted from today: the year left may be within one calendar year
+    expect(
+      await screen.findByText(/^(\d{4}–\d{4}|Sonraki üyelik) yılı açılmadı\.$/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Yıl aç' }));
     const form = await screen.findByRole('dialog', { name: 'Yıl aç' });
     const choice = within(form).getByRole('combobox', { name: 'Yıl kaydı' });
@@ -816,6 +819,9 @@ describe('Üyelik: a record entered by mistake', () => {
     const [, original, repeated] = screen.getAllByRole('row');
     expect(original).toHaveTextContent('Ayşe Yılmaz');
     expect(repeated).toHaveTextContent('Ayşe Y');
+    // One duplicate on two rows: the count is not a range of the rows
+    expect(screen.getAllByText('1 çift kayıt')).not.toHaveLength(0);
+    expect(screen.queryByText('1–1 / 1')).toBeNull();
     // Either of the two leaves the other: the person stays a member, and is told nothing
     let question = await ask(user, 'Ayşe Yılmaz');
     expect(question).toHaveTextContent('Öteki kaydı kalır, üyeliği sürer; 20 TL toplamdan düşer');

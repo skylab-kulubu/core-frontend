@@ -106,6 +106,9 @@ export function ticketOwnerPeople(rows: readonly Ticket[]): Map<string, Person> 
   );
 }
 
+/** A guest who gave neither a name nor an address: words for the list, not a name to list. */
+export const NAMELESS_GUEST = 'Adsız misafir';
+
 function guestName(row: Ticket): string {
   return [row.guestFirstName, row.guestLastName].filter(Boolean).join(' ');
 }
@@ -117,7 +120,7 @@ function ownerPerson(row: Ticket, people: Map<string, Person>): Person | undefin
 }
 
 export function ticketApplicantName(row: Ticket, people: Map<string, Person>): string {
-  if (row.ticketType === 'GUEST') return guestName(row) || row.guestEmail || row.id;
+  if (row.ticketType === 'GUEST') return guestName(row) || row.guestEmail || NAMELESS_GUEST;
   const owner = ownerPerson(row, people);
   if (owner) return personLabel(owner);
   return row.ownerId || row.id;

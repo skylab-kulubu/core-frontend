@@ -229,6 +229,9 @@ describe('CompetitionBoard', () => {
     expect((await screen.findAllByText('Ada Lovelace')).length).toBeGreaterThan(0);
     const figures = screen.getByRole('group', { name: 'Özet' });
     expect(within(figures).getByText('Puanlanan').nextSibling).toHaveTextContent('1');
+    // The first ones' bars name the score alone: it is no share of anything
+    expect(screen.getByText('İlk sıradakiler')).toBeInTheDocument();
+    expect(screen.queryByText(/%\d/)).toBeNull();
     await user.type(screen.getByLabelText('Grace Hopper: puan'), '30,5{Enter}');
     await waitFor(() =>
       expect(api.score).toHaveBeenCalledWith('c1', { entrantId: 'n2', points: 30.5 }),

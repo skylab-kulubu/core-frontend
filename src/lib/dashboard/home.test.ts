@@ -108,8 +108,18 @@ describe('todoRows', () => {
       "Bu yıl 31 Ağustos 2027'de bitiyor",
     ],
     [
+      { state: 'ending', label: '2027', endsOn: '2027-01-14' },
+      'Sonraki üyelik yılı açılmadı',
+      "Bu yıl 14 Ocak 2027'de bitiyor",
+    ],
+    [
       { state: 'missing', label: '2027–2028', endsOn: null },
       '2027–2028 yılı açılmadı',
+      'Yıl açılmadan üye kaydedilmez',
+    ],
+    [
+      { state: 'missing', label: '2027', endsOn: null },
+      'Üyelik yılı açılmadı',
       'Yıl açılmadan üye kaydedilmez',
     ],
     [

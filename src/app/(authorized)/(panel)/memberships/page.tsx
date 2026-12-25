@@ -556,6 +556,7 @@ export default function MembershipsPage() {
               pageSize: size,
               onPage: (next) => setParams({ page: next }),
               onPageSize: (next) => setParams({ size: next }),
+              noun: view === 'duplicate' ? 'çift kayıt' : undefined,
             }
           : undefined
       }

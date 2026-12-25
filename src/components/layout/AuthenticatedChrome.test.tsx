@@ -168,7 +168,7 @@ describe('AuthenticatedChrome', () => {
         year: { label: '2026–2027', feeKurus: 2000 },
       }),
     );
-    const strip = screen.getByText('2026–2027 yılı üyesi değilsin. Yıllık ücret 20 TL.');
+    const strip = screen.getByText('2026–2027 üyeliğin yok.');
     expect(
       strip.compareDocumentPosition(screen.getByText('İçerik')) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
