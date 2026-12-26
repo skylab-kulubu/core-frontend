@@ -44,27 +44,33 @@ describe('core calls through the panel’s server (ADR-0058)', () => {
     jest.mocked(noteSessionEnded).mockClear();
   });
 
-  it('takes the wait of a refused file from Retry-After unless the body has its own', async () => {
-    const refuse = (body: object) => {
-      global.fetch = jest.fn(
-        async () =>
-          ({
-            ok: false,
-            status: 503,
-            text: async () => JSON.stringify(body),
-            headers: { get: (name: string) => (name === 'Retry-After' ? '30' : null) },
-          }) as unknown as Response,
-      ) as typeof fetch;
-      return coreFetchBlob('/v1/x', { method: 'POST' }).catch((cause: unknown) => cause);
-    };
-    expect(await refuse({ code: 'ticket_pdf_unavailable' })).toMatchObject({
-      code: 'ticket_pdf_unavailable',
-      fields: { retryAfterSeconds: 30 },
-    });
-    expect(await refuse({ retryAfterSeconds: 5 })).toMatchObject({
-      fields: { retryAfterSeconds: 5 },
-    });
-  });
+  it.each([
+    ['file', coreFetchBlob],
+    ['command', coreFetch],
+  ])(
+    'takes the wait of a refused %s from Retry-After unless the body has its own',
+    async (_, call) => {
+      const refuse = (body: object) => {
+        global.fetch = jest.fn(
+          async () =>
+            ({
+              ok: false,
+              status: 503,
+              text: async () => JSON.stringify(body),
+              headers: { get: (name: string) => (name === 'Retry-After' ? '30' : null) },
+            }) as unknown as Response,
+        ) as typeof fetch;
+        return call('/v1/x', { method: 'POST' }).catch((cause: unknown) => cause);
+      };
+      expect(await refuse({ code: 'ticket_pdf_unavailable' })).toMatchObject({
+        code: 'ticket_pdf_unavailable',
+        fields: { retryAfterSeconds: 30 },
+      });
+      expect(await refuse({ retryAfterSeconds: 5 })).toMatchObject({
+        fields: { retryAfterSeconds: 5 },
+      });
+    },
+  );
 
   it('calls core on this origin, with the BFF header and the session cookies, never a token', async () => {
     const calls = answering([{ body: { id: 'e1' } }]);

@@ -862,6 +862,34 @@ it.each(
   expect(coreProblemMessage(problem(status, code), 'x')).not.toBe(unknown);
 });
 
+it.each([
+  [
+    'Bu sertifika son bir saatte 3 kez gönderildi.',
+    3600,
+    'Bu sertifika son bir saatte 3 kez gönderildi. 1 saat sonra tekrar dene.',
+  ],
+  [
+    'Bu sertifika son 24 saatte 6 kez gönderildi.',
+    3600,
+    'Bu sertifika son 24 saatte 6 kez gönderildi. 1 saat sonra tekrar dene.',
+  ],
+  [
+    undefined,
+    undefined,
+    'Bu sertifika çok sık gönderildi (saatte 3, günde 6). Daha sonra tekrar dene.',
+  ],
+])(
+  'says which limit of a certificate mail was met, and the wait core gives: %s',
+  (detail, retryAfterSeconds, message) => {
+    const refused = new ProblemError(429, 'Too Many Requests', {
+      code: 'certificate_resend_rate_limited',
+      detail,
+      fields: { retryAfterSeconds },
+    });
+    expect(coreProblemMessage(refused, 'x')).toBe(message);
+  },
+);
+
 describe('coreProblemMessage for the role rules', () => {
   it('says each placement reason in Turkish, never core English detail', () => {
     const message = coreProblemMessage(problem(409, 'role_placement', { reason: 'team' }));
