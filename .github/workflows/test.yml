@@ -127,12 +127,12 @@ jobs:
           path: coverage/coverage-final.json
           retention-days: 1
 
-  # The two parts' coverage as one summary, and the report from it. Information only: it fails nothing
+  # The two parts' coverage as one summary, and the report from it. Information only: every step
+  # may fail, so that the check stays green (continue-on-error on the job would leave it red)
   coverage:
     needs: jest
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     permissions:
       contents: read
       # main's last coverage summary (an artifact of this workflow)
@@ -144,35 +144,46 @@ jobs:
       HUSKY: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
         with:
           # The changed files, against the base branch
           fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        continue-on-error: true
         with:
           node-version: 26
           check-latest: true
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        id: install
+        continue-on-error: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: parts
+        continue-on-error: true
         with:
           pattern: jest-coverage-part-*
           path: coverage
       - name: One summary of the parts
+        id: summary
+        if: steps.install.outcome == 'success' && steps.parts.outcome == 'success'
+        continue-on-error: true
         # No part when the changed files reach no test; the report says so
         run: |
           find coverage -name coverage-final.json -print0 |
             xargs -0 -r node scripts/coverage-merge.mjs > coverage-summary.json
       - name: Keep main's coverage summary
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.summary.outcome == 'success'
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jest-coverage-summary
           path: coverage-summary.json
           retention-days: 90
       - name: Coverage report (main)
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.summary.outcome == 'success'
         continue-on-error: true
         env:
           SHA: ${{ github.sha }}
@@ -180,8 +191,7 @@ jobs:
           node scripts/coverage-report.mjs --current coverage-summary.json \
             --head-sha "$SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Coverage report (pull request)
-        if: github.event_name == 'pull_request'
-        # Information only: a report that cannot be written fails nothing
+        if: github.event_name == 'pull_request' && steps.summary.outcome == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
