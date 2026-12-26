@@ -111,6 +111,17 @@ function formOf(group: Group): Form {
   };
 }
 
+/** The rows added, changed or taken away here, over `saved`. */
+function carryExtra(typed: Extra[], before: Extra[], saved: Extra[]): Extra[] {
+  const named = (rows: Extra[], key: string) => rows.find((row) => row.key === key);
+  const here = typed.filter((row) => named(before, row.key)?.value !== row.value);
+  const gone = before.filter((row) => !named(typed, row.key));
+  return [
+    ...saved.filter((row) => !named(gone, row.key)).map((row) => named(here, row.key) ?? row),
+    ...here.filter((row) => !named(saved, row.key)),
+  ];
+}
+
 /** `typed` over `saved`, for every field that differs from `before`. */
 function carry(typed: Form, before: Form, saved: Form): Form {
   const pick = <T,>(was: T, now: T, next: T): T =>
@@ -124,7 +135,7 @@ function carry(typed: Form, before: Form, saved: Form): Form {
     toggles: each(before.toggles, typed.toggles, saved.toggles),
     texts: each(before.texts, typed.texts, saved.texts),
     logo: pick(before.logo, typed.logo, saved.logo),
-    extra: pick(before.extra, typed.extra, saved.extra),
+    extra: carryExtra(typed.extra, before.extra, saved.extra),
     competition: pick(before.competition, typed.competition, saved.competition),
     news: pick(before.news, typed.news, saved.news),
   };
