@@ -315,7 +315,7 @@ function EventsPageContent() {
                     registered === undefined && 'sm:hidden',
                   )}
                 >
-                  <StatusChip kind={status} className="sm:hidden" />
+                  <StatusChip kind={status} className="my-0.5 sm:hidden" />
                   {registered !== undefined ? (
                     <span className="tabular-nums">{registered} kayıt</span>
                   ) : null}
