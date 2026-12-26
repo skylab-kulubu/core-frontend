@@ -225,6 +225,7 @@ jobs:
             tests/e2e/competition-submissions.spec.ts
             tests/e2e/competition-judging.spec.ts
             tests/e2e/list-widths.spec.ts
+            tests/e2e/certificate-focus.spec.ts
           )
           if [[ -n $ONLY ]]; then rest=("$ONLY"); fi
           scripts/e2e-parts.sh "${always[@]}" "${rest[@]}"

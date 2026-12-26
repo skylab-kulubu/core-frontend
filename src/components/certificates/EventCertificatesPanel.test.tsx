@@ -396,7 +396,7 @@ describe('EventCertificatesPanel issued certificates', () => {
     expect(confirm).not.toHaveTextContent(/Forbidden|missing role/);
   });
 
-  it('reads the list again behind a refused question', async () => {
+  it('reads the list again once a refused question is closed, not behind it', async () => {
     const user = userEvent.setup();
     api.listIssued.mockResolvedValue([issued]);
     api.revoke.mockRejectedValue(new ProblemError(409, 'Conflict'));
@@ -407,23 +407,47 @@ describe('EventCertificatesPanel issued certificates', () => {
     const confirm = await screen.findByRole('alertdialog');
     await user.click(within(confirm).getByRole('button', { name: 'Sertifikayı iptal et' }));
     await within(confirm).findByRole('alert');
+    await act(async () => undefined);
+    expect(api.listIssued).toHaveBeenCalledTimes(1);
+    await user.click(within(confirm).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => expect(screen.getAllByText('İptal').length).toBeGreaterThan(1));
-    expect(within(confirm).getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ada Lovelace: eylemler' })).toHaveFocus();
   });
 
-  it('keeps the keyboard in the list once the revoked row leaves the view', async () => {
+  it('reads nothing again when the reader only leaves the question', async () => {
+    const user = userEvent.setup();
+    api.listIssued.mockResolvedValue([issued]);
+    renderIssued();
+    await choose(user, 'İptal et');
+    const confirm = await screen.findByRole('alertdialog');
+    await user.click(within(confirm).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await act(async () => undefined);
+    expect(api.listIssued).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['Tümü', 'row', "the row's menu"],
+    ['Geçerli', 'tab', 'the tab, the row being gone from the view'],
+  ])('after a revocation in %s the keyboard is on %s: %s', async (view, on) => {
     const user = userEvent.setup();
     api.listIssued.mockResolvedValue([issued]);
     api.revoke.mockResolvedValue(undefined);
     renderIssued();
     const list = await screen.findByRole('region', { name: 'Verilen sertifikalar' });
-    await user.click(within(list).getByRole('button', { name: /^Geçerli/ }));
+    await user.click(within(list).getByRole('button', { name: new RegExp(`^${view}`) }));
     await choose(user, 'İptal et');
     api.listIssued.mockResolvedValue([{ ...issued, revokedAt: '2026-10-11T10:00:00Z' }]);
     const confirm = await screen.findByRole('alertdialog');
     await user.click(within(confirm).getByRole('button', { name: 'Sertifikayı iptal et' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-    await waitFor(() => expect(list).toContainElement(document.activeElement as HTMLElement));
+    await waitFor(() => expect(within(list).queryByText('Geçerli')).toBeInTheDocument());
+    await waitFor(() => expect(api.listIssued).toHaveBeenCalledTimes(2));
+    const tab = list.closest<HTMLElement>('[tabindex="-1"]');
+    await waitFor(() =>
+      expect(
+        on === 'tab' ? tab : screen.getByRole('button', { name: 'Ada Lovelace: eylemler' }),
+      ).toHaveFocus(),
+    );
   });
 
   it('drops an earlier error once a write goes through', async () => {
@@ -1160,20 +1184,35 @@ describe('EventCertificatesPanel certificate mail', () => {
 
   it('lets an earlier read that comes late change nothing', async () => {
     const user = userEvent.setup();
-    api.revoke.mockRejectedValue(new ProblemError(403, 'Forbidden'));
-    renderMail(true, true);
+    api.resendMail.mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    renderMail();
     const list = await screen.findByRole('region', { name: 'Verilen sertifikalar' });
     const late = nextRead();
-    await choose(user, 'İptal et');
-    const confirm = await screen.findByRole('alertdialog');
-    await user.click(within(confirm).getByRole('button', { name: 'Sertifikayı iptal et' }));
-    await within(confirm).findByRole('alert');
+    await choose(user, 'Postayı yeniden gönder');
+    await waitFor(() => expect(api.listIssued).toHaveBeenCalledTimes(2));
     api.listIssued.mockResolvedValue(queued);
-    await user.click(within(confirm).getByRole('button', { name: 'Sertifikayı iptal et' }));
+    await choose(user, 'Postayı yeniden gönder');
     await waitFor(() => expect(within(list).getAllByText('Sırada').length).toBeGreaterThan(0));
     await late.answer([certificate('S2', 'Grace Hopper')]);
     expect(within(list).getByText('Ada Lovelace')).toBeInTheDocument();
     expect(within(list).queryByText('Grace Hopper')).not.toBeInTheDocument();
+  });
+
+  it('leaves the keyboard alone when the list arrives behind an open question', async () => {
+    const user = userEvent.setup();
+    renderMail(true, true);
+    const list = await screen.findByRole('region', { name: 'Verilen sertifikalar' });
+    api.resendMail.mockResolvedValueOnce({ queued: 1, alreadyQueued: 0 });
+    const read = nextRead();
+    await choose(user, 'Postayı yeniden gönder');
+    await waitFor(() => expect(api.listIssued).toHaveBeenCalledTimes(2));
+    await choose(user, 'İptal et');
+    await screen.findByRole('alertdialog');
+    // As a browser does once the question's button goes off
+    act(() => (document.activeElement as HTMLElement).blur());
+    await read.answer(queued);
+    expect(within(list).getAllByText('Sırada').length).toBeGreaterThan(0);
+    expect(document.body).toHaveFocus();
   });
 
   it('offers no resend on an older core, nor to who may not issue', async () => {

@@ -161,6 +161,19 @@ describe('useConfirm', () => {
     expect(within(await screen.findByRole('alertdialog')).queryByRole('alert')).toBeNull();
   });
 
+  it('puts the keyboard back in the dialog when a refusal finds it nowhere', async () => {
+    const user = userEvent.setup();
+    let refuse!: (cause: unknown) => void;
+    render(<Remover onConfirm={() => new Promise((_, reject) => (refuse = reject))} />);
+    await user.click(screen.getByRole('button', { name: 'Sil' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Oturumu sil' }));
+    // As a browser does once the button goes off
+    act(() => (document.activeElement as HTMLElement).blur());
+    await act(async () => refuse(new ProblemError(409, 'Conflict')));
+    expect(within(dialog).getByRole('button', { name: 'Vazgeç' })).toHaveFocus();
+  });
+
   it('uses the request’s fallback when the failure is not core’s', async () => {
     const user = userEvent.setup();
     render(
