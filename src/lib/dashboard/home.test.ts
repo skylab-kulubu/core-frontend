@@ -71,6 +71,7 @@ describe('todoRows', () => {
         detail: 'Yarın 18:00 · Yer yok, program yok',
         href: '/events/e1',
         tone: 'warning',
+        missing: true,
       },
       {
         key: 'incomplete-e2',
@@ -78,6 +79,7 @@ describe('todoRows', () => {
         detail: 'Sürüyor · Program yok',
         href: '/events/e2/program',
         tone: 'warning',
+        missing: true,
       },
       {
         key: 'draft-d1',
@@ -129,7 +131,14 @@ describe('todoRows', () => {
     ],
   ] as const)('asks for the membership year to open (%j)', (membershipYear, title, detail) => {
     expect(todoRows({ ...emptyTodo, membershipYear }, now)).toEqual([
-      { key: 'membership-year', title, detail, href: '/memberships', tone: 'warning' },
+      {
+        key: 'membership-year',
+        title,
+        detail,
+        href: '/memberships',
+        tone: 'warning',
+        missing: true,
+      },
     ]);
   });
 
