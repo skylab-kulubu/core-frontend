@@ -722,19 +722,19 @@ describe('corrections of a competition', () => {
       render(<CompetitionBoard eventId="e1" canManage />);
       await pickCommand(user, 'Geçmiş');
       expect(
-        await screen.findByText('Final · Ada Lovelace: teslim 2 içeriği kaldırıldı'),
+        await screen.findByText('Final · Ada Lovelace: 2. sürümün içeriği kaldırıldı'),
       ).toBeInTheDocument();
       for (const line of [
-        'teslim 7 durumu değişti',
-        'teslim 6 kararı geri alındı',
-        'teslim 5 yarışma dışı bırakıldı',
-        'teslim 4 gizlendi',
-        'teslim 3 reddedildi',
-        'teslim 2 kabul edildi',
+        '7. sürümün durumu değişti',
+        '6. sürümün kararı geri alındı',
+        '5. sürüm yarışma dışı bırakıldı',
+        '4. sürüm gizlendi',
+        '3. sürüm reddedildi',
+        '2. sürüm kabul edildi',
       ])
         expect(screen.getByText(`Final · Ada Lovelace: ${line}`)).toBeInTheDocument();
       expect(
-        screen.getByText('Final · Katılımcı: teslimini düzenleyici gönderdi (sürüm 1)'),
+        screen.getByText('Final · Katılımcı: 1. sürümü düzenleyici gönderdi'),
       ).toBeInTheDocument();
       expect(
         screen.getByText(
