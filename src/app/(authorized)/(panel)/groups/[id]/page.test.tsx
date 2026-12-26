@@ -1627,6 +1627,35 @@ describe('Group detail: the Team’s names, descriptions and logo', () => {
     expect(identityApi.updateGroup).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps what is typed when Yenile reads the Group again, and shows the rest as it is now', async () => {
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await screen.findByRole('region', { name: 'Logo' });
+    await user.click(screen.getByRole('switch', { name: /Ekip kapı taraması/ }));
+    await user.type(screen.getByLabelText('Görünen ad (Türkçe)'), ' Lab');
+    (identityApi.getGroup as jest.Mock).mockResolvedValue(
+      weblab({ ...SAVED, description_tr: 'Başkasının metni' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Yenile' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Açıklama (Türkçe)')).toHaveValue('Başkasının metni'),
+    );
+    expect(screen.getByLabelText('Görünen ad (Türkçe)')).toHaveValue('Web Lab');
+    expect(screen.getByRole('switch', { name: /Ekip kapı taraması/ })).toBeChecked();
+  });
+
+  it('shows the Group as core kept it once everything typed is saved', async () => {
+    (identityApi.getGroup as jest.Mock).mockImplementation(() => Promise.resolve(weblab()));
+    const user = userEvent.setup();
+    render(<GroupPage />);
+    await screen.findByRole('region', { name: 'Logo' });
+    // core keeps the text without the space: nothing in the Group changes
+    await user.type(screen.getByLabelText('Görünen ad (Türkçe)'), ' ');
+    await save(user);
+    await waitFor(() => expect(screen.getByLabelText('Görünen ad (Türkçe)')).toHaveValue('Web'));
+    expect(screen.queryByRole('button', { name: 'Kaydet' })).toBeNull();
+  });
+
   it('takes the logo off', async () => {
     leads();
     const user = userEvent.setup();
