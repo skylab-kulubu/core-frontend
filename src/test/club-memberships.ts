@@ -3,6 +3,7 @@ import type {
   MembershipCandidate,
   MembershipYearSettings,
   MembershipYearSummary,
+  RenewalMail,
   NewMembership,
 } from '@/lib/api/memberships';
 import { todayInTurkey } from '@/lib/subject-requests';
@@ -66,6 +67,16 @@ export const membership = (over: Partial<Membership>): Membership => ({
   ...over,
 });
 
+/** What core counts for the renewal mail; the years come from the stand-in's own. */
+type RenewalCounts = Omit<RenewalMail, 'year' | 'previousYear'>;
+
+export const renewalCounts = (over: Partial<RenewalCounts> = {}): RenewalCounts => ({
+  recipients: 74,
+  withoutAccount: 2,
+  skipped: { renewed: 41, optedOut: 3, waiting: 0, unreachable: 0 },
+  ...over,
+});
+
 const PEOPLE: MembershipCandidate[] = [
   { id: 'u-ayse', name: 'Ayşe Yılmaz', email: 'a***@example.test', yearMember: false },
   { id: 'u-deniz', name: 'Deniz Er', email: 'd***@example.test', yearMember: false },
@@ -75,7 +86,7 @@ const PEOPLE: MembershipCandidate[] = [
 type Call = {
   method: string;
   path: string;
-  body?: NewMembership;
+  body?: NewMembership | { lastSentAt?: string };
   settings?: MembershipYearSettings;
   key?: string;
 };
@@ -107,9 +118,58 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
       status: number;
       body: Record<string, unknown>;
     },
+    /** GET and POST /v1/memberships/renewal-mail; null: the mail is off (404). */
+    renewal: null as RenewalCounts | null,
+    /** Answers the next preview in core's place. */
+    refusePreview: null as { status: number; body: Record<string, unknown> } | null,
+    /** Holds the next preview's answer until it is called. */
+    holdPreview: null as Promise<void> | null,
+    renewalsSent: () => core.calls.filter((call) => call.method === 'POST' && isRenewal(call)),
     sent: () => core.calls.filter((call) => call.path === '/v1/memberships' && call.body),
   };
   const keys = new Map<string, string>();
+  const isRenewal = (call: Call) => call.path === '/v1/memberships/renewal-mail';
+  let renewalKey = '';
+
+  function previewRenewal() {
+    if (core.refusePreview) {
+      const refused = core.refusePreview;
+      core.refusePreview = null;
+      return refused;
+    }
+    const year = core.years.find((one) => one.state === 'current');
+    const previousYear = core.years.find((one) => one.state === 'past');
+    if (!core.renewal) return { status: 404, body: { code: 'route_not_found' } };
+    if (!year) return { status: 422, body: { code: 'membership_renewal_no_year' } };
+    if (!previousYear) {
+      return { status: 422, body: { code: 'membership_renewal_no_previous_year' } };
+    }
+    return { status: 200, body: { year, previousYear, ...core.renewal } };
+  }
+
+  function sendRenewal(lastSentAt: string | undefined, key: string) {
+    const { renewal } = core;
+    if (!renewal) return { status: 404, body: { code: 'route_not_found' } };
+    const { lastSent } = renewal;
+    if (lastSent && key === renewalKey) {
+      return { status: 200, body: { ...lastSent, replayed: true } };
+    }
+    if (lastSent && lastSent.sentAt !== lastSentAt) {
+      return { status: 409, body: { code: 'membership_renewal_already_sent', lastSent } };
+    }
+    if (!renewal.recipients) {
+      return { status: 422, body: { code: 'membership_renewal_no_recipients' } };
+    }
+    renewalKey = key;
+    const now = { sentAt: new Date().toISOString(), people: renewal.recipients };
+    core.renewal = {
+      recipients: 0,
+      withoutAccount: 0,
+      skipped: { ...renewal.skipped, waiting: renewal.recipients },
+      lastSent: now,
+    };
+    return { status: 202, body: { ...now, replayed: false } };
+  }
 
   /** GET /v1/users/{id}/memberships */
   function memberships(userId: string) {
@@ -228,6 +288,12 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
       return core.off ? { status: 404, body: {} } : { status: 200, body: memberships(person[1]) };
     if (call.path === '/v1/seasons') return { status: 200, body: core.seasons };
     if (call.path.endsWith('/resend-mail')) return core.resend;
+    if (isRenewal(call) && call.method === 'GET') {
+      const held = core.holdPreview;
+      core.holdPreview = null;
+      if (held) await held;
+      return previewRenewal();
+    }
     if (call.method === 'GET') {
       const state = url.searchParams.get('state');
       const items = core.rows.filter(
@@ -248,7 +314,9 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
       ? setYear(id, call.settings)
       : call.path.endsWith('/cancel')
         ? cancel(id)
-        : record(call.body!, call.key!);
+        : isRenewal(call)
+          ? sendRenewal((call.body as { lastSentAt?: string }).lastSentAt, call.key!)
+          : record(call.body as NewMembership, call.key!);
     if (core.lose) {
       core.lose = false;
       throw new TypeError('Failed to fetch');
