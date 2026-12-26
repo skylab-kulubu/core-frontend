@@ -539,11 +539,7 @@ describe('coreProblemMessage for any core refusal', () => {
     ['missing_field', 400, 'Katılımcı ve puan gerekli.'],
     ['unknown_entrant', 400, 'Bu kişi artık yarışmanın katılımcısı değil; sayfayı yenile.'],
     ['unknown_stage', 400, 'Yarışmanın bu aşaması bulunamadı; sayfayı yenile.'],
-    [
-      'competitor_exists',
-      409,
-      'Bu kişinin zaten yarışmacı kaydı var; "Eski yarışmacı kayıtları" listesinden aç. Listede yoksa silinmiştir; yöneticiye haber ver.',
-    ],
+    ['competitor_exists', 409, 'Bu kişinin zaten eski yarışmacı kaydı var.'],
   ])('says %s in Turkish', (code, status, message) => {
     expect(
       coreProblemMessage(

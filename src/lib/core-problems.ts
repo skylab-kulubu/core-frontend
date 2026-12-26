@@ -316,8 +316,7 @@ const CODE_MESSAGES: Record<string, string> = {
   missing_field: 'Katılımcı ve puan gerekli.',
   unknown_entrant: 'Bu kişi artık yarışmanın katılımcısı değil; sayfayı yenile.',
   unknown_stage: 'Yarışmanın bu aşaması bulunamadı; sayfayı yenile.',
-  competitor_exists:
-    'Bu kişinin zaten yarışmacı kaydı var; "Eski yarışmacı kayıtları" listesinden aç. Listede yoksa silinmiştir; yöneticiye haber ver.',
+  competitor_exists: 'Bu kişinin zaten eski yarışmacı kaydı var.',
   // Certificate templates: saving, preview, publish (core docs/certificate-template-errors.md)
   template_name_invalid: 'Şablon adı gerekli (en çok 160 karakter).',
   template_source_invalid: 'Kaynak bağlantısı geçerli bir http(s) adresi olmalı.',
