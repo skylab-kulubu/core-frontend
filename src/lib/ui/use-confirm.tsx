@@ -124,6 +124,7 @@ export function useConfirm(): [
   // How many of the action's requests have answered; each one restarts the wait
   const [answers, setAnswers] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const opener = useRef<Element | null>(null);
   const popup = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const action = useRef<HTMLButtonElement>(null);
@@ -153,6 +154,7 @@ export function useConfirm(): [
 
   const ask = (next: ConfirmRequest) => {
     run.current += 1;
+    opener.current = document.activeElement;
     running.current = false;
     succeeded.current = false;
     setRequest(next);
@@ -237,11 +239,16 @@ export function useConfirm(): [
         data-slot="confirm-dialog"
         initialFocus={cancel}
         finalFocus={() => {
-          // Focus that went elsewhere while the dialog closed, such as into a drawer, stays there
+          const after = succeeded.current ? request?.focusAfter?.() : null;
+          // Focus that went elsewhere while the dialog closed, such as into a drawer, stays there.
+          // What holds the place it goes back to is not elsewhere: the page, or the drawer around
+          // it, takes focus when the focused control goes away
           const at = document.activeElement;
-          if (at && at !== document.body && !popup.current?.contains(at)) return false;
+          const back = after ?? opener.current;
+          if (at && at !== document.body && !popup.current?.contains(at) && !at.contains(back))
+            return false;
           if (!succeeded.current) return true;
-          return request?.focusAfter?.() ?? !request?.closesDrawer;
+          return after ?? !request?.closesDrawer;
         }}
       >
         <DialogHeader className="pr-5">

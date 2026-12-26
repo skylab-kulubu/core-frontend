@@ -372,13 +372,24 @@ describe('useConfirm', () => {
       expect(field).toHaveFocus();
     });
 
-    it('gives focus back to the button that asked when it went nowhere', async () => {
-      const user = userEvent.setup();
-      render(<Remover onConfirm={async () => {}} />);
-      await user.click((await question(user)).action);
-      await gone();
-      expect(screen.getByRole('button', { name: 'Sil' })).toHaveFocus();
-    });
+    it.each(['the page', 'the drawer around it'])(
+      'gives focus back to the button that asked when %s has it',
+      async (holder) => {
+        const user = userEvent.setup();
+        render(
+          <div role="group" tabIndex={-1}>
+            <Remover onConfirm={async () => {}} />
+          </div>,
+        );
+        const { dialog, action } = await question(user);
+        await user.click(action);
+        await closing(dialog);
+        // As a drawer does when its focused control goes away
+        if (holder !== 'the page') act(() => screen.getByRole('group').focus());
+        await gone();
+        expect(screen.getByRole('button', { name: 'Sil' })).toHaveFocus();
+      },
+    );
   });
 
   describe('when core does not answer', () => {
