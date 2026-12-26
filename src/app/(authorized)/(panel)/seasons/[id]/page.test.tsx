@@ -75,7 +75,7 @@ function at(section = '') {
   mockSearch = section ? `bolum=${section}` : '';
 }
 
-describe('Sezon sayfası', () => {
+describe('Yıl sayfası', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockGroups = ['/UYELER/YK'];
@@ -94,7 +94,7 @@ describe('Sezon sayfası', () => {
   it('shows the season’s figures: its events, applications and entries only', async () => {
     render(<SeasonPage />);
     expect(await screen.findByRole('heading', { name: '2026-2027' })).toBeInTheDocument();
-    const figures = screen.getByRole('group', { name: 'Sezon sayıları' });
+    const figures = screen.getByRole('group', { name: 'Yıl sayıları' });
     expect(within(figures).getByRole('button', { name: /Etkinlik\s*2/ })).toBeInTheDocument();
     expect(
       await within(figures).findByRole('button', { name: /Başvuru\s*72/ }),
@@ -105,7 +105,7 @@ describe('Sezon sayfası', () => {
       'href',
       '/seasons/s1?bolum=etkinlikler',
     );
-    const menu = screen.getAllByRole('navigation', { name: 'Sezon' })[0]!;
+    const menu = screen.getAllByRole('navigation', { name: 'Yıl' })[0]!;
     expect(within(menu).getAllByRole('link')).toHaveLength(3);
     expect(itemsWithoutIcon(menu)).toEqual([]);
   });
@@ -113,7 +113,7 @@ describe('Sezon sayfası', () => {
   it('shows the season without figures it may not read', async () => {
     (eventsApi.stats as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden', {}));
     render(<SeasonPage />);
-    const figures = await screen.findByRole('group', { name: 'Sezon sayıları' });
+    const figures = await screen.findByRole('group', { name: 'Yıl sayıları' });
     expect(within(figures).getByRole('button', { name: /Etkinlik\s*2/ })).toBeInTheDocument();
     expect(within(figures).queryByRole('button', { name: /Başvuru/ })).not.toBeInTheDocument();
   });
@@ -136,14 +136,14 @@ describe('Sezon sayfası', () => {
       '/events/e1',
     );
     await user.click(screen.getByRole('button', { name: 'Tanışma Toplantısı: eylemler' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Sezondan çıkar' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Yıldan çıkar' }));
     const ask = await screen.findByRole('alertdialog', {
-      name: '"Tanışma Toplantısı" sezondan çıkarılsın mı?',
+      name: '"Tanışma Toplantısı" yıldan çıkarılsın mı?',
     });
     expect(seasonsApi.unassignEvent).not.toHaveBeenCalled();
-    await user.click(within(ask).getByRole('button', { name: 'Sezondan çıkar' }));
+    await user.click(within(ask).getByRole('button', { name: 'Yıldan çıkar' }));
     await waitFor(() => expect(seasonsApi.unassignEvent).toHaveBeenCalledWith('e1'));
-    expect(await screen.findByText('Etkinlik sezondan çıkarıldı')).toBeInTheDocument();
+    expect(await screen.findByText('Etkinlik yıldan çıkarıldı')).toBeInTheDocument();
   });
 
   it('links an event from the picker, offering only the ones not in the season', async () => {
@@ -159,7 +159,7 @@ describe('Sezon sayfası', () => {
     await user.click(await within(drawer).findByRole('button', { name: /Bahar Şenliği/ }));
     expect(within(drawer).queryByText('Tanışma Toplantısı')).not.toBeInTheDocument();
     await waitFor(() => expect(seasonsApi.assignEvent).toHaveBeenCalledWith('s1', 'e9'));
-    expect(await screen.findByText('Etkinlik sezona bağlandı')).toBeInTheDocument();
+    expect(await screen.findByText('Etkinlik yıla bağlandı')).toBeInTheDocument();
     expect(eventsApi.list).toHaveBeenCalledWith(undefined, 'all');
   });
 
@@ -184,7 +184,7 @@ describe('Sezon sayfası', () => {
         endDate: expect.any(String),
       }),
     );
-    expect(await screen.findByText('Sezon kaydedildi')).toBeInTheDocument();
+    expect(await screen.findByText('Yıl kaydedildi')).toBeInTheDocument();
   });
 
   it('asks before deleting the season, goes back to the list and offers Geri al', async () => {
@@ -193,13 +193,13 @@ describe('Sezon sayfası', () => {
     (seasonsApi.restore as jest.Mock).mockResolvedValue(season);
     const user = userEvent.setup();
     render(<SeasonPage />);
-    await user.click(await screen.findByRole('button', { name: 'Sezonu sil' }));
-    const ask = await screen.findByRole('alertdialog', { name: '"2026-2027" sezonu silinsin mi?' });
+    await user.click(await screen.findByRole('button', { name: 'Yılı sil' }));
+    const ask = await screen.findByRole('alertdialog', { name: '"2026-2027" yılı silinsin mi?' });
     expect(seasonsApi.delete).not.toHaveBeenCalled();
-    await user.click(within(ask).getByRole('button', { name: 'Sezonu sil' }));
+    await user.click(within(ask).getByRole('button', { name: 'Yılı sil' }));
     await waitFor(() => expect(seasonsApi.delete).toHaveBeenCalledWith('s1'));
     expect(mockPush).toHaveBeenCalledWith('/seasons');
-    expect(await screen.findByText('Sezon silindi')).toBeInTheDocument();
+    expect(await screen.findByText('Yıl silindi')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Geri al' }));
     await waitFor(() => expect(seasonsApi.restore).toHaveBeenCalledWith('s1'));
     expect(mockPush).toHaveBeenLastCalledWith('/seasons/s1');
@@ -223,7 +223,7 @@ describe('Sezon sayfası', () => {
     render(<SeasonPage />);
     expect(await screen.findByRole('heading', { name: '2026-2027' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Kaydet' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sezonu sil' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yılı sil' })).not.toBeInTheDocument();
   });
 
   it('shows a Member without season.write no settings and no commands to change it', async () => {

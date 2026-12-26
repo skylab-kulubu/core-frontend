@@ -62,7 +62,7 @@ const current = {
 };
 const last = { id: 's0', name: '2025-2026', active: false };
 
-describe('Sezonlar', () => {
+describe('Yıllar', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     window.history.replaceState(null, '', '/seasons');
@@ -99,8 +99,11 @@ describe('Sezonlar', () => {
     const user = userEvent.setup();
     (seasonsApi.create as jest.Mock).mockResolvedValue({ ...current, id: 's2', name: 'Yeni' });
     render(<SeasonsPage />);
-    await user.click(await screen.findByRole('button', { name: 'Sezon ekle' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Sezon ekle' });
+    await user.click(await screen.findByRole('button', { name: 'Yıl ekle' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Yıl ekle' });
+    expect(within(dialog).getByLabelText('Bitiş')).toHaveAccessibleDescription(
+      'Yönetim görevleri bu gün biter.',
+    );
     await user.type(within(dialog).getByLabelText('Ad'), 'Yeni');
     await user.click(within(dialog).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() =>
@@ -108,7 +111,7 @@ describe('Sezonlar', () => {
         expect.objectContaining({ name: 'Yeni', active: true }),
       ),
     );
-    expect(await screen.findByText('Sezon eklendi')).toBeInTheDocument();
+    expect(await screen.findByText('Yıl eklendi')).toBeInTheDocument();
     expect(mockPush).toHaveBeenCalledWith('/seasons/s2');
   });
 
@@ -118,8 +121,8 @@ describe('Sezonlar', () => {
       new ProblemError(409, 'Conflict', { detail: 'season name exists' }),
     );
     render(<SeasonsPage />);
-    await user.click(await screen.findByRole('button', { name: 'Sezon ekle' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Sezon ekle' });
+    await user.click(await screen.findByRole('button', { name: 'Yıl ekle' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Yıl ekle' });
     await user.type(within(dialog).getByLabelText('Ad'), '2026-2027');
     await user.click(within(dialog).getByRole('button', { name: 'Kaydet' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
@@ -128,26 +131,26 @@ describe('Sezonlar', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it('lists the seasons to a DK member, with no Sezon ekle', async () => {
+  it('lists the seasons to a DK member, with no Yıl ekle', async () => {
     mockGroups = ['/UYELER/DK'];
     render(<SeasonsPage />);
     expect(await screen.findByRole('link', { name: '2026-2027' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sezon ekle' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yıl ekle' })).not.toBeInTheDocument();
   });
 
-  it('offers a DK member no Sezon ekle on an empty list either', async () => {
+  it('offers a DK member no Yıl ekle on an empty list either', async () => {
     mockGroups = ['/UYELER/DK'];
     (seasonsApi.list as jest.Mock).mockResolvedValue([]);
     render(<SeasonsPage />);
-    expect(await screen.findByText('Henüz sezon yok')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sezon ekle' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Henüz yıl yok')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yıl ekle' })).not.toBeInTheDocument();
   });
 
   it('says when the list could not be read, and reads it again', async () => {
     const user = userEvent.setup();
     (seasonsApi.list as jest.Mock).mockRejectedValueOnce(new Error('down'));
     render(<SeasonsPage />);
-    expect(await screen.findByText('Sezonlar yüklenemedi')).toBeInTheDocument();
+    expect(await screen.findByText('Yıllar yüklenemedi')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tekrar dene' }));
     expect(await screen.findByRole('link', { name: '2026-2027' })).toBeInTheDocument();
   });

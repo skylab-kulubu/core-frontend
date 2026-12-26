@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
@@ -12,10 +12,11 @@ import { coreProblemMessage } from '@/lib/core-problems';
 import { toRfc3339 } from '@/lib/datetime-local';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useDirtySince } from '@/lib/ui/use-unsaved-changes';
+import { SeasonEndHint } from './SeasonEndHint';
 
 const EMPTY = { name: '', active: true, startLocal: '', endLocal: '' };
 
-/** "Sezon ekle": a name, its dates and whether it is the active one; the season's page opens next. */
+/** "Yıl ekle": a name, its dates and whether it is the active one; the season's page opens next. */
 export function NewSeasonDrawer({
   open,
   onClose,
@@ -25,6 +26,7 @@ export function NewSeasonDrawer({
   onClose: () => void;
   onCreated: (season: Season) => void;
 }) {
+  const endHint = useId();
   const [form, setForm] = useState(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -38,7 +40,7 @@ export function NewSeasonDrawer({
   }
 
   return (
-    <Drawer open={open} onClose={close} title="Sezon ekle" dirty={dirty}>
+    <Drawer open={open} onClose={close} title="Yıl ekle" dirty={dirty}>
       <form
         className="space-y-3"
         onSubmit={async (event) => {
@@ -52,7 +54,7 @@ export function NewSeasonDrawer({
               startDate: toRfc3339(form.startLocal),
               endDate: toRfc3339(form.endLocal),
             });
-            notify.success('Sezon eklendi');
+            notify.success('Yıl eklendi');
             setForm(EMPTY);
             onCreated(season);
           } catch (cause) {
@@ -75,11 +77,15 @@ export function NewSeasonDrawer({
           value={form.startLocal}
           onChange={(startLocal) => setForm({ ...form, startLocal })}
         />
-        <DatePicker
-          label="Bitiş"
-          value={form.endLocal}
-          onChange={(endLocal) => setForm({ ...form, endLocal })}
-        />
+        <div className="space-y-1">
+          <DatePicker
+            label="Bitiş"
+            value={form.endLocal}
+            onChange={(endLocal) => setForm({ ...form, endLocal })}
+            aria-describedby={endHint}
+          />
+          <SeasonEndHint id={endHint} />
+        </div>
         <Switch
           checked={form.active}
           onChange={(active) => setForm({ ...form, active })}

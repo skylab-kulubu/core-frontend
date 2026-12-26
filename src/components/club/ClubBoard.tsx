@@ -10,12 +10,12 @@ import {
   StatCard,
   cn,
 } from '@skylab-kulubu/skylcn-ui';
-import { Download, Plus, RefreshCw } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FilterPills } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { FilterPills, PillsRow } from '@/components/chrome/ListToolbar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { ChartBoundary } from '@/components/chrome/PanelChart';
 import { Select } from '@/components/chrome/Select';
@@ -158,7 +158,7 @@ export function ClubBoard() {
           disabled={downloading || !overview}
           onClick={() => void download()}
         />
-        <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+        <RefreshCommand onClick={() => void load()} />
       </CommandBar>
       {downloadError ? (
         <p role="alert" className={cn('text-destructive', TEXT_SECONDARY)}>
@@ -168,7 +168,7 @@ export function ClubBoard() {
 
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {overview && overview.areas.length > 1 ? (
-          <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1 sm:pb-0 [&_button]:whitespace-nowrap">
+          <PillsRow>
             <FilterPills
               ariaLabel="Alan"
               value={area}
@@ -178,7 +178,7 @@ export function ClubBoard() {
                 ...overview.areas.map((row) => ({ value: row.id, label: workspaceTeamName(row) })),
               ]}
             />
-          </div>
+          </PillsRow>
         ) : null}
         <div className="flex min-w-0 items-center gap-2 sm:ml-auto">
           <Select
@@ -339,7 +339,7 @@ function ClubFigures({ overview, narrowed }: { overview: ClubOverview; narrowed:
           hint={now('Son 21 günde toplandı')}
         />
         <StatCard
-          label="Aktif üye"
+          label="Aktif ekip üyesi"
           value={`${members.active} / ${members.total}`}
           hint={now('Son 28 gün')}
         />

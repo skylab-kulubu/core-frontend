@@ -247,6 +247,16 @@ describe('ListPager', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('says what it counts where the list shows rows beside them', () => {
+    const pager = (total: number) => (
+      <ListPager total={total} page={1} pageSize={25} onPage={jest.fn()} noun="çift kayıt" />
+    );
+    const { rerender } = render(pager(1));
+    expect(screen.getByText('1 çift kayıt')).toBeInTheDocument();
+    rerender(pager(60));
+    expect(screen.getByText('1–25 / 60 çift kayıt')).toBeInTheDocument();
+  });
+
   it('draws the paging above the list beside the toolbar and under it', () => {
     render(
       <ListPage

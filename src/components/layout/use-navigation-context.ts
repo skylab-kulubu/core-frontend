@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useYearSeen } from '@/components/news/use-news-summary';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { ticketsApi } from '@/lib/api/tickets';
 import { competitionsApi } from '@/lib/api/competitions';
@@ -8,7 +9,15 @@ import { showsEvents, type SidebarNavigationContext } from '@/lib/navigation/sid
 import { pendingRequestCount, showsAccessRequests } from '@/lib/access-requests';
 import { pendingReviewCount, showsAccessReviews } from '@/lib/access-reviews';
 import { showsManagementTerms } from '@/lib/management-terms';
-import { newsCapabilities, showsHealth, showsNews, showsQueue, showsSites } from '@/lib/news-ui';
+import { PROBLEM_REPORTS_CHANGED, readProblemReports } from '@/lib/problem-reports';
+import {
+  newsCapabilities,
+  readsYear,
+  showsHealth,
+  showsNews,
+  showsQueue,
+  showsSites,
+} from '@/lib/news-ui';
 import { knowsSeries, worksWithSeries } from '@/lib/series-view';
 import { siteEditLinks } from '@/lib/site-edit-links';
 import { readsClubOverview, workspaceTeams } from '@/lib/team-workspace';
@@ -34,9 +43,17 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // Uygulamalar only once core says the app assignments are on and readable
   const appsVisible =
     capabilities.status === 'ready' && capabilities.data.can?.['apps.read'] === true;
+  // Üyelik only once core says the club memberships are on and readable
+  const membershipsVisible =
+    capabilities.status === 'ready' && capabilities.data.can?.['membership.read'] === true;
   // KVKK başvuruları only once core says the register is the person's (ADMIN, YK)
   const subjectRequestsVisible =
     capabilities.status === 'ready' && capabilities.data.can?.['subjectRequest.manage'] === true;
+  // Sorun bildirimleri only once core says the reports are on and the person reads them
+  const problemReportsVisible =
+    capabilities.status === 'ready' && capabilities.data.can?.['problemReport.read'] === true;
+  // How many are open: core's capabilities carry no count, so the list gives it
+  const [openReports, setOpenReports] = useState<number | undefined>(undefined);
   // Harita bölgeleri only once core says the person holds media:manage (ADMIN, YK)
   const mapRegionsVisible =
     capabilities.status === 'ready' && capabilities.data.can?.['media.delete'] === true;
@@ -49,6 +66,9 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   const newsQueueVisible = showsQueue(newsCapabilities(capabilities));
   const newsSitesVisible = showsSites(newsCapabilities(capabilities));
   const newsHealthVisible = showsHealth(newsCapabilities(capabilities));
+  // Their Sonuçlar as the area's tab has it: once core answered a year's
+  const yearSeen = useYearSeen();
+  const newsYearVisible = readsYear(newsCapabilities(capabilities)) && yearSeen;
   // Dönem devri only once core says the person reads Groups or leads a Team
   const managementTermsVisible = showsManagementTerms(capabilities);
   // Katılma talepleri only while core's access requests are on, for whoever may decide or read them
@@ -105,6 +125,32 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
     };
   }, [asksStaffed, user.id]);
 
+  useEffect(() => {
+    if (!problemReportsVisible) return;
+    let cancelled = false;
+    const count = () => {
+      readProblemReports('open').then(
+        ({ rows }) => {
+          if (!cancelled) setOpenReports(rows.length);
+        },
+        // The page itself says what could not be read
+        () => undefined,
+      );
+    };
+    const changed = (event: Event) => {
+      const open: unknown = event instanceof CustomEvent ? event.detail : undefined;
+      if (typeof open === 'number') setOpenReports(open);
+      else count();
+    };
+    count();
+    window.addEventListener(PROBLEM_REPORTS_CHANGED, changed);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(PROBLEM_REPORTS_CHANGED, changed);
+    };
+  }, [problemReportsVisible, user.id]);
+  const openProblemReports = problemReportsVisible ? openReports : undefined;
+
   const hasStaffedCompetition = asksStaffed && staffed?.any === true;
   const hasDoorAssignment = (doors?.ids.length ?? 0) > 0;
   return useMemo(
@@ -112,6 +158,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       hasDoorAssignment,
       hasStaffedCompetition,
       appsVisible,
+      membershipsVisible,
       managedTeamsVisible,
       workspaceVisible,
       accessRequestsVisible,
@@ -121,6 +168,8 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       clubOverviewVisible,
       managementTermsVisible,
       subjectRequestsVisible,
+      problemReportsVisible,
+      openProblemReports,
       mapRegionsVisible,
       seriesKnown,
       seriesVisible,
@@ -128,6 +177,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       newsQueueVisible,
       newsSitesVisible,
       newsHealthVisible,
+      newsYearVisible,
       editSites,
       settled,
       failed,
@@ -136,6 +186,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       hasDoorAssignment,
       hasStaffedCompetition,
       appsVisible,
+      membershipsVisible,
       managedTeamsVisible,
       workspaceVisible,
       accessRequestsVisible,
@@ -145,6 +196,8 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       clubOverviewVisible,
       managementTermsVisible,
       subjectRequestsVisible,
+      problemReportsVisible,
+      openProblemReports,
       mapRegionsVisible,
       seriesKnown,
       seriesVisible,
@@ -152,6 +205,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
       newsQueueVisible,
       newsSitesVisible,
       newsHealthVisible,
+      newsYearVisible,
       editSites,
       settled,
       failed,

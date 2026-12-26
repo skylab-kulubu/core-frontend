@@ -1,13 +1,13 @@
 'use client';
 
 import { DataListTitle, MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
-import { CalendarX, Monitor, Pencil, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
+import { CalendarX, Monitor, Pencil, Play, RotateCcw, Square } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DataList } from '@/components/chrome/DataList';
 import { RowMenu, SummaryStrip } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -396,7 +396,7 @@ export default function MeetingPage() {
               }
             />
           ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+          <RefreshCommand onClick={() => void load()} />
         </CommandBar>
       ) : null}
 

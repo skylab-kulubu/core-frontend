@@ -106,6 +106,9 @@ export function ticketOwnerPeople(rows: readonly Ticket[]): Map<string, Person> 
   );
 }
 
+/** A guest who gave neither a name nor an address: words for the list, not a name to list. */
+export const NAMELESS_GUEST = 'Adsız misafir';
+
 function guestName(row: Ticket): string {
   return [row.guestFirstName, row.guestLastName].filter(Boolean).join(' ');
 }
@@ -117,7 +120,7 @@ function ownerPerson(row: Ticket, people: Map<string, Person>): Person | undefin
 }
 
 export function ticketApplicantName(row: Ticket, people: Map<string, Person>): string {
-  if (row.ticketType === 'GUEST') return guestName(row) || row.guestEmail || row.id;
+  if (row.ticketType === 'GUEST') return guestName(row) || row.guestEmail || NAMELESS_GUEST;
   const owner = ownerPerson(row, people);
   if (owner) return personLabel(owner);
   return row.ownerId || row.id;
@@ -148,7 +151,7 @@ export function ticketApplicantLabel(row: Ticket, people: Map<string, Person>): 
 
 export function ticketTypeLabel(ticketType: string): string {
   if (ticketType === 'GUEST') return 'Misafir';
-  if (ticketType === 'REGISTERED') return 'Üye';
+  if (ticketType === 'REGISTERED') return 'Hesabıyla';
   return ticketType;
 }
 
@@ -187,7 +190,7 @@ export function ticketSourceForm(
     return { label: 'Başvuru formu', href: row.formUrl };
   }
   if (row.ticketType === 'REGISTERED') {
-    return { label: 'Üye kaydı', href: null };
+    return { label: 'Hesabıyla kayıt', href: null };
   }
   if (event?.formAlias) {
     return { label: 'Başvuru formu', href: publicShortUrl(event.formAlias) };
@@ -384,7 +387,7 @@ export function ticketDetailFields(
     person('Telefon', dash(row.guestPhoneNumber)),
   ];
   if (row.ticketType === 'REGISTERED' && row.ownerId) {
-    fields.push(person('Üye', owner ? personLabel(owner) : row.ownerId, `/users/${row.ownerId}`));
+    fields.push(person('Hesap', owner ? personLabel(owner) : row.ownerId, `/users/${row.ownerId}`));
   }
   fields.push(
     person('Üniversite', dash(row.guestUniversity)),

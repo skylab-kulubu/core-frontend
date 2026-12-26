@@ -7,7 +7,7 @@ import {
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { Plus, RefreshCw, UserRound, UsersRound } from 'lucide-react';
+import { Plus, UserRound, UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/chrome/Avatar';
@@ -20,7 +20,7 @@ import {
   useRowSelection,
 } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard, ObjectEssentials } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
@@ -44,7 +44,7 @@ import {
   type UserCard,
 } from '@/lib/api/identity';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { groupTitle, personName } from '@/lib/group-page';
+import { groupCalled, groupTitle, isEveryone, personName } from '@/lib/group-page';
 import { paginateRows } from '@/lib/list-query';
 import { mapLimit } from '@/lib/map-limit';
 import { pickerMatch } from '@/lib/picker';
@@ -262,8 +262,8 @@ export function UsersDirectory({
     confirm({
       title:
         chosen.length === 1
-          ? `${personName(chosen[0]!)} ${group.name} grubuna eklensin mi?`
-          : `${chosen.length} kişi ${group.name} grubuna eklensin mi?`,
+          ? `${personName(chosen[0]!)} ${groupCalled(group)} grubuna eklensin mi?`
+          : `${chosen.length} kişi ${groupCalled(group)} grubuna eklensin mi?`,
       description: flagged.length
         ? unverifiedBatchText(
             chosen.length,
@@ -290,7 +290,9 @@ export function UsersDirectory({
         left = left.filter((row) => !done.includes(row.id));
         if (done.length) {
           notify.success(
-            done.length === 1 ? `${group.name} grubuna eklendi` : `${done.length} kişi eklendi`,
+            done.length === 1
+              ? `${groupCalled(group)} grubuna eklendi`
+              : `${done.length} kişi eklendi`,
           );
           // The refused ones stay chosen for another try
           for (const id of done) selection.toggle(id);
@@ -441,7 +443,7 @@ export function UsersDirectory({
             {canCreate ? (
               <Command primary icon={Plus} label="Kullanıcı ekle" onClick={onCreate} />
             ) : null}
-            <Command icon={RefreshCw} label="Yenile" onClick={() => setRound((n) => n + 1)} />
+            <RefreshCommand onClick={() => setRound((n) => n + 1)} />
           </CommandBar>
         )
       }
@@ -453,7 +455,7 @@ export function UsersDirectory({
               items={[
                 {
                   key: 'active',
-                  label: 'Etkin üye',
+                  label: 'Kayıtlı kişi',
                   value: members.active,
                   active: view === 'all' && !teamId,
                   onSelect: () => {
@@ -604,7 +606,10 @@ function PersonPanel({ row, card }: { row: Row; card: UserCard | null }) {
             {card.groups.map((group) => (
               <li key={group.id}>
                 <Link href={`/groups/${encodeURIComponent(group.id)}`}>
-                  <StatusChip kind="neutral" label={group.path} />
+                  <StatusChip
+                    kind="neutral"
+                    label={isEveryone(group.path) ? groupTitle(group) : group.path}
+                  />
                 </Link>
               </li>
             ))}

@@ -14,7 +14,7 @@ import { openEventMail } from '@/lib/event-mail';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { eventDisplayStatus, eventEndsAt, eventStatusOf } from '@/lib/events-view';
 import { lookupPeople } from '@/lib/people-lookup';
-import { ticketApplicantName } from '@/lib/tickets-ui';
+import { NAMELESS_GUEST, ticketApplicantName } from '@/lib/tickets-ui';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useTeamCan, viewerDecision } from '@/lib/use-app-can';
@@ -167,7 +167,7 @@ function holderNames(rows: readonly Ticket[], people: Map<string, Person>): stri
   const names = rows
     .map((row) => {
       const name = ticketApplicantName(row, people);
-      return name === row.id || name === row.ownerId ? '' : name;
+      return [row.id, row.ownerId, NAMELESS_GUEST].includes(name) ? '' : name;
     })
     .filter(Boolean);
   if (names.length === 0) return '';

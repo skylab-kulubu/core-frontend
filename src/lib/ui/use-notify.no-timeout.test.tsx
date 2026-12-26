@@ -12,7 +12,7 @@ jest.mock('@skylab-kulubu/skylcn-ui', () => ({
 describe('useNotify leaves toast durations to skylcn-ui', () => {
   it('passes no timeout for a success, an undo or a failed undo', async () => {
     const { result } = renderHook(() => useNotify());
-    result.current.success('Sezon kaydedildi');
+    result.current.success('Yıl kaydedildi');
     result.current.undoable('Oturum silindi', () => Promise.reject(new Error('x')), 'geri');
     const action = add.mock.calls[1]?.[0].actionProps as { onClick: () => void };
     action.onClick();

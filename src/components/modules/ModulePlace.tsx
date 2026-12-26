@@ -91,10 +91,10 @@ function OpenModule({
 }) {
   const host = useModuleHost();
   const parts = useModuleParts();
-  const { name } = module;
+  const { id, name } = module;
   useLayoutEffect(() => host.open(prefix, name), [host, prefix, name]);
 
   if (parts === 'loading') return <PageSkeleton />;
-  if (parts === 'failed') return <ModulePageFailed name={name} onRetry={reloadPage} />;
+  if (parts === 'failed') return <ModulePageFailed id={id} name={name} onRetry={reloadPage} />;
   return <parts.ModulePage module={module} prefix={prefix} host={host} focus={focus} />;
 }

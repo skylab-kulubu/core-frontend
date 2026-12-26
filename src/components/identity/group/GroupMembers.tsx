@@ -52,9 +52,10 @@ import { isLeaderGroupPath } from '@/lib/auth/groups';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { memberSourceLabel } from '@/lib/group-members';
 import {
-  MEMBER_ROLE_LABELS,
   addedDates,
+  groupCalled,
   memberRole,
+  memberRoleLabel,
   personName,
   sortMembers,
   termsByPerson,
@@ -94,7 +95,7 @@ const NO_CANDIDATE = "Kullanıcı yok. Kişinin önce my.yildizskylab.com'dan ka
 /** How many member checks (and address reads) run at once for a selection. */
 const CHECKS_AT_ONCE = 3;
 
-type MemberView = 'all' | 'leaders' | 'members' | 'invitations';
+type MemberView = 'all' | 'leaders' | 'members' | 'unpaid' | 'invitations';
 
 const COLUMNS: readonly ColumnChoice[] = [
   { id: 'name', label: 'Ad', fixed: true },
@@ -148,8 +149,9 @@ function unverifiedQuestion(
 
 /**
  * Üyeler: everyone in the Group and the Groups under it, with their role (Lider,
- * Koordinatör, Üye), where they sit, their term's end and when they were added
- * when core knows it. Whoever may change the members adds (the candidate search)
+ * Koordinatör, Ekip üyesi), where they sit, their term's end and when they were added
+ * when core knows it. Who has not paid this year carries a mark and has a view of their own, for
+ * whom core tells it. Whoever may change the members adds (the candidate search)
  * and removes them, one by one or chosen together, and invites by e-mail (Davetler)
  * while core takes invitations.
  */
@@ -179,9 +181,14 @@ export function GroupMembers() {
   const [params, setParams] = useAddressFreeParams(useListParams({ view: 'all' }));
   const { invitations, reload: reloadInvitations } = useTeamInvitations(id, isTeam && memberWrite);
   const invites = invitations.status !== 'off';
-  const offered: readonly MemberView[] = invites
-    ? ['all', 'leaders', 'members', 'invitations']
-    : ['all', 'leaders', 'members'];
+  const yearKnown = members.some((m) => m.yearMember !== undefined);
+  const offered: readonly MemberView[] = [
+    'all',
+    'leaders',
+    'members',
+    ...(yearKnown ? (['unpaid'] as const) : []),
+    ...(invites ? (['invitations'] as const) : []),
+  ];
   const view = offered.find((which) => which === params.view) ?? 'all';
   const columns = useColumnChoice('skylab.admin.columns.group-members', COLUMNS);
 
@@ -260,9 +267,11 @@ export function GroupMembers() {
     sorted.filter((m) =>
       which === 'all' || which === 'invitations'
         ? true
-        : which === 'leaders'
-          ? roleOf(m) !== 'member'
-          : roleOf(m) === 'member',
+        : which === 'unpaid'
+          ? m.yearMember === false
+          : which === 'leaders'
+            ? roleOf(m) !== 'member'
+            : roleOf(m) === 'member',
     );
   const rows = inView(view).filter((m) => matchesQuery(params.q, m.firstName, m.lastName, m.email));
   const paged = paginateRows(rows, params.page, params.size);
@@ -387,7 +396,7 @@ export function GroupMembers() {
     // A retry from the question adds, and names, only the ones core refused the last time
     let left = people;
     confirmMembers({
-      ...unverifiedQuestion(people, unverified, group.name),
+      ...unverifiedQuestion(people, unverified, groupCalled(group)),
       actionLabel: UNVERIFIED_ADD_ACTION,
       destructive: false,
       onConfirm: async () => {
@@ -399,7 +408,7 @@ export function GroupMembers() {
       },
       failure: (err) =>
         err instanceof MembersRefused ? err.message : coreProblemMessage(err, 'Üye eklenemedi'),
-      afterFailure: () => unverifiedQuestion(left, unverified, group.name),
+      afterFailure: () => unverifiedQuestion(left, unverified, groupCalled(group)),
       closesDrawer: true,
     });
   }
@@ -538,7 +547,7 @@ export function GroupMembers() {
                 <span className={`${TEXT_SECONDARY} block truncate`}>
                   {/* A phone has no room for the role column */}
                   {columns.isShown('role') && roleOf(m) !== 'member' ? (
-                    <span className="sm:hidden">{`${MEMBER_ROLE_LABELS[roleOf(m)]} · `}</span>
+                    <span className="sm:hidden">{`${memberRoleLabel(roleOf(m), isTeam)} · `}</span>
                   ) : null}
                   {m.email}
                 </span>
@@ -550,6 +559,9 @@ export function GroupMembers() {
               </span>
             }
           />
+          {m.yearMember === false ? (
+            <StatusChip kind="pending" label="Üye değil" className="shrink-0" />
+          ) : null}
         </span>
       ),
     },
@@ -565,7 +577,7 @@ export function GroupMembers() {
               return (
                 <StatusChip
                   kind={role === 'member' ? 'neutral' : 'member'}
-                  label={MEMBER_ROLE_LABELS[role]}
+                  label={memberRoleLabel(role, isTeam)}
                 />
               );
             },
@@ -656,8 +668,15 @@ export function GroupMembers() {
   if (leaderRows > 0) {
     views.push(
       { value: 'leaders', label: 'Liderler', count: leaderRows },
-      { value: 'members', label: 'Üyeler', count: sorted.length - leaderRows },
+      {
+        value: 'members',
+        label: isTeam ? 'Ekip üyeleri' : 'Grup üyeleri',
+        count: sorted.length - leaderRows,
+      },
     );
+  }
+  if (yearKnown) {
+    views.push({ value: 'unpaid', label: 'Üye olmayanlar', count: inView('unpaid').length });
   }
   if (invites) {
     views.push({
@@ -745,7 +764,9 @@ export function GroupMembers() {
         <>
           <ListBody label="Üyeler">
             {rows.length === 0 ? (
-              filtered ? (
+              view === 'unpaid' && !params.q.trim() ? (
+                <EmptyState kind="first-use" title="Üye olmayan yok" />
+              ) : filtered ? (
                 <EmptyState kind="no-results" onClear={() => setParams({ q: '', view: 'all' })} />
               ) : (
                 <EmptyState kind="first-use" title="Henüz üye yok" />

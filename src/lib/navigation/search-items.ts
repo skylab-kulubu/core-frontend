@@ -1,6 +1,7 @@
 import type { CoreEvent } from '@/lib/api/events';
 import type { Group, Person } from '@/lib/api/identity';
 import { displayPersonName } from '@/lib/chrome-role';
+import { groupCalled } from '@/lib/group-page';
 
 /** One result of Ctrl+K: a page or a record, opened by its address. */
 export type SearchItem = Readonly<{
@@ -92,11 +93,11 @@ export function groupSearchItems(groups: readonly Group[], query: string): Searc
   const q = query.trim();
   if (!q) return [];
   return groups
-    .filter((group) => matches(q, group.name, group.path))
+    .filter((group) => matches(q, group.name, group.path, groupCalled(group)))
     .slice(0, SEARCH_LIMIT)
     .map((group) => ({
       id: `group:${group.id}`,
-      label: group.name,
+      label: groupCalled(group),
       group: 'Gruplar',
       href: `/groups/${encodeURIComponent(group.id)}`,
       keywords: [group.path, q].join(' '),

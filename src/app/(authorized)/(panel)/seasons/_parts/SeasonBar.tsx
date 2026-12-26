@@ -21,7 +21,7 @@ export function SeasonBar({
     >
       <span
         role="progressbar"
-        aria-label="Sezonun geçen kısmı"
+        aria-label="Yılın geçen kısmı"
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}

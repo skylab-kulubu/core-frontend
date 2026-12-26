@@ -15,6 +15,10 @@ const Bars = dynamic(() => import('@skylab-kulubu/skylcn-ui/charts').then((m) =>
   ssr: false,
   loading: ({ error }) => (error ? <ChartFailed /> : <ChartPlaceholder height={120} />),
 });
+const Lines = dynamic(() => import('@skylab-kulubu/skylcn-ui/charts').then((m) => m.LineChart), {
+  ssr: false,
+  loading: ({ error }) => (error ? <ChartFailed /> : <ChartPlaceholder height={200} />),
+});
 const DonutChart = dynamic(
   () => import('@skylab-kulubu/skylcn-ui/charts').then((m) => m.DonutChart),
   {
@@ -56,6 +60,17 @@ export class ChartBoundary extends Component<
   }
 }
 
+/**
+ * An axis of small counts is written whole ("1.400"), as the figures beside it are; from 10.000
+ * the library's short form ("12 B") is left to it. An axis of one or two would name halves, which get
+ * no label: counts are whole.
+ */
+function wholeCounts(data: readonly { count: number | null }[]) {
+  return data.every((row) => (row.count ?? 0) < 10_000)
+    ? (value: number) => (Number.isInteger(value) ? value.toLocaleString('tr-TR') : '')
+    : undefined;
+}
+
 function ChartPlaceholder({ height }: { height: number }) {
   return (
     <div className="space-y-3">
@@ -84,32 +99,75 @@ export function BarChart({
         data={data.map((row) => ({ label: row.label, count: row.count }))}
         x="label"
         series={{ count: { label: title } }}
+        formatValue={wholeCounts(data)}
         emptyMessage={empty}
       />
     </ChartBoundary>
   );
 }
 
-/** Counts per label as horizontal bars, longest first as given. */
+/** Counts day by day as a line. A null count is a gap in it, which does not read as 0. */
+export function LineChart({
+  title,
+  description,
+  data,
+}: {
+  title: string;
+  description?: string;
+  data: readonly { label: string; count: number | null }[];
+}) {
+  return (
+    <ChartBoundary title={title}>
+      <Lines
+        title={<PanelTitle>{title}</PanelTitle>}
+        description={description}
+        framed={false}
+        height={200}
+        data={data.map((row) => ({ label: row.label, count: row.count }))}
+        x="label"
+        xLabel="Gün"
+        series={{ count: { label: title } }}
+        formatValue={wholeCounts(data)}
+        // A day alone between two gaps has no line to be on
+        markers={data.length <= 14 || data.some((row) => row.count === null)}
+      />
+    </ChartBoundary>
+  );
+}
+
+/** Counts per label as horizontal bars, longest first as given; each is a share of the whole. */
 export function HorizontalBars({
   title,
   data,
+  total = 0,
   empty,
 }: {
   title: string;
   data: readonly NamedCount[];
+  /** The whole, when the rows are not all of it: a list cut short. */
+  total?: number;
   empty: string;
 }) {
-  const hasData = data.some((row) => row.count > 0);
+  const sum = data.reduce((all, row) => all + row.count, 0);
+  const whole = Math.max(total, sum);
   return (
     <div>
       <PanelTitle>{title}</PanelTitle>
-      {hasData ? (
+      {sum > 0 ? (
         <BarList
           className="mt-3"
           highlightTop
-          max={Math.max(...data.map((row) => row.count))}
-          items={data.map((row) => ({ key: row.label, label: row.label, value: row.count }))}
+          max={whole}
+          items={data.map((row) => ({
+            key: row.label,
+            label: row.label,
+            value: row.count,
+            // The list rounds a share: one that is not none would read "%0"
+            detail:
+              row.count > 0 && row.count / whole < 0.01
+                ? `${row.count.toLocaleString('tr-TR')} · %1'den az`
+                : undefined,
+          }))}
         />
       ) : (
         <p className="text-subtle-foreground py-6 text-center text-[13px]/5">{empty}</p>

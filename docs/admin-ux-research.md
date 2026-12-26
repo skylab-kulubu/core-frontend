@@ -48,7 +48,7 @@ ETKİNLİKLER
   Tümü                    /events
   Takvim                  /events?view=calendar
   Yeni                    /events/new              [oluşturma yetkisi]
-  Sezonlar                /seasons                 [privileged]
+  Yıllar                  /seasons                 [privileged]
 
 AKTİF ETKİNLİK                                      [yalnızca /events/:id altında]
   <Etkinlik adı>          /events/:id

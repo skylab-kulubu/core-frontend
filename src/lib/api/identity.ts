@@ -24,6 +24,11 @@ export type Person = ProfilePicture & {
   studentCardUid?: string;
   sourceGroupId?: string;
   sourceGroupPath?: string;
+  /**
+   * On a Group's members alone: whether they paid this year. core leaves it out for everyone when
+   * the reader may not know, no year is open or it could not be read.
+   */
+  yearMember?: boolean;
 };
 
 export type UserProfilePatch = {

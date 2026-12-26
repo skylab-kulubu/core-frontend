@@ -6,7 +6,7 @@ describe('ticketMix', () => {
       ticketMix([{ ticketType: 'GUEST' }, { ticketType: 'GUEST' }, { ticketType: 'REGISTERED' }]),
     ).toEqual([
       { label: 'Misafir', count: 2 },
-      { label: 'Üye', count: 1 },
+      { label: 'Hesabıyla', count: 1 },
     ]);
   });
 });

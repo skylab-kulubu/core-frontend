@@ -25,6 +25,8 @@ export type SidebarNavigationContext = Readonly<{
   hasDoorAssignment?: boolean;
   /** core's `apps.read`: the app assignments are on and the reader may read them. */
   appsVisible?: boolean;
+  /** core's `membership.read`: the club memberships are on and the reader may read them. */
+  membershipsVisible?: boolean;
   /** core's `managedTeams` is not empty: team delegation is on and the reader leads a Team. */
   managedTeamsVisible?: boolean;
   /**
@@ -45,6 +47,8 @@ export type SidebarNavigationContext = Readonly<{
   newsSitesVisible?: boolean;
   /** Yayın durumu: YK and ADMIN, DK reading (news-ui showsHealth). */
   newsHealthVisible?: boolean;
+  /** Sonuçlar: whom core answers a year's results, once it did (news-ui readsYear). */
+  newsYearVisible?: boolean;
   /**
    * core's access requests are on and the person reads Groups or leads a Team (Katılma
    * talepleri); `accessRequestsWaiting` is how many of them they may decide.
@@ -61,6 +65,12 @@ export type SidebarNavigationContext = Readonly<{
   managementTermsVisible?: boolean;
   /** core's `subjectRequest.manage`: the KVKK md. 11 register (ADMIN and YK, never DK). */
   subjectRequestsVisible?: boolean;
+  /**
+   * core's `problemReport.read`: the reports from the app are on, and the person's Team owns it
+   * or they are Privileged; `openProblemReports` is how many are open.
+   */
+  problemReportsVisible?: boolean;
+  openProblemReports?: number;
   /**
    * core's `media.delete`, the media:manage write the map regions are decided by
    * (ADMIN and YK, never DK).
@@ -193,6 +203,14 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     inSidebar: () => false,
     under: '/news',
   },
+  {
+    href: '/news/results',
+    label: 'Haber sonuçları',
+    keywords: 'haber duyuru sonuçlar yıl ekip tıklama e-posta kısa link',
+    visibleWhen: ({ context }) => context.newsYearVisible === true,
+    inSidebar: () => false,
+    under: '/news',
+  },
   // Whoever runs the events opens the door from the event; door staff have this one way in
   {
     href: '/qr',
@@ -255,6 +273,13 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: ({ privileged, roles }) => privileged || roles.includes('users:read'),
   },
   {
+    href: '/memberships',
+    label: 'Üyelik',
+    section: 'club',
+    keywords: 'üye kaydet ücret aidat',
+    visibleWhen: ({ context }) => context.membershipsVisible === true,
+  },
+  {
     href: '/groups',
     label: 'Gruplar',
     section: 'club',
@@ -286,9 +311,18 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
     visibleWhen: ({ context }) => context.accessReviewsVisible === true,
     waiting: ({ context }) => context.accessReviewsWaiting,
   },
+  // The app's own Team answers them as its day's work
+  {
+    href: '/problem-reports',
+    label: 'Sorun bildirimleri',
+    section: ({ privileged }) => (privileged ? 'club' : undefined),
+    keywords: 'skyapp hata öneri geri bildirim',
+    visibleWhen: ({ context }) => context.problemReportsVisible === true,
+    waiting: ({ context }) => context.openProblemReports,
+  },
   {
     href: '/seasons',
-    label: 'Sezonlar',
+    label: 'Yıllar',
     section: 'club',
     visibleWhen: ({ privileged }) => privileged,
   },
@@ -412,6 +446,7 @@ export function panelHome(user: UserDto, context: SidebarNavigationContext = {})
 const EVERY_ANSWER: SidebarNavigationContext = {
   hasDoorAssignment: true,
   appsVisible: true,
+  membershipsVisible: true,
   managedTeamsVisible: true,
   workspaceVisible: true,
   accessRequestsVisible: true,
@@ -419,6 +454,7 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   clubOverviewVisible: true,
   managementTermsVisible: true,
   subjectRequestsVisible: true,
+  problemReportsVisible: true,
   mapRegionsVisible: true,
   seriesVisible: true,
   seriesKnown: true,
@@ -427,6 +463,7 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   newsQueueVisible: true,
   newsSitesVisible: true,
   newsHealthVisible: true,
+  newsYearVisible: true,
 };
 
 /**

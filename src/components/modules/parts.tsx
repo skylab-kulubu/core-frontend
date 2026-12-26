@@ -23,7 +23,13 @@ import { noteModuleClosing } from '@/lib/modules/closing';
 import type { ModuleHost } from '@/lib/modules/host';
 import { menuIcon } from '@/lib/modules/icons';
 import type { PanelModule } from '@/lib/modules/registry';
-import { contextOf, loadPart, retryHere, type ModuleExports } from '@/lib/modules/runtime';
+import {
+  contextOf,
+  loadPart,
+  retryHere,
+  runningBuild,
+  type ModuleExports,
+} from '@/lib/modules/runtime';
 import { switchModuleStyles } from '@/lib/modules/styles';
 import { isNavActive } from '@/lib/navigation/nav-active';
 import { ModuleBoundary } from './ModuleBoundary';
@@ -92,6 +98,7 @@ export function ModuleMenu({ module, host, focus }: Props) {
   if (menu.status === 'failed' || module.prefix === null) {
     return (
       <ModuleMenuFailed
+        id={module.id}
         name={module.name}
         onRetry={() => focus.ask(menu.retry)}
         onShown={focus.arrived}
@@ -129,7 +136,9 @@ function ModuleLinks({
 
   if (state.status === 'loading') return <ModuleMenuLoading name={label} />;
   if (state.status === 'failed') {
-    return <ModuleMenuFailed name={label} onRetry={() => ask(retry)} onShown={arrived} />;
+    return (
+      <ModuleMenuFailed id={module.id} name={label} onRetry={() => ask(retry)} onShown={arrived} />
+    );
   }
   if (!state.links.length) return null;
 
@@ -193,14 +202,22 @@ export function ModulePage({ module, prefix, host, focus }: Props & { prefix: st
 
   if (app.status === 'loading') return <PageSkeleton />;
   if (app.status === 'failed') {
-    return <ModulePageFailed name={module.name} onRetry={() => ask(app.retry)} onShown={arrived} />;
+    return (
+      <ModulePageFailed
+        id={module.id}
+        name={module.name}
+        onRetry={() => ask(app.retry)}
+        onShown={arrived}
+      />
+    );
   }
   return (
     <ModuleBoundary
-      module={module}
+      module={runningBuild(module)}
       resetKey={pathname}
       fallback={(reset) => (
         <ModulePageFailed
+          id={module.id}
           name={module.name}
           onRetry={() =>
             ask(async () => {

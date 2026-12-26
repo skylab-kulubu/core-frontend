@@ -31,13 +31,14 @@ const DAY = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeZone: 'E
 /** Why somebody on the list may not manage it now. */
 const ENDED: Partial<Record<StaffStatus, string>> = {
   expired: 'Süresi doldu',
-  not_member: 'Kulüp üyesi değil',
+  // core does not say which: gone, or closed
+  not_member: 'Açık hesabı yok',
 };
 
 /** core's own words for its directory are about Teams; here it is people who could not be read. */
 function staffProblem(err: unknown, fallback: string): string {
   if (err instanceof ProblemError && err.code === 'directory_unavailable') {
-    return 'Üyeler şu an okunamıyor; biraz sonra tekrar dene.';
+    return 'Kişiler şu an okunamıyor; biraz sonra tekrar dene.';
   }
   return coreProblemMessage(err, fallback);
 }
@@ -138,7 +139,7 @@ export function CompetitionStaff({
                     {ENDED[row.status] ? (
                       <StatusChip kind="passive" label={ENDED[row.status]} />
                     ) : row.status === 'unknown' ? (
-                      <StatusChip kind="neutral" label="Üyeliği okunamadı" />
+                      <StatusChip kind="neutral" label="Durumu okunamadı" />
                     ) : null}
                   </p>
                   <p className={cn('text-subtle-foreground break-words', TEXT_SECONDARY)}>
@@ -200,7 +201,7 @@ function AddStaff({
       try {
         return await competitionsApi.staffCandidates(id, typed);
       } catch (err) {
-        setProblem(staffProblem(err, 'Üyeler aranamadı'));
+        setProblem(staffProblem(err, 'Kişiler aranamadı'));
         throw err;
       }
     },
@@ -258,7 +259,7 @@ function AddStaff({
         subtitle: person.email,
         marker: person.staff ? 'Görevli' : undefined,
       }))}
-      emptyMessage={search.ready ? 'Üye bulunamadı' : MEMBER_CANDIDATE_HINT}
+      emptyMessage={search.ready ? 'Kişi bulunamadı' : MEMBER_CANDIDATE_HINT}
       onPick={pick}
     >
       {dialog}

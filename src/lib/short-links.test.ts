@@ -14,6 +14,7 @@ import {
 
 const FORM = '11111111-1111-1111-1111-111111111111';
 const EVENT = '22222222-2222-2222-2222-222222222222';
+const NEWS = '33333333-3333-3333-3333-333333333333';
 
 describe('linkKind', () => {
   it('calls a link an event names an event link, before its form', () => {
@@ -25,46 +26,57 @@ describe('linkKind', () => {
     expect(linkKind({ formId: FORM })).toBe('form');
   });
 
-  it('calls a link with neither personal, with empty or null ids too', () => {
+  it('calls the link a News is shared with a news link', () => {
+    expect(linkKind({ newsId: NEWS })).toBe('news');
+  });
+
+  it('calls a link with none of them personal, with empty or null ids too', () => {
     expect(linkKind({})).toBe('personal');
-    expect(linkKind({ formId: null, eventId: '' })).toBe('personal');
+    expect(linkKind({ formId: null, eventId: '', newsId: null })).toBe('personal');
   });
 
   it('labels each kind in Turkish', () => {
     expect(linkKindLabel('personal')).toBe('Kişisel');
     expect(linkKindLabel('form')).toBe('Form');
     expect(linkKindLabel('event')).toBe('Etkinlik');
+    expect(linkKindLabel('news')).toBe('Haber');
   });
 
-  it('offers Tümü first, then the three kinds, as the list filter', () => {
+  it('offers Tümü first, then the four kinds, as the list filter', () => {
     expect(LINK_KIND_FILTERS).toEqual([
       { value: 'all', label: 'Tümü' },
       { value: 'personal', label: 'Kişisel' },
       { value: 'form', label: 'Form' },
       { value: 'event', label: 'Etkinlik' },
+      { value: 'news', label: 'Haber' },
     ]);
   });
 });
 
 describe('managed links', () => {
-  it('treats form and event links as managed elsewhere, and a personal one as not', () => {
+  it('treats form, event and news links as managed elsewhere, and a personal one as not', () => {
     expect(isManaged({ formId: FORM })).toBe(true);
     expect(isManaged({ formId: FORM, eventId: EVENT })).toBe(true);
+    expect(isManaged({ newsId: NEWS })).toBe(true);
     expect(isManaged({})).toBe(false);
   });
 
   it('says where a managed link is managed, and nothing for a personal one', () => {
     expect(managedNote({ formId: FORM })).toBe('Formda yönetiliyor');
     expect(managedNote({ formId: FORM, eventId: EVENT })).toBe('Etkinlikte yönetiliyor');
+    expect(managedNote({ newsId: NEWS })).toBe('Haberde yönetiliyor');
     expect(managedNote({})).toBeNull();
   });
 
-  it('warns before a managed link is deleted that its form or event keeps no link', () => {
+  it('warns before a managed link is deleted that its form, event or News keeps no link', () => {
     expect(managedDeleteWarning({ formId: FORM })).toBe(
       'Bu link bir formun linki; silersen form linksiz kalır.',
     );
     expect(managedDeleteWarning({ formId: FORM, eventId: EVENT })).toBe(
       'Bu link bir etkinliğin form linki; silersen etkinlik linksiz kalır.',
+    );
+    expect(managedDeleteWarning({ newsId: NEWS })).toBe(
+      'Bu link bir haberin ortak linki; silersen haber linksiz kalır.',
     );
     expect(managedDeleteWarning({})).toBeNull();
   });
@@ -76,7 +88,7 @@ describe('managed links', () => {
     expect(isManagedRefusal(new Error('managed'))).toBe(false);
   });
 
-  it('explains a managed refusal by the row, and names both when the list still showed it personal', () => {
+  it('explains a managed refusal by the row, and names every place when the list still showed it personal', () => {
     expect(managedRefusalMessage({ formId: FORM })).toBe(
       'Formda yönetiliyor; buradan değiştirilemez.',
     );
@@ -84,7 +96,7 @@ describe('managed links', () => {
       'Etkinlikte yönetiliyor; buradan değiştirilemez.',
     );
     expect(managedRefusalMessage({})).toBe(
-      'Formda ya da etkinlikte yönetiliyor; buradan değiştirilemez.',
+      'Formda, etkinlikte ya da haberde yönetiliyor; buradan değiştirilemez.',
     );
   });
 });
