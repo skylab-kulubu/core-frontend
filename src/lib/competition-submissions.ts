@@ -1,16 +1,17 @@
 import type { CompetitionEvent } from '@/lib/api/competitions';
 import { when } from '@/lib/competition-scoring';
 
-/** What an organizer decided on a submission, as the end of "teslim 3 …". */
+/** What an organizer decided on a version: "3. sürüm reddedildi". */
 const DECIDED: Record<string, string> = {
-  accepted: 'kabul edildi',
-  rejected: 'reddedildi',
-  hidden: 'gizlendi',
-  disqualified: 'yarışma dışı bırakıldı',
-  pending: 'kararı geri alındı',
+  accepted: 'sürüm kabul edildi',
+  rejected: 'sürüm reddedildi',
+  hidden: 'sürüm gizlendi',
+  disqualified: 'sürüm yarışma dışı bırakıldı',
+  pending: 'sürümün kararı geri alındı',
 };
 
-export const decidedText = (status: unknown) => DECIDED[String(status)] ?? 'durumu değişti';
+export const decidedText = (version: unknown, status: unknown) =>
+  `${String(version)}. ${DECIDED[String(status)] ?? 'sürümün durumu değişti'}`;
 
 /** The settings of what a Stage takes, as the history names them. */
 export const SUBMISSION_FIELD_LABELS: Record<string, string> = {

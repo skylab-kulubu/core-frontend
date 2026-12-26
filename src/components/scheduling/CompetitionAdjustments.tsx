@@ -844,11 +844,11 @@ function eventText(
     case 'advancement_revoked':
       return `${Number(data.entrants ?? 0).toLocaleString('tr-TR')} yarışmacının sonraki aşamaya geçişi geri alındı`;
     case 'submission_sent':
-      return `${nameOf(String(data.entrantId))}: teslimini düzenleyici gönderdi (sürüm ${String(data.version)})`;
+      return `${nameOf(String(data.entrantId))}: ${String(data.version)}. sürümü düzenleyici gönderdi`;
     case 'submission_status':
-      return `${nameOf(String(data.entrantId))}: teslim ${String(data.version)} ${decidedText(data.to)}`;
+      return `${nameOf(String(data.entrantId))}: ${decidedText(data.version, data.to)}`;
     case 'submission_removed':
-      return `${nameOf(String(data.entrantId))}: teslim ${String(data.version)} içeriği kaldırıldı`;
+      return `${nameOf(String(data.entrantId))}: ${String(data.version)}. sürümün içeriği kaldırıldı`;
     case 'emails_exported':
       return `Sıralama e-postalarla indirildi (${Number(data.rows ?? 0).toLocaleString('tr-TR')} adres)`;
     default:
