@@ -14,8 +14,12 @@ import { DatePicker } from '@/components/forms/DatePicker';
 import { ReasonNote } from '@/components/scheduling/CompetitionAdjustments';
 import {
   choicesOf,
+  isJudged,
   methodOf,
+  methodTitle,
   methodsOf,
+  picksOf,
+  presetOf,
   questionsApi,
   settingsOf,
   worthOf,
@@ -35,7 +39,7 @@ import {
   type CompetitionEvent,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
-import { valueText, when, worthText } from '@/lib/competition-scoring';
+import { itemTitle, ruleTitle, valueText, when, worthText } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -197,7 +201,7 @@ function TieRules({
             .filter((one) => !chain.slice(0, at).includes(one.const))
             .map((one) => (
               <option key={String(one.const)} value={String(one.const)}>
-                {one.title}
+                {ruleTitle(one)}
               </option>
             ))}
           <option value={SHARED}>{shared?.title ?? 'Eşitler aynı dereceyi paylaşır'}</option>
@@ -262,22 +266,39 @@ function SettingFields({
           hint={theirs ? `Şimdi kayıtlı: ${theirs}` : setting.description}
         />
       );
-    if (!isNumber(setting)) return null;
+    if (!isNumber(setting) && !setting.oneOf) return null;
     const value = values[name];
     const [hintId, nowId] = [`${noteId}-${name}`, `${noteId}-${name}-now`];
     const described = [setting.description && hintId, theirs && nowId].filter(Boolean).join(' ');
     return (
       <div key={name} className="space-y-1">
-        <label className="flex flex-col items-start gap-1">
-          <FieldLabel>{label}</FieldLabel>
-          <Field
-            inputMode={setting.type === 'integer' ? 'numeric' : 'decimal'}
-            aria-describedby={described || undefined}
-            className="w-32 tabular-nums"
-            value={typeof value === 'number' ? pointsText(value) : String(value ?? '')}
-            onChange={(typed) => onChange(name, typed.target.value)}
-          />
-        </label>
+        {setting.oneOf ? (
+          <label className="block space-y-1">
+            <FieldLabel>{label}</FieldLabel>
+            <Select
+              aria-describedby={described || undefined}
+              value={String(value ?? '')}
+              onChange={(change) => onChange(name, change.target.value)}
+            >
+              {setting.oneOf.map((one) => (
+                <option key={String(one.const)} value={String(one.const)}>
+                  {one.title}
+                </option>
+              ))}
+            </Select>
+          </label>
+        ) : (
+          <label className="flex flex-col items-start gap-1">
+            <FieldLabel>{label}</FieldLabel>
+            <Field
+              inputMode={setting.type === 'integer' ? 'numeric' : 'decimal'}
+              aria-describedby={described || undefined}
+              className="w-32 tabular-nums"
+              value={typeof value === 'number' ? pointsText(value) : String(value ?? '')}
+              onChange={(typed) => onChange(name, typed.target.value)}
+            />
+          </label>
+        )}
         {theirs ? <SavedNow id={nowId} text={theirs} /> : null}
         {setting.description ? (
           <p id={hintId} className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
@@ -321,7 +342,43 @@ const reasonOf = (err: unknown) => (err instanceof ProblemError ? err.fields.rea
 const AFTER_CLEARING = {
   points: 'Sonra her soru 1 puan olur; yeni puanları Sorular bölümünden yaz.',
   subtasks: 'Sonra her soru 100 puan olur; alt görevleri Sorular bölümünden yaz.',
+  criterion:
+    'Sonra her kriterin ağırlığı 1, puan aralığı 1–10 olur; yenilerini Kriterler bölümünden yaz.',
   none: 'Sonra her soru 1 sayılır.',
+};
+const AFTER_CLEARING_JUDGED = 'Sonra her kriter 1–5 arası puanlanır, ağırlıkları aynı olur.';
+
+/** Of the rows written by a method that is left. */
+const KEPT: Record<string, string> = {
+  manual: 'Elle yazılan puanlar silinmez ama artık sayılmaz. Bu yönteme dönersen yeniden sayılır.',
+  problems: 'Yazılan gönderimler silinmez ama artık sayılmaz. Sorulara dönersen yeniden sayılır.',
+  rubric: 'Jürinin verdiği puanlar silinmez ama artık sayılmaz. Jüriye dönersen yeniden sayılır.',
+};
+
+/** Of the points judges gave, once a criterion's scale is another. */
+export const RESCALED =
+  'Yeni aralığın dışındaki puanlar sayılmaz, içindekiler olduğu gibi sayılır. Eski ayara dönersen yeniden sayılır.';
+
+/** What of the judges' work another way of judging leaves out; null when it is all counted. */
+function leftOut(stage: Stage, method: Method, picksNow: number | null): string | null {
+  const picked = picksOf(stage);
+  if (picked === null && picksNow === null)
+    return presetOf(stage.config) === presetOf(method.config) ? null : RESCALED;
+  if (picked === null)
+    return 'Kriterlere verilen puanlar bu yöntemde sayılmaz. Eski yönteme dönersen yeniden sayılır.';
+  if (picksNow === null)
+    return 'Jürinin verdiği sıralar bu yöntemde sayılmaz. Eski yönteme dönersen yeniden sayılır.';
+  return picksNow < picked
+    ? `Jürinin ${formatPoints(picksNow)}. sıradan sonraki seçimleri sayılmaz. Eski ayara dönersen yeniden sayılır.`
+    : null;
+}
+
+/** Where the Items are taken out, which the judges' ranking has none of. */
+const TAKE_OUT: Record<string, string> = {
+  manual:
+    'Aşamanın eski soruları var; önce kriterli bir yöntem seçip kaydet, sonra kriterleri kaldır.',
+  problems: 'Önce Sorular bölümünden soruları kaldır.',
+  rubric: 'Önce Kriterler bölümünden kriterleri kaldır.',
 };
 
 /** The same setting; a number typed again is a text. */
@@ -386,6 +443,7 @@ export function ScoringDrawer({
   questions,
   questionsVersion,
   ledger,
+  judged = false,
   open,
   onClose,
   onSaved,
@@ -400,6 +458,8 @@ export function ScoringDrawer({
   questionsVersion?: number;
   /** What is written to it so far; null while it is not read. */
   ledger: CompetitionEntry[] | null;
+  /** Whether judges have scored somebody, which is not in the ledger; null while that is unread. */
+  judged?: boolean | null;
   open: boolean;
   onClose: () => void;
   onSaved: (competition: Competition) => void;
@@ -440,15 +500,28 @@ export function ScoringDrawer({
   const { saving, error, setError, save } = useDrawerSave(open);
   const method = methods.find(({ id }) => id === draft.methodId);
   const settings = method ? settingsOf(method.strategy.configSchema, method.config) : {};
-  const questionsAsked = method?.strategy.itemSchema !== undefined;
+  const byJudges = method !== undefined && isJudged({ strategy: method.strategy.key });
+  const questionsAsked = !byJudges && method?.strategy.itemSchema !== undefined;
   // Typed for the questions, then hidden with them: not sent
   const { startsAt, endsAt } = questionsAsked ? draft : saved;
   // By one method all questions have the same settings, and every method takes one without any
-  const pointed =
-    questions?.filter((one) => !one.archivedAt && Object.keys(one.config).length) ?? [];
-  const asks = asked || asksReason(competition, ledger);
+  const live = questions?.filter((one) => !one.archivedAt) ?? [];
+  const pointed = live.filter((one) => Object.keys(one.config).length);
+  const wereCriteria = isJudged(stage);
+  const asks = asked || asksReason(competition, ledger) || (wereCriteria && judged !== false);
   const switched = method !== undefined && method.strategy.key !== stage.strategy;
-  const written = ledger?.some((entry) => !entry.revokedAt) ?? false;
+  const written = wereCriteria
+    ? asked || judged !== false
+    : (ledger?.some((entry) => !entry.revokedAt) ?? false);
+  const picks = method && picksOf({ strategy: method.strategy.key, config: method.config });
+  // Typed, so not yet a number maybe
+  const picksNow = picks === null ? null : parsePoints(String(draft.values.picks ?? picks));
+  const lost =
+    method && byJudges && wereCriteria && written
+      ? leftOut(stage, method, picks ? (picksNow ?? picks) : null)
+      : null;
+  const titleOf = (one: Method, config: StageConfig) =>
+    methodTitle(one.strategy, config) ?? one.title;
   const dirty =
     draft.methodId !== saved.methodId ||
     !sameConfig(draft.values, saved.values) ||
@@ -460,7 +533,7 @@ export function ScoringDrawer({
   /** What is saved now in a field both have changed, until it says the same. */
   const theirs = (name: 'methodId' | 'startsAt' | 'endsAt') => {
     if (!clashes.includes(name) || draft[name] === saved[name]) return undefined;
-    if (name === 'methodId') return now?.title;
+    if (name === 'methodId') return now && titleOf(now, saved.values);
     return saved[name] ? when(saved[name]) : 'yok';
   };
   const theirSetting = (name: string) => {
@@ -507,7 +580,10 @@ export function ScoringDrawer({
       const at = stage.freezeAt ? ` (${when(stage.freezeAt)})` : '';
       return `Tablonun donma anı${at} yeni tarihlerin dışında kalıyor. Önce Sıralama'daki "Değiştir" ile başka bir seçim yap, sonra tarihi kaydet.`;
     }
-    if (reason === 'item_config_invalid') return 'Bu kural, soruların şimdiki puanlarını almıyor.';
+    if (reason === 'item_config_invalid')
+      return wereCriteria
+        ? 'Bu kural, kriterlerin şimdiki ağırlık ve puan aralıklarını almıyor.'
+        : 'Bu kural, soruların şimdiki puanlarını almıyor.';
     if (reason === 'stage_config_invalid' && Array.isArray(fields)) {
       const names = fields
         .map((path) => settings[String(path).replace(/^config\./, '')]?.title)
@@ -533,6 +609,10 @@ export function ScoringDrawer({
       setError('Bu kural süreyi başlangıçtan sayar; başlangıç zamanını yaz.');
       return;
     }
+    if (picks && live.length) {
+      setError(`Bu yöntemde kriter olmaz. ${TAKE_OUT[stage.strategy] ?? ''}`.trim());
+      return;
+    }
     const reason = draft.reason.trim();
     if (asks && !reason) {
       setError(REASON_REQUIRED);
@@ -551,6 +631,10 @@ export function ScoringDrawer({
             await questionsApi.updateStage(competition.id, stage.id, {
               ...(switched ? { strategy: method.strategy.key } : {}),
               ...(configures ? { config: answer.config } : {}),
+              // core takes no other for them
+              ...(byJudges && stage.visibility && stage.visibility !== 'hidden'
+                ? { visibility: 'hidden' as const }
+                : {}),
               ...(clear ? { clearItemConfigs: true } : {}),
               ...(version === undefined ? {} : { configVersion: version }),
               ...(startsAt !== saved.startsAt ? { startsAt: date(startsAt) } : {}),
@@ -605,7 +689,7 @@ export function ScoringDrawer({
               {method ? null : <option value="">Seç</option>}
               {methods.map((one) => (
                 <option key={one.id} value={one.id}>
-                  {one.title}
+                  {titleOf(one, one === method ? draft.values : one.config)}
                 </option>
               ))}
             </Select>
@@ -613,10 +697,18 @@ export function ScoringDrawer({
           {methodNow ? <SavedNow id={`${notes}-method`} text={methodNow} /> : null}
         </div>
         {switched && written ? (
+          <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>{KEPT[stage.strategy]}</p>
+        ) : null}
+        {lost ? <p className={cn('text-warning', TEXT_SECONDARY)}>{lost}</p> : null}
+        {byJudges ? (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
-            {questionsAsked
-              ? 'Elle yazılan puanlar silinmez ama artık sayılmaz. Bu yönteme dönersen yeniden sayılır.'
-              : 'Yazılan gönderimler silinmez ama artık sayılmaz. Sorulara dönersen yeniden sayılır.'}
+            Puanları jüri verir. Tablo, sonuç ilan edilene kadar yalnız yöneticilere açık.
+          </p>
+        ) : null}
+        {switched && !picks && live.length && (byJudges || wereCriteria) ? (
+          <p className={cn('text-secondary-foreground break-words', TEXT_SECONDARY)}>
+            {byJudges ? 'Sorular kriter' : 'Kriterler soru'} olur: {live.map(itemTitle).join(', ')}.
+            Gerekmeyeni sonra kaldır.
           </p>
         ) : null}
         {method ? (
@@ -667,11 +759,17 @@ export function ScoringDrawer({
           <div className="border-destructive/40 space-y-2 rounded-md border p-3">
             <p className="text-foreground text-sm break-words">
               {pointed.length
-                ? `Kuralı değiştirmek için şu puanlar silinir: ${pointed
-                    .map(({ key, config }) => `${key} ${worthText(config)}`)
+                ? `Kuralı değiştirmek için şu ${wereCriteria ? 'ayarlar' : 'puanlar'} silinir: ${pointed
+                    .map(
+                      (one) =>
+                        `${wereCriteria ? itemTitle(one) : one.key} ${worthText(one.config)}`,
+                    )
                     .join(', ')}.`
-                : 'Kuralı değiştirmek için soruların puanları silinir.'}{' '}
-              {AFTER_CLEARING[worthOf(method) ?? 'none']} Silinenler Geçmiş’te kalır.
+                : `Kuralı değiştirmek için ${wereCriteria ? 'kriterlerin ayarları' : 'soruların puanları'} silinir.`}{' '}
+              {byJudges && !worthOf(method)
+                ? AFTER_CLEARING_JUDGED
+                : AFTER_CLEARING[worthOf(method) ?? 'none']}{' '}
+              Silinenler Geçmiş’te kalır.
             </p>
             <Button
               type="button"
@@ -681,7 +779,7 @@ export function ScoringDrawer({
               disabled={saving}
               onClick={() => void submit(true)}
             >
-              Puanları sil ve kaydet
+              {wereCriteria ? 'Ayarları' : 'Puanları'} sil ve kaydet
             </Button>
           </div>
         ) : null}

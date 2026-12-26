@@ -289,6 +289,12 @@ const CODE_MESSAGES: Record<string, string> = {
   import_not_found: 'Bu aktarma bulunamadı; sayfayı yenile.',
   import_reverted: 'Bu aktarma zaten geri alınmış; liste yenilendi.',
   import_too_many_columns: 'Dosyada çok fazla sütun var (en çok 100). Gerekmeyenleri sil.',
+  competes_here:
+    'Bu yarışmaya katıldığın için jüri puanlarını ilk ilandan önce göremezsin. Bunu başka bir yönetici yapar.',
+  judges_here: 'Jüri olarak puanlamadığın teslimler var. Önce onları puanla, sonra yeniden dene.',
+  judge_assigned: 'Bu kişi zaten jüride; sayfayı yenile.',
+  judge_not_found: 'Bu kişi artık jüride değil; sayfayı yenile.',
+  judging_ended: 'Etkinlik biteli 30 günü geçti; artık jüri eklenemez.',
   staff_assigned: 'Bu kişi zaten görevli; sayfayı yenile.',
   staff_expired: 'Etkinlik biteli 30 günü geçti; artık görevli eklenemez.',
   staff_not_found: 'Bu kişi artık görevli değil; sayfayı yenile.',
@@ -548,7 +554,7 @@ export function groupDeleteProblemMessage(error: unknown): string {
 }
 
 /**
- * A bare 409 on a competitor's create or save, from a core (1.6 and before) that does not say
+ * A bare 409 on an old competitor record's save, from a core (1.6 and before) that does not say
  * which of several things it means (the person already competes, their account is not active,
  * the event is archived), so the text names what to check.
  */
@@ -720,6 +726,7 @@ const COMPETITION_REASONS: Record<string, string> = {
   stage_dates_exclude_verdicts:
     'Bu saatlerin dışında kalan gönderimler var. Saatleri onları kapsayacak biçimde yaz ya da önce o gönderimleri geri al.',
   stage_visibility_unknown: 'Bu seçim geçersiz; sayfayı yenileyip yeniden seç.',
+  stage_visibility_judged: 'Jüriyle puanlanan aşamanın tablosu ilana kadar gizli kalır.',
   stage_freeze_required: 'Donma anını yaz.',
   stage_freeze_invalid: 'Tablonun donma anı yarışmanın başlangıcı ile bitişi arasında olmalı.',
   too_many_stages: 'Bir yarışmada en çok 10 aşama olabilir.',
@@ -728,6 +735,21 @@ const COMPETITION_REASONS: Record<string, string> = {
   normalization_invalid: 'Puanların nasıl sayılacağını yeniden seç.',
   normalization_required: 'Aşamalar farklı kurallarla puanlanıyor; puanları olduğu gibi toplanmaz.',
   stage_weights_invalid: 'Ağırlıkların toplamı 100 olmalı.',
+  submission_window_invalid: 'Son teslim, başlangıçtan sonra olmalı.',
+  submission_takes_nothing: 'Bağlantı ya da dosya seç.',
+  submission_max_files_invalid: 'Dosya sayısını 1 ile 10 arasında yaz.',
+  submission_max_file_size_invalid: 'Dosya boyutunu 1 ile 50 MB arasında yaz.',
+  submission_file_types_invalid: 'En az bir dosya türü seç.',
+  submission_empty: 'Bağlantı ya da dosya ekle.',
+  submission_too_many_links: 'En çok 5 bağlantı eklenir.',
+  submission_link_invalid: 'Bağlantı https:// ile başlamalı, boşluk içermemeli.',
+  submission_links_not_taken: 'Bu aşamada bağlantı alınmıyor.',
+  submission_too_many_files: 'Dosya sayısı bu aşamanın sınırını aşıyor.',
+  submission_duplicate_file: 'Aynı dosya iki kez eklenmiş; birini kaldır.',
+  submission_files_not_taken: 'Bu aşamada dosya alınmıyor.',
+  submission_file_type_not_taken: 'Dosyalardan birinin türü bu aşamada alınmıyor.',
+  submission_file_too_big: 'Dosyalardan biri bu aşamanın boyut sınırını aşıyor.',
+  submission_status_invalid: 'Karar geçersiz; sayfayı yenileyip tekrar dene.',
   advance_rule_invalid: 'Geçiş kuralı geçersiz; sayfayı yenileyip yeniden seç.',
   advance_n_invalid: 'Kaç kişinin geçeceğini 1 ile 10000 arasında yaz.',
   advance_threshold_invalid: 'Eşik puanı yaz.',
@@ -752,6 +774,8 @@ const COMPETITION_REASONS: Record<string, string> = {
   staff_query_too_short: 'Aramak için en az 3 karakter yaz.',
   staff_query_too_long: 'Arama en çok 64 karakter olabilir.',
   staff_not_member: 'Yalnız SKY LAB hesabı açık olanlar görevli olabilir.',
+  judge_no_account: 'Bu kişi henüz giriş yapmamış; bir kez giriş yapınca jüri olabilir.',
+  judge_stages_invalid: 'Aşamalar bu arada değişti; sayfayı yenile.',
   staff_no_account: 'Bu kişi henüz giriş yapmamış; bir kez giriş yapınca görevli olabilir.',
   owner_team_required: 'Sahip ekibi seç.',
   aggregation_invalid: 'Toplama kuralı geçersiz; sayfayı yenileyip yeniden seç.',

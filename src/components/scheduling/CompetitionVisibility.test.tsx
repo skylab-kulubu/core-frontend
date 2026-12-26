@@ -133,7 +133,7 @@ describe('who sees the table', () => {
   });
 
   it.each<[string, Partial<Competition>, object, Partial<TableView>, string]>([
-    ['hidden', {}, {}, {}, 'GizliYalnız düzenleyenler görür.'],
+    ['hidden', {}, {}, {}, 'GizliYalnız yöneticiler görür.'],
     [
       'not begun',
       { status: 'open' },
@@ -221,6 +221,30 @@ describe('who sees the table', () => {
     await user.click(screen.getByRole('button', { name: 'Bağlantıyı kopyala' }));
     expect(await within(bar()).findByRole('alert')).toHaveTextContent(HREF);
   });
+
+  it.each([
+    ['no result yet', {}, 'hidden', false],
+    ['a result, off the page now', { version: 1 }, 'hidden', true],
+    ['a result the table has left', { version: 1 }, 'published', true],
+  ] as const)(
+    'marks the table of judges once there is a result: %s',
+    async (_, result, state, marked) => {
+      await show(
+        competition(
+          {
+            status: 'closed',
+            publicResults: true,
+            ...('version' in result
+              ? { latestResult: { ...result, publishedAt: '2026-12-23T18:00:00Z' } }
+              : {}),
+          },
+          { strategy: 'rubric', visibility: 'hidden' },
+        ),
+        board({ state, audience: state === 'hidden' ? 'nobody' : 'everyone' }),
+      );
+      expect(Boolean(screen.queryByText('Bu tabloyu başkalarına gösterme'))).toBe(marked);
+    },
+  );
 
   it('says it lightly while the table outside is live, and not at all when they are the same', async () => {
     const live = competition({}, { visibility: 'live' });

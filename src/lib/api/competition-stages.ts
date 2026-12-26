@@ -23,8 +23,11 @@ export type Advancement = {
   reason: string;
   recordedAt: string;
   revokedAt?: string;
-  /** The rule would take others now. The Stage it went to keeps who it has. */
-  outdated: boolean;
+  /**
+   * The rule would take others now. The Stage it went to keeps who it has. Absent where the reader
+   * may not see what the judges gave: not known then.
+   */
+  outdated?: boolean;
 };
 
 export type AdvanceInput = Pick<Advancement, 'rule' | 'n' | 'threshold' | 'reason'> & {

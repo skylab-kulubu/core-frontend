@@ -1,26 +1,13 @@
 'use client';
 
-import { Button, MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  CircleDashed,
-  Minus,
-  Pencil,
-  Plus,
-  SlidersHorizontal,
-  Trash2,
-  Undo2,
-  X,
-} from 'lucide-react';
+import { cn } from '@skylab-kulubu/skylcn-ui';
+import { Check, CircleDashed, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Drawer } from '@/components/chrome/Drawer';
 import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
-import { RowMenu } from '@/components/chrome/ListPage';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
@@ -32,6 +19,7 @@ import {
   scoringProblem,
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
+import { StageItems } from '@/components/scheduling/CompetitionStageItems';
 import {
   changesParts,
   methodOf,
@@ -62,7 +50,7 @@ import { clockText, partsText, scoringSummary, worthText } from '@/lib/competiti
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
-import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /** What an Entrant did on a question, in a sentence. */
 function resultText(result: QuestionResult): string {
@@ -482,12 +470,9 @@ export function CompetitionQuestions({
   const [confirm, dialog] = useConfirm();
   const [target, setTarget] = useState<QuestionTarget | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [archivedOpen, setArchivedOpen] = useState(false);
   const moving = useRef(false);
   const reason = useRef('');
   const all = questions.found ?? [];
-  const live = all.filter((one) => !one.archivedAt);
-  const archived = all.filter((one) => one.archivedAt);
   const asks = asksReason(competition, ledger);
   const kind = worthOf(methodOf(methodsOf(strategies), stage));
   const changed = () => Promise.all([questions.read(), onChanged()]);
@@ -590,90 +575,41 @@ export function CompetitionQuestions({
           />
         ) : questions.found === null ? (
           <PageSkeleton variant="list" />
-        ) : live.length ? (
-          <ol aria-label="Sorular" className="divide-border-subtle divide-y">
-            {live.map((question, at) => (
-              <li key={question.id} className="flex min-h-10 items-center gap-3 py-1 text-sm">
-                <span className="text-foreground min-w-0 flex-1 break-words">
-                  <span className="font-semibold">{question.key}</span>
-                  {question.name ? ` · ${question.name}` : null}
-                </span>
-                {kind ? (
-                  <span className="text-secondary-foreground max-w-1/2 shrink-0 text-right tabular-nums">
-                    {formatPoints(
-                      kind === 'points'
-                        ? (question.config.points ?? 1)
-                        : sumOf(subtasksOf(question)),
-                    )}{' '}
-                    puan
-                    {kind === 'subtasks' && subtasksOf(question).length > 1 ? (
-                      <span className="text-subtle-foreground block text-xs/4">
-                        {partsText(subtasksOf(question))}
-                      </span>
-                    ) : null}
-                  </span>
-                ) : null}
-                {editable ? (
-                  <RowMenu rowName={`${question.key} sorusu`}>
-                    <MenuItem icon={Pencil} onClick={() => setTarget({ question })}>
-                      Düzenle
-                    </MenuItem>
-                    {at > 0 ? (
-                      <MenuItem icon={ArrowUp} onClick={() => void move(question, live[at - 1])}>
-                        Yukarı taşı
-                      </MenuItem>
-                    ) : null}
-                    {at < live.length - 1 ? (
-                      <MenuItem icon={ArrowDown} onClick={() => void move(question, live[at + 1])}>
-                        Aşağı taşı
-                      </MenuItem>
-                    ) : null}
-                    <MenuItem icon={Trash2} destructive onClick={() => askArchived(question, true)}>
-                      Kaldır…
-                    </MenuItem>
-                  </RowMenu>
-                ) : null}
-              </li>
-            ))}
-          </ol>
         ) : (
-          <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Henüz soru yok</p>
-        )}
-        {archived.length ? (
-          <div className="space-y-1">
-            <button
-              type="button"
-              className="text-skylab-300 text-[13px]/5 hover:underline"
-              aria-expanded={archivedOpen}
-              onClick={() => setArchivedOpen((open) => !open)}
-            >
-              Kaldırılan sorular ({archived.length})
-            </button>
-            {archivedOpen ? (
-              <ul aria-label="Kaldırılan sorular" className="divide-border-subtle divide-y">
-                {archived.map((question) => (
-                  <li key={question.id} className="flex min-h-10 items-center gap-3 py-1 text-sm">
-                    <span className="text-subtle-foreground min-w-0 flex-1 break-words">
-                      {questionTitle(question)}
+          <StageItems
+            items={all}
+            label="Sorular"
+            none="Henüz soru yok"
+            goneLabel="Kaldırılan sorular"
+            nameOf={(question) => `${question.key} sorusu`}
+            titleOf={(question) => (
+              <>
+                <span className="font-semibold">{question.key}</span>
+                {question.name ? ` · ${question.name}` : null}
+              </>
+            )}
+            goneTitleOf={questionTitle}
+            worthOf={(question) =>
+              kind ? (
+                <>
+                  {formatPoints(
+                    kind === 'points' ? (question.config.points ?? 1) : sumOf(subtasksOf(question)),
+                  )}{' '}
+                  puan
+                  {kind === 'subtasks' && subtasksOf(question).length > 1 ? (
+                    <span className="text-subtle-foreground block text-xs/4">
+                      {partsText(subtasksOf(question))}
                     </span>
-                    {editable ? (
-                      <Button
-                        className={cn('shrink-0', BUTTON_TEXT)}
-                        size="sm"
-                        variant="outline"
-                        aria-label={`${question.key} sorusu: geri getir`}
-                        onClick={() => askArchived(question, false)}
-                      >
-                        <Undo2 aria-hidden />
-                        Geri getir
-                      </Button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        ) : null}
+                  ) : null}
+                </>
+              ) : null
+            }
+            editable={editable}
+            onEdit={(question) => setTarget({ question })}
+            onMove={(question, to) => void move(question, to)}
+            onArchived={askArchived}
+          />
+        )}
       </ObjectCard>
       {editable ? (
         <QuestionDrawer
