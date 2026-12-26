@@ -1,10 +1,10 @@
 'use client';
 
-import { Card, Skeleton } from '@skylab-kulubu/skylcn-ui';
+import { Card, Skeleton, cn } from '@skylab-kulubu/skylcn-ui';
 import { CircleCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useId, useState, type ReactNode } from 'react';
-import { ListItem } from '@/components/chrome/ListItem';
+import { ListItem, PRESS_THROUGH_END } from '@/components/chrome/ListItem';
 import { ListPanel } from '@/components/chrome/ListPanel';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { upcomingRows, type TodoRow, type WeekDay } from '@/lib/dashboard/home';
@@ -75,6 +75,10 @@ const TODO_CHIP: Record<TodoRow['tone'], StatusChipKind> = {
 const todoLabel = ({ tone, missing }: TodoRow) =>
   tone === 'danger' ? 'Acil' : missing ? 'Eksik' : 'Bekliyor';
 
+/** A line too long for its row, a phone's most often, goes on under itself instead of being cut. */
+const WHOLE_TITLE =
+  '[&>div>div>p:first-child]:whitespace-normal [&>div>div>p:first-child]:wrap-break-word';
+
 const TODO_LIMIT = 4;
 
 /** What waits on the reader; each row goes straight to where it is done. */
@@ -106,6 +110,7 @@ export function TodoCard({ rows, loading }: { rows: TodoRow[]; loading: boolean 
           {shown.map((row) => (
             <ListItem
               key={row.key}
+              className={cn(PRESS_THROUGH_END, WHOLE_TITLE)}
               href={row.href}
               title={row.title}
               subtitle={row.detail}

@@ -1,6 +1,6 @@
 'use client';
 
-import { ListItem } from '@/components/chrome/ListItem';
+import { ListItem, PRESS_THROUGH_END } from '@/components/chrome/ListItem';
 import { ListPanel } from '@/components/chrome/ListPanel';
 import { SectionHeading } from '@/components/chrome/PanelChart';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -49,6 +49,7 @@ export function StaffedCompetitions() {
           {mine.found?.map((row) => (
             <ListItem
               key={row.competition.id}
+              className={PRESS_THROUGH_END}
               href={staffedCompetitionHref(row.competition.id)}
               title={row.competition.name}
               subtitle={staffedEventLine(row)}
