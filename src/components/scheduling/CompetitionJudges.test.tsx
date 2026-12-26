@@ -28,6 +28,8 @@ const ACCOUNTS = [
   { userId: 'u8', name: 'Grace Deneme', email: 'g***@std.yildiz.edu.tr' },
   { userId: 'u9', name: 'Misafir Örnek', guest: 'misafir@example.org' },
 ];
+const WAY_OUT =
+  'Bitirmesi için onu yeniden bu aşamanın jürisine al ya da şimdiki puanıyla ilan et.';
 const FINAL = {
   id: 'st2',
   position: 2,
@@ -288,6 +290,36 @@ describe('who judges a Competition', () => {
       expect(served.bodies('POST judges')).toHaveLength(1);
     });
 
+    it('stops again when they were added and taken off by others after its own request', async () => {
+      const user = await show(several);
+      await judges();
+      breaks('DELETE', 'lost');
+      const broken = core.answer;
+      core.answer = (method, url, body) => {
+        const [asked, sent] = ['DELETE judges/j1', 'POST judges'].map(
+          (n) => served.bodies(n).length,
+        );
+        if (method === 'GET' && url.pathname.endsWith('/judges') && asked === 1)
+          return { status: 503, json: { title: 'Unavailable' } };
+        // Another organizer is a moment faster
+        if (method === 'POST' && url.pathname.endsWith('/judges') && sent === 1)
+          core.assignJudge({ userId: 'u-j1', stageIds: ['st1'] });
+        return broken(method, url, body);
+      };
+      const ask = await toFinal(user);
+      const says = (text: string) =>
+        waitFor(() => expect(ask.getByRole('alert')).toHaveTextContent(text));
+      await ask.findByRole('alert');
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      await says('bu arada başka aşamalarla yeniden eklenmiş');
+      core.revokeJudge('j1');
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      await says('Bu kişi bu arada jüriden alınmış. Yeniden kaydedersen yeniden eklenir.');
+      expect(served.bodies('POST judges')).toHaveLength(1);
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      await saved();
+    });
+
     it('is done when the answer of adding them is lost', async () => {
       const user = await show(several);
       breaks('POST', 'lost');
@@ -350,9 +382,78 @@ describe('who judges a Competition', () => {
     expect(await screen.findAllByText('Eksik puanlandı')).toHaveLength(1);
     expect((await judges()).find((one) => one?.startsWith('Nil'))).not.toContain('yarım kaldı');
     await user.click(screen.getByRole('button', { name: /^Teslimler/ }));
-    expect(screen.getByText('Yarım bırakan: Nil Temsil')).toBeInTheDocument();
+    expect(screen.getByText('Puanı yarım kalan: Nil Temsil')).toBeInTheDocument();
     expect(screen.getByText('Bekleyen: Can Sınama')).toBeInTheDocument();
+    // And how it gets whole, or that it need not
+    await user.click(screen.getByRole('button', { name: /^Efe Deneme: .*jüriden/ }));
+    const drawer = within(await screen.findByRole('dialog', { name: 'Efe Deneme' }));
+    const [nil, can] = ['Nil Temsil', 'Can Sınama'].map(
+      (name) => drawer.getByText(name).closest('li')!,
+    );
+    expect(nil).toHaveTextContent(`Yarım kaldı${WAY_OUT}`);
+    expect(can).not.toHaveTextContent(WAY_OUT);
   });
+
+  it.each([
+    ['of one still waited for', true, {}],
+    ['to who may not assign judges', false, { revokedAt: '2026-12-26T09:00:00Z' }],
+  ])('tells no way out of a half score %s', async (_, assignJudges, values) => {
+    const user = await show({
+      judges: [{ ...JUDGES[0], ...values }, JUDGES[1]],
+      apart: [],
+      competition: { can: { publish: true, assignJudges } },
+    });
+    await user.click(await screen.findByRole('button', { name: /^Teslimler/ }));
+    await user.click(screen.getByRole('button', { name: /^Efe Deneme: .*jüriden/ }));
+    const drawer = await screen.findByRole('dialog', { name: 'Efe Deneme' });
+    expect(drawer).toHaveTextContent('Yarım kaldı');
+    expect(drawer).not.toHaveTextContent(WAY_OUT);
+  });
+
+  it.each([
+    ['scored it by the criteria before', 3, GIVEN],
+    [
+      'put it in a place there is no more',
+      2,
+      [
+        { judgeId: 'j1', submissionId: 'n2-v1', pick: 3 },
+        { judgeId: 'j2', submissionId: 'n1-v2', pick: 1 },
+      ],
+    ],
+  ])(
+    'misses no score of one who left, where the best are put in order: who %s',
+    async (_, picks, given) => {
+      const user = await show({
+        items: [],
+        stage: { config: { ...RUBRIC.presets[2].config, picks } },
+        judges: [
+          { ...JUDGES[0], revokedAt: '2026-12-26T09:00:00Z' },
+          { ...JUDGES[1], revokedAt: '2026-12-26T09:00:00Z' },
+          judgeOf('j3', 'Ece Sınama'),
+        ],
+        given: [
+          ...given,
+          ...VERSIONS.map(({ id }, at) => ({
+            judgeId: 'j3',
+            submissionId: id,
+            // Seen, and not among the best
+            ...(at < 2 ? { pick: at + 1 } : {}),
+          })),
+        ],
+        apart: [],
+      });
+      expect(await screen.findByText('3 / 3 teslimin puanlaması tamam.')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /^Teslimler/ }));
+      expect(screen.queryByText(/Puanı yarım kalan/)).not.toBeInTheDocument();
+      // As the ranking has it
+      expect(screen.queryByText('Eksik puanlandı')).not.toBeInTheDocument();
+      expect(core.leaderboard().rows.map(({ partiallyJudged }) => partiallyJudged)).toEqual([
+        false,
+        false,
+        false,
+      ]);
+    },
+  );
 
   it('is closed to new judges and other Stages once the Event is long over', async () => {
     const several = { competition: { stages: [{}, FINAL] as never } };
@@ -408,6 +509,7 @@ describe('who judges a Competition', () => {
 
   it('takes a judge off, leaves their scores out with a reason, and counts them again', async () => {
     const user = await show();
+    await screen.findByText('1 / 3 teslimin puanlaması tamam.');
     await rowMenu(user, 'Can Sınama', 'Jüriden al…');
     let ask = await screen.findByRole('alertdialog', { name: 'Can Sınama jüriden alınsın mı?' });
     expect(ask).toHaveTextContent('Verdiği puanlar sayılmaya devam eder.');
@@ -465,19 +567,38 @@ describe('who judges a Competition', () => {
     ]);
   });
 
-  it('does not tell an organizer who competes how far the judges are', async () => {
+  it.each([
+    ['', false, 'Can SınamaBütün jürili aşamalar'],
+    [' by an older core', true, 'Can SınamaPuanları sayılmıyorBütün jürili aşamalar'],
+  ])('tells an organizer who competes nothing of what counts%s', async (_, tellsAll, can) => {
     const user = await show({
       closed: 'competes_here',
+      tellsAll,
+      competition: { stages: [{}, FINAL] as never },
       judges: [JUDGES[0], { ...JUDGES[1], scoresExcludedAt: '2026-12-25T09:00:00Z' }],
     });
     expect(
       await screen.findByText(/katıldığın için jürinin ne kadar puanladığını göremezsin/),
     ).toBeInTheDocument();
-    expect(await judges()).toEqual(['Nil Temsil', 'Can SınamaPuanları sayılmıyor']);
+    expect(await judges()).toEqual(['Nil TemsilBütün jürili aşamalar', can]);
     await user.click(screen.getByRole('button', { name: 'Can Sınama: eylemler' }));
     expect((await screen.findAllByRole('menuitem')).map((one) => one.textContent)).toEqual([
+      'Aşamalarını değiştir…',
       'Jüriden al…',
     ]);
+    // Nor, over either core, that the scores go on counting
+    await user.click(screen.getByRole('menuitem', { name: 'Jüriden al…' }));
+    let ask = await screen.findByRole('alertdialog');
+    expect(ask).toHaveTextContent('Artık puan veremez.');
+    expect(ask).not.toHaveTextContent('sayılmaya devam');
+    await user.click(within(ask).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await rowMenu(user, 'Can Sınama', 'Aşamalarını değiştir…');
+    ask = await screen.findByRole('alertdialog');
+    expect(ask).not.toHaveTextContent('sayılmaya devam');
+    expect(ask).toHaveTextContent(
+      tellsAll ? 'Puanları sayılmıyor' : 'Çıkardığın aşamada artık puan veremez.',
+    );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

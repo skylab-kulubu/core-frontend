@@ -161,6 +161,8 @@ export function CompetitionJudges({
   // Not by who competes, nor once there is a result: what counts in it is settled
   const settles = takes && !competes && !competition.latestResult;
   const found = competes ? null : progress.found;
+  // Whether a judge's scores are left out is not told to who competes
+  const counts = (judge: Judge) => found !== null && !judge.scoresExcludedAt;
   const rows = found ? progressOf(found, minJudges) : [];
   const complete = rows.filter((row) => row.complete).length;
   const here = (judge: Judge) => judgesStage({ ...judge, revokedAt: undefined }, stage.id);
@@ -211,9 +213,9 @@ export function CompetitionJudges({
   function askOff(judge: Judge) {
     confirm({
       title: `${judge.name} jüriden alınsın mı?`,
-      description: judge.scoresExcludedAt
-        ? 'Artık puan veremez.'
-        : 'Artık puan veremez. Verdiği puanlar sayılmaya devam eder.',
+      description: counts(judge)
+        ? 'Artık puan veremez. Verdiği puanlar sayılmaya devam eder.'
+        : 'Artık puan veremez.',
       actionLabel: 'Jüriden al',
       failure: (err) => judgingProblem(err, 'Jüriden alınamadı'),
       focusAfter: () => judges.place.current,
@@ -277,7 +279,9 @@ export function CompetitionJudges({
       title: `${judge.name} hangi aşamaları puanlasın?`,
       description:
         leftOutText(judge) ??
-        'Çıkardığın aşamada artık puan veremez; verdiği puanlar sayılmaya devam eder.',
+        `Çıkardığın aşamada artık puan veremez${
+          counts(judge) ? '; verdiği puanlar sayılmaya devam eder' : ''
+        }.`,
       content: (
         <StageChoice
           stages={choices}
@@ -319,6 +323,8 @@ export function CompetitionJudges({
               }
             }
           off = true;
+          // Settled: another organizer may add them, and take them off, from here on
+          sent = false;
           answered();
           try {
             await judgingApi.assign(id, { userId, stageIds });
@@ -468,7 +474,14 @@ export function CompetitionJudges({
           </div>
         )}
       </ObjectCard>
-      {found ? <GivenDrawer row={open} judging={found} onClose={() => setOpened(null)} /> : null}
+      {found ? (
+        <GivenDrawer
+          row={open}
+          judging={found}
+          completable={assignable && !competition.latestResult}
+          onClose={() => setOpened(null)}
+        />
+      ) : null}
       {takes ? (
         <AddJudge
           competitionId={id}
@@ -507,7 +520,7 @@ function SubmissionProgressList({
       waiting.length
         ? `Bekleyen: ${nameList(waiting)}`
         : done < least && `En az ${least} jüri puanlamalı`,
-      left.length && `Yarım bırakan: ${nameList(left)}`,
+      left.length && `Puanı yarım kalan: ${nameList(left.map(({ name }) => name))}`,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -568,11 +581,14 @@ function SubmissionProgressList({
 function GivenDrawer({
   row,
   judging: { stage, judges },
+  completable,
   onClose,
 }: {
   /** Null: closed. */
   row: SubmissionProgress | null;
   judging: Judging;
+  /** Whether the reader may still have a half score completed. */
+  completable: boolean;
   onClose: () => void;
 }) {
   const [shown, setShown] = useState(row);
@@ -589,6 +605,8 @@ function GivenDrawer({
             <ul aria-label="Jüri" className="divide-border-subtle divide-y">
               {one.judges.map(({ judgeId, state, given }) => {
                 const judge = judges.find((found) => found.id === judgeId);
+                // An erased account is not assigned again
+                const half = judge?.userId && shown?.left.some(({ id }) => id === judgeId);
                 return (
                   <li key={judgeId} className="space-y-1 py-2">
                     <p className="text-foreground flex items-start justify-between gap-3 text-sm">
@@ -597,6 +615,12 @@ function GivenDrawer({
                     </p>
                     {judge?.scoresExcludedAt ? (
                       <p className={cn('text-warning', TEXT_SECONDARY)}>Puanları sayılmıyor</p>
+                    ) : null}
+                    {half && completable ? (
+                      <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+                        Bitirmesi için onu yeniden bu aşamanın jürisine al ya da şimdiki puanıyla
+                        ilan et.
+                      </p>
                     ) : null}
                     {given ? (
                       <p

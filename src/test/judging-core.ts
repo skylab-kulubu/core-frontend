@@ -43,8 +43,9 @@ export const criterionOf = (
  * criteria takes none; the table of a judged Stage is hidden; the last version alone counts, and
  * not one that was refused; the ranking is kept from an organizer who competes.
  *
- * A point outside its criterion's scale and a place past `picks` count for nothing, the score is
- * rounded once from the exact averages, and `higher_item` tells equal ones apart.
+ * A point outside its criterion's scale counts for nothing and makes the score partial. Where the
+ * judges pick, a place past `picks` and points from before count for nothing and are not missed.
+ * The score is rounded once from the exact averages, and `higher_item` tells equal ones apart.
  *
  * Not in it: a normalization and the other ways than the mean to put the judges' points together,
  * penalties, publishing.
@@ -56,6 +57,7 @@ export function judgingCore({
   accounts: directory = [],
   apart = [],
   closed = null,
+  tellsAll = false,
   ended = false,
   off = false,
   stage: stageStart = {},
@@ -70,6 +72,8 @@ export function judgingCore({
   apart?: Array<{ judgeId: string; entrantId: string; state: 'recused' | 'own_entrant' }>;
   /** Why the reader gets no ranking. */
   closed?: 'competes_here' | 'judges_here' | null;
+  /** core from before it kept from who competes whose scores are left out. */
+  tellsAll?: boolean;
   /** The Event is long over: core takes no judge. */
   ended?: boolean;
   /** core with the judging turned off. */
@@ -139,6 +143,8 @@ export function judgingCore({
     const [low, high] = stage.config?.preset === 'devpost' ? [1, 5] : (config.scale ?? [1, 10]);
     return points >= low && points <= high;
   };
+  /** Whether what a judge gave is of the picks as they are now; a version seen and not picked too. */
+  const picked = ({ pick = 0, points }: Given) => !points && pick <= (picks() ?? 0);
   const rows = (): LeaderboardRow[] => {
     const { tieChain = ['higher_item'] } = stage.config ?? {};
     const byItem = !picks() && (tieChain as string[]).includes('higher_item');
@@ -147,17 +153,14 @@ export function judgingCore({
       .map(({ id, displayName }) => {
         const most = picks();
         // By judge, what counts of the last version
-        const all = countsOf(id)
-          .map(({ pick, points }) => ({
-            pick: most && pick && pick <= most ? pick : null,
-            points: most
-              ? []
-              : (live().flatMap((one) => {
-                  const value = points?.[one.id];
-                  return value === undefined || !onScale(value, one) ? [] : [[one.id, value]];
-                }) as Array<[string, number]>),
-          }))
-          .filter(({ pick, points }) => pick || points.length);
+        const cards = countsOf(id).filter((one) => !most || picked(one));
+        const all = cards.map(({ pick = 0, points }) => ({
+          pick,
+          points: live().flatMap((one) => {
+            const value = points?.[one.id];
+            return value === undefined || !onScale(value, one) ? [] : [[one.id, value]];
+          }) as Array<[string, number]>,
+        }));
         const scores = live().map(({ id: itemId, key, config }) => {
           const got = all.flatMap(({ points }) =>
             points.filter(([of]) => of === itemId).map(([, value]) => value),
@@ -172,11 +175,11 @@ export function judgingCore({
             total + (judges ? (sum * (config.weight ?? 1) * whole) / judges : 0),
           0,
         );
-        const picked = all.reduce((total, { pick }) => total + (pick ? most! + 1 - pick : 0), 0);
-        const score = !all.length
+        const places = all.reduce((total, { pick }) => total + (pick ? most! + 1 - pick : 0), 0);
+        const score = !(most ? all.length : scores.some(({ judges }) => judges))
           ? null
           : most
-            ? picked
+            ? places
             : Math.floor(Math.round(exact) / 27720 + 0.5) / 1000;
         return {
           entrantId: id,
@@ -186,8 +189,8 @@ export function judgingCore({
           entryId: null,
           partiallyJudged:
             all.length < Number(stage.config?.minJudges ?? 1) ||
-            scores.some(({ judges }) => judges < all.length),
-          ...(most || !all.length
+            (!most && scores.some(({ judges }) => judges < all.length)),
+          ...(most || score === null
             ? {}
             : {
                 items: scores.map(({ itemId, key, sum, judges }) => ({
@@ -221,6 +224,12 @@ export function judgingCore({
     judges
       .filter((one) => !one.revokedAt || given.some(({ judgeId }) => judgeId === one.id))
       .sort((a, b) => Number(Boolean(a.revokedAt)) - Number(Boolean(b.revokedAt)));
+  /** A judge as the reader is told of them. */
+  const told = ({ scoresExcludedAt, ...judge }: Judge): Judge =>
+    copy({
+      ...judge,
+      ...(closed === 'competes_here' && !tellsAll ? {} : { scoresExcludedAt }),
+    });
   const judgeAt = (id: string) => judges.find((one) => one.id === id);
   const change = (id: string, values: Partial<Judge>) => {
     judges = judges.map((one) => (one.id === id ? { ...one, ...values } : one));
@@ -264,7 +273,14 @@ export function judgingCore({
             );
             const not = apart.find((one) => one.judgeId === judge.id && one.entrantId === id);
             if (!judgesHere(judge) && !got) return [];
-            const whole = got && (picks() || live().every((one) => got.points?.[one.id]));
+            const whole =
+              got &&
+              (picks()
+                ? picked(got)
+                : live().every((one) => {
+                    const value = got.points?.[one.id];
+                    return value !== undefined && onScale(value, one);
+                  }));
             return {
               judgeId: judge.id,
               state: not?.state ?? (whole ? 'scored' : got ? 'incomplete' : 'pending'),
@@ -378,7 +394,7 @@ export function judgingCore({
       if (had) change(id, { stageIds, revokedAt: undefined });
       else judges = [...judges, judgeOf(id, name, { userId, stageIds })];
       base.wrote('judge_assigned', { stageId: undefined, judgeId: id }, name);
-      return copy(judgeAt(id)!);
+      return told(judgeAt(id)!);
     },
     revokeJudge: (id: string) => {
       const found = judgeAt(id);
@@ -436,7 +452,7 @@ export function judgingCore({
     answer: (method: string, url: URL, body: any): { status: number; json: unknown } => {
       const [, , kind, , what = '', id = '', part = '', itemId = ''] = url.pathname.split('/');
       const judging = {
-        'GET judges': [200, () => copy(listed())],
+        'GET judges': [200, () => listed().map(told)],
         'POST judges': [201, () => core.assignJudge(body)],
         'DELETE judges': [204, () => core.revokeJudge(id)],
         'PATCH judges': [204, () => core.leaveOutJudge(id, body)],

@@ -55,9 +55,12 @@ export type SubmissionProgress = {
   of: number;
   /** The names of those still to score it. */
   waiting: string[];
-  /** The names of those who left it half scored and judge the Stage no more: core has it as partial. */
-  left: string[];
-  /** Nobody is waited for or left it half, and it has as many judges as the Stage asks for. */
+  /**
+   * Those whose score of it is no longer whole (a criterion was added or rescaled since) and who
+   * judge the Stage no more: core has it as partial.
+   */
+  left: Judge[];
+  /** Nobody is waited for, no score is half, and it has as many judges as the Stage asks for. */
   complete: boolean;
 };
 
@@ -77,9 +80,10 @@ export function progressOf(
       const waiting = counted
         .filter(({ judge, state }) => judgesStage(judge, stage.id) && waits(state))
         .map(({ judge }) => judge.name);
+      // Where the judges put the best in order an old score that does not fit is left out, not half
       const left = counted
         .filter(({ judge, state }) => !judgesStage(judge, stage.id) && state === 'incomplete')
-        .map(({ judge }) => judge.name);
+        .flatMap(({ judge }) => (stage.picks ? [] : [judge]));
       return {
         submission,
         done,
