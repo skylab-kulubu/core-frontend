@@ -973,8 +973,43 @@ describe('EventCertificatesPanel certificate mail', () => {
     api.resendMail.mockResolvedValue({ queued: 1, alreadyQueued: 0 });
     renderMail();
     await choose(user, 'Postayı yeniden gönder');
-    await waitFor(() => expect(api.resendMail).toHaveBeenCalledWith('S1'));
+    await waitFor(() => expect(api.resendMail).toHaveBeenCalledWith('S1', expect.any(String)));
     expect(await screen.findByText('Ada Lovelace için posta sıraya alındı')).toBeInTheDocument();
+  });
+
+  it('asks again with the same key until core has answered', async () => {
+    const user = userEvent.setup();
+    const answers = [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      () => Promise.reject(new ProblemError(502, 'Bad Gateway')),
+      () => Promise.resolve({ queued: 1, alreadyQueued: 0, replayed: true }),
+      () =>
+        Promise.reject(
+          new ProblemError(429, 'Too Many Requests', { code: 'certificate_resend_rate_limited' }),
+        ),
+      () => Promise.resolve({ queued: 1, alreadyQueued: 0 }),
+    ];
+    api.resendMail.mockReset();
+    renderMail();
+    for (const [index, answer] of answers.entries()) {
+      api.resendMail.mockImplementationOnce(answer);
+      await choose(user, 'Postayı yeniden gönder');
+      await waitFor(() => expect(api.resendMail).toHaveBeenCalledTimes(index + 1));
+      if (index === 2)
+        expect(
+          await screen.findByText('Ada Lovelace için posta sıraya alındı'),
+        ).toBeInTheDocument();
+      if (index === 3)
+        expect(
+          await screen.findByText(
+            'Bu sertifika çok sık gönderildi (saatte 3, günde 6). Bir saat sonra tekrar dene.',
+          ),
+        ).toBeInTheDocument();
+    }
+    const keys = api.resendMail.mock.calls.map(([, key]) => key);
+    expect(keys[0]).toEqual(expect.any(String));
+    expect(keys.slice(1, 3)).toEqual([keys[0], keys[0]]);
+    expect(new Set(keys).size).toBe(3);
   });
 
   it('offers no resend on an older core, nor to who may not issue', async () => {
