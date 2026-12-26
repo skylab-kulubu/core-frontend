@@ -278,6 +278,7 @@ describe('Etkinlikler listesi', () => {
       },
       { id: 't2', ticketType: 'REGISTERED', ownerId: 'p2' },
       { id: 't3', ticketType: 'REGISTERED', ownerId: 'p3' },
+      { id: 't4', ticketType: 'GUEST' },
     ]);
     // The list's Tickets may come without their owner: the dialog reads them by id
     (identityApi.getUser as jest.Mock).mockImplementation(async (id: string) => {
@@ -292,14 +293,14 @@ describe('Etkinlikler listesi', () => {
     await user.click(within(menu).getByRole('menuitem', { name: 'Yayınla' }));
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Etkinliği yayınla' });
-    // A holder whose read failed is counted, not named
+    // A holder whose read failed is counted, not named; so is a guest without a name
     expect(identityApi.getUser).toHaveBeenCalledWith('p2');
     expect(identityApi.getUser).not.toHaveBeenCalledWith('p1');
     const box = within(dialog).getByRole('checkbox', {
-      name: 'Taslakta eklenen 3 kişiye bilet e-postası gönder',
+      name: 'Taslakta eklenen 4 kişiye bilet e-postası gönder',
     });
     expect(box).toBeChecked();
-    expect(box).toHaveAccessibleDescription('Ali Kaya, Ece Su ve 1 kişi daha');
+    expect(box).toHaveAccessibleDescription('Ali Kaya, Ece Su ve 2 kişi daha');
     await user.click(box);
     await user.click(within(dialog).getByRole('button', { name: 'Yayınla' }));
     expect(eventsApi.publish).toHaveBeenCalledWith('d', { notifyTicketHolders: false });

@@ -19,6 +19,7 @@ import {
   type SidebarNavigationContext,
   type SidebarNavItem,
 } from '@/lib/navigation/sidebar-nav';
+import { useFailedModules } from '@/lib/modules/failed';
 import { launcherApps, SELF_APP_ID } from '@/lib/shell-apps';
 import { useShellApps } from '@/lib/use-shell-apps';
 import type { UserDto } from '@/types/api';
@@ -26,10 +27,15 @@ import type { UserDto } from '@/types/api';
 /**
  * The brand's switcher: the apps core lists for the person (null: the consoles of before, see
  * shell-apps.ts), then the playground. None when only the panel is left: the brand is then plain.
+ * An app whose module is in the menu is there alone, its own site not beside it; the site is back
+ * while the module is one the panel refuses or could not load (`failed`).
  */
-function consoles(apps: ShellApp[] | null) {
+function consoles(apps: ShellApp[] | null, failed: ReadonlySet<string>) {
+  const elsewhere = launcherApps(apps).filter(
+    ({ id, module }) => !module || module.refused || failed.has(id),
+  );
   const rows = [
-    ...launcherApps(apps).map((app) => ({
+    ...elsewhere.map((app) => ({
       id: app.id,
       label: app.name,
       href: app.url,
@@ -67,6 +73,7 @@ export function AdminSidebar({
 }) {
   const pathname = usePathname();
   const apps = useShellApps(user.id);
+  const failed = useFailedModules();
   const search = useSearchParams().toString();
   const sections = buildSidebarNavigation(user, navigationContext);
   // The longest address on this page: on /my-teams/requests its own item, not Ekibim too
@@ -118,7 +125,7 @@ export function AdminSidebar({
       <SidebarBrand
         eyebrow="SKY LAB"
         name={consoleName(user, navigationContext)}
-        consoles={consoles(apps)}
+        consoles={consoles(apps, failed)}
         current={SELF_APP_ID}
       />
       <SidebarContent>

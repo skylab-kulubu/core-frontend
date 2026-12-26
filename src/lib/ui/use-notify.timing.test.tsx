@@ -9,7 +9,7 @@ function Buttons({ undo }: { undo: () => Promise<unknown> }) {
   const notify = useNotify();
   return (
     <>
-      <button type="button" onClick={() => notify.success('Sezon kaydedildi')}>
+      <button type="button" onClick={() => notify.success('Yıl kaydedildi')}>
         Kaydet
       </button>
       <button
@@ -36,13 +36,13 @@ describe('useNotify toast durations come from skylcn-ui', () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     render(<Buttons undo={jest.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
-    expect(await screen.findByText('Sezon kaydedildi')).toBeInTheDocument();
+    expect(await screen.findByText('Yıl kaydedildi')).toBeInTheDocument();
 
     await advance(4_000);
-    expect(screen.getByText('Sezon kaydedildi')).toBeInTheDocument();
+    expect(screen.getByText('Yıl kaydedildi')).toBeInTheDocument();
     await advance(2_000);
     await advance(1_000);
-    expect(screen.queryByText('Sezon kaydedildi')).not.toBeInTheDocument();
+    expect(screen.queryByText('Yıl kaydedildi')).not.toBeInTheDocument();
   });
 
   it('a toast with Geri al stays ten seconds', async () => {

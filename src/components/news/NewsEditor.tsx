@@ -79,6 +79,7 @@ import {
 import { ProblemError } from '@/lib/api/core';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import {
+  NO_AUDIENCE,
   audienceText,
   canWithdrawEmail,
   emailBlockers,
@@ -89,9 +90,11 @@ import {
   isEmailRefusal,
   emailWritable,
   isYetToGo,
+  knowsYears,
   versionEmail,
   sendsOn,
   takenOffText,
+  yearLabeler,
   type EmailRole,
   type NewsEmailForm,
 } from '@/lib/news-email';
@@ -587,6 +590,7 @@ export function NewsEditor({
   )?.basis;
   const toLeader = ownerBasis === 'member' && !news.canManage;
   const mails = emailOn(news);
+  const years = knowsYears(news);
   const emailRole: EmailRole =
     news.canManage || news.canApprove ? 'yk' : ownerBasis === 'member' ? 'member' : 'leader';
   const payloadOf = useCallback(
@@ -594,12 +598,15 @@ export function NewsEditor({
       const base = payloadFromForm(from, { featured });
       // One without an audience is not written: what core holds stays until one is chosen
       if (!mails || !emailWritable(from.email, emailRole)) return base;
-      return { ...base, email: emailPayload(from.email) };
+      return { ...base, email: emailPayload(from.email, years) };
     },
-    [featured, mails, emailRole],
+    [featured, mails, emailRole, years],
   );
   // As core holds it, a member's e-mail request without an audience included
-  const savedRef = useRef<NewsPayload>({ ...payloadOf(form), email: emailPayload(form.email) });
+  const savedRef = useRef<NewsPayload>({
+    ...payloadOf(form),
+    email: emailPayload(form.email, years),
+  });
   // The e-mail request core refused, as it was sent: not sent again until it changes
   const refusedEmail = useRef<string | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
@@ -616,7 +623,8 @@ export function NewsEditor({
   const emailHeld =
     mails &&
     !emailWritable(form.email, emailRole) &&
-    JSON.stringify(emailPayload(form.email)) !== JSON.stringify(savedRef.current.email ?? null);
+    JSON.stringify(emailPayload(form.email, years)) !==
+      JSON.stringify(savedRef.current.email ?? null);
   const unsaved =
     editable &&
     !stopped &&
@@ -763,7 +771,7 @@ export function NewsEditor({
     const held =
       mails &&
       !emailWritable(email, emailRole) &&
-      JSON.stringify(emailPayload(email)) !== JSON.stringify(savedRef.current.email ?? null);
+      JSON.stringify(emailPayload(email, years)) !== JSON.stringify(savedRef.current.email ?? null);
     return !held && !emailRefused();
   }
 
@@ -857,7 +865,7 @@ export function NewsEditor({
   );
   const blockers = [
     ...submitBlockers(form, { kind, published }),
-    ...(mails ? emailBlockers(form.email, emailRole) : []),
+    ...(mails ? emailBlockers(form.email, emailRole, news.email?.yearMembers) : []),
     ...(emailError && form.email.requested ? [emailError] : []),
   ];
 
@@ -988,6 +996,7 @@ export function NewsEditor({
               kind={kind}
               news={news}
               names={view.emailTeams}
+              sends={view.emailSends}
               onChange={(mail) => (answer.mail = mail)}
             />
           ) : null}
@@ -999,6 +1008,7 @@ export function NewsEditor({
               kind={kind}
               news={news}
               names={view.emailTeams}
+              sends={view.emailSends}
               onChange={(next) => (passed.email = next)}
             />
           ) : null}
@@ -1414,12 +1424,13 @@ export function NewsEditor({
   ];
   const lastDecided = view?.lastDecided;
   const teamName = teamNamer(options.teams, view?.emailTeams);
+  const yearLabel = yearLabeler([news.email?.yearMembers], options.seasons);
   const pendingMail = mails ? versionEmail(pending) : null;
   const mailRequest = pendingMail ? (
     <p className={`text-secondary-foreground ${TEXT_SECONDARY}`}>
       {pending?.approval ? 'Onaylanan e-posta' : 'E-posta istiyor'}:{' '}
       {[
-        audienceText(pendingMail.audience, teamName),
+        audienceText(pendingMail.audience, teamName, yearLabel),
         formatText(pendingMail.format, news.email?.summary ? undefined : 'full'),
       ].join(' · ')}
     </p>
@@ -1642,6 +1653,7 @@ export function NewsEditor({
     <NewsEmailSends
       sends={view.emailSends}
       teamName={teamName}
+      yearLabel={yearLabel}
       linked={news.canApprove || news.canManage || news.canReadAll}
       stillGoing={sendsOn(view)}
       onRefresh={onRefreshSends}
@@ -1838,7 +1850,7 @@ export function NewsEditor({
                   onChange={(event) => {
                     setOwnerTeamId(event.target.value);
                     // Who may be mailed follows the Team written for
-                    updateEmail({ all: false, teamIds: [] });
+                    updateEmail(NO_AUDIENCE);
                   }}
                 >
                   {news.canManage ? <option value="">SKY LAB (kulüp)</option> : null}
@@ -1924,10 +1936,12 @@ export function NewsEditor({
                 value={form.email}
                 role={emailRole}
                 held={emailHeld}
+                year={news.email?.yearMembers}
                 teams={emailTeams(news, emailRole, options.teams)}
                 named={view?.emailTeams}
                 own={versionEmail(shownVersion(view))?.audience}
                 newsId={view?.id ?? null}
+                sends={view?.emailSends}
                 title={payload.title}
                 summarySends={news.email?.summary === true}
                 error={emailError}
@@ -1971,15 +1985,15 @@ export function NewsEditor({
                 ))}
               </Select>
             </Labelled>
-            <Labelled label="Sezon">
+            <Labelled label="Yıl">
               <Select
-                aria-label="Sezon"
+                aria-label="Yıl"
                 value={form.seasonId}
                 onChange={(event) => update({ seasonId: event.target.value })}
               >
                 <option value="">Yok</option>
                 {form.seasonId && !options.seasons.some((row) => row.id === form.seasonId) ? (
-                  <option value={form.seasonId}>Seçili sezon</option>
+                  <option value={form.seasonId}>Seçili yıl</option>
                 ) : null}
                 {options.seasons.map((row) => (
                   <option key={row.id} value={row.id}>

@@ -79,8 +79,8 @@ describe('kpis', () => {
       'Etkinlik',
       'Oturum',
       'Sertifika',
-      'Yeni üye',
-      'Etkin üye',
+      'Yeni kayıt',
+      'Kayıtlı kişi',
     ]);
     expect(rows[0]).toMatchObject({ value: 40, delta: '+%60', hint: 'Önceki 30 gün: 25' });
     expect(rows[0].trend).toHaveLength(30);
@@ -88,6 +88,29 @@ describe('kpis', () => {
     // Nothing to set a rise from zero against
     expect(rows[2].delta).toBeUndefined();
     expect(rows[4].hint).toBe('Önceki 30 gün: 12 · toplam 312');
+  });
+
+  it('adds the year’s members beside the accounts, a year nobody has paid too', () => {
+    const withYear = (over: object) => ({
+      ...summary,
+      members: {
+        ...summary.members!,
+        active: 214,
+        yearMembers: { seasonId: 's', label: '2026–2027', count: 0, teamNotMembers: 58, ...over },
+      },
+    });
+    expect(kpis(withYear({}), home).slice(-2)).toEqual([
+      expect.objectContaining({ label: 'Kayıtlı kişi', value: 214 }),
+      {
+        key: 'year-members',
+        label: '2026–2027 yılı üyesi',
+        value: 0,
+        hint: 'Ekipte olup üye olmayan: 58',
+        href: '/memberships',
+      },
+    ]);
+    // Who is in a team could not be read
+    expect(kpis(withYear({ teamNotMembers: null }), home).at(-1)?.hint).toBe('Ödemesi kayıtlı');
   });
 
   it('gives a reader with no Event in scope and no people no figures', () => {
@@ -100,7 +123,7 @@ describe('kpis', () => {
     expect(rows.map((row) => [row.label, row.value])).toEqual([
       ['Başvuru', 60],
       ['Etkinlik', 8],
-      ['Etkin üye', 187],
+      ['Kayıtlı kişi', 187],
     ]);
   });
 });

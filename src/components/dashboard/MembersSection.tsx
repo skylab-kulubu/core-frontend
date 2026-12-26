@@ -18,7 +18,7 @@ import { monthLabel } from '@/lib/dashboard/charts';
 import { fromNow } from './format';
 
 /**
- * New members by month and the latest to register, for those who may read
+ * New accounts by month and the latest to register, for those who may read
  * people. Keycloak is read at most every few minutes, so it can trail a little.
  */
 export function MembersSection({
@@ -34,30 +34,30 @@ export function MembersSection({
     <section aria-labelledby="members-heading" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="members-heading" className="text-foreground text-base font-semibold">
-          Üyeler
+          Kayıtlı kişiler
         </h2>
         {members ? (
           <p className="text-subtle-foreground text-xs">{fromNow(members.asOf)} güncellendi</p>
         ) : null}
       </div>
       {!members ? (
-        <Notice tone="info" title="Üye bilgisi şu an okunamıyor">
+        <Notice tone="info" title="Kişi bilgisi şu an okunamıyor">
           Kimlik sistemine ulaşılamadı. Birazdan yeniden dene.
         </Notice>
       ) : (
         <div className="grid gap-4 xl:grid-cols-5">
           <BarChart
             className="min-w-0 xl:col-span-3"
-            title="Aylık yeni üye"
-            description={`Son 12 ay; aktif üye ${members.active.toLocaleString('tr-TR')}`}
+            title="Aylık yeni kayıt"
+            description={`Son 12 ay; kayıtlı kişi ${members.active.toLocaleString('tr-TR')}`}
             data={members.newByMonth.map((row) => ({
               month: monthLabel(row.month),
               count: row.count,
             }))}
             x="month"
             xLabel="Ay"
-            series={{ count: { label: 'Yeni üye', color: 'var(--chart-categorical-1)' } }}
-            emptyMessage="Son 12 ayda yeni üye yok"
+            series={{ count: { label: 'Yeni kayıt', color: 'var(--chart-categorical-1)' } }}
+            emptyMessage="Son 12 ayda yeni kayıt yok"
           />
           <Card className="min-w-0 xl:col-span-2">
             <CardHeader>
@@ -72,7 +72,7 @@ export function MembersSection({
               ) : (
                 <ul className="divide-border-subtle flex flex-col divide-y">
                   {members.recentJoiners.map((person) => {
-                    const name = `${person.firstName} ${person.lastName}`.trim() || 'Adsız üye';
+                    const name = `${person.firstName} ${person.lastName}`.trim() || 'Adsız kişi';
                     return (
                       <li key={person.id}>
                         <Link

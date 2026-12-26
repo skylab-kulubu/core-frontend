@@ -28,6 +28,8 @@ import { ChromeCrumbNamesProvider, useChromeCrumbNames } from './chrome-crumb-na
 import { EnvironmentBadge, EnvironmentStrip } from './EnvironmentStrip';
 import { UserMenu } from './UserMenu';
 import { ExpiredTermsBanner } from './ExpiredTermsBanner';
+import { MembershipStrip } from './MembershipStrip';
+import { useMembershipReminder } from './use-membership-reminder';
 import { ChromeNavigationProvider, useNavigationContext } from './use-navigation-context';
 
 type AuthenticatedChromeProps = Readonly<{
@@ -37,7 +39,7 @@ type AuthenticatedChromeProps = Readonly<{
 
 /**
  * How the trail gives way when its cell is narrow. A two-step trail keeps the section whole and
- * cuts the record's name ("Sezonlar > 2026-2027 …"); skylcn-ui keeps the last step whole and cuts
+ * cuts the record's name ("Yıllar > 2026-2027 …"); skylcn-ui keeps the last step whole and cuts
  * the ones before it, which left "S > 2026-2027 Güz-Bahar". Longer trails keep skylcn-ui's rule
  * down to a legible step: its steps shrink to nothing, and what no longer fitted was drawn under
  * the record's name. Past that the name is cut, and a trail of four steps or more shows only the
@@ -129,13 +131,25 @@ export function AuthenticatedChrome({ children, sidebarUser }: AuthenticatedChro
 function SignedInChrome({ children, current }: { children: React.ReactNode; current: UserDto }) {
   const pathname = usePathname() || '/dashboard';
   const navigationContext = useNavigationContext(current);
+  const reminder = useMembershipReminder(pathname);
   // Inputs and selects at skylcn-ui's lg size: 14px text, the panel's body size. The pages
   // read the menu's facts the sidebar is drawn from (Özet: where the panel opens)
   const page = (
     <ChromeNavigationProvider value={navigationContext}>
       <ControlSizeProvider size="lg">
-        <ExpiredTermsBanner />
-        <ModuleLeftovers>{children}</ModuleLeftovers>
+        {/* With the strip up, a page that fills the panel fills what is left under it; without
+            it these two are no boxes at all. They stay, so the page is not mounted again */}
+        <div
+          className={
+            reminder ? 'flex flex-col gap-4 md:has-data-[slot=app-shell-fill]:h-full' : 'contents'
+          }
+        >
+          <ExpiredTermsBanner />
+          <MembershipStrip reminder={reminder} pathname={pathname} />
+          <div className={reminder ? 'min-w-0 md:min-h-0 md:flex-1' : 'contents'}>
+            <ModuleLeftovers>{children}</ModuleLeftovers>
+          </div>
+        </div>
       </ControlSizeProvider>
     </ChromeNavigationProvider>
   );

@@ -801,7 +801,7 @@ export function EventAppearanceFields({ value, patch }: EventFieldsProps) {
   );
 }
 
-/** Sezon (for YK and ADMIN), Sıralamalı, Ödül and LinkedIn. */
+/** Yıl (for YK and ADMIN), Sıralamalı, Ödül and LinkedIn. */
 export function EventVisibilityFields({
   value,
   patch,
@@ -812,7 +812,7 @@ export function EventVisibilityFields({
     <>
       {showSeason ? (
         <label className="block space-y-1">
-          <FieldLabel>Sezon</FieldLabel>
+          <FieldLabel>Yıl</FieldLabel>
           <Select value={value.seasonId} onChange={(e) => patch({ seasonId: e.target.value })}>
             <option value="">Yok</option>
             {seasons.map((season) => (

@@ -39,6 +39,7 @@ describe('short link list', () => {
     expect(asLinkView('all', false)).toBe('mine');
     expect(asLinkView('all', true)).toBe('all');
     expect(asLinkView('form', false)).toBe('form');
+    expect(asLinkView('news', true)).toBe('news');
     expect(asLinkView('nonsense', true)).toBe('mine');
     expect(asLinkSort('clicks', false)).toBe('new');
     expect(asLinkSort('clicks', true)).toBe('clicks');
@@ -51,6 +52,10 @@ describe('short link list', () => {
     expect(linksInView(rows, 'form', 'me').map((row) => row.id)).toEqual(['f']);
     expect(linksInView(rows, 'event', 'me').map((row) => row.id)).toEqual(['e']);
     expect(linksInView(rows, 'all', 'me')).toHaveLength(3);
+    // The link a News is shared with is no one's own kind
+    const shared = { ...base, id: 'n', newsId: 'n1' };
+    expect(linksInView([...rows, shared], 'news', 'me')).toEqual([shared]);
+    expect(linksInView([...rows, shared], 'personal', 'me')).not.toContain(shared);
   });
 
   it('sorts newest first, by clicks or by name', () => {

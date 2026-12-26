@@ -2,11 +2,11 @@
 
 import { DataListTitle, DescriptionList, type DataListColumn } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { Plus, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { Plus, RotateCcw, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ListPage, SummaryStrip } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState, Forbidden } from '@/components/chrome/PageState';
 import { SidePanel, panelNeighbours } from '@/components/chrome/SidePanel';
@@ -254,7 +254,7 @@ export default function MapRegionsPage() {
           {manages ? (
             <Command primary icon={Plus} label="Bölge ekle" onClick={() => setAdding(true)} />
           ) : null}
-          <Command icon={RefreshCw} label="Yenile" onClick={() => void load()} />
+          <RefreshCommand onClick={() => void load()} />
         </CommandBar>
       }
       summary={

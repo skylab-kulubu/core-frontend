@@ -22,8 +22,10 @@ import {
   useRead,
   type Read,
 } from '@/components/scheduling/CompetitionAdjustments';
+import { compositeText } from '@/components/scheduling/CompetitionComposite';
 import { PenaltyTime, QuestionChips } from '@/components/scheduling/CompetitionQuestions';
 import { awardsApi, type Award, type AwardCertificates } from '@/lib/api/competition-awards';
+import { stageName } from '@/lib/api/competition-stages';
 import { ProblemError } from '@/lib/api/core';
 import {
   competitionsApi,
@@ -35,6 +37,7 @@ import {
   type CompetitionMember,
   type EntrantWords,
   type Result,
+  type ResultComposite,
   type ResultPreview,
   type ResultRow,
   type ResultVersion,
@@ -54,6 +57,8 @@ type Who = {
 };
 
 const PUBLISH_REASON_REQUIRED = 'Gerekçe gerekli.';
+const LAST_STAGE_EMPTY =
+  'Son aşamaya henüz kimse geçmedi; ilan edilecek sonuç yok. Önce geçiş yap ya da son aşamayı arşivle.';
 const REASON_REQUIRED = 'Neden gerekli.';
 const REASON_MAX = 1000;
 /** How many names a warning writes out before it only counts. */
@@ -98,7 +103,32 @@ function RowAwards({ awards = [] }: Pick<ResultRow, 'awards'>) {
   ) : null;
 }
 
-const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
+/** Under a name of a composite result: what each Stage gave to its score. */
+function StageParts({
+  stages = [],
+  composite,
+}: Pick<ResultRow, 'stages'> & { composite?: ResultComposite }) {
+  if (!composite || !stages.length) return null;
+  return (
+    <span className="text-secondary-foreground mt-0.5 block text-xs/4 tabular-nums">
+      {composite.stages.map(({ stageId, name }, at) => {
+        const part = stages.find((one) => one.stageId === stageId);
+        const got =
+          part?.rank == null ? 'puanı yok' : `${part.rank}. sıra, ${formatPoints(part.score)} puan`;
+        return (
+          <span key={stageId} className="block break-words">
+            {name || `${at + 1}. aşama`}: {got} → {formatPoints(part?.points ?? 0)}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+const columnsOf = (
+  words: EntrantWords,
+  composite?: ResultComposite,
+): DataListColumn<ResultRow>[] => [
   {
     id: 'rank',
     width: '2rem',
@@ -121,13 +151,15 @@ const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
         <MemberNames members={row.members} />
         {row.nameHiddenInSeries ? <HiddenNameNote inSeries /> : null}
         <RowAwards awards={row.awards} />
+        <StageParts stages={row.stages} composite={composite} />
         <QuestionChips items={row.items} />
       </span>
     ),
   },
   {
     id: 'score',
-    width: '7rem',
+    // A composite score is a number alone; the room goes to what it is made of
+    width: composite ? '5rem' : '7rem',
     align: 'end',
     header: 'Puan',
     cell: (row) => (
@@ -144,20 +176,28 @@ const columnsOf = (words: EntrantWords): DataListColumn<ResultRow>[] => [
 
 function ResultTable({
   rows,
+  composite,
   label,
   words,
 }: {
   rows: ResultRow[];
+  composite?: ResultComposite;
   label: string;
   words: EntrantWords;
 }) {
+  const rule = composite && compositeText(composite, composite.stages);
   return (
-    <DataList
-      aria-label={label}
-      columns={columnsOf(words)}
-      rows={rows}
-      getRowId={(row: ResultRow) => row.entrantId}
-    />
+    <>
+      {rule ? (
+        <p className={cn('text-secondary-foreground break-words', TEXT_SECONDARY)}>{rule}</p>
+      ) : null}
+      <DataList
+        aria-label={label}
+        columns={columnsOf(words, composite)}
+        rows={rows}
+        getRowId={(row: ResultRow) => row.entrantId}
+      />
+    </>
   );
 }
 
@@ -169,6 +209,8 @@ function publishProblem(err: unknown): string {
         return 'Sonuç bu arada değişti; önizlemeyi denetleyip yeniden dene.';
       case 'nothing_to_publish':
         return 'İlan edilecek değişiklik yok.';
+      case 'last_stage_empty':
+        return LAST_STAGE_EMPTY;
       case 'competition_status':
         return 'Yarışmanın durumu ilana izin vermiyor.';
       case 'reason_required':
@@ -178,6 +220,9 @@ function publishProblem(err: unknown): string {
   if (unanswered(err)) return 'Yanıt gelmedi; sonuç ilan edilmiş olabilir. Sürümleri denetle.';
   return coreProblemMessage(err, 'Sonuç ilan edilemedi');
 }
+
+const lastStageEmpty = ({ warnings }: ResultPreview) =>
+  warnings.some((warning) => warning.code === 'last_stage_empty');
 
 /** What the organizer should know of the result before it is published. */
 function previewNotes(
@@ -191,6 +236,7 @@ function previewNotes(
     const ids = preview.warnings.find((warning) => warning.code === code)?.entrantIds ?? [];
     return ids.length ? { count: ids.length, names: namedList(ids.map(nameOf), one) } : null;
   };
+  if (lastStageEmpty(preview)) return [LAST_STAGE_EMPTY];
   if (preview.nothingToPublish)
     return [
       preview.version > 1
@@ -200,6 +246,7 @@ function previewNotes(
         : 'Puanı olan kimse yok; ilan edilecek sonuç oluşmadı.',
     ];
   const unscored = people('unscored_entrants');
+  const missing = people('missing_stage_scores');
   const shared = people('shared_ranks');
   const small = people('team_too_small');
   const large = people('team_too_large');
@@ -212,6 +259,9 @@ function previewNotes(
     competition.status === 'running' ? 'İlan edilince yarışma kapanır.' : '',
     preview.rows.length ? '' : 'Sıralamada kimse yok; boş sonuç ilan edilir.',
     unscored ? `Puanı olmayan ${unscored.count} ${one} sonuca girmez: ${unscored.names}.` : '',
+    missing
+      ? `Bir aşamada puanı olmayan ${missing.count} ${one} o aşamadan 0 alır: ${missing.names}.`
+      : '',
     shared ? `${shared.count} ${one} derecesini paylaşıyor: ${shared.names}.` : '',
     small
       ? `Üyesi ${competition.teamMin} kişiden az olan ${small.count} takım var: ${small.names}.`
@@ -366,6 +416,13 @@ export function PublishDrawer({
       ].filter(Boolean)
     : [];
   const words = entrantWords(competition.entrantMode);
+  // Of several Stages the result is the last one's, whichever is on screen; a composite one says
+  // its rule over the table
+  const { stages } = competition;
+  const last =
+    stages.length > 1 && preview && !preview.composite && !lastStageEmpty(preview)
+      ? stages.at(-1)
+      : undefined;
   return (
     <Drawer
       open={open}
@@ -422,12 +479,22 @@ export function PublishDrawer({
             onRetry={retry}
           />
         ) : null}
+        {last ? (
+          <p className={cn('text-secondary-foreground break-words', TEXT_SECONDARY)}>
+            Sonuç: {stageName(stages, last)}
+          </p>
+        ) : null}
         {preview === null ? (
           unread ? null : (
             <PageSkeleton variant="list" />
           )
         ) : preview.rows.length ? (
-          <ResultTable rows={preview.rows} label="Önizleme" words={words} />
+          <ResultTable
+            rows={preview.rows}
+            composite={preview.composite}
+            label="Önizleme"
+            words={words}
+          />
         ) : null}
       </section>
     </Drawer>
@@ -466,7 +533,12 @@ function VersionDrawer({
         ) : result === null ? (
           <PageSkeleton variant="list" />
         ) : result.rows.length ? (
-          <ResultTable rows={result.rows} label={`Sürüm ${number}`} words={words} />
+          <ResultTable
+            rows={result.rows}
+            composite={result.composite}
+            label={`Sürüm ${number}`}
+            words={words}
+          />
         ) : (
           <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Bu sürümde kimse yok</p>
         )}

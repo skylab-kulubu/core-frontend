@@ -12,12 +12,12 @@ import {
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { Archive, ImageIcon, Plus, RefreshCw, RotateCcw, TriangleAlert, X } from 'lucide-react';
+import { Archive, ImageIcon, Plus, RotateCcw, TriangleAlert, X } from 'lucide-react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { ColumnPicker, useColumnChoice, type ColumnChoice } from '@/components/chrome/ColumnPicker';
 import { ListPage, RowMenu, SummaryStrip } from '@/components/chrome/ListPage';
 import { ListToolbar } from '@/components/chrome/ListToolbar';
-import { Command, CommandBar } from '@/components/chrome/object-page/CommandBar';
+import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-page/CommandBar';
 import { EmptyState } from '@/components/chrome/PageState';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SidePanel, panelNeighbours } from '@/components/chrome/SidePanel';
@@ -564,9 +564,7 @@ function EventsPageContent() {
           {canCreate ? (
             <Command primary icon={Plus} label="Etkinlik ekle" onClick={openNewEvent} />
           ) : null}
-          <Command
-            icon={RefreshCw}
-            label="Yenile"
+          <RefreshCommand
             onClick={() => {
               void load();
               void loadStats();

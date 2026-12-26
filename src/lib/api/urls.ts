@@ -11,6 +11,8 @@ export type ShortUrl = {
   formId?: string | null;
   /** Set while an Event names the link's Form; the Event then decides its alias. */
   eventId?: string | null;
+  /** Set on the Short link everyone shares a News with; core opens and manages it. */
+  newsId?: string | null;
   /** The Form's title on a Form link. */
   label?: string;
   createdAt: string;
@@ -18,7 +20,7 @@ export type ShortUrl = {
 };
 
 /** Who manages a Short link; also the values of the list endpoints' `?source=`. */
-export type LinkKind = 'personal' | 'form' | 'event';
+export type LinkKind = 'personal' | 'form' | 'event' | 'news';
 
 /** A list filter: every link, or one kind. */
 export type LinkKindFilter = 'all' | LinkKind;

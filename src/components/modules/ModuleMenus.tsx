@@ -33,15 +33,15 @@ function Section({
 }) {
   const focus = useFocusAfterRetry();
   const { place, ask, arrived } = focus;
-  const { name } = module;
+  const { id, name } = module;
   if (parts === 'loading') return <ModuleMenuLoading name={name} />;
-  if (parts === 'failed') return <ModuleMenuFailed name={name} onRetry={reloadPage} />;
+  if (parts === 'failed') return <ModuleMenuFailed id={id} name={name} onRetry={reloadPage} />;
   return (
     <div ref={place} tabIndex={-1} className="outline-hidden">
       <ModuleBoundary
         module={module}
         fallback={(reset) => (
-          <ModuleMenuFailed name={name} onRetry={() => ask(reset)} onShown={arrived} />
+          <ModuleMenuFailed id={id} name={name} onRetry={() => ask(reset)} onShown={arrived} />
         )}
       >
         <parts.ModuleMenu module={module} host={host} focus={focus} />

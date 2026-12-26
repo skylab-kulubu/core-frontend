@@ -1,5 +1,5 @@
 import type { StatusChipKind } from '@/lib/status-chip';
-import { stageOf } from '@/lib/api/competition-questions';
+import { stageOf, type Stage } from '@/lib/api/competition-questions';
 import type { Competition, TableView } from '@/lib/api/competitions';
 import { when } from '@/lib/competition-scoring';
 
@@ -23,6 +23,10 @@ const CHIPS: Record<TableView['state'], { kind: StatusChipKind; label: string }>
   published: { kind: 'active', label: 'İlan edildi' },
 };
 
+/** The Stage the table outside is of: core says which where there are several. */
+export const outsideStage = (competition: Competition, view?: TableView): Stage | null =>
+  competition.stages.find((stage) => stage.id === view?.stageId) ?? stageOf(competition);
+
 /**
  * What core works the table outside out from (docs/competitions.md "Who sees the table"), beside
  * the Event and the time; null for a core that shows none.
@@ -31,14 +35,14 @@ export function tableRuleOf(competition: Competition): string | null {
   const stage = stageOf(competition);
   if (!stage?.visibility) return null;
   const { status, publicResults, latestResult } = competition;
-  const { visibility, freezeAt } = stage;
-  return JSON.stringify([status, publicResults, latestResult?.version, visibility, freezeAt]);
+  const tables = competition.stages.flatMap(({ visibility, freezeAt }) => [visibility, freezeAt]);
+  return JSON.stringify([status, publicResults, latestResult?.version, ...tables]);
 }
 
 /** Why nobody sees it: chosen so, not yet its time, or something else keeps it closed. */
-function hiddenText(competition: Competition): string {
+function hiddenText(competition: Competition, stage: Stage | null): string {
   const { status, publicResults, latestResult } = competition;
-  const { visibility, freezeAt } = stageOf(competition) ?? {};
+  const { visibility, freezeAt } = stage ?? {};
   if (status === 'cancelled') return 'Yarışma iptal edildi; tabloyu kimse görmez.';
   if (visibility === 'hidden' && !latestResult) return 'Yalnız düzenleyenler görür.';
   if (publicResults === false && visibility !== 'participants')
@@ -58,14 +62,16 @@ function hiddenText(competition: Competition): string {
 /** The table outside the panel, in a word and a sentence; null for a state this panel does not know. */
 export function tableStanding(
   competition: Competition,
-  { state, audience, asOf }: TableView,
+  view: TableView,
 ): { kind: StatusChipKind; label: string; text: string } | null {
+  const { state, audience, asOf } = view;
   const chip = CHIPS[state];
   if (!chip) return null;
+  const stage = outsideStage(competition, view);
   const who = audience === 'participants' ? 'Yalnız yarışanlar' : 'Herkes';
-  const freezeAt = stageOf(competition)?.freezeAt;
+  const freezeAt = stage?.freezeAt;
   const text = {
-    hidden: () => hiddenText(competition),
+    hidden: () => hiddenText(competition, stage),
     live: () => `${who} görüyor.${freezeAt ? ` ${when(freezeAt)} anında donar.` : ''}`,
     frozen: () => `${who} ${asOf ? when(asOf) : 'donma'} anındaki hâlini görüyor.`,
     ended: () =>

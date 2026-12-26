@@ -71,8 +71,18 @@ export function LinkStats({ id }: { id: string }) {
       </ObjectCard>
       {stats.total > 0 ? (
         <ObjectCard title="Nereden geldi">
-          <HorizontalBars title="Kanal" data={charts.sources} empty="Kanal yok" />
-          <HorizontalBars title="Gelen site" data={charts.referrers} empty="Site yok" />
+          <HorizontalBars
+            title="Kanal"
+            data={charts.sources}
+            total={stats.total}
+            empty="Kanal yok"
+          />
+          <HorizontalBars
+            title="Gelen site"
+            data={charts.referrers}
+            total={stats.total}
+            empty="Site yok"
+          />
           <MixChart title="Cihaz" data={charts.devices} empty="Cihaz bilgisi yok" />
         </ObjectCard>
       ) : null}

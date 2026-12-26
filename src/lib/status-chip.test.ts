@@ -16,7 +16,7 @@ describe('statusChip', () => {
     expect(ticketTypeStatus('GUEST')).toBe('guest');
     expect(ticketTypeStatus('REGISTERED')).toBe('member');
     expect(statusChip('guest').label).toBe('Misafir');
-    expect(statusChip('member').label).toBe('Üye');
+    expect(statusChip('member').label).toBe('Hesabıyla');
     expect(ticketCheckInStatus(true)).toBe('checked-in');
     expect(ticketCheckInStatus(false)).toBe('pending');
     expect(statusChip('checked-in').label).toBe('Girdi');

@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Field } from '@/components/chrome/Field';
-import { FilterPills } from '@/components/chrome/ListToolbar';
+import { FilterPills, PillsRow } from '@/components/chrome/ListToolbar';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { EmptyState } from '@/components/chrome/PageState';
 import { ChartBoundary } from '@/components/chrome/PanelChart';
@@ -234,7 +234,7 @@ export function TeamBoard({
       ) : null}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {scopes.length > (whole ? 0 : 1) ? (
-          <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1 sm:pb-0 [&_button]:whitespace-nowrap">
+          <PillsRow>
             <FilterPills
               ariaLabel="Kapsam"
               value={scope}
@@ -244,7 +244,7 @@ export function TeamBoard({
                 ...scopes.map((team) => ({ value: team.id, label: workspaceTeamName(team) })),
               ]}
             />
-          </div>
+          </PillsRow>
         ) : null}
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto">
           <Select

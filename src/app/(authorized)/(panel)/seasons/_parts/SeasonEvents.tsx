@@ -34,7 +34,7 @@ export function SeasonEvents({
     (a, b) => Date.parse(b.startDate ?? '') - Date.parse(a.startDate ?? '') || 0,
   );
   if (!rows.length) {
-    return <EmptyState kind="first-use" title="Bu sezonda etkinlik yok" action={addAction} />;
+    return <EmptyState kind="first-use" title="Bu yılda etkinlik yok" action={addAction} />;
   }
   const columns: DataListColumn<CoreEvent>[] = [
     {
@@ -98,7 +98,7 @@ export function SeasonEvents({
             cell: (event: CoreEvent) => (
               <RowMenu rowName={event.name}>
                 <MenuItem icon={Unlink} onClick={() => onUnassign(event)}>
-                  Sezondan çıkar
+                  Yıldan çıkar
                 </MenuItem>
               </RowMenu>
             ),

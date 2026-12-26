@@ -1,4 +1,5 @@
 import type { DashboardHome, DashboardSummary, EventStat, Period } from '@/lib/api/dashboard';
+import { yearName } from '@/lib/club-membership';
 import { changeLabel } from './home';
 
 const ZONE = 'Europe/Istanbul';
@@ -110,7 +111,7 @@ export function kpis(summary: DashboardSummary, home: DashboardHome | undefined)
   if (cmp?.newMembers) {
     out.push({
       key: 'new-members',
-      label: 'Yeni üye',
+      label: 'Yeni kayıt',
       ...compared(cmp.newMembers),
       trend: summary.members?.newByMonth.map((m) => m.count),
       href: '/users',
@@ -119,10 +120,23 @@ export function kpis(summary: DashboardSummary, home: DashboardHome | undefined)
   if (summary.members) {
     out.push({
       key: 'active-members',
-      label: 'Etkin üye',
+      label: 'Kayıtlı kişi',
       value: summary.members.active,
-      hint: 'Kayıtlı ve hesabı açık',
+      hint: 'Hesabı açık',
       href: '/users',
+    });
+  }
+  const year = summary.members?.yearMembers;
+  if (year) {
+    out.push({
+      key: 'year-members',
+      label: `${yearName(year)} üyesi`,
+      value: year.count,
+      hint:
+        year.teamNotMembers === null
+          ? 'Ödemesi kayıtlı'
+          : `Ekipte olup üye olmayan: ${fmt(year.teamNotMembers)}`,
+      href: '/memberships',
     });
   }
   return out;

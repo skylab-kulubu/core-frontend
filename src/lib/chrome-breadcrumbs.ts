@@ -3,6 +3,7 @@ import { EVENT_SETTINGS_PAGES } from '@/lib/event-workspace';
 export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/dashboard': 'Özet',
   '/users': 'Kullanıcılar',
+  '/memberships': 'Üyelik',
   '/groups': 'Gruplar',
   '/apps': 'Uygulamalar',
   '/news': 'Haberler',
@@ -10,11 +11,12 @@ export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/news/queue': 'Onay bekleyenler',
   '/news/site': 'Ekip sitesi',
   '/news/health': 'Yayın durumu',
+  '/news/results': 'Sonuçlar',
   '/announcements': 'Duyurular',
   '/announcements/new': 'Yeni duyuru',
   '/events': 'Etkinlikler',
   '/events/new': 'Yeni etkinlik',
-  '/seasons': 'Sezonlar',
+  '/seasons': 'Yıllar',
   '/series': 'Seriler',
   '/sessions': 'Oturumlar',
   '/teams': 'Ekipler',
@@ -26,6 +28,7 @@ export const CHROME_CRUMB_LABELS: Readonly<Record<string, string>> = {
   '/management-memberships': 'Dönem devri',
   '/access-reviews': 'Erişim gözden geçirme',
   '/subject-requests': 'KVKK başvuruları',
+  '/problem-reports': 'Sorun bildirimleri',
   '/qr': 'Kapı',
   '/urls': 'Kısa link',
   '/certificates': 'Sertifikalar',
@@ -75,6 +78,7 @@ function formatSegment(part: string): string {
     learning: 'Öğrenme',
     resources: 'Kaynaklar',
     history: 'Geçmiş',
+    results: 'Sonuçlar',
   };
   if (known[part]) return known[part];
   return part.replace(/[-_]/g, ' ').replace(/^\S/u, (ch) => ch.toLocaleUpperCase('tr-TR'));
