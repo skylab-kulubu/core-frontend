@@ -241,6 +241,157 @@ describe('useConfirm', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  describe('while the dialog closes', () => {
+    // jsdom animates nothing, so a dialog is gone at once: here its closing lasts until `gone`
+    let end: () => void = () => {};
+    const slowClosing = () => {
+      const finished = new Promise<void>((resolve) => {
+        end = resolve;
+      });
+      Element.prototype.getAnimations = function getAnimations() {
+        return this.hasAttribute('data-ending-style') ? [{ finished } as unknown as Animation] : [];
+      };
+    };
+    const gone = async () => {
+      await act(async () => end());
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    };
+    beforeEach(slowClosing);
+    afterEach(async () => {
+      await act(async () => end());
+      delete (Element.prototype as Partial<Element>).getAnimations;
+    });
+
+    type User = ReturnType<typeof userEvent.setup>;
+    async function question(user: User) {
+      await user.click(screen.getByRole('button', { name: 'Sil' }));
+      const dialog = await screen.findByRole('alertdialog');
+      const [cancel, action] = ['Vazgeç', 'Oturumu sil'].map((name) =>
+        within(dialog).getByRole('button', { name }),
+      );
+      return { dialog, cancel, action };
+    }
+    const closing = (dialog: HTMLElement) =>
+      waitFor(() => expect(dialog).toHaveAttribute('data-ending-style'));
+
+    it.each([
+      ['answered fast', () => Promise.resolve()],
+      ['done at once', () => undefined],
+    ])('does not run the action again on a second click, %s', async (_, work) => {
+      const user = userEvent.setup();
+      const onConfirm = jest.fn(work);
+      render(<Remover onConfirm={onConfirm} />);
+      const first = await question(user);
+      await user.click(first.action);
+      await closing(first.dialog);
+      fireEvent.click(first.action);
+      await act(async () => {});
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+
+      // Asked again, it runs again
+      await gone();
+      await user.click((await question(user)).action);
+      expect(onConfirm).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not run the action once the reader chose Vazgeç', async () => {
+      const user = userEvent.setup();
+      const onConfirm = jest.fn();
+      render(<Remover onConfirm={onConfirm} />);
+      const { dialog, cancel, action } = await question(user);
+      await user.click(cancel);
+      await closing(dialog);
+      fireEvent.click(action);
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    it('runs again after a refusal, then not while it closes', async () => {
+      const user = userEvent.setup();
+      const onConfirm = jest.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(null);
+      render(<Remover onConfirm={onConfirm} failure="Oturum silinemedi" />);
+      const { dialog, action } = await question(user);
+      await user.click(action);
+      await within(dialog).findByRole('alert');
+      await user.click(action);
+      await closing(dialog);
+      fireEvent.click(action);
+      await act(async () => {});
+      expect(onConfirm).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the look its buttons had when the answer came', async () => {
+      const user = userEvent.setup();
+      let finish: () => void = () => {};
+      const answer = () => act(async () => finish());
+      render(<Remover onConfirm={() => new Promise<void>((resolve) => (finish = resolve))} />);
+      const look = (...buttons: HTMLElement[]) =>
+        buttons.map((button) => [button.hasAttribute('disabled'), button.ariaBusy]);
+      // Longer than the wait before a loader shows, and than the shortest time it stays
+      const loaderTime = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 600)));
+
+      // Answered before the loader showed: none starts now
+      const fast = await question(user);
+      await user.click(fast.action);
+      await answer();
+      await closing(fast.dialog);
+      await loaderTime();
+      expect(look(fast.cancel, fast.action)).toEqual([
+        [true, null],
+        [true, null],
+      ]);
+      await gone();
+
+      // Answered under the loader: it stays
+      slowClosing();
+      const slow = await question(user);
+      await user.click(slow.action);
+      await waitFor(() => expect(slow.action).toHaveAttribute('aria-busy', 'true'));
+      await answer();
+      await closing(slow.dialog);
+      await loaderTime();
+      expect(look(slow.cancel, slow.action)).toEqual([
+        [true, null],
+        [true, 'true'],
+      ]);
+    });
+
+    it.each(['Oturumu sil', 'Vazgeç'])('leaves focus where it went meanwhile, %s', async (name) => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <Remover onConfirm={async () => {}} />
+          <input aria-label="Puan" />
+        </>,
+      );
+      const { dialog } = await question(user);
+      await user.click(within(dialog).getByRole('button', { name }));
+      await closing(dialog);
+      const field = screen.getByLabelText('Puan');
+      act(() => field.focus());
+      await gone();
+      expect(field).toHaveFocus();
+    });
+
+    it.each(['the page', 'the drawer around it'])(
+      'gives focus back to the button that asked when %s has it',
+      async (holder) => {
+        const user = userEvent.setup();
+        render(
+          <div role="group" tabIndex={-1}>
+            <Remover onConfirm={async () => {}} />
+          </div>,
+        );
+        const { dialog, action } = await question(user);
+        await user.click(action);
+        await closing(dialog);
+        // As a drawer does when its focused control goes away
+        if (holder !== 'the page') act(() => screen.getByRole('group').focus());
+        await gone();
+        expect(screen.getByRole('button', { name: 'Sil' })).toHaveFocus();
+      },
+    );
+  });
+
   describe('when core does not answer', () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());

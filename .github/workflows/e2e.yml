@@ -42,6 +42,7 @@ on:
       - 'src/components/common/ErrorBoundary.tsx'
       - 'src/lib/version-skew.ts'
       - 'src/lib/reload-page.ts'
+      - 'src/lib/ui/use-confirm.tsx'
       - 'src/app/login/**'
       - 'src/app/(authorized)/(panel)/dashboard/page.tsx'
       - 'src/app/(authorized)/(panel)/events/page.tsx'
