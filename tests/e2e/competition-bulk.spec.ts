@@ -198,6 +198,8 @@ for (const theme of ['dark', 'light'] as const) {
       // By its slot: the drawer that opens over it below hides it from the roles
       const question = page.locator('[data-slot="confirm-dialog"]');
       const add = question.getByRole('button', { name: 'Gelenleri ekle' });
+      await expect(add).toBeVisible();
+      await settle(page);
       const at = (await add.boundingBox())!;
       // Fifty times slower, so that what follows happens while the question closes
       const motion = await page.context().newCDPSession(page);
@@ -206,6 +208,7 @@ for (const theme of ['dark', 'light'] as const) {
       await add.press('Enter');
       await expect(question).toHaveAttribute('data-ending-style');
       await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+      await expect(page.getByText('1 kişi eklendi')).toBeVisible();
 
       await page.getByRole('button', { name: 'Puansızlara puan ver' }).press('Enter');
       const drawer = page.getByRole('dialog', { name: 'Puansızlara puan ver' });
@@ -217,7 +220,6 @@ for (const theme of ['dark', 'light'] as const) {
       await motion.send('Animation.setPlaybackRate', { playbackRate: 1 });
       await expect(question).toBeHidden();
       await expect(drawer.getByLabel('Puan', { exact: true })).toBeFocused();
-      await expect(page.getByText('1 kişi eklendi')).toBeVisible();
       await drawer.getByRole('button', { name: '62,5' }).press('Enter');
       await drawer.getByRole('button', { name: '2 kişiye yaz' }).press('Enter');
       await expect(drawer.getByRole('alert')).toContainText('Hiç puan yazılmadı.');

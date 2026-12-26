@@ -99,6 +99,9 @@ function failureText(request: ConfirmRequest, error: unknown): string {
  * gone through: a late success still shows its toast, and a late refusal
  * after the dialog has closed becomes an error toast.
  *
+ * A closing dialog is still on screen for a moment: its button does nothing then,
+ * its buttons keep the look they had, and focus that has moved on is left where it is.
+ *
  * The third value is whether a question is open now.
  *
  * Render `dialog` once. When the action sits in a drawer, render it inside
@@ -116,10 +119,14 @@ export function useConfirm(): [
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [stalled, setStalled] = useState(false);
+  // The action answered before its loader showed: none starts while the dialog closes
+  const [quick, setQuick] = useState(false);
   // How many of the action's requests have answered; each one restarts the wait
   const [answers, setAnswers] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
   // Synchronous guards: a second click in the same batch, and a late answer for an earlier question
   const running = useRef(false);
   const succeeded = useRef(false);
@@ -128,10 +135,10 @@ export function useConfirm(): [
   openRef.current = open;
 
   useEffect(() => {
-    if (!pending) return;
+    if (!pending || !open) return;
     const timer = setTimeout(() => setStalled(true), CONFIRM_STALL_MS);
     return () => clearTimeout(timer);
-  }, [pending, answers]);
+  }, [pending, open, answers]);
 
   // Once the wait runs out, Vazgeç is the way out: put the keyboard on it
   useEffect(() => {
@@ -152,24 +159,30 @@ export function useConfirm(): [
     setError(null);
     setPending(false);
     setStalled(false);
+    setQuick(false);
     setOpen(true);
   };
 
   const confirm = async () => {
     if (!request || request.blocked || running.current) return;
+    // Done or left: the dialog is only closing
+    if (succeeded.current || !openRef.current) return;
     running.current = true;
     const id = run.current;
-    setPending(true);
     setStalled(false);
     setError(null);
     try {
-      await request.onConfirm(() => {
+      const work = request.onConfirm(() => {
         if (id !== run.current) return;
         setAnswers((count) => count + 1);
         setStalled(false);
       });
+      // Work done at once has nothing to wait for
+      if (work) setPending(true);
+      await work;
       if (id === run.current) {
         succeeded.current = true;
+        setQuick(!action.current?.hasAttribute('aria-busy'));
         setOpen(false);
       }
     } catch (err) {
@@ -185,8 +198,11 @@ export function useConfirm(): [
     } finally {
       if (id === run.current) {
         running.current = false;
-        setPending(false);
-        setStalled(false);
+        // After a success nothing in the closing dialog changes: it stays pending until the next question
+        if (!succeeded.current) {
+          setPending(false);
+          setStalled(false);
+        }
       }
     }
   };
@@ -215,11 +231,15 @@ export function useConfirm(): [
       }}
     >
       <DialogContent
+        ref={popup}
         hideClose
         role="alertdialog"
         data-slot="confirm-dialog"
         initialFocus={cancel}
         finalFocus={() => {
+          // Focus that went elsewhere while the dialog closed, such as into a drawer, stays there
+          const at = document.activeElement;
+          if (at && at !== document.body && !popup.current?.contains(at)) return false;
           if (!succeeded.current) return true;
           return request?.focusAfter?.() ?? !request?.closesDrawer;
         }}
@@ -257,9 +277,10 @@ export function useConfirm(): [
           </DialogClose>
           <Button
             className={BUTTON_TEXT}
+            ref={action}
             variant={(request?.destructive ?? true) ? 'destructive' : 'primary'}
-            pending={pending}
-            disabled={request?.blocked}
+            pending={pending && !quick}
+            disabled={request?.blocked || pending}
             onClick={() => void confirm()}
           >
             {request?.actionLabel ?? ''}
