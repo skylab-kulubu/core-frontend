@@ -97,6 +97,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'tests/e2e/**'
+      - 'scripts/e2e-parts.sh'
       - '.github/workflows/e2e.yml'
   push:
     branches: [main]
@@ -148,44 +149,23 @@ jobs:
         run: |
           pnpm --dir tests/e2e/module install --ignore-workspace --frozen-lockfile
           pnpm --dir tests/e2e/module build
+      # Next.js's own build cache: the build reuses what did not change since main's last one. Only
+      # main saves it (about 80 MB each); a pull request's own would push the others out
+      - name: Restore the build cache
+        id: next-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: nextjs-e2e-${{ hashFiles('pnpm-lock.yaml', 'next.config.ts') }}-${{ github.sha }}
+          restore-keys: nextjs-e2e-${{ hashFiles('pnpm-lock.yaml', 'next.config.ts') }}-
       - name: Build
         run: pnpm build
-      - name: Start
-        # Plain cookie names over http (the specs sign in with them). The content security policy
-        # binds here; production only reports until its container has CSP_ENFORCE=true, which it
-        # must have before the first module is pinned there
-        env:
-          AUTH_COOKIE_SECURE: 'false'
-          CSP_ENFORCE: 'true'
-          # bff-product.spec.ts plays both; no redirect address, so no login goes there
-          OAUTH2_ISSUER: http://127.0.0.1:18704/realms/e2e
-          OAUTH2_CLIENT_ID: admin
-          SKYNOTIFY_API_URL: http://127.0.0.1:18704/notify
-        run: |
-          pnpm start -p 3100 > next.log 2>&1 &
-          for _ in $(seq 1 60); do
-            curl -s -o /dev/null http://localhost:3100/login && exit 0
-            sleep 2
-          done
-          cat next.log
-          exit 1
-      - name: Playwright, Öğrenme ve Kaynaklar
-        run: pnpm exec playwright test tests/e2e/workspace-learning.spec.ts --project=chromium --workers=1
-      - name: Playwright, Ekip notları
-        run: pnpm exec playwright test tests/e2e/workspace-notices.spec.ts --project=chromium --workers=1
-      - name: Playwright, Örnek bilet
-        run: pnpm exec playwright test tests/e2e/ticket-preview.spec.ts --project=chromium --workers=1
-      - name: Playwright, Puan tablosunu kim görür
-        # On a phone and a desktop, in both themes, by keyboard and with axe
-        run: pnpm exec playwright test tests/e2e/table-visibility.spec.ts --project=chromium --workers=1
-      - name: Playwright, Üyelik
-        run: pnpm exec playwright test tests/e2e/memberships.spec.ts --project=chromium --workers=1
-      - name: Playwright, Ekip sitesindeki haberler
-        run: pnpm exec playwright test tests/e2e/news-sites.spec.ts --project=chromium --workers=1
-      - name: Playwright, Haberin sonuçları
-        run: pnpm exec playwright test tests/e2e/news-measures.spec.ts --project=chromium --workers=1
-      - name: Playwright, Haberlerin yıl sonuçları
-        run: pnpm exec playwright test tests/e2e/news-year.spec.ts --project=chromium --workers=1
+      - name: Save the build cache
+        if: github.ref == 'refs/heads/main' && steps.next-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: ${{ steps.next-cache.outputs.cache-primary-key }}
       - name: Specs
         # A pull request that changes only the lists' own pages and parts needs their spec alone
         id: specs
@@ -200,9 +180,56 @@ jobs:
             echo 'only=tests/e2e/list-widths.spec.ts' >> "$GITHUB_OUTPUT"
           fi
       - name: Playwright
+        # The parts run side by side, each lane in a network of its own (scripts/e2e-parts.sh)
         env:
           ONLY: ${{ steps.specs.outputs.only }}
-        run: pnpm exec playwright test ${ONLY:-tests/e2e/news-editor.spec.ts tests/e2e/bff.spec.ts tests/e2e/bff-product.spec.ts tests/e2e/a11y.spec.ts tests/e2e/series.spec.ts tests/e2e/teams.spec.ts tests/e2e/staff.spec.ts tests/e2e/awards.spec.ts tests/e2e/questions.spec.ts tests/e2e/result-import.spec.ts tests/e2e/roles.spec.ts tests/e2e/panel-modules.spec.ts tests/e2e/csp.spec.ts tests/e2e/version-skew.spec.ts tests/e2e/competition-copy.spec.ts tests/e2e/competition-bulk.spec.ts tests/e2e/competition-stages.spec.ts tests/e2e/competition-submissions.spec.ts tests/e2e/competition-judging.spec.ts tests/e2e/list-widths.spec.ts} --project=chromium --workers=1
+          # Plain cookie names over http (the specs sign in with them). The content security policy
+          # binds here; production only reports until its container has CSP_ENFORCE=true, which it
+          # must have before the first module is pinned there
+          AUTH_COOKIE_SECURE: 'false'
+          CSP_ENFORCE: 'true'
+          # bff-product.spec.ts plays both; no redirect address, so no login goes there
+          OAUTH2_ISSUER: http://127.0.0.1:18704/realms/e2e
+          OAUTH2_CLIENT_ID: admin
+          SKYNOTIFY_API_URL: http://127.0.0.1:18704/notify
+        run: |
+          always=(
+            tests/e2e/workspace-learning.spec.ts
+            tests/e2e/workspace-notices.spec.ts
+            tests/e2e/ticket-preview.spec.ts
+            tests/e2e/table-visibility.spec.ts
+            tests/e2e/memberships.spec.ts
+            tests/e2e/news-sites.spec.ts
+            tests/e2e/news-measures.spec.ts
+            tests/e2e/news-year.spec.ts
+          )
+          rest=(
+            tests/e2e/news-editor.spec.ts
+            tests/e2e/bff.spec.ts
+            tests/e2e/bff-product.spec.ts
+            tests/e2e/a11y.spec.ts
+            tests/e2e/series.spec.ts
+            tests/e2e/teams.spec.ts
+            tests/e2e/staff.spec.ts
+            tests/e2e/awards.spec.ts
+            tests/e2e/questions.spec.ts
+            tests/e2e/result-import.spec.ts
+            tests/e2e/roles.spec.ts
+            tests/e2e/panel-modules.spec.ts
+            tests/e2e/csp.spec.ts
+            tests/e2e/version-skew.spec.ts
+            tests/e2e/competition-copy.spec.ts
+            tests/e2e/competition-bulk.spec.ts
+            tests/e2e/competition-stages.spec.ts
+            tests/e2e/competition-submissions.spec.ts
+            tests/e2e/competition-judging.spec.ts
+            tests/e2e/list-widths.spec.ts
+          )
+          if [[ -n $ONLY ]]; then rest=("$ONLY"); fi
+          scripts/e2e-parts.sh "${always[@]}" "${rest[@]}"
+      - name: One report of the parts
+        if: failure()
+        run: pnpm exec playwright merge-reports --reporter=html blob-report
       - name: Report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -211,5 +238,5 @@ jobs:
           path: |
             playwright-report
             test-results
-            next.log
+            next-*.log
           retention-days: 7
