@@ -10,6 +10,10 @@
 set -euo pipefail
 
 specs=("$@")
+# Playwright takes the names as filters and says nothing of one that matches no file
+for spec in "${specs[@]}"; do
+  [[ -f $spec ]] || { echo "::error::No such spec: $spec"; exit 1; }
+done
 # One core is left over: with a lane on each, a page under load now and then missed a 5 s expectation
 lanes=${E2E_LANES:-$(($(nproc) - 1))}
 parts=${E2E_PARTS:-$((lanes * 4))}
@@ -53,6 +57,7 @@ lane() {
       failed=1
       sed -i "1i ::error::Part $part/$parts failed" "$log"
     fi
+    touch "$work/$part/ran"
     cat "$log"
   done
   return "$failed"
@@ -60,11 +65,14 @@ lane() {
 
 pids=()
 # The servers end with the machine's lanes, however this script ends
-trap 'for number in $(seq "$lanes"); do sudo ip netns pids "e2e-$number" 2> /dev/null | xargs -r sudo kill; sudo ip netns delete "e2e-$number" 2> /dev/null || true; done' EXIT
+trap 'for number in $(seq "$lanes"); do sudo ip netns pids "e2e-$number" 2> /dev/null | xargs -r sudo kill || true; sudo ip netns delete "e2e-$number" 2> /dev/null || true; done' EXIT
 for number in $(seq "$lanes"); do
   lane "$number" &
   pids+=("$!")
 done
 status=0
 for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+for part in $(seq "$parts"); do
+  [[ -e $work/$part/ran ]] || { echo "::error::Part $part/$parts did not run"; status=1; }
+done
 exit "$status"
