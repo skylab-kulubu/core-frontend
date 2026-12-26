@@ -43,8 +43,8 @@ jobs:
       - name: Parca 4 serit
         run: |
           specs=$(ls tests/e2e/*.spec.ts | grep -v smoke)
-          a=$(date +%s); read -r b0 t0 < <(awk '/^cpu /{print $2+$3+$4+$7+$8, $2+$3+$4+$5+$6+$7+$8}' /proc/stat)
-          E2E_LANES=4 E2E_PARTS=12 scripts/e2e-parts.sh $specs; rc=$?
+          rc=0; a=$(date +%s); read -r b0 t0 < <(awk '/^cpu /{print $2+$3+$4+$7+$8, $2+$3+$4+$5+$6+$7+$8}' /proc/stat)
+          E2E_LANES=4 E2E_PARTS=12 scripts/e2e-parts.sh $specs || rc=$?
           read -r b1 t1 < <(awk '/^cpu /{print $2+$3+$4+$7+$8, $2+$3+$4+$5+$6+$7+$8}' /proc/stat)
           echo "SONUC 4x12 $(( $(date +%s) - a ))s cpu=$(( 100*(b1-b0)/(t1-t0) )) rc=$rc"
       - name: Parca 3 serit
@@ -52,8 +52,8 @@ jobs:
         run: |
           for i in 1 2 3 4; do sudo ip netns del e2e-$i || true; done
           specs=$(ls tests/e2e/*.spec.ts | grep -v smoke)
-          a=$(date +%s)
-          E2E_LANES=3 E2E_PARTS=12 scripts/e2e-parts.sh $specs; rc=$?
+          a=$(date +%s); rc=0
+          E2E_LANES=3 E2E_PARTS=12 scripts/e2e-parts.sh $specs || rc=$?
           echo "SONUC 3x12 $(( $(date +%s) - a ))s rc=$rc"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -78,13 +78,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Jest
         run: |
-          kos() { local ad=$1; shift; pnpm exec jest --ci "$@" > "$ad.log" 2>&1; echo "SONUC $ad rc=$? $(grep -E '^(Time|Tests):' "$ad.log" | xargs)"; }
+          kos() { local ad=$1 rc=0; shift; pnpm exec jest --ci "$@" > "$ad.log" 2>&1 || rc=$?; echo "SONUC $ad rc=$rc $(grep -E '^(Time|Tests):' "$ad.log" | xargs)"; }
           K="--coverage --coverageReporters=json-summary"
           grep -m1 'model name' /proc/cpuinfo; nproc
           kos soguk-w3 --cacheDirectory .jc $K
           du -sm .jc; cp coverage/coverage-summary.json soguk.json
           kos sicak-w3 --cacheDirectory .jc $K
-          cmp coverage/coverage-summary.json soguk.json && echo ayni-kapsam
+          cmp coverage/coverage-summary.json soguk.json && echo ayni-kapsam || echo farkli-kapsam
           kos sicak-w4 --cacheDirectory .jc $K --maxWorkers=4
           kos yalniz-yukleme-w4 --cacheDirectory .jc $K --maxWorkers=4 -t 'zzz-hicbiri'
           kos kapsamsiz-soguk-w4 --cacheDirectory .jc2 --maxWorkers=4
