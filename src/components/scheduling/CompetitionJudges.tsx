@@ -186,12 +186,11 @@ export function CompetitionJudges({
     }
   };
 
-  /** Takes a judge off; one who is off already, by a lost answer or another organizer, is that. */
+  /** Takes a judge off, also when the answer of that is lost. */
   async function takeOff(judge: Judge) {
     try {
       await judgingApi.revoke(id, judge.id);
     } catch (err) {
-      if (isCode(err, 'judge_not_found')) return;
       const now = unanswered(err) ? await judgeNow(judge) : undefined;
       if (now === undefined || (now && !now.revokedAt)) throw err;
     }
@@ -219,7 +218,14 @@ export function CompetitionJudges({
       failure: (err) => judgingProblem(err, 'Jüriden alınamadı'),
       focusAfter: () => judges.place.current,
       onConfirm: async () => {
-        await write(() => takeOff(judge));
+        await write(async () => {
+          try {
+            await takeOff(judge);
+          } catch (err) {
+            // Taken off by another organizer meanwhile: what was asked for is so
+            if (!isCode(err, 'judge_not_found')) throw err;
+          }
+        });
         notify.success(`${judge.name} jüriden alındı`);
       },
     });
@@ -265,6 +271,8 @@ export function CompetitionJudges({
     chosen.current = judge.stageIds.length && !start.length ? null : start;
     // Not taken off again once that is done
     let off = false;
+    // Asked for before, and maybe done: that they are off by then is by this page
+    let sent = false;
     confirm({
       title: `${judge.name} hangi aşamaları puanlasın?`,
       description:
@@ -282,21 +290,34 @@ export function CompetitionJudges({
       actionLabel: 'Kaydet',
       destructive: false,
       failure: (err) => {
+        if (isCode(err, 'judge_not_found'))
+          return 'Bu kişi bu arada jüriden alınmış. Yeniden kaydedersen yeniden eklenir.';
         if (isCode(err, 'judge_assigned') && !off)
           return 'Bu kişi bu arada başka aşamalarla yeniden eklenmiş. Yeniden kaydedersen seçtiklerin geçerli olur.';
         if (!off || (err instanceof Error && err.message === STAGE_REQUIRED))
           return problemOf(err, 'Aşamaları değiştirilemedi');
+        const again = 'Yeniden kaydet ya da "Jüri ekle"den ekle.';
+        if (unanswered(err)) return `Jüriden alındı ama yeniden eklenemedi. ${again}`;
         const why = `Jüriden alındı ama yeniden eklenemedi: ${judgingProblem(err, 'Kaydedilemedi.')}`;
-        return isCode(err, 'judging_ended')
-          ? why
-          : `${why} Yeniden kaydet ya da "Jüri ekle"den ekle.`;
+        return isCode(err, 'judging_ended') ? why : `${why} ${again}`;
       },
       onConfirm: async (answered) => {
         const stageIds = chosen.current;
         if (!stageIds) throw new Error(STAGE_REQUIRED);
         // core has no change of the Stages: taken off and assigned again is the same judge
         await write(async () => {
-          if (!off) await takeOff(judge);
+          if (!off)
+            try {
+              await takeOff(judge);
+            } catch (err) {
+              const gone = isCode(err, 'judge_not_found');
+              // By another organizer: added back only once that is known
+              off = gone;
+              if (!gone || !sent) {
+                sent ||= unanswered(err);
+                throw err;
+              }
+            }
           off = true;
           answered();
           try {
@@ -480,12 +501,16 @@ function SubmissionProgressList({
   onOpen: (submissionId: string) => void;
 }) {
   const [shown, setShown] = useState(LIST_ROWS);
-  const lineOf = ({ waiting, complete }: SubmissionProgress) =>
-    waiting.length
-      ? `Bekleyen: ${nameList(waiting)}`
-      : complete
-        ? null
-        : `En az ${Math.max(1, minJudges)} jüri puanlamalı`;
+  const least = Math.max(1, minJudges);
+  const lineOf = ({ waiting, left, done }: SubmissionProgress) =>
+    [
+      waiting.length
+        ? `Bekleyen: ${nameList(waiting)}`
+        : done < least && `En az ${least} jüri puanlamalı`,
+      left.length && `Yarım bırakan: ${nameList(left)}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   return (
     <div className="space-y-2">
       <DataList

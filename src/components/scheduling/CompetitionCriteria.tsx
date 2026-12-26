@@ -383,7 +383,7 @@ export function CompetitionCriteria({
       title: `${nameOf(criterion)} ${out ? 'kaldırılsın mı' : 'geri getirilsin mi'}?`,
       description: out
         ? 'Jürinin buna verdiği puanlar silinmez ama sayılmaz. "Kaldırılan kriterler"den geri getirebilirsin.'
-        : `Verilmiş puanları yeniden sayılır.${
+        : `Şimdiki aralığa uyan puanları yeniden sayılır.${
             clears
               ? ` Eski ayarı (${worthText(criterion.config)}) bu yönteme uymuyor; silinir.`
               : ''

@@ -334,6 +334,9 @@ describe('a Stage that judges score', () => {
       await user.click(await screen.findByRole('button', { name: 'Kaldırılan kriterler (1)' }));
       await user.click(screen.getByRole('button', { name: 'Tasarım kriteri: geri getir' }));
       const question = within(await screen.findByRole('alertdialog'));
+      expect(
+        question.getByText('Şimdiki aralığa uyan puanları yeniden sayılır.'),
+      ).toBeInTheDocument();
       await user.click(question.getByRole('button', { name: 'Geri getir' }));
       await user.type(await question.findByRole('textbox', { name: 'Neden' }), 'Yanlışlıkla');
       await user.click(question.getByRole('button', { name: 'Geri getir' }));

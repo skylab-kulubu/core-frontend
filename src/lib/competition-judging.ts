@@ -55,7 +55,9 @@ export type SubmissionProgress = {
   of: number;
   /** The names of those still to score it. */
   waiting: string[];
-  /** Nobody is waited for, and it has as many judges as the Stage asks for. */
+  /** The names of those who left it half scored and judge the Stage no more: core has it as partial. */
+  left: string[];
+  /** Nobody is waited for or left it half, and it has as many judges as the Stage asks for. */
   complete: boolean;
 };
 
@@ -75,12 +77,16 @@ export function progressOf(
       const waiting = counted
         .filter(({ judge, state }) => judgesStage(judge, stage.id) && waits(state))
         .map(({ judge }) => judge.name);
+      const left = counted
+        .filter(({ judge, state }) => !judgesStage(judge, stage.id) && state === 'incomplete')
+        .map(({ judge }) => judge.name);
       return {
         submission,
         done,
         of: done + waiting.length,
         waiting,
-        complete: !waiting.length && done >= Math.max(1, minJudges),
+        left,
+        complete: !waiting.length && !left.length && done >= Math.max(1, minJudges),
       };
     })
     .sort((a, b) => Number(a.complete) - Number(b.complete));

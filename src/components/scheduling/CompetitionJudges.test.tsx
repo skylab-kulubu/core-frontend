@@ -225,7 +225,7 @@ describe('who judges a Competition', () => {
       breaks('POST', 'refused');
       const ask = await toFinal(user);
       expect(await ask.findByRole('alert')).toHaveTextContent(
-        /^Jüriden alındı ama yeniden eklenemedi:.*Yeniden kaydet ya da "Jüri ekle"den ekle\.$/,
+        /^Jüriden alındı ama yeniden eklenemedi\. Yeniden kaydet ya da "Jüri ekle"den ekle\.$/,
       );
       expect(core.judges()[0].revokedAt).toBeDefined();
       await user.click(ask.getByRole('button', { name: 'Kaydet' }));
@@ -251,6 +251,41 @@ describe('who judges a Competition', () => {
       expect(served.bodies('POST judges')).toHaveLength(0);
       await user.click(ask.getByRole('button', { name: 'Kaydet' }));
       await saved();
+    });
+
+    it('stops when another organizer has taken them off, and adds them on the second press', async () => {
+      const user = await show(several);
+      await judges();
+      core.revokeJudge('j1');
+      const ask = await toFinal(user);
+      expect(await ask.findByRole('alert')).toHaveTextContent(
+        'Bu kişi bu arada jüriden alınmış. Yeniden kaydedersen yeniden eklenir.',
+      );
+      expect(served.bodies('POST judges')).toHaveLength(0);
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      await saved();
+      expect(served.bodies('DELETE judges/j1')).toHaveLength(1);
+    });
+
+    it('goes on to add them when they are off by its own request, sent again', async () => {
+      const user = await show(several);
+      await judges();
+      breaks('DELETE', 'lost');
+      const broken = core.answer;
+      // Nor can it be read whether they are off
+      core.answer = (method, url, body) =>
+        method === 'GET' &&
+        url.pathname.endsWith('/judges') &&
+        served.bodies('DELETE judges/j1').length === 1
+          ? { status: 503, json: { title: 'Unavailable' } }
+          : broken(method, url, body);
+      const ask = await toFinal(user);
+      expect(await ask.findByRole('alert')).toBeInTheDocument();
+      expect(served.bodies('POST judges')).toHaveLength(0);
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      await saved();
+      expect(served.bodies('DELETE judges/j1')).toHaveLength(2);
+      expect(served.bodies('POST judges')).toHaveLength(1);
     });
 
     it('is done when the answer of adding them is lost', async () => {
@@ -293,6 +328,30 @@ describe('who judges a Competition', () => {
       await user.click(ask.getByRole('button', { name: 'Kaydet' }));
       await saved();
     });
+  });
+
+  it.each([
+    ['judges another Stage now', { stageIds: ['st2'] }],
+    ['was taken off', { revokedAt: '2026-12-26T09:00:00Z' }],
+  ])('names who left a submission half scored: one who %s', async (_, values) => {
+    const user = await show({
+      competition: { stages: [{}, FINAL] as never },
+      judges: [{ ...JUDGES[0], ...values }, JUDGES[1]],
+      given: [
+        GIVEN[0],
+        GIVEN[1],
+        GIVEN[2],
+        { judgeId: 'j2', submissionId: 'n2-v1', points: { k1: 6, k2: 6 } },
+      ],
+      apart: [],
+    });
+    // Efe has a whole score too, and is not complete: the ranking says the same
+    expect(await screen.findByText('1 / 3 teslimin puanlaması tamam.')).toBeInTheDocument();
+    expect(await screen.findAllByText('Eksik puanlandı')).toHaveLength(1);
+    expect((await judges()).find((one) => one?.startsWith('Nil'))).not.toContain('yarım kaldı');
+    await user.click(screen.getByRole('button', { name: /^Teslimler/ }));
+    expect(screen.getByText('Yarım bırakan: Nil Temsil')).toBeInTheDocument();
+    expect(screen.getByText('Bekleyen: Can Sınama')).toBeInTheDocument();
   });
 
   it('is closed to new judges and other Stages once the Event is long over', async () => {
