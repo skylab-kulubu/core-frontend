@@ -120,9 +120,16 @@ export const rafflesApi = {
       body: JSON.stringify({ criteria }),
       signal,
     }),
-  /** Draws and records the Raffle (201). 409 `raffle_too_few_candidates`, 503 `audit_unavailable`. */
-  draw: (eventId: string, body: RaffleDraw) =>
-    coreFetch<Raffle>(base(eventId), { method: 'POST', body: JSON.stringify(body) }),
+  /**
+   * Draws and records the Raffle (201). The same `key` with the same body draws once: core answers
+   * with the Raffle it drew. 409 `raffle_too_few_candidates`, 503 `audit_unavailable`.
+   */
+  draw: (eventId: string, body: RaffleDraw, key: string) =>
+    coreFetch<Raffle>(base(eventId), {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: JSON.stringify(body),
+    }),
   /** The Event's Raffles, newest first. */
   list: (eventId: string) =>
     coreFetch<{ items: RaffleSummary[] }>(base(eventId), { cache: 'no-store' }).then(

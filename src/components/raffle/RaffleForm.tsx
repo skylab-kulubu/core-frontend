@@ -159,6 +159,8 @@ export function RaffleForm({
       winners: winnerCount,
       alternates: alternateCount,
     };
+    // One question, one Raffle: trying again after a lost answer does not draw a second one
+    const key = crypto.randomUUID();
     confirm({
       title: 'Çekiliş yapılsın mı?',
       description: `${eligible} kişi arasından ${winnerCount} kazanan ve ${drawnAlternates} yedek çekilecek. Çekiliş kaydı silinemez.`,
@@ -166,7 +168,7 @@ export function RaffleForm({
       destructive: false,
       failure: (err) => raffleProblemMessage(err, 'Çekiliş yapılamadı'),
       onConfirm: async () => {
-        const raffle = await rafflesApi.draw(eventId, body);
+        const raffle = await rafflesApi.draw(eventId, body, key);
         onDrawn(raffle);
       },
     });

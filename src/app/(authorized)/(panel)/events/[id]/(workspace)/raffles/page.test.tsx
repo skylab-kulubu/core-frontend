@@ -178,14 +178,53 @@ describe('Çekiliş page', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Çek' }));
 
     await waitFor(() =>
-      expect(rafflesApi.draw).toHaveBeenCalledWith('e1', {
-        title: 'Kapanış çekilişi',
-        criteria: DEFAULT_RAFFLE_CRITERIA,
-        winners: 3,
-        alternates: 2,
-      }),
+      expect(rafflesApi.draw).toHaveBeenCalledWith(
+        'e1',
+        {
+          title: 'Kapanış çekilişi',
+          criteria: DEFAULT_RAFFLE_CRITERIA,
+          winners: 3,
+          alternates: 2,
+        },
+        expect.any(String),
+      ),
     );
     expect(workspaceRouter.push).toHaveBeenCalledWith('/events/e1/raffles/r9');
+  });
+
+  it('draws again under the same key after a failure, and under a new one in a new question', async () => {
+    const user = userEvent.setup();
+    signInAs(LEADER);
+    const draw = rafflesApi.draw as jest.Mock;
+    draw.mockReset().mockRejectedValue(new ProblemError(503, 'Unavailable', {}));
+    await renderRaffles();
+    await screen.findByText('Uygun: 312 kişi');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Çek' })).toBeEnabled());
+    const ask = async () => {
+      await user.click(screen.getByRole('button', { name: 'Çek' }));
+      return screen.findByRole('alertdialog');
+    };
+    const press = async (dialog: HTMLElement, times: number) => {
+      await waitFor(() =>
+        expect(within(dialog).getByRole('button', { name: 'Çek' })).toBeEnabled(),
+      );
+      await user.click(within(dialog).getByRole('button', { name: 'Çek' }));
+      await waitFor(() => expect(draw).toHaveBeenCalledTimes(times));
+      expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+    };
+
+    const first = await ask();
+    await press(first, 1);
+    await press(first, 2);
+    await user.click(within(first).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await press(await ask(), 3);
+
+    const [one, again, other] = draw.mock.calls.map((call) => call[2]);
+    expect(one).toMatch(/^[0-9a-f-]{36}$/);
+    expect(again).toBe(one);
+    expect(other).toMatch(/^[0-9a-f-]{36}$/);
+    expect(other).not.toBe(one);
   });
 
   it.each([
