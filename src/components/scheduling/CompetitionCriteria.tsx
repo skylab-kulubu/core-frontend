@@ -64,15 +64,15 @@ export function CriterionScores({
 }: Pick<QuestionScore, 'items'> & { questions: Question[] }) {
   const scores = criterionScores(items, questions);
   return scores.length ? (
-    <ul aria-label="Kriter ortalamaları" className="flex flex-wrap gap-1 pt-1">
+    <ul aria-label="Kriter ortalamaları" className="text-secondary-foreground pt-0.5 text-xs/4">
       {scores.map(({ itemId, name, points, judges }) => (
         <li
           key={itemId}
           title={`${name}: ${judges} jüri`}
-          className="border-border-subtle text-secondary-foreground flex max-w-full gap-1 rounded border px-1 text-xs/4"
+          className="inline not-last:after:content-['_·_']"
         >
-          <span className="min-w-0 truncate">{name}</span>
-          <span className="text-foreground shrink-0 font-semibold tabular-nums">
+          {name}{' '}
+          <span className="text-foreground font-semibold whitespace-nowrap tabular-nums">
             {points === null ? '—' : formatPoints(points)}
           </span>
           <span className="sr-only">, {judges} jüri</span>
@@ -221,7 +221,7 @@ function CriterionDrawer({
         </div>
         {weighs ? (
           <>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2">
               {number('weight', 'Ağırlık')}
               {number('low', 'En düşük puan')}
               {number('high', 'En yüksek puan')}

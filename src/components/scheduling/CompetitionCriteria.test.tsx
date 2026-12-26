@@ -198,9 +198,9 @@ describe('a Stage that judges score', () => {
     const header = await screen.findByRole('columnheader', { name: 'Puan' });
     const table = within(header.closest<HTMLElement>('[role="table"]')!);
     const scores = await table.findAllByRole('list', { name: 'Kriter ortalamaları' });
-    expect(scores[0]).toHaveTextContent('Tasarım8,5, 2 jüriKod4,5, 2 jüri');
-    expect(scores[1]).toHaveTextContent('Tasarım6, 1 jüriKod—, 0 jüri');
-    expect(table.getAllByText('Eksik puanlandı')).toHaveLength(2);
+    expect(scores[0]).toHaveTextContent('Tasarım 8,5, 2 jüriKod 4,5, 2 jüri');
+    expect(scores[1]).toHaveTextContent('Tasarım 6, 1 jüriKod —, 0 jüri');
+    expect(table.getAllByText('Eksik puanlandı')).toHaveLength(1);
     expect(table.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Puansızlara puan ver' })).not.toBeInTheDocument();
     expect(

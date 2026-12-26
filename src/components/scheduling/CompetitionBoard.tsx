@@ -1407,7 +1407,7 @@ export function CompetitionBoard({
             {byJudges ? (
               <CriterionScores items={row.items} questions={questions.found ?? []} />
             ) : null}
-            {row.partiallyJudged ? (
+            {row.partiallyJudged && row.score !== null ? (
               <span className={cn('text-warning block', TEXT_SECONDARY)}>Eksik puanlandı</span>
             ) : null}
           </span>
@@ -1430,7 +1430,7 @@ export function CompetitionBoard({
       : []),
     {
       id: 'score',
-      width: { base: '6rem', sm: '7rem' },
+      width: byJudges ? '4.5rem' : { base: '6rem', sm: '7rem' },
       align: 'end',
       header: 'Puan',
       interactive: editable && byHand,

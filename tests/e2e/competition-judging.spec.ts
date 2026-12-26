@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { coreCallUrl } from '../../src/test/core-call';
 import { judgingCore } from '../../src/test/judging-core';
 import { versionOf } from '../../src/test/submission-core';
@@ -119,12 +119,13 @@ for (const theme of ['dark', 'light'] as const) {
       await page.goto('/events/e1/competition');
       const drawer = page.locator('[data-slot="drawer-content"]');
       const question = page.getByRole('alertdialog');
-      const pick = async (button: string, item: string) => {
-        await page.getByRole('button', { name: button }).press('Enter');
+      const commands = page.getByRole('group', { name: 'Yarışma komutları' });
+      const pick = async (button: string, item: string, within: Page | Locator = page) => {
+        await within.getByRole('button', { name: button }).press('Enter');
         await page.getByRole('menuitem', { name: item }).press('Enter');
       };
 
-      await pick('Diğer eylemler', 'Puanlama…');
+      await pick('Diğer eylemler', 'Puanlama…', commands);
       await drawer.getByLabel('Yöntem').selectOption('Jüri: ağırlıklı kriterler');
       await drawer.getByLabel('Neden').fill('Puanı jüri verecek');
       await sound('[role=dialog]');
@@ -152,7 +153,7 @@ for (const theme of ['dark', 'light'] as const) {
         points: { [first.id]: 8.5, [second.id]: 7 },
       });
       judging.gives({ judgeId: 'j1', submissionId: 'n2-v1', points: { [first.id]: 6 } });
-      await pick('Diğer eylemler', 'Yenile');
+      await pick('Diğer eylemler', 'Yenile', commands);
       await expect(page.getByText('Eksik puanlandı')).toBeVisible();
       await sound();
 
