@@ -46,6 +46,7 @@ import {
   type ScoreParts,
 } from '@/lib/api/competitions';
 import { isScoringField, scoringLines, when, type ScoringWords } from '@/lib/competition-scoring';
+import { SUBMISSION_FIELD_LABELS, closeChange, decidedText } from '@/lib/competition-submissions';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -732,6 +733,7 @@ const FIELD_LABELS: Record<string, string> = {
   teamMin: 'en az üye',
   teamMax: 'en çok üye',
   composite: 'birleşik sonuç kuralı',
+  ...SUBMISSION_FIELD_LABELS,
 };
 
 const AWARD_FIELD_LABELS: Record<string, string> = {
@@ -763,10 +765,19 @@ function eventText(
       return 'Yarışma, etkinlik kopyalanırken oluştu';
     case 'updated': {
       const all = Array.isArray(data.fields) ? data.fields.map(String) : [];
-      const fields = all.map((field) => FIELD_LABELS[field]).filter(Boolean);
-      const edited = fields.length ? [`Düzenlendi: ${fields.join(', ')}`] : [];
-      if (all.some(isScoringField)) return [...edited, ...scoringLines(data, scoring)].join('\n');
-      return edited[0] ?? 'Düzenlendi';
+      const close = closeChange(data);
+      // Every setting is new then
+      if (close?.first) return close.text;
+      const fields = all
+        .filter((field) => !close || field !== 'submissions.closesAt')
+        .map((field) => FIELD_LABELS[field])
+        .filter(Boolean);
+      const lines = [
+        ...(fields.length ? [`Düzenlendi: ${fields.join(', ')}`] : []),
+        ...(close ? [close.text] : []),
+        ...(all.some(isScoringField) ? scoringLines(data, scoring) : []),
+      ];
+      return lines.join('\n') || 'Düzenlendi';
     }
     case 'status': {
       const label = (value: unknown) =>
@@ -832,6 +843,12 @@ function eventText(
       return `${Number(data.entrants ?? 0).toLocaleString('tr-TR')} yarışmacı sonraki aşamaya geçti`;
     case 'advancement_revoked':
       return `${Number(data.entrants ?? 0).toLocaleString('tr-TR')} yarışmacının sonraki aşamaya geçişi geri alındı`;
+    case 'submission_sent':
+      return `${nameOf(String(data.entrantId))}: teslimini düzenleyici gönderdi (sürüm ${String(data.version)})`;
+    case 'submission_status':
+      return `${nameOf(String(data.entrantId))}: teslim ${String(data.version)} ${decidedText(data.to)}`;
+    case 'submission_removed':
+      return `${nameOf(String(data.entrantId))}: teslim ${String(data.version)} içeriği kaldırıldı`;
     case 'emails_exported':
       return `Sıralama e-postalarla indirildi (${Number(data.rows ?? 0).toLocaleString('tr-TR')} adres)`;
     default:

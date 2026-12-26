@@ -665,6 +665,90 @@ describe('corrections of a competition', () => {
       expect(screen.getByText('Yarışmada değişiklik')).toBeInTheDocument();
       expect(screen.getAllByText(/^Ayşe Işık · /)).toHaveLength(5);
     });
+
+    it('says what became of the submissions, and from when to when their close moved', async () => {
+      const event = (kind: string, data: Record<string, unknown>) => ({
+        id: `${kind}-${JSON.stringify(data)}`,
+        kind,
+        at: '2026-12-22T10:00:00Z',
+        actorName: 'Ayşe Işık',
+        data: { stageId: 'st2', ...data },
+      });
+      const decided = (version: number, to: string) =>
+        event('submission_status', { entrantId: 'n1', version, from: 'pending', to });
+      const close = (from: string | null, to: string) => ({
+        field: 'submissions.closesAt',
+        from,
+        to,
+      });
+      const [first, second] = ['2026-12-23T12:00:00', '2026-12-25T12:00:00'];
+      api.listByEvent.mockResolvedValue([
+        {
+          ...competition,
+          stages: [
+            { id: 'st1', position: 1, strategy: 'manual' },
+            { id: 'st2', position: 2, name: 'Final', strategy: 'manual' },
+          ],
+        },
+      ]);
+      api.history.mockResolvedValue([
+        event('submission_removed', { entrantId: 'n1', version: 2 }),
+        decided(7, 'a_status_not_known_yet'),
+        decided(6, 'pending'),
+        decided(5, 'disqualified'),
+        decided(4, 'hidden'),
+        decided(3, 'rejected'),
+        decided(2, 'accepted'),
+        // Their account is gone, and their name with it
+        event('submission_sent', { entrantId: 'n77', version: 1 }),
+        event('updated', {
+          fields: ['submissions.closesAt', 'submissions.maxFiles', 'submissions.fileTypes'],
+          changes: [
+            close(first, second),
+            { field: 'submissions.maxFiles', from: 1, to: 3 },
+            { field: 'submissions.fileTypes', from: [], to: ['application/zip'] },
+          ],
+        }),
+        event('updated', {
+          fields: ['submissions.opensAt', 'submissions.closesAt', 'submissions.acceptsLinks'],
+          changes: [
+            { field: 'submissions.opensAt', from: null, to: null },
+            close(null, first),
+            { field: 'submissions.acceptsLinks', from: null, to: true },
+          ],
+        }),
+      ]);
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage />);
+      await pickCommand(user, 'Geçmiş');
+      expect(
+        await screen.findByText('Final · Ada Lovelace: teslim 2 içeriği kaldırıldı'),
+      ).toBeInTheDocument();
+      for (const line of [
+        'teslim 7 durumu değişti',
+        'teslim 6 kararı geri alındı',
+        'teslim 5 yarışma dışı bırakıldı',
+        'teslim 4 gizlendi',
+        'teslim 3 reddedildi',
+        'teslim 2 kabul edildi',
+      ])
+        expect(screen.getByText(`Final · Ada Lovelace: ${line}`)).toBeInTheDocument();
+      expect(
+        screen.getByText('Final · Katılımcı: teslimini düzenleyici gönderdi (sürüm 1)'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          (_, node) =>
+            node?.tagName === 'P' &&
+            node.textContent ===
+              'Final · Düzenlendi: dosya sayısı, dosya türleri\nSon teslim: 23 Ara 12:00 → 25 Ara 12:00',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Final · Teslim ayarı yapıldı, son teslim 23 Ara 12:00'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Yarışmada değişiklik/)).not.toBeInTheDocument();
+    });
   });
 
   it('keeps the corrections in the history once everyone left the ranking', async () => {
