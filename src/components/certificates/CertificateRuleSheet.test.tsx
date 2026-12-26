@@ -130,6 +130,41 @@ it('saves with one PUT: the threshold typed and only the Sessions changed', asyn
   expect(onSaved).toHaveBeenCalledWith(saved);
 });
 
+it('keeps what was ticked when the rule is read again behind it, and starts anew once reopened', async () => {
+  const user = userEvent.setup();
+  setRule.mockRejectedValue(new ProblemError(400, 'Bad Request'));
+  const sheetOf = (open: boolean, value: CertificateRule) => (
+    <CertificateRuleSheet
+      open={open}
+      rule={value}
+      eventId="e1"
+      days={[]}
+      finalized={false}
+      onClose={jest.fn()}
+      onSaved={jest.fn()}
+    />
+  );
+  const { rerender } = render(sheetOf(true, rule()));
+  await user.click(screen.getByRole('checkbox', { name: 'Açılış: zorunlu' }));
+  // Somebody else took one Session out of the count meanwhile
+  const fresh = rule({
+    sessions: sessions.map((s) => (s.id === 'Atölye 1' ? { ...s, counted: false } : { ...s })),
+  });
+  rerender(sheetOf(true, fresh));
+  expect(screen.getByRole('checkbox', { name: 'Açılış: zorunlu' })).toBeChecked();
+  // Saved, only the box ticked here goes: the other one's change stays
+  await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+  expect(setRule).toHaveBeenCalledWith('e1', {
+    rule: 'count',
+    minCount: null,
+    sessions: [{ id: 'Açılış', counted: true, required: true }],
+  });
+  rerender(sheetOf(false, fresh));
+  rerender(sheetOf(true, fresh));
+  expect(screen.getByRole('checkbox', { name: 'Açılış: zorunlu' })).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Atölye 1: sayılır' })).not.toBeChecked();
+});
+
 it('goes back to the default with Varsayılan', async () => {
   const user = userEvent.setup();
   setRule.mockResolvedValue(rule());

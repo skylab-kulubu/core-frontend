@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, cn } from '@skylab-kulubu/skylcn-ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
@@ -99,7 +99,7 @@ function byDay(sessions: readonly CertificateRuleSession[]) {
 
 export function CertificateRuleSheet({
   open,
-  rule,
+  rule: stored,
   eventId,
   days,
   finalized,
@@ -118,17 +118,23 @@ export function CertificateRuleSheet({
   onClose: () => void;
   onSaved: (rule: CertificateRule) => void;
 }) {
-  const initial = useMemo(() => draftFromRule(rule), [rule]);
-  const [draft, setDraft] = useState(initial);
+  // The rule as it was at the opening: read again behind the sheet it does not undo what is ticked,
+  // and only what is changed here is sent
+  const [rule, setRule] = useState(stored);
+  const [draft, setDraft] = useState(() => draftFromRule(stored));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
   // Each opening starts from what core has
-  useEffect(() => {
-    if (!open) return;
-    setDraft(initial);
-    setError(undefined);
-  }, [open, initial]);
+  const [was, setWas] = useState(open);
+  if (open !== was) {
+    setWas(open);
+    if (open) {
+      setRule(stored);
+      setDraft(draftFromRule(stored));
+      setError(undefined);
+    }
+  }
 
   const sessions = rule.sessions.map((s) => ({ ...s, ...(draft.marks[s.id] ?? s) }));
   const n = countedTotal(sessions);
