@@ -195,13 +195,14 @@ for (const theme of ['dark', 'light'] as const) {
       await sound(page);
 
       await page.getByRole('button', { name: 'Gelenleri ekle…' }).press('Enter');
-      const question = page.getByRole('alertdialog');
+      // By its slot: the drawer that opens over it below hides it from the roles
+      const question = page.locator('[data-slot="confirm-dialog"]');
       const add = question.getByRole('button', { name: 'Gelenleri ekle' });
       const at = (await add.boundingBox())!;
-      // Ten times slower, so that what follows happens while the question closes
+      // Fifty times slower, so that what follows happens while the question closes
       const motion = await page.context().newCDPSession(page);
       await motion.send('Animation.enable');
-      await motion.send('Animation.setPlaybackRate', { playbackRate: 0.1 });
+      await motion.send('Animation.setPlaybackRate', { playbackRate: 0.02 });
       await add.press('Enter');
       await expect(question).toHaveAttribute('data-ending-style');
       await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
