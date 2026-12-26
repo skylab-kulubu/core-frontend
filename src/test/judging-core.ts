@@ -1,3 +1,4 @@
+import type { Judge, JudgeCandidate, Judging } from '@/lib/api/competition-judging';
 import type { Question } from '@/lib/api/competition-questions';
 import type { Competition, LeaderboardRow } from '@/lib/api/competitions';
 import { refuse } from './competition-core';
@@ -18,6 +19,16 @@ export type Given = {
   comment?: string;
 };
 
+export const judgeOf = (id: string, name: string, values: Partial<Judge> = {}): Judge => ({
+  id,
+  userId: `u-${id}`,
+  name,
+  stageIds: [],
+  assignedAt: '2026-12-20T09:00:00Z',
+  assignedByName: 'Deniz Örnek',
+  ...values,
+});
+
 export const criterionOf = (
   id: string,
   position: number,
@@ -27,7 +38,7 @@ export const criterionOf = (
 
 /**
  * A stand-in core of a Stage (`st1`) that judges score, over `submissionCore`, for Jest and the
- * browser. As in core (docs/competition-judging.md): the method and the criteria are changed with a
+ * browser, with who judges and how far they are. As in core (docs/competition-judging.md): the method and the criteria are changed with a
  * reason once it runs or somebody is scored, and the order of the criteria too; a rule without
  * criteria takes none; the table of a judged Stage is hidden; the last version alone counts, and
  * not one that was refused; the ranking is kept from an organizer who competes.
@@ -38,6 +49,9 @@ export const criterionOf = (
 export function judgingCore({
   items: start = [],
   given = [],
+  judges = [],
+  accounts: directory = [],
+  apart = [],
   closed = null,
   off = false,
   stage: stageStart = {},
@@ -45,6 +59,11 @@ export function judgingCore({
 }: Parameters<typeof submissionCore>[0] & {
   items?: Question[];
   given?: Given[];
+  judges?: Judge[];
+  /** Who has an account; those with a `guest` address are found by it alone. */
+  accounts?: Array<Omit<JudgeCandidate, 'judge'> & { guest?: string }>;
+  /** Whom a judge does not score. */
+  apart?: Array<{ judgeId: string; entrantId: string; state: 'recused' | 'own_entrant' }>;
   /** Why the reader gets no ranking. */
   closed?: 'competes_here' | 'judges_here' | null;
   /** core with the judging turned off. */
@@ -63,7 +82,10 @@ export function judgingCore({
   };
   const base = submissionCore({
     ...options,
-    competition: { ...options.competition, stages: [stage] },
+    competition: {
+      ...options.competition,
+      stages: [stage, ...(options.competition?.stages ?? []).slice(1)],
+    },
   });
   const first = base.answer('GET', new URL('http://core/v1/competitions/c1'), null)
     .json as Competition;
@@ -76,10 +98,19 @@ export function judgingCore({
   const countsOf = (entrantId: string) => {
     const [last] = base.versions(entrantId);
     if (!last || !['pending', 'accepted'].includes(last.status) || last.contentRemoved) return [];
-    return given.filter((one) => one.submissionId === last.id);
+    return given.filter(
+      (one) =>
+        one.submissionId === last.id &&
+        !judges.some(({ id, scoresExcludedAt }) => id === one.judgeId && scoresExcludedAt),
+    );
   };
   const scored = () => judged() && options.people.some(({ id }) => countsOf(id).length > 0);
-  const competition = () => copy({ ...first, stages: [stage] });
+  const competition = () =>
+    copy({
+      ...first,
+      can: { ...(off ? {} : { assignJudges: true }), ...first.can },
+      stages: [stage, ...(first.stages ?? []).slice(1)],
+    } as Competition);
 
   const invalid = (reason: string) => refuse(400, 'competition_invalid', reason);
   const reasoned = (reason?: string) => {
@@ -139,6 +170,66 @@ export function judgingCore({
           ? null
           : table.filter(({ score }) => score !== null && score > row.score!).length + 1,
     }));
+  };
+
+  const listed = () =>
+    judges
+      .filter((one) => !one.revokedAt || given.some(({ judgeId }) => judgeId === one.id))
+      .sort((a, b) => Number(Boolean(a.revokedAt)) - Number(Boolean(b.revokedAt)));
+  const judgeAt = (id: string) => judges.find((one) => one.id === id);
+  const change = (id: string, values: Partial<Judge>) => {
+    judges = judges.map((one) => (one.id === id ? { ...one, ...values } : one));
+  };
+  const progress = (): Judging => {
+    if (!judged()) refuse(404, 'stage_not_found');
+    if (closed === 'competes_here') refuse(403, closed);
+    const here = listed().filter(({ stageIds }) => !stageIds.length || stageIds.includes('st1'));
+    return copy({
+      stage: {
+        id: 'st1',
+        name: stage.name ?? '',
+        ...(picks() ? { picks: picks()! } : {}),
+        criteria: live().map(({ id: itemId, key, name }) => ({ itemId, key, name: name ?? '' })),
+      },
+      judges: here,
+      submissions: options.people.flatMap(({ id, displayName }) => {
+        const [last] = base.versions(id);
+        if (!last || !['pending', 'accepted'].includes(last.status) || last.contentRemoved)
+          return [];
+        return {
+          id: last.id,
+          entrantId: id,
+          entrantName: displayName,
+          version: last.version,
+          submittedAt: last.submittedAt,
+          judges: here.flatMap((judge) => {
+            const got = given.find(
+              (one) => one.judgeId === judge.id && one.submissionId === last.id,
+            );
+            const not = apart.find((one) => one.judgeId === judge.id && one.entrantId === id);
+            if (judge.revokedAt && !got) return [];
+            const whole = got && (picks() || live().every((one) => got.points?.[one.id]));
+            return {
+              judgeId: judge.id,
+              state: not?.state ?? (whole ? 'scored' : got ? 'incomplete' : 'pending'),
+              ...(got && first.latestResult
+                ? {
+                    given: {
+                      scores: Object.entries(got.points ?? {}).map(([itemId, points]) => ({
+                        itemId,
+                        points,
+                      })),
+                      pick: got.pick,
+                      comment: got.comment,
+                      recordedAt: '2026-12-25T09:00:00Z',
+                    },
+                  }
+                : {}),
+            };
+          }),
+        };
+      }),
+    });
   };
 
   const core = {
@@ -206,6 +297,51 @@ export function judgingCore({
       if (rescored) stage = { ...stage, configVersion: (stage.configVersion ?? 0) + 1 };
       return copy(next);
     },
+    judges: () => copy(judges),
+    candidates: (query: string): JudgeCandidate[] => {
+      const typed = query.toLocaleLowerCase('tr-TR');
+      return directory
+        .filter(({ name, guest }) =>
+          typed.includes('@')
+            ? guest === typed
+            : !guest && name.toLocaleLowerCase('tr-TR').includes(typed),
+        )
+        .map(({ guest: _guest, ...one }) => ({
+          ...one,
+          judge: judges.some(({ userId, revokedAt }) => userId === one.userId && !revokedAt),
+        }));
+    },
+    assignJudge: ({ userId, stageIds = [] }: { userId: string; stageIds?: string[] }): Judge => {
+      if (first.status === 'cancelled') refuse(409, 'competition_status');
+      const had = judges.find((one) => one.userId === userId);
+      if (had && !had.revokedAt) refuse(409, 'judge_assigned');
+      const name = had?.name ?? directory.find((one) => one.userId === userId)?.name;
+      if (!name) return invalid('judge_no_account') as never;
+      const id = had?.id ?? `j-${userId}`;
+      if (had) change(id, { stageIds, revokedAt: undefined });
+      else judges = [...judges, judgeOf(id, name, { userId, stageIds })];
+      base.wrote('judge_assigned', { stageId: undefined, judgeId: id }, name);
+      return copy(judgeAt(id)!);
+    },
+    revokeJudge: (id: string) => {
+      const found = judgeAt(id);
+      if (!found || found.revokedAt) refuse(404, 'judge_not_found');
+      change(id, { revokedAt: '2026-12-26T10:00:00Z' });
+      base.wrote('judge_revoked', { stageId: undefined, judgeId: id }, judgeAt(id)?.name);
+    },
+    leaveOutJudge: (id: string, body: { scoresExcluded: boolean; reason?: string }) => {
+      if (body.scoresExcluded && !body.reason?.trim()) refuse(400, 'reason_required');
+      const found = judgeAt(id) ?? (refuse(404, 'judge_not_found') as never);
+      if (body.scoresExcluded && !found.revokedAt) refuse(409, 'judge_assigned');
+      if (first.latestResult) refuse(409, 'result_published');
+      if (closed === 'competes_here') refuse(403, closed);
+      change(id, { scoresExcludedAt: body.scoresExcluded ? '2026-12-26T11:00:00Z' : undefined });
+      base.wrote(
+        body.scoresExcluded ? 'judge_scores_excluded' : 'judge_scores_restored',
+        { stageId: undefined, judgeId: id, reason: body.reason },
+        found.name,
+      );
+    },
     leaderboard: () => {
       if (closed && judged()) refuse(403, closed);
       return {
@@ -242,6 +378,14 @@ export function judgingCore({
     },
     answer: (method: string, url: URL, body: any): { status: number; json: unknown } => {
       const [, , kind, , what = '', id = '', part = '', itemId = ''] = url.pathname.split('/');
+      const judging = {
+        'GET judges': [200, () => copy(listed())],
+        'POST judges': [201, () => core.assignJudge(body)],
+        'DELETE judges': [204, () => core.revokeJudge(id)],
+        'PATCH judges': [204, () => core.leaveOutJudge(id, body)],
+        'GET judge-candidates': [200, () => core.candidates(url.searchParams.get('q') ?? '')],
+        'GET stages/judging': [200, progress],
+      } satisfies Record<string, [number, () => unknown]>;
       const route = [
         method,
         [what, part].filter(Boolean).join('/'),
@@ -250,6 +394,7 @@ export function judgingCore({
         .filter(Boolean)
         .join(' ');
       const routes: Record<string, [number, () => unknown]> = {
+        ...(off ? {} : judging),
         GET: [200, competition],
         'GET leaderboard': [200, core.leaderboard],
         'GET results/preview': [200, core.preview],

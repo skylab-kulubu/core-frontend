@@ -105,16 +105,23 @@ export function submissionCore({
   };
   let settings = start && copy(start);
   let versions = copy(sent);
-  const history: Array<{ id: string; kind: string; data: object; actorName: string; at: string }> =
-    [];
+  const history: Array<{
+    id: string;
+    kind: string;
+    data: object;
+    actorName: string;
+    personName?: string;
+    at: string;
+  }> = [];
   let clock = 0;
   const stamp = () => new Date(now() + ++clock).toISOString();
-  const wrote = (kind: string, data: object) =>
+  const wrote = (kind: string, data: object, personName?: string) =>
     history.unshift({
       id: `h${history.length + 1}`,
       kind,
       data: { stageId: 'st1', ...data },
       actorName: 'Deniz Örnek',
+      personName,
       at: stamp(),
     });
 

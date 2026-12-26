@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { coreCallUrl } from '../../src/test/core-call';
-import { judgingCore } from '../../src/test/judging-core';
+import { judgeOf, judgingCore } from '../../src/test/judging-core';
 import { versionOf } from '../../src/test/submission-core';
 import {
   APP_ALL,
@@ -18,7 +18,8 @@ import {
 /**
  * How judges score a Stage, against a stand-in core, on a narrow phone (320) by keyboard with axe
  * (WCAG 2.2 AA, dark and light): the scoring is handed to them, the criteria are written, and one is
- * changed with its reason once they have scored. Runs like a11y.spec.ts:
+ * changed with its reason once they have scored; then a judge is assigned and another left out.
+ * Runs like a11y.spec.ts:
  *
  *   E2E_CORE_PORT=48701 PLAYWRIGHT_BASE_URL=http://localhost:3000 \
  *     pnpm exec playwright test tests/e2e/competition-judging.spec.ts --project=chromium
@@ -71,6 +72,8 @@ for (const theme of ['dark', 'light'] as const) {
       ],
       versions: [versionOf('n1'), versionOf('n2')],
       stage: { strategy: 'manual', config: {} },
+      judges: [judgeOf('j1', 'Bir Önceki Jüri', { revokedAt: '2026-12-21T09:00:00Z' })],
+      accounts: [{ userId: 'u8', name: 'Grace Deneme', email: 'g***@std.yildiz.edu.tr' }],
     });
     const core = standInCore({
       '/v1/users/me/capabilities': {
@@ -174,6 +177,32 @@ for (const theme of ['dark', 'light'] as const) {
       await drawer.getByRole('button', { name: 'Kaydet' }).press('Enter');
       await expect(drawer).toBeHidden();
       await expect(page.getByText('Ağırlık 3 · 1–5')).toBeVisible();
+
+      await page.getByRole('button', { name: 'Jüri ekle' }).press('Enter');
+      await drawer.getByRole('searchbox').fill('grace');
+      await sound('[role=dialog]');
+      await drawer.getByRole('button', { name: /Grace Deneme/ }).press('Enter');
+      await sound('[role=alertdialog]');
+      await question.getByRole('button', { name: 'Jüri yap' }).press('Enter');
+      await expect(drawer).toBeHidden();
+      await expect(page.getByText('0 / 2 puanladı')).toBeVisible();
+      await pick('Bir Önceki Jüri: eylemler', 'Puanları sayılmasın…');
+      await question.getByLabel('Neden').fill('Herkese aynı puanı verdi');
+      await sound('[role=alertdialog]');
+      await question.getByRole('button', { name: 'Sayılmasın' }).press('Enter');
+      await expect(question).toBeHidden();
+      await expect(page.getByText('Puanları sayılmıyor', { exact: true })).toBeVisible();
+      await sound();
+      await page
+        .getByRole('group', { name: 'Jüriyi göster' })
+        .getByRole('button', { name: /^Teslimler/ })
+        .press('Enter');
+      await page.getByRole('button', { name: `${LONG}: 1 jüriden 0 puanladı` }).press('Enter');
+      await expect(drawer.getByText('Bekliyor')).toBeVisible();
+      await sound('[role=dialog]');
+      await page.keyboard.press('Escape');
+      await expect(drawer).toBeHidden();
+      await sound();
 
       await page.getByRole('button', { name: `${LONG}: bekliyor` }).press('Enter');
       await expect(drawer.getByText(/teslimin jüri puanı sayılmaz/)).toBeVisible();

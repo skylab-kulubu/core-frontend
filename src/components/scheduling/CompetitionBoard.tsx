@@ -115,6 +115,7 @@ import {
   useEntrants,
 } from '@/components/scheduling/CompetitionEntrants';
 import { CompetitionCriteria, CriterionScores } from '@/components/scheduling/CompetitionCriteria';
+import { CompetitionJudges } from '@/components/scheduling/CompetitionJudges';
 import {
   CompetitionResults,
   HiddenNameNote,
@@ -1829,6 +1830,15 @@ export function CompetitionBoard({
               judged={scoredByJudges}
               editable={editable}
               onScoring={knowsQuestions(methods) ? () => setScoring(true) : undefined}
+              onChanged={refresh}
+            />
+          ) : null}
+          {stage && byJudges && manages ? (
+            <CompetitionJudges
+              key={`juri-${here}`}
+              competition={current}
+              stage={stage}
+              words={words}
               onChanged={refresh}
             />
           ) : null}

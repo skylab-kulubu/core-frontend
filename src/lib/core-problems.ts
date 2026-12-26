@@ -292,6 +292,9 @@ const CODE_MESSAGES: Record<string, string> = {
   competes_here:
     'Bu yarışmaya katıldığın için jüri puanlarını ilk ilandan önce göremezsin. Bunu başka bir yönetici yapar.',
   judges_here: 'Jüri olarak puanlamadığın teslimler var. Önce onları puanla, sonra yeniden dene.',
+  judge_assigned: 'Bu kişi zaten jüride; sayfayı yenile.',
+  judge_not_found: 'Bu kişi artık jüride değil; sayfayı yenile.',
+  judging_ended: 'Etkinlik biteli 30 günü geçti; artık jüri eklenemez.',
   staff_assigned: 'Bu kişi zaten görevli; sayfayı yenile.',
   staff_expired: 'Etkinlik biteli 30 günü geçti; artık görevli eklenemez.',
   staff_not_found: 'Bu kişi artık görevli değil; sayfayı yenile.',
@@ -771,6 +774,8 @@ const COMPETITION_REASONS: Record<string, string> = {
   staff_query_too_short: 'Aramak için en az 3 karakter yaz.',
   staff_query_too_long: 'Arama en çok 64 karakter olabilir.',
   staff_not_member: 'Yalnız SKY LAB hesabı açık olanlar görevli olabilir.',
+  judge_no_account: 'Bu kişi henüz giriş yapmamış; bir kez giriş yapınca jüri olabilir.',
+  judge_stages_invalid: 'Aşamalar bu arada değişti; sayfayı yenile.',
   staff_no_account: 'Bu kişi henüz giriş yapmamış; bir kez giriş yapınca görevli olabilir.',
   owner_team_required: 'Sahip ekibi seç.',
   aggregation_invalid: 'Toplama kuralı geçersiz; sayfayı yenileyip yeniden seç.',

@@ -64,7 +64,14 @@ export type Competition = {
    * staff's too; `attachSeries` asks the Series it is in too. `assignStaff` and `archive` are the
    * organizers' and absent from a core without staff.
    */
-  can?: { publish: boolean; attachSeries?: boolean; assignStaff?: boolean; archive?: boolean };
+  can?: {
+    publish: boolean;
+    attachSeries?: boolean;
+    assignStaff?: boolean;
+    /** Absent while core has no judging. */
+    assignJudges?: boolean;
+    archive?: boolean;
+  };
   /** The Series its published result counts in; null in none, absent from a core without Series. */
   seriesId?: string | null;
   /** The scores the Series offers for its score cells. */
