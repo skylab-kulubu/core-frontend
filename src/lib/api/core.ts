@@ -106,6 +106,19 @@ export async function bffFetch(
   return res;
 }
 
+/** The seconds of a refusal's Retry-After; undefined without one. */
+function retryAfterOf(res: Response): number | undefined {
+  const wait = typeof res.headers?.get === 'function' ? res.headers.get('Retry-After') : null;
+  return wait && /^\d+$/.test(wait) ? Number(wait) : undefined;
+}
+
+/** The ProblemError of a refused call; some refusals say the wait in the header alone. */
+function refusal(status: number, text: string, retryAfter?: number): ProblemError {
+  const problem = problemFromResponse(status, text);
+  if (retryAfter !== undefined) problem.fields.retryAfterSeconds ??= retryAfter;
+  return problem;
+}
+
 /**
  * A core request: JSON in and out, problem+json errors as ProblemError. A plain GET shares a
  * running or recent identical read (core-read-cache.ts); any other method drops those once it
@@ -122,7 +135,11 @@ export async function coreFetch<T>(path: string, init: RequestInit = {}): Promis
       Object.assign(headers, init.headers as Record<string, string>);
     }
     const res = await bffFetch(`${BFF_CORE_PATH}${path}`, init, headers);
-    return { status: res.status, text: res.status === 204 ? '' : await res.text() };
+    return {
+      status: res.status,
+      text: res.status === 204 ? '' : await res.text(),
+      retryAfter: retryAfterOf(res),
+    };
   };
   let answer: CoreAnswer;
   if (method === 'GET' || method === 'HEAD') {
@@ -139,7 +156,7 @@ export async function coreFetch<T>(path: string, init: RequestInit = {}): Promis
     return undefined as T;
   }
   if (answer.status < 200 || answer.status >= 300) {
-    throw problemFromResponse(answer.status, answer.text);
+    throw refusal(answer.status, answer.text, answer.retryAfter);
   }
   if (!answer.text) return undefined as T;
   return JSON.parse(answer.text) as T;
@@ -150,11 +167,7 @@ export async function coreFetchBlob(path: string, init: RequestInit = {}): Promi
     ...(init.headers as Record<string, string> | undefined),
   });
   if (!res.ok) {
-    const problem = problemFromResponse(res.status, await res.text());
-    // Some refusals say the wait in the header alone (503 `ticket_pdf_unavailable`)
-    const wait = typeof res.headers?.get === 'function' ? res.headers.get('Retry-After') : null;
-    if (wait && /^\d+$/.test(wait)) problem.fields.retryAfterSeconds ??= Number(wait);
-    throw problem;
+    throw refusal(res.status, await res.text(), retryAfterOf(res));
   }
   return res.blob();
 }
