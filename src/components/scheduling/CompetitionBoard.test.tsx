@@ -372,6 +372,40 @@ describe('CompetitionBoard', () => {
     expect(api.addEntrants).toHaveBeenCalledWith('c1', ['t1']);
   });
 
+  it.each([true, false])(
+    'says who adds a searched person without a registration, with a way there: %s',
+    async (reads) => {
+      const ken = {
+        ticketId: 't2',
+        displayName: 'Ken T',
+        ticketType: 'REGISTERED' as const,
+        checkedIn: false,
+        entrant: false,
+      };
+      api.candidates.mockImplementation(async (_, q) => (q === 'yok' ? [] : [ken]));
+      const user = userEvent.setup();
+      render(<CompetitionBoard eventId="e1" canManage canReadTickets={reads} />);
+      await user.click(await screen.findByRole('button', { name: 'Katılımcı ekle' }));
+      const drawer = await screen.findByRole('dialog', { name: 'Katılımcı ekle' });
+      const search = within(drawer).getByRole('searchbox', { name: 'Kayıt ara' });
+      const note = /Kaydı olmayan kişiyi önce/;
+      // Registered but not come in yet: under Tümü, not missing
+      await user.type(search, 'ken');
+      expect(
+        await within(drawer).findByText('Kapıdan giren, eklenmemiş kayıt yok'),
+      ).toBeInTheDocument();
+      expect(within(drawer).queryByText(note)).not.toBeInTheDocument();
+      await user.clear(search);
+      await user.type(search, 'yok');
+      expect(await within(drawer).findByText(note)).toHaveTextContent(
+        'Eklenmemiş kayıt yok. Kaydı olmayan kişiyi önce Katılımcılar’dan etkinliğin lideri ya da yönetim ekler.',
+      );
+      const link = within(drawer).queryByRole('link', { name: 'Katılımcılar' });
+      if (reads) expect(link).toHaveAttribute('href', '/events/e1/participants');
+      else expect(link).toBeNull();
+    },
+  );
+
   describe('when a picked person turns out to be an entrant already', () => {
     const linus = {
       ticketId: 't1',

@@ -87,6 +87,7 @@ import {
 } from '@/lib/api/competition-questions';
 import { stageName } from '@/lib/api/competition-stages';
 import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
+import { eventTabHref } from '@/lib/event-workspace';
 import { coreProblemMessage } from '@/lib/core-problems';
 import {
   AdjustmentDrawer,
@@ -144,6 +145,7 @@ import {
   useStages,
 } from '@/components/scheduling/CompetitionStages';
 import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
+import { useSubmissions } from '@/components/scheduling/CompetitionSubmissions';
 import {
   TableVisibilityBar,
   useTableRereads,
@@ -366,12 +368,15 @@ function RetryButton({ onClick }: { onClick: () => void }) {
 function AddEntrants({
   competition,
   open,
+  canReadTickets,
   onClose,
   onAdded,
   onLateFailure,
 }: {
   competition: Competition;
   open: boolean;
+  /** Whether the reader has the event's Katılımcılar. */
+  canReadTickets: boolean;
   onClose: () => void;
   onAdded: () => void;
   /** A save that failed after its drawer was closed: said on the page. */
@@ -465,6 +470,11 @@ function AddEntrants({
             pick(next);
           }}
           onPickAll={(shown) => pick(new Set(shown.map((row) => row.ticketId)))}
+          participantsHref={
+            canReadTickets && !picked.size
+              ? eventTabHref(competition.eventId, 'participants')
+              : undefined
+          }
         >
           {error ? (
             <p role="alert" className="text-destructive text-sm">
@@ -970,6 +980,7 @@ export function CompetitionBoard({
       refresh(),
       stage ? strategies.read() : null,
       byQuestions ? questions.read() : null,
+      submissions.read(),
     ]);
     setRefreshing((running) => (running === openId ? null : running));
   }
@@ -1220,6 +1231,20 @@ export function CompetitionBoard({
   const nameOf = namesOf(entrants.all, rows);
   const rowOf = (id: string) =>
     boardFocus.place.current?.querySelector<HTMLElement>(`[data-entrant="${id}"]`);
+  const submissions = useSubmissions({
+    competition: current,
+    stage: stages.stage,
+    manages,
+    editable,
+    board,
+    entrants: entrants.all,
+    nameOf,
+    words,
+    // The one place that shows what was done; nothing else here changes with it
+    onHistory: () => {
+      if (history) void refresh();
+    },
+  });
   const askMove = useEntrantMove({
     competitionId: openId,
     confirm,
@@ -1652,6 +1677,7 @@ export function CompetitionBoard({
                           </MenuItem>,
                         ]
                       : []),
+                    submissions.item,
                     ...stageCommands.items,
                     ...(canManage
                       ? [
@@ -1725,6 +1751,7 @@ export function CompetitionBoard({
             </p>
           ) : null}
 
+          {submissions.card}
           {rulesUnread ? (
             <ReadFailure
               message={
@@ -1968,14 +1995,17 @@ export function CompetitionBoard({
               scoring={{ strategies: methods, questions: questions.found ?? [] }}
               entrants={entrants.all}
               canReadTickets={manages}
+              onArchivedStage={submissions.openArchived}
               onChanged={refresh}
             />
           ) : null}
+          {submissions.drawers}
 
           <AddEntrants
             key={current.id}
             competition={current}
             open={adding}
+            canReadTickets={canReadTickets}
             onClose={() => setAdding(false)}
             onLateFailure={(message) => setWriteError({ of: current, message })}
             onAdded={() => {
@@ -2048,6 +2078,7 @@ export function CompetitionBoard({
                 competition={current}
                 target={team}
                 entrants={entrants.all}
+                canReadTickets={canReadTickets}
                 onClose={() => setTeam(null)}
                 onChanged={() => Promise.all([refresh(), entrants.read()])}
                 onLateFailure={(message) => setWriteError({ of: current, message })}
