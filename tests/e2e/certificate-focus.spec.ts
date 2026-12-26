@@ -111,7 +111,8 @@ test.describe('Sertifikalar sekmesinde klavye', () => {
     const question = await revoke(page);
     await expect(question).toBeHidden();
     const list = page.getByRole('region', { name: 'Verilen sertifikalar' });
-    await expect(list.getByText('İptal', { exact: true })).not.toHaveCount(1);
+    // The chip on the row; the view's own button carries its count too
+    await expect(list.getByText('İptal', { exact: true })).toHaveCount(1);
     await expect(menu(page, 'Verilen sertifikalar')).toBeFocused();
   });
 
