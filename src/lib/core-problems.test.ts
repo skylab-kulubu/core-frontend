@@ -862,33 +862,25 @@ it.each(
   expect(coreProblemMessage(problem(status, code), 'x')).not.toBe(unknown);
 });
 
-it.each([
-  [
-    'Bu sertifika son bir saatte 3 kez gönderildi.',
-    3600,
-    'Bu sertifika son bir saatte 3 kez gönderildi. 1 saat sonra tekrar dene.',
-  ],
-  [
-    'Bu sertifika son 24 saatte 6 kez gönderildi.',
-    3600,
-    'Bu sertifika son 24 saatte 6 kez gönderildi. 1 saat sonra tekrar dene.',
-  ],
-  [
-    undefined,
-    undefined,
-    'Bu sertifika çok sık gönderildi (saatte 3, günde 6). Daha sonra tekrar dene.',
-  ],
-])(
-  'says which limit of a certificate mail was met, and the wait core gives: %s',
-  (detail, retryAfterSeconds, message) => {
+describe.each([
+  ['ticket_resend_rate_limited', 'Bu bilet'],
+  ['certificate_resend_rate_limited', 'Bu sertifika'],
+])('the limit of a mail sent again (%s)', (code, what) => {
+  it.each([
+    [`${what} son bir saatte 3 kez gönderildi.`, 1500, '25 dakika sonra tekrar dene.'],
+    [`${what} son 24 saatte 6 kez gönderildi.`, 3600, '1 saat sonra tekrar dene.'],
+    [undefined, undefined, 'Daha sonra tekrar dene.'],
+  ])('says which one was met, and the wait core gives: %s', (detail, retryAfterSeconds, wait) => {
     const refused = new ProblemError(429, 'Too Many Requests', {
-      code: 'certificate_resend_rate_limited',
+      code,
       detail,
       fields: { retryAfterSeconds },
     });
-    expect(coreProblemMessage(refused, 'x')).toBe(message);
-  },
-);
+    expect(coreProblemMessage(refused, 'x')).toBe(
+      `${detail ?? `${what} çok sık gönderildi (saatte 3, günde 6).`} ${wait}`,
+    );
+  });
+});
 
 describe('coreProblemMessage for the role rules', () => {
   it('says each placement reason in Turkish, never core English detail', () => {
