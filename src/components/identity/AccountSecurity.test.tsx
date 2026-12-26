@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { userAccountApi, type UserAccount } from '@/lib/api/user-account';
+import { slowClosing } from '@/test/slow-closing';
 import { CommandMenu } from '@/components/chrome/object-page/CommandBar';
 import { useAccountCommands } from './AccountCommands';
 import { AccountHistory, AccountSecurity } from './AccountSecurity';
@@ -190,6 +191,24 @@ it('sets a temporary password and shows the one core made up once', async () => 
   expect(onChanged).toHaveBeenCalled();
 });
 
+it('sets one temporary password however often Kapat is pressed', async () => {
+  api.setPassword.mockResolvedValue({ generated: false, temporary: true, sessionsClosed: true });
+  const { finish } = slowClosing();
+  try {
+    render(<Card account={account()} personName="Ada" onChanged={jest.fn()} />);
+    await choose('Geçici parola');
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Parolayı belirle' }));
+    await userEvent.click(await within(dialog).findByText('Kapat', { selector: 'button *' }));
+    await waitFor(() => expect(dialog).toHaveAttribute('data-ending-style'));
+    // The form is back where Kapat was
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Parolayı belirle' }));
+    expect(api.setPassword).toHaveBeenCalledTimes(1);
+  } finally {
+    await finish();
+  }
+});
+
 it('sends a typed password and says why core refused it', async () => {
   const { ProblemError } = jest.requireActual('@/lib/api/core');
   api.setPassword.mockRejectedValue(
@@ -224,6 +243,26 @@ it('changes the e-mail as the personal and primary address', async () => {
     }),
   );
   expect(onChanged).toHaveBeenCalled();
+});
+
+it('changes the e-mail once when Kaydet is pressed again as the dialog closes', async () => {
+  api.changeEmail.mockResolvedValue(undefined);
+  const { finish } = slowClosing();
+  try {
+    const user = userEvent.setup();
+    render(<Card account={account()} personName="Ada" onChanged={jest.fn()} />);
+    await user.click(screen.getByRole('button', { name: /Değiştir/ }));
+    await user.type(await screen.findByLabelText('Yeni adres'), 'yeni@example.com');
+    const dialog = screen.getByRole('dialog');
+    const save = within(dialog).getByRole('button', { name: 'Kaydet' });
+    await user.click(save);
+    await waitFor(() => expect(dialog).toHaveAttribute('data-ending-style'));
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    expect(api.changeEmail).toHaveBeenCalledTimes(1);
+  } finally {
+    await finish();
+  }
 });
 
 it('sets the panel required actions and keeps the others to core', async () => {

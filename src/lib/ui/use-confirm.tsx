@@ -179,8 +179,8 @@ export function useConfirm(): [
         setAnswers((count) => count + 1);
         setStalled(false);
       });
-      // Work done at once has nothing to wait for
-      if (work) setPending(true);
+      // Work done at once has nothing to wait for, nor has a question it asked meanwhile
+      if (work && id === run.current) setPending(true);
       await work;
       if (id === run.current) {
         succeeded.current = true;

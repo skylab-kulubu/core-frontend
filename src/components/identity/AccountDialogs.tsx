@@ -19,6 +19,7 @@ import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { CheckboxRow } from '@/components/scheduling/use-event-status-actions';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
+import { whileOpen } from '@/lib/ui/while-open';
 import type { PasswordResult } from '@/lib/api/user-account';
 import { coreProblemMessage } from '@/lib/core-problems';
 
@@ -99,7 +100,7 @@ export function TemporaryPasswordDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent>
+      <DialogContent {...whileOpen(open)}>
         {result ? (
           <>
             <DialogHeader className="pr-5">
@@ -283,7 +284,7 @@ export function EmailChangeDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent>
+      <DialogContent {...whileOpen(open)}>
         <form
           noValidate
           onSubmit={(event) => {
