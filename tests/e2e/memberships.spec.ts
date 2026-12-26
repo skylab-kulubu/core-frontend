@@ -127,6 +127,26 @@ test.describe('Üyelik (telefon, klavye, axe)', () => {
     });
   }
 
+  test('aramada "Üye" etiketine basmak kişiyi seçer', async ({ page }) => {
+    await page.route(
+      (url) => url.pathname.endsWith('/v1/memberships/people'),
+      (route) =>
+        route.fulfill({
+          json: [{ id: PERSON, name: NAME, email: 'a***@example.com', yearMember: true }],
+        }),
+    );
+    await page.goto('/memberships');
+    await page.getByRole('button', { name: 'Üye kaydet' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Üye kaydet' });
+    await drawer.getByRole('searchbox', { name: 'Kişi' }).fill('ada');
+    const tag = drawer.locator('[data-slot="list-item"]').getByText('Üye', { exact: true });
+    await expect(tag).toBeVisible();
+    await settle(page);
+    // force: the press lands on the tag's place, whatever lies on top there
+    await tag.click({ force: true });
+    await expect(drawer.getByRole('button', { name: 'Kişiyi değiştir' })).toBeVisible();
+  });
+
   test('yıl ayarı ve kayıt iptali klavyeyle sorulur', async ({ page }) => {
     await prefer(page, 'light');
     const writes: string[] = [];
