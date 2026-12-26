@@ -324,7 +324,7 @@ describe('Çekiliş page', () => {
       expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: 'Vazgeç' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-      expect(await screen.findByRole('button', { name: 'Yeniden dene' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Tekrar dene' })).toBeInTheDocument();
       expect(screen.getByLabelText('Başlık')).toHaveValue('Kapanış çekilişi');
     });
 
