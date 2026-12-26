@@ -247,6 +247,13 @@ export function keptElsewhere(one: StageSubmission, versions: StageSubmission[])
   ];
 }
 
+/** The version that was sent after the one `err` refused another on; null of any other refusal. */
+export function newerVersion(err: unknown): number | null {
+  if (!(err instanceof ProblemError) || err.code !== 'submission_changed') return null;
+  const last = err.fields.lastVersion;
+  return typeof last === 'number' ? last : null;
+}
+
 /** core's reason for a refused read or write of submissions, in the panel's words. */
 export function submissionProblem(err: unknown, fallback: string): string {
   if (err instanceof ProblemError) {

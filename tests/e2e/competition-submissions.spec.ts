@@ -124,6 +124,12 @@ for (const theme of ['dark', 'light'] as const) {
       const drawer = page.locator('[data-slot="drawer-content"]');
       const rowOf = (name: string, state: string) =>
         page.getByRole('button', { name: `${name}: ${state}` });
+      /** Once their versions are read: it starts from the newest. */
+      const sendFor = async () => {
+        const button = drawer.getByRole('button', { name: 'Adına teslim et…' });
+        await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+        await button.press('Enter');
+      };
       await sound();
 
       await rowOf(LONG, 'bekliyor').press('Enter');
@@ -147,12 +153,26 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(question).toBeHidden();
       await expect(drawer.getByText('İçeriği kaldırıldı.')).toBeVisible();
       await sound('[role=dialog]');
+      await drawer.getByRole('button', { name: 'Sonraki' }).press('Enter');
+      await expect(drawer).toHaveAccessibleName('Bora Örnek');
+      await drawer.getByLabel('Neden').fill('Sunum eksik');
+      await sendFor();
+      await question.getByRole('button', { name: 'Değişiklikleri sil' }).press('Enter');
+      await expect(
+        drawer.getByRole('form', { name: 'Bora Örnek: adına teslim' }).locator(':focus'),
+      ).toHaveCount(1);
+      submissions.sends(versionOf('n2', 2));
+      await drawer.getByRole('button', { name: 'Adına teslim et' }).press('Enter');
+      await expect(drawer.getByText('2. sürüm geldi')).toBeVisible();
+      await sound('[role=dialog]');
+      await drawer.getByRole('button', { name: 'Son sürüme bak' }).press('Enter');
+      await expect(drawer.getByRole('region', { name: 'Bora Örnek, 2. sürüm' })).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(drawer).toBeHidden();
 
       await page.getByRole('button', { name: /^Teslim yok/ }).press('Enter');
       await rowOf('Ceyda Örnek', 'teslim yok').press('Enter');
-      await drawer.getByRole('button', { name: 'Adına teslim et…' }).press('Enter');
+      await sendFor();
       await drawer.getByLabel('Bağlantı 1').fill('https://oyun.example.org/ceyda');
       await sound('[role=dialog]');
       await drawer.getByLabel('Bağlantı 1').press('Enter');

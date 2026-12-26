@@ -48,6 +48,7 @@ import {
 } from '@/lib/competition-submissions';
 import { openInTab } from '@/lib/open-tab';
 import { formatBytes } from '@/lib/uploads/messages';
+import { startAt } from '@/lib/ui/start-at';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { DISCARD_ACTION, DISCARD_TITLE } from '@/lib/ui/use-unsaved-changes';
@@ -57,12 +58,6 @@ import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 export const SCAN_POLL_MS = 10_000;
 
 type Place = { competitionId: string; stageId: string };
-
-/** The keyboard and the reader go on from the top of `part`, however far down the last one was. */
-function startAt(part: HTMLElement | null) {
-  part?.scrollIntoView?.({ block: 'start' });
-  part?.focus({ preventScroll: true });
-}
 
 const BOX = 'border-border-subtle rounded-md border px-3 py-2 text-sm';
 
@@ -192,10 +187,10 @@ function Version({
   );
 }
 
+/** `hidden` is not offered: nobody but the organizers and the Entrant sees one, so it is a refusal. */
 const DECISIONS: Array<{ status: SubmissionStatus; label: string }> = [
   { status: 'accepted', label: 'Kabul et' },
   { status: 'rejected', label: 'Reddet' },
-  { status: 'hidden', label: 'Gizle' },
   { status: 'disqualified', label: 'Yarışma dışı bırak' },
 ];
 
@@ -224,8 +219,8 @@ function SubmissionPane({
   opens: boolean;
   /** Come to from another Entrant's: the keyboard starts here. */
   arrived: boolean;
-  /** Null when nothing can be sent for them. */
-  onSend: (() => void) | null;
+  /** Null when nothing can be sent for them; `last` is their newest version, null for none. */
+  onSend: ((last: StageSubmission | null) => void) | null;
   /** Whether a reason is typed and not sent. */
   onTyped: (typed: boolean) => void;
   /** Reads the list again. */
@@ -243,7 +238,8 @@ function SubmissionPane({
   const versions = useReadOf<StageSubmission[]>(
     entrantId,
     load,
-    last !== null,
+    // Who had sent nothing when the list was read may have since
+    true,
     `${last?.id} ${last?.status} ${last?.contentRemoved}`,
   );
   const found = versions.found;
@@ -253,6 +249,13 @@ function SubmissionPane({
   if (opened === null && (found?.[0] ?? (versions.error ? last : null)))
     setOpened((found?.[0] ?? last)!.id);
   const newest = all[0];
+  // The list is behind: its row, and what may be done with it, go by the newer one
+  const behind = found?.[0] !== undefined && found[0].id !== last?.id;
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
+  useEffect(() => {
+    if (behind) void changed.current();
+  }, [behind]);
   const shown = all.find(({ id }) => id === opened) ?? newest;
   const newer = shown && newest !== shown ? newest : null;
   const earlier = shown ? all.filter(({ version }) => version < shown.version) : [];
@@ -305,11 +308,12 @@ function SubmissionPane({
           await submissionsApi.decide(competitionId, stageId, shown.id, {
             status,
             ...(why && status !== 'pending' ? { reason: why } : {}),
+            basedOnStatus: shown.status,
           });
         } finally {
           await Promise.all([onChanged(), read()]);
         }
-        notify.success(`${name}: teslim ${shown.version} ${decidedText(status)}`);
+        notify.success(`${name}: ${decidedText(shown.version, status)}`);
       },
       {
         failed: `${name}: karar yazılamadı`,
@@ -355,7 +359,7 @@ function SubmissionPane({
         } finally {
           await Promise.all([onChanged(), read()]);
         }
-        notify.success(`${name}: teslim ${one.version} içeriği kaldırıldı`);
+        notify.success(`${name}: ${one.version}. sürümün içeriği kaldırıldı`);
       },
     });
   }
@@ -374,7 +378,9 @@ function SubmissionPane({
     <section
       ref={region}
       tabIndex={-1}
-      aria-label={shown ? `${name}, ${shown.version}. sürüm` : `${name}, teslim yok`}
+      aria-label={[name, shown ? `${shown.version}. sürüm` : found && 'teslim yok']
+        .filter(Boolean)
+        .join(', ')}
       className="space-y-4 outline-hidden"
     >
       {row.members.length > 1 || row.out ? (
@@ -385,8 +391,10 @@ function SubmissionPane({
       ) : null}
       {shown ? (
         <Version one={shown} open={openOf(shown)} onRemove={removeOf(shown)} />
-      ) : (
+      ) : found ? (
         <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Teslim yok.</p>
+      ) : versions.error ? null : (
+        <PageSkeleton variant="list" />
       )}
       {newer ? (
         <Notice
@@ -488,13 +496,21 @@ function SubmissionPane({
         </div>
       ) : null}
       {onSend ? (
-        <Button size="sm" variant="outline" className={BUTTON_TEXT} onClick={onSend}>
+        <Button
+          size="sm"
+          variant="outline"
+          className={BUTTON_TEXT}
+          // It starts from the newest version: not before they are read
+          focusableWhenDisabled
+          disabled={found === null}
+          onClick={() => onSend(found?.[0] ?? null)}
+        >
           Adına teslim et…
         </Button>
       ) : null}
       {versions.error ? (
         <ReadFailure
-          message={submissionProblem(versions.error, 'Önceki sürümler yüklenemedi')}
+          message={submissionProblem(versions.error, 'Sürümler yüklenemedi')}
           onRetry={versions.retry}
         />
       ) : null}
@@ -554,7 +570,8 @@ export function SubmissionDrawer({
   const [shown, setShown] = useState<ReviewTarget | null>(null);
   const [at, setAt] = useState('');
   const [arrived, setArrived] = useState(false);
-  const [sending, setSending] = useState(false);
+  /** The version that the one being sent for them starts from. */
+  const [sending, setSending] = useState<{ last: StageSubmission | null } | null>(null);
   const [typed, setTyped] = useState(false);
   const opener = useRef<Element | null>(null);
   // What is on screen stays while the drawer slides out
@@ -563,7 +580,7 @@ export function SubmissionDrawer({
     setShown(target);
     setAt(target.entrantId);
     setArrived(false);
-    setSending(false);
+    setSending(null);
     setTyped(false);
   }
   const among = (shown?.among ?? []).filter((id) => rows.some((row) => row.entrantId === id));
@@ -575,19 +592,29 @@ export function SubmissionDrawer({
     setArrived(true);
     setTyped(false);
   };
-  const step = (by: number) => {
-    const next = among[index + by];
-    if (!next) return;
+  const part = useRef<HTMLDivElement>(null);
+  /** What is typed is not thrown away unasked. */
+  const leave = (then: () => void) => {
     if (!typed) {
-      go(next);
+      then();
       return;
     }
     confirm({
       title: DISCARD_TITLE,
       actionLabel: DISCARD_ACTION,
       closesDrawer: true,
-      onConfirm: () => go(next),
+      // It holds the keyboard until it is gone; then the first control of what came on screen has it
+      focusAfter: () => part.current?.querySelector<HTMLElement>('form, section'),
+      onConfirm: then,
     });
+  };
+  const step = (by: number) => {
+    const next = among[index + by];
+    if (next) leave(() => go(next));
+  };
+  const back = () => {
+    setArrived(true);
+    setSending(null);
   };
   /** After a decision: the next one that waits, from here on and then from the top. */
   const goOn = () => {
@@ -634,40 +661,37 @@ export function SubmissionDrawer({
         ) : undefined
       }
     >
-      {!row ? null : sending ? (
-        <SendForm
-          key={`gonder-${at}`}
-          place={place}
-          row={row}
-          settings={settings}
-          onTyped={setTyped}
-          onCancel={() => {
-            setArrived(true);
-            setSending(false);
-          }}
-          onSent={() => {
-            setArrived(true);
-            setSending(false);
-          }}
-          onChanged={onChanged}
-        />
-      ) : (
-        <SubmissionPane
-          key={at}
-          place={place}
-          row={row}
-          decides={decides}
-          removes={removes}
-          opens
-          arrived={arrived}
-          onSend={sendsFor(row) ? () => setSending(true) : null}
-          onTyped={setTyped}
-          onChanged={onChanged}
-          onDecided={(first) => {
-            if (first) goOn();
-          }}
-        />
-      )}
+      <div ref={part}>
+        {!row ? null : sending ? (
+          <SendForm
+            key={`gonder-${at}`}
+            place={place}
+            row={row}
+            last={sending.last}
+            settings={settings}
+            onTyped={setTyped}
+            onCancel={() => leave(back)}
+            onSent={back}
+            onChanged={onChanged}
+          />
+        ) : (
+          <SubmissionPane
+            key={at}
+            place={place}
+            row={row}
+            decides={decides}
+            removes={removes}
+            opens
+            arrived={arrived}
+            onSend={sendsFor(row) ? (last) => leave(() => setSending({ last })) : null}
+            onTyped={setTyped}
+            onChanged={onChanged}
+            onDecided={(first) => {
+              if (first) goOn();
+            }}
+          />
+        )}
+      </div>
       {dialog}
     </Drawer>
   );

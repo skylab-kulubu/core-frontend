@@ -5,6 +5,7 @@ import {
   Checkbox,
   FileUpload,
   IconButton,
+  Notice,
   cn,
   type FileUploadItem,
 } from '@skylab-kulubu/skylcn-ui';
@@ -18,7 +19,11 @@ import { SaveButton } from '@/components/chrome/SaveButton';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { SavedNow, unanswered, useDrawerSave } from '@/components/scheduling/CompetitionScoring';
 import type { Stage } from '@/lib/api/competition-questions';
-import { submissionsApi, type SubmissionSettings } from '@/lib/api/competition-submissions';
+import {
+  submissionsApi,
+  type StageSubmission,
+  type SubmissionSettings,
+} from '@/lib/api/competition-submissions';
 import { mediaApi } from '@/lib/api/media';
 import { when } from '@/lib/competition-scoring';
 import {
@@ -29,6 +34,7 @@ import {
   LINK_MAX,
   acceptOf,
   fileRefusal,
+  newerVersion,
   passed,
   submissionProblem,
   typeNames,
@@ -37,6 +43,7 @@ import {
 } from '@/lib/competition-submissions';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
+import { startAt } from '@/lib/ui/start-at';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -44,13 +51,21 @@ type Upload = FileUploadItem & { mediaId?: string; file?: File };
 
 let uploads = 0;
 
+/** Sent before, and its answer lost: core answers it with the version there is. */
+const holds = (one: StageSubmission, links: string[], files: string[]) =>
+  one.submittedAs === 'organizer' &&
+  JSON.stringify([one.links, one.files.map(({ mediaId }) => mediaId)]) ===
+    JSON.stringify([links, files]);
+
 /**
  * An organizer's next version for an Entrant, started from the last one: its files go on, and what
- * is new is uploaded one after another before it is sent.
+ * is new is uploaded one after another before it is sent. What the Entrant sends meanwhile is not
+ * written over: it is said, and this one is not sent.
  */
 export function SendForm({
   place: { competitionId, stageId },
-  row: { entrantId, name, last },
+  row: { entrantId, name },
+  last,
   settings,
   onTyped,
   onCancel,
@@ -59,8 +74,11 @@ export function SendForm({
 }: {
   place: { competitionId: string; stageId: string };
   row: SubmissionRow;
+  /** Their newest version, as just read; null for none. */
+  last: StageSubmission | null;
   settings: SubmissionSettings;
   onTyped: (typed: boolean) => void;
+  /** Back to what they handed in. */
   onCancel: () => void;
   onSent: () => void;
   onChanged: () => Promise<unknown>;
@@ -74,13 +92,14 @@ export function SendForm({
         mediaId: file.mediaId,
         name: file.name,
         size: file.size,
-        status: 'ready',
+        status: file.scan === 'pending' ? 'scanning' : 'ready',
       })),
   );
   const [links, setLinks] = useState(() =>
     settings.acceptsLinks && last?.links.length ? last.links : [''],
   );
   const { saving, error, setError, save } = useDrawerSave(entrantId);
+  const [newer, setNewer] = useState<number | null>(null);
   const start = useRef({ files, links });
   const dirty = files !== start.current.files || links !== start.current.links;
   useEffect(() => {
@@ -89,10 +108,7 @@ export function SendForm({
   }, [dirty, onTyped]);
   const form = useRef<HTMLFormElement>(null);
   // It takes the place of what the button that opened it was in
-  useEffect(() => {
-    form.current?.scrollIntoView?.({ block: 'start' });
-    form.current?.focus({ preventScroll: true });
-  }, []);
+  useEffect(() => startAt(form.current), []);
   // A file taken away while it goes up is not put back by its answer
   const patch = (id: string, change: Partial<Upload>) =>
     setFiles((list) => list.map((one) => (one.id === id ? { ...one, ...change } : one)));
@@ -100,8 +116,8 @@ export function SendForm({
   async function upload(id: string, file: File) {
     patch(id, { status: 'uploading', error: undefined });
     try {
-      const { id: mediaId } = await mediaApi.upload(file, 'competition_submission');
-      patch(id, { status: 'ready', mediaId });
+      const { id: mediaId, status } = await mediaApi.upload(file, 'competition_submission');
+      patch(id, { status: status === 'scanning' ? 'scanning' : 'ready', mediaId });
     } catch (err) {
       patch(id, { status: 'error', error: coreProblemMessage(err, 'Yüklenemedi') });
     }
@@ -141,13 +157,22 @@ export function SendForm({
       setError(problem);
       return;
     }
+    const media = files.flatMap(({ mediaId }) => mediaId ?? []);
+    const basedOnVersion = last?.version ?? 0;
+    let came: number | null = null;
     const done = await save(
       async () => {
         try {
+          const [now] = await submissionsApi.versions(competitionId, stageId, entrantId);
+          if (now && now.version !== basedOnVersion && !holds(now, typed, media)) {
+            came = now.version;
+            throw new Error('a newer version came');
+          }
           await submissionsApi.send(competitionId, stageId, {
             entrantId,
             links: typed,
-            files: files.flatMap(({ mediaId }) => mediaId ?? []),
+            files: media,
+            basedOnVersion,
           });
         } finally {
           await onChanged();
@@ -156,12 +181,16 @@ export function SendForm({
       },
       {
         failed: `${name}: adına teslim edilemedi`,
-        why: (err) =>
-          unanswered(err)
+        why: (err) => {
+          came ??= newerVersion(err);
+          if (came !== null) return `${came}. sürüm geldi; bu teslim gönderilmedi.`;
+          return unanswered(err)
             ? 'Yanıt gelmedi. Yeniden dene; aynı teslim iki kez yazılmaz.'
-            : submissionProblem(err, 'Teslim edilemedi'),
+            : submissionProblem(err, 'Teslim edilemedi');
+        },
       },
     );
+    setNewer(came);
     if (done) onSent();
   }
 
@@ -242,9 +271,23 @@ export function SendForm({
           ) : null}
         </div>
       ) : null}
-      {error ? <DrawerProblem>{error}</DrawerProblem> : null}
+      {newer !== null ? (
+        <Notice
+          tone="warning"
+          title={`${newer}. sürüm geldi`}
+          action={
+            <Button size="sm" variant="outline" className={BUTTON_TEXT} onClick={onCancel}>
+              Son sürüme bak
+            </Button>
+          }
+        >
+          Bu teslim gönderilmedi.
+        </Notice>
+      ) : error ? (
+        <DrawerProblem>{error}</DrawerProblem>
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        <SaveButton focusableWhenDisabled disabled={saving}>
+        <SaveButton focusableWhenDisabled disabled={saving || newer !== null}>
           {saving ? 'Gönderiliyor…' : 'Adına teslim et'}
         </SaveButton>
         <Button className={BUTTON_TEXT} variant="outline" onClick={onCancel}>

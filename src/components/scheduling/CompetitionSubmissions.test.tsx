@@ -22,8 +22,11 @@ describe('what the entrants hand in', () => {
   const realFetch = global.fetch;
   let core: ReturnType<typeof submissionCore>;
   let sent: Array<{ name: string; body: unknown }>;
-  /** What happens to the next request of this name before core gets it, or that it is not sent. */
-  let instead: Record<string, 'unsent' | (() => void)>;
+  /**
+   * What happens to the next request of this name before core gets it, or that it is not sent, or
+   * that its answer is lost.
+   */
+  let instead: Record<string, 'unsent' | 'unanswered' | (() => void)>;
 
   const bodies = (name: string) => sent.filter((one) => one.name === name).map(({ body }) => body);
 
@@ -40,8 +43,9 @@ describe('what the entrants hand in', () => {
       const turn = instead[name];
       delete instead[name];
       if (turn === 'unsent') throw new TypeError('Failed to fetch');
-      turn?.();
+      if (typeof turn === 'function') turn();
       const { status, json } = core.answer(method, url, body);
+      if (turn === 'unanswered') throw new TypeError('Failed to fetch');
       return {
         ok: status < 300,
         status,
@@ -63,7 +67,11 @@ describe('what the entrants hand in', () => {
     return user;
   }
   const rows = async () =>
-    (await screen.findAllByRole('button', { name: /: (bekliyor|kabul|redded|teslim yok|yarış)/ }))
+    (
+      await screen.findAllByRole('button', {
+        name: /: (bekliyor|kabul|redded|gizlen|teslim yok|yarış)/,
+      })
+    )
       .map((one) => one.getAttribute('aria-label') ?? one.textContent)
       .filter(Boolean);
   const open = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) => {
@@ -73,6 +81,15 @@ describe('what the entrants hand in', () => {
       expect(within(drawer).queryByRole('textbox', { name: 'Neden' }) ?? drawer).toBeEnabled(),
     );
     return within(drawer);
+  };
+
+  const sendFor = async (
+    user: ReturnType<typeof userEvent.setup>,
+    drawer: Awaited<ReturnType<typeof open>>,
+  ) => {
+    const button = await drawer.findByRole('button', { name: 'Adına teslim et…' });
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.click(button);
   };
 
   it('shows nothing, and no error, where core takes no submissions', async () => {
@@ -145,7 +162,7 @@ describe('what the entrants hand in', () => {
     const next = await screen.findByRole('region', { name: 'Su Misal, 1. sürüm' });
     expect(next).toHaveFocus();
     expect(bodies('POST stages/st1/submissions/n1-v2/status')).toEqual([
-      { status: 'rejected', reason: 'Bağlantı açılmıyor' },
+      { status: 'rejected', reason: 'Bağlantı açılmıyor', basedOnStatus: 'pending' },
     ]);
     drawer = within(screen.getByRole('dialog', { name: 'Su Misal' }));
     await waitFor(() => expect(drawer.getByRole('textbox', { name: 'Neden' })).toBeEnabled());
@@ -223,7 +240,7 @@ describe('what the entrants hand in', () => {
       settings: settingsOf({ closesAt: '2026-12-20T20:59:00Z', acceptsFiles: false }),
     });
     const drawer = await open(user, /^Can Temsil: teslim yok/);
-    await user.click(drawer.getByRole('button', { name: 'Adına teslim et…' }));
+    await sendFor(user, drawer);
     expect(drawer.getByRole('form', { name: 'Can Temsil: adına teslim' })).toHaveFocus();
     expect(drawer.getByText(/Son teslim geçti; geç diye işaretlenir\./)).toBeVisible();
     const link = drawer.getByRole('textbox', { name: 'Bağlantı 1' });
@@ -235,8 +252,131 @@ describe('what the entrants hand in', () => {
     await user.click(drawer.getByRole('button', { name: 'Adına teslim et' }));
     expect(await screen.findByRole('region', { name: 'Can Temsil, 1. sürüm' })).toBeVisible();
     expect(bodies('POST stages/st1/submissions')).toEqual([
-      { entrantId: 'n4', links: ['https://oyun.example.org'], files: [] },
+      { entrantId: 'n4', links: ['https://oyun.example.org'], files: [], basedOnVersion: 0 },
     ]);
+  });
+
+  it('sends for them from what they sent since the list was read, not from before it', async () => {
+    const user = await show({ versions: [versionOf('n1', 1)] });
+    await rows();
+    core.sends(versionOf('n1', 2));
+    const drawer = await open(user, /^Ada Örnek: bekliyor/);
+    await sendFor(user, drawer);
+    expect(drawer.getByText(/^3\. sürüm olur;/)).toBeVisible();
+    expect(drawer.getByRole('textbox', { name: 'Bağlantı 1' })).toHaveValue(
+      'https://example.org/n1/2',
+    );
+    // The list is read again too
+    expect(await screen.findByText(/^2\. sürüm · /)).toBeInTheDocument();
+  });
+
+  it('shows what was sent since the list said there was nothing', async () => {
+    const user = await show();
+    await rows();
+    core.sends(versionOf('n4', 1));
+    const drawer = await open(user, /^Can Temsil: teslim yok/);
+    expect(await drawer.findByText(/^1\. sürüm · /)).toBeVisible();
+    expect(drawer.queryByText('Teslim yok.')).not.toBeInTheDocument();
+    await user.click(drawer.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(core.versions('n4')[0].status).toBe('accepted'));
+  });
+
+  it.each([
+    ['before it is sent', 'GET stages/st1/submissions', 0],
+    ['while it is sent', 'POST stages/st1/submissions', 1],
+  ])('writes over no version that came %s', async (_, request, posts) => {
+    const user = await show({ versions: [versionOf('n1', 2)] });
+    const drawer = await open(user, /^Ada Örnek: bekliyor/);
+    await sendFor(user, drawer);
+    await user.type(drawer.getByRole('textbox', { name: 'Bağlantı 1' }), '/yeni');
+    instead[request] = () => core.sends(versionOf('n1', 3));
+    await user.click(drawer.getByRole('button', { name: 'Adına teslim et' }));
+    expect(await drawer.findByText('3. sürüm geldi')).toBeVisible();
+    expect(drawer.getByRole('button', { name: 'Adına teslim et' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(bodies('POST stages/st1/submissions')).toHaveLength(posts);
+    expect(core.versions('n1')).toHaveLength(2);
+    await user.click(drawer.getByRole('button', { name: 'Son sürüme bak' }));
+    await user.click(await screen.findByRole('button', { name: 'Değişiklikleri sil' }));
+    expect(await screen.findByRole('region', { name: 'Ada Örnek, 3. sürüm' })).toBeVisible();
+  });
+
+  it('sends once what core has already, its answer lost', async () => {
+    const user = await show({ versions: [versionOf('n1', 1)] });
+    const drawer = await open(user, /^Ada Örnek: bekliyor/);
+    await sendFor(user, drawer);
+    instead['POST stages/st1/submissions'] = 'unanswered';
+    await user.click(drawer.getByRole('button', { name: 'Adına teslim et' }));
+    expect(await drawer.findByRole('alert')).toHaveTextContent('Yanıt gelmedi. Yeniden dene');
+    await user.click(drawer.getByRole('button', { name: 'Adına teslim et' }));
+    expect(await screen.findByRole('region', { name: 'Ada Örnek, 2. sürüm' })).toBeVisible();
+    expect(core.versions('n1')).toHaveLength(2);
+  });
+
+  it('decides over no decision that was made meanwhile without its being seen', async () => {
+    const user = await show({ versions: [versionOf('n1', 1)] });
+    const drawer = await open(user, /^Ada Örnek: bekliyor/);
+    core.decide('n1-v1', { status: 'rejected', reason: 'Dosya eksik' });
+    await user.click(drawer.getByRole('button', { name: 'Kabul et' }));
+    expect(await drawer.findByRole('alert')).toHaveTextContent('Bu teslim bu arada değişti.');
+    expect(await drawer.findByText('Neden: Dosya eksik')).toBeVisible();
+    expect(core.versions('n1')[0].status).toBe('rejected');
+    await user.click(drawer.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(core.versions('n1')[0].status).toBe('accepted'));
+  });
+
+  it('asks before what is typed is dropped for the form, and in it', async () => {
+    const user = await show({ versions: [versionOf('n1', 1)] });
+    const drawer = await open(user, /^Ada Örnek: bekliyor/);
+    await user.type(drawer.getByRole('textbox', { name: 'Neden' }), 'Eksik');
+    await sendFor(user, drawer);
+    await user.click(await screen.findByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(drawer.getByRole('textbox', { name: 'Neden' })).toHaveValue('Eksik');
+    await sendFor(user, drawer);
+    await user.click(await screen.findByRole('button', { name: 'Değişiklikleri sil' }));
+    const form = await screen.findByRole('form', { name: 'Ada Örnek: adına teslim' });
+    await waitFor(() => expect(form).toContainElement(document.activeElement as HTMLElement));
+    const link = drawer.getByRole('textbox', { name: 'Bağlantı 1' });
+    await user.type(link, '/yeni');
+    await user.click(drawer.getByRole('button', { name: 'Vazgeç' }));
+    const question = within(await screen.findByRole('alertdialog'));
+    expect(link).toHaveValue('https://example.org/n1/1/yeni');
+    await user.click(question.getByRole('button', { name: 'Değişiklikleri sil' }));
+    const back = await screen.findByRole('region', { name: 'Ada Örnek, 1. sürüm' });
+    await waitFor(() => expect(back).toContainElement(document.activeElement as HTMLElement));
+  });
+
+  it('says of a file that is being scanned that it is, in the form too', async () => {
+    const user = await show({
+      versions: [
+        versionOf('n1', 1, {
+          files: [fileOf('m1', 'oyun.zip', 'clean'), fileOf('m2', 'ekran.zip', 'pending')],
+        }),
+      ],
+    });
+    const drawer = await open(user, /^Ada Örnek: bekliyor/);
+    await sendFor(user, drawer);
+    const picker = document.querySelector<HTMLInputElement>('input[type=file]')!;
+    await userEvent
+      .setup({ applyAccept: false })
+      .upload(picker, [new File(['x'], 'sunum.pdf', { type: 'application/pdf' })]);
+    const file = (name: string) =>
+      drawer.getByText(name).closest<HTMLElement>('[data-slot=file-row]');
+    await waitFor(() => expect(file('sunum.pdf')).toHaveTextContent('Taranıyor'));
+    expect(file('ekran.zip')).toHaveTextContent('Taranıyor');
+    expect(file('oyun.zip')).toHaveTextContent('Yüklendi');
+  });
+
+  it('offers no hiding, and still says it of one core has hidden', async () => {
+    const user = await show({ versions: [versionOf('n1', 1, { status: 'hidden' })] });
+    expect(await screen.findByRole('button', { name: /^Gizlenen/ })).toBeVisible();
+    const drawer = await open(user, /^Ada Örnek: gizlendi/);
+    expect(drawer.getByText('Gizlendi')).toBeVisible();
+    expect(drawer.getByRole('button', { name: 'Reddet' })).toBeVisible();
+    expect(drawer.queryByRole('button', { name: 'Gizle' })).not.toBeInTheDocument();
   });
 
   it('starts another version from the files of the last, and checks a new one first', async () => {
@@ -249,7 +389,7 @@ describe('what the entrants hand in', () => {
       ],
     });
     const drawer = await open(user, /^Ada Örnek: bekliyor/);
-    await user.click(drawer.getByRole('button', { name: 'Adına teslim et…' }));
+    await sendFor(user, drawer);
     expect(drawer.getByText('oyun.zip')).toBeVisible();
     expect(drawer.queryByText('virus.zip')).not.toBeInTheDocument();
     const picker = document.querySelector<HTMLInputElement>('input[type=file]')!;
@@ -262,9 +402,15 @@ describe('what the entrants hand in', () => {
     await user.click(drawer.getByRole('button', { name: /not\.txt/ }));
     await user.click(drawer.getByRole('button', { name: 'Adına teslim et' }));
     expect(await screen.findByRole('region', { name: 'Ada Örnek, 2. sürüm' })).toBeVisible();
-    expect(bodies('POST media')).toHaveLength(0);
+    // The one the Stage takes, and not the other
+    expect(bodies('POST /v1/media')).toHaveLength(1);
     expect(bodies('POST stages/st1/submissions')).toEqual([
-      { entrantId: 'n1', links: [], files: ['m1', expect.stringMatching(/^m/)] },
+      {
+        entrantId: 'n1',
+        links: [],
+        files: ['m1', expect.stringMatching(/^m/)],
+        basedOnVersion: 1,
+      },
     ]);
   });
 
@@ -319,6 +465,15 @@ describe('what the entrants hand in', () => {
     await show({ competes: true, versions: [versionOf('n1', 1)] });
     expect(await screen.findByText(/Bu yarışmada yarışıyorsun/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Teslim ayarı' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('offers an organizer who competes nothing to set up either', async () => {
+    const user = await show({ competes: true, settings: null });
+    await waitFor(() => expect(bodies('GET stages/st1/submissions')).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
+    await screen.findByRole('menuitem', { name: 'Yenile' });
+    expect(screen.queryByRole('menuitem', { name: 'Teslim al…' })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

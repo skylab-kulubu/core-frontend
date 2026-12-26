@@ -92,7 +92,9 @@ export function useSubmissions({
   );
   const now = settings.found?.settings ?? null;
   const loadList = useCallback(() => submissionsApi.list(id, stageId), [id, stageId]);
-  const list = useReadOf<StageSubmission[]>(stageId, loadList, now !== null, id);
+  const on = settings.found !== null;
+  // Before anything is taken too: it tells who competes, and may set nothing up
+  const list = useReadOf<StageSubmission[]>(stageId, loadList, on, id);
   const [setting, setSetting] = useState(false);
   const [target, setTarget] = useState<ReviewTarget | null>(null);
   const place = useRef<HTMLDivElement>(null);
@@ -105,10 +107,9 @@ export function useSubmissions({
     setOld(null);
   }
 
-  const on = settings.found !== null;
   const competes = list.error instanceof ProblemError && list.error.code === 'competes_here';
   const removes = competition?.can?.archive === true;
-  const read = () => Promise.all([settings.read(), now ? list.read() : null]);
+  const read = () => Promise.all([settings.read(), on ? list.read() : null]);
   const changed = async () => {
     await read();
     onHistory();
@@ -153,7 +154,7 @@ export function useSubmissions({
   const takes = competition !== null && ['open', 'running', 'closed'].includes(competition.status);
 
   let item: ReactNode = null;
-  if (editable && stage && on && !now)
+  if (editable && stage && on && !now && !competes && (list.found || list.error))
     item = (
       <MenuItem key="submissions" icon={Inbox} onClick={() => setSetting(true)}>
         Teslim al…

@@ -53,7 +53,8 @@ type Person = { id: string; displayName: string; status?: string; members?: stri
  * A stand-in core of what the Entrants of one Stage (`st1`) hand in, for Jest and the browser. As
  * in core (submissions.go, submission_review.go, submission_settings.go): the last version alone is
  * decided on, with a reason for all but `accepted` and `pending`; an emptied one only goes back
- * from `disqualified`; after that no other is sent; the settings are saved over the ones they were
+ * from `disqualified`; after that no other is sent; neither is written over what came since the
+ * version or the status it was made from; the settings are saved over the ones they were
  * made from; an organizer sends after the close too, then late.
  *
  * Not in it: an Entrant's own requests, the checks of a link and of an uploaded file, scores.
@@ -123,6 +124,15 @@ export function submissionCore({
     [...new Set(versions.map((one) => one.entrantId))]
       .map((entrantId) => of(entrantId)[0])
       .sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt));
+  /** An earlier look at them than there is: core says what the last one is now. */
+  const changed = (last?: StageSubmission): never => {
+    throw {
+      status: 409,
+      code: 'submission_changed',
+      lastVersion: last?.version ?? 0,
+      lastStatus: last?.status,
+    };
+  };
   const active = ({ status }: Person) => (status ?? 'active') === 'active';
   const find = (id: string) =>
     versions.find((one) => one.id === id) ?? refuse(404, 'submission_not_found');
@@ -151,13 +161,22 @@ export function submissionCore({
     wrote,
     settings: () => copy(settings),
     versions: (entrantId: string) => copy(of(entrantId)),
-    decide: (id: string, { status, reason }: { status: string; reason?: string }) => {
+    decide: (
+      id: string,
+      {
+        status,
+        reason,
+        basedOnStatus,
+      }: { status: string; reason?: string; basedOnStatus?: string },
+    ) => {
       const one = find(id);
       if (!reason && status !== 'accepted' && status !== 'pending') refuse(400, 'reason_required');
       if (competition.status === 'cancelled') refuse(409, 'competition_status');
       const back = one.contentRemoved && one.status === 'disqualified' && status === 'pending';
-      if (of(one.entrantId)[0] !== one || (one.contentRemoved && !back))
-        refuse(409, 'submission_changed');
+      const [last] = of(one.entrantId);
+      if (last !== one || (one.contentRemoved && !back)) changed(last);
+      if (one.status === status && one.statusReason === reason) return one;
+      if (basedOnStatus !== undefined && basedOnStatus !== one.status) changed(one);
       wrote('submission_status', {
         entrantId: one.entrantId,
         version: one.version,
@@ -171,12 +190,24 @@ export function submissionCore({
         statusAt: stamp(),
       });
     },
-    send: (body: { entrantId: string; links: string[]; files: string[] }) => {
+    send: (body: {
+      entrantId: string;
+      links: string[];
+      files: string[];
+      basedOnVersion?: number;
+    }) => {
       if (!['open', 'running', 'closed'].includes(competition.status))
         refuse(409, 'competition_status');
       if (!settings) return refuse(409, 'submissions_not_taken');
       const [last] = of(body.entrantId);
+      const again =
+        last?.submittedAs === 'organizer' &&
+        String(last.links) === String(body.links) &&
+        String(last.files.map(({ mediaId }) => mediaId)) === String(body.files);
+      if (again) return last;
       if (last?.status === 'disqualified') refuse(409, 'submission_disqualified');
+      if (body.basedOnVersion !== undefined && body.basedOnVersion !== (last?.version ?? 0))
+        changed(last);
       const one = versionOf(body.entrantId, (last?.version ?? 0) + 1, {
         links: body.links,
         files: body.files.map(
@@ -274,7 +305,7 @@ export function submissionCore({
         if (kind === 'events')
           return { status: 200, json: url.search.includes('inactive') ? [] : [competition] };
         if (kind === 'media' && method === 'POST')
-          return { status: 201, json: { id: `m${++clock}` } };
+          return { status: 201, json: { id: `m${++clock}`, status: 'scanning' } };
         if (kind !== 'competitions') refuse(404, 'route_not_found');
         if (what === 'stages' && part?.startsWith('submission')) {
           if (off) refuse(404, 'route_not_found');

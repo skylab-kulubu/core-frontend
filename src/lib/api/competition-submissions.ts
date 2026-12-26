@@ -96,18 +96,24 @@ export const submissionsApi = {
       `${submissions(id, stageId)}?entrantId=${encodeURIComponent(entrantId)}`,
       FRESH,
     ),
-  /** For an Entrant, after the close too. The last version sent again is that version. */
+  /**
+   * For an Entrant, after the close too. The last version sent again is that version. 409
+   * `submission_changed` with `lastVersion`: another came after `basedOnVersion`, 0 for none.
+   */
   send: (
     id: string,
     stageId: string,
-    body: { entrantId: string; links: string[]; files: string[] },
+    body: { entrantId: string; links: string[]; files: string[]; basedOnVersion: number },
   ) => coreFetch<StageSubmission>(submissions(id, stageId), post(body)),
-  /** On the last version. 409 `submission_changed`: a newer one came, or its content is gone. */
+  /**
+   * On the last version. 409 `submission_changed`: a newer one came, its content is gone, or it is
+   * not `basedOnStatus` any more.
+   */
   decide: (
     id: string,
     stageId: string,
     submissionId: string,
-    body: { status: SubmissionStatus; reason?: string },
+    body: { status: SubmissionStatus; reason?: string; basedOnStatus: SubmissionStatus },
   ) => coreFetch<StageSubmission>(`${one(id, stageId, submissionId)}/status`, post(body)),
   /** For good, and one version alone; who may archive the Competition. */
   removeContent: (id: string, stageId: string, submissionId: string) =>
