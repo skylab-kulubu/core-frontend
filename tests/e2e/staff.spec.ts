@@ -226,6 +226,9 @@ test.describe('Görevliler', () => {
       await page.keyboard.type('örnek');
       await expect(drawer.getByText('d***@std.yildiz.edu.tr')).toBeVisible();
       await sound(page);
+      // The tag is part of the row; force: the press lands on its place, whatever lies on top there
+      await drawer.getByText('Görevli', { exact: true }).click({ force: true });
+      await expect(drawer.getByRole('alert')).toHaveText(`${LONG_NAME} zaten görevli.`);
       await drawer.getByRole('button', { name: /Deniz Örnek/ }).focus();
       await page.keyboard.press('Enter');
       await expect(
