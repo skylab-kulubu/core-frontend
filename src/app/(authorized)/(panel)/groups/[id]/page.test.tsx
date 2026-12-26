@@ -1644,6 +1644,45 @@ describe('Group detail: the Team’s names, descriptions and logo', () => {
     expect(screen.getByRole('switch', { name: /Ekip kapı taraması/ })).toBeChecked();
   });
 
+  describe('Gelişmiş, while another manager changes a row there', () => {
+    type User = ReturnType<typeof userEvent.setup>;
+    const add = async (user: User) => {
+      await user.click(screen.getByRole('button', { name: 'Öznitelik ekle' }));
+      await user.type(screen.getAllByLabelText('Anahtar')[2], 'oda');
+      await user.type(screen.getAllByLabelText('Değer')[2], 'B-12');
+    };
+    const remove = (user: User) =>
+      user.click(screen.getByRole('button', { name: 'slack_channel: kaldır' }));
+    const change = async (user: User) => {
+      await user.clear(screen.getAllByLabelText('Değer')[0]);
+      await user.type(screen.getAllByLabelText('Değer')[0], '#buradaki');
+    };
+
+    it.each([
+      ['a row added here', add, { takvim: 'yeni' }, ['#weblab', 'yeni', 'B-12']],
+      ['a row removed here', remove, { takvim: 'yeni' }, ['yeni']],
+      ['the same row changed here', change, { slack_channel: '#oradaki' }, ['#buradaki', 'eski']],
+      ['a row it took away', add, { takvim: undefined }, ['#weblab', 'B-12']],
+    ])('keeps %s and shows the rest as it is now', async (_, edit, theirs, values) => {
+      const stored = { ...SAVED, takvim: 'eski' };
+      (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab(stored));
+      const user = userEvent.setup();
+      render(<GroupPage />);
+      await screen.findByRole('region', { name: 'Logo' });
+      await user.click(screen.getByRole('button', { name: /Göster/ }));
+      await edit(user);
+      const now = JSON.parse(
+        JSON.stringify({ ...stored, ...theirs, description_tr: 'Yeni metin' }),
+      ) as Record<string, string>;
+      (identityApi.getGroup as jest.Mock).mockResolvedValue(weblab(now));
+      await user.click(screen.getByRole('button', { name: 'Yenile' }));
+      await screen.findByDisplayValue('Yeni metin');
+      expect(
+        screen.getAllByLabelText('Değer').map((field) => (field as HTMLInputElement).value),
+      ).toEqual(values);
+    });
+  });
+
   it('shows the Group as core kept it once everything typed is saved', async () => {
     (identityApi.getGroup as jest.Mock).mockImplementation(() => Promise.resolve(weblab()));
     const user = userEvent.setup();
