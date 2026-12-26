@@ -40,6 +40,8 @@ export type ConfirmRequest = {
   content?: ReactNode;
   /** A verb for the action, such as "Oturumu sil"; never "Tamam". */
   actionLabel: string;
+  /** The action cannot be run now; the question says why, and only Vazgeç is left. */
+  blocked?: boolean;
   /** Off for a confirmed action that removes nothing, such as a retry. */
   destructive?: boolean;
   /**
@@ -65,7 +67,7 @@ export type ConfirmRequest = {
    */
   afterFailure?: (
     error: unknown,
-  ) => Partial<Pick<ConfirmRequest, 'title' | 'description' | 'content'>> | void;
+  ) => Partial<Pick<ConfirmRequest, 'title' | 'description' | 'content' | 'blocked'>> | void;
   /**
    * The action closes the drawer the question sits in, so on success that
    * drawer, not this dialog, decides where focus goes.
@@ -97,10 +99,16 @@ function failureText(request: ConfirmRequest, error: unknown): string {
  * gone through: a late success still shows its toast, and a late refusal
  * after the dialog has closed becomes an error toast.
  *
+ * The third value is whether a question is open now.
+ *
  * Render `dialog` once. When the action sits in a drawer, render it inside
  * the drawer so the question opens over it.
  */
-export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
+export function useConfirm(): [
+  ask: (request: ConfirmRequest) => void,
+  dialog: ReactNode,
+  open: boolean,
+] {
   const { messages } = useSkylcn();
   const { add } = useToast();
   // The last request stays shown while the dialog closes, so its text does not blank out
@@ -148,7 +156,7 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
   };
 
   const confirm = async () => {
-    if (!request || running.current) return;
+    if (!request || request.blocked || running.current) return;
     running.current = true;
     const id = run.current;
     setPending(true);
@@ -185,6 +193,11 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
 
   // Until core answers or stalls, the reader cannot leave: the result belongs here
   const locked = pending && !stalled;
+  // A question blocked by its own answer: the action under the keyboard went dead
+  const blocked = Boolean(request?.blocked);
+  useEffect(() => {
+    if (blocked && !locked) cancel.current?.focus();
+  }, [blocked, locked]);
   const alert = error ?? (stalled ? STALLED_TEXT : null);
   // On a phone a long question is taller than the screen, and its button far below the line
   const alertLine = useRef<HTMLParagraphElement>(null);
@@ -246,6 +259,7 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
             className={BUTTON_TEXT}
             variant={(request?.destructive ?? true) ? 'destructive' : 'primary'}
             pending={pending}
+            disabled={request?.blocked}
             onClick={() => void confirm()}
           >
             {request?.actionLabel ?? ''}
@@ -254,5 +268,5 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
       </DialogContent>
     </Dialog>
   );
-  return [ask, dialog];
+  return [ask, dialog, open];
 }

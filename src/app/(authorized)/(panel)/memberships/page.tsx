@@ -41,6 +41,7 @@ import { useListParams } from '@/lib/ui/use-list-params';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useAppCan } from '@/lib/use-app-can';
 import { RecordDrawer } from './_parts/RecordDrawer';
+import { useRenewalMail } from './_parts/use-renewal-mail';
 import { YearDrawer, YearSettingsDrawer } from './_parts/YearDrawer';
 
 const TITLE = 'Üyelik';
@@ -113,7 +114,7 @@ export default function MembershipsPage() {
   const canMail = can('membership.mail');
   const canManage = can('membership.manage');
   const notify = useNotify();
-  const [confirm, confirmDialog] = useConfirm();
+  const [confirm, confirmDialog, confirming] = useConfirm();
   const [params, setParams] = useListParams({ view: 'active' });
   const view = VIEWS.find((one) => one === params.view) ?? 'active';
   const asked = useSearchParams()?.get(YEAR_PARAM) ?? '';
@@ -154,6 +155,15 @@ export default function MembershipsPage() {
   const current = started.find((year) => year.state === 'current');
   const year = started.find((one) => one.seasonId === asked) ?? current;
   const seasonId = year?.seasonId ?? '';
+  const renewal = useRenewalMail({
+    // False too while core does not send the mail
+    may: can('membership.renewalMail'),
+    years: started,
+    round,
+    confirm,
+    elsewhere: recording || setting !== null || confirming,
+    onSent: reload,
+  });
   const { q, page, size } = params;
   // What the rows on screen answer; the same question asked again keeps them meanwhile
   const wanted = JSON.stringify([seasonId, view, q, page, size]);
@@ -403,6 +413,8 @@ export default function MembershipsPage() {
           }))}
         />
       ) : null}
+      {/* The mail is this year's, whichever year's figures are shown */}
+      {year.seasonId === current?.seasonId ? renewal.lastSending : null}
     </div>
   ) : null;
 
@@ -478,6 +490,7 @@ export default function MembershipsPage() {
                 onClick={() => setSetting(settable.seasonId)}
               />
             ) : null}
+            {renewal.command}
             <Command icon={RefreshCw} label="Yenile" onClick={reload} />
           </CommandBar>
         </div>
