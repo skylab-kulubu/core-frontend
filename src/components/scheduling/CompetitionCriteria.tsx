@@ -15,6 +15,7 @@ import { ReadFailure, type Read } from '@/components/scheduling/CompetitionAdjus
 import { ReasonBox } from '@/components/scheduling/CompetitionQuestions';
 import {
   REASON_REQUIRED,
+  RESCALED,
   ReasonField,
   asksReason,
   scoringProblem,
@@ -45,14 +46,19 @@ import {
   criterionKey,
   criterionProblem,
   criterionScores,
+  formatAverage,
   readCriterion,
   type CriterionDraft,
 } from '@/lib/competition-criteria';
+import { ProblemError } from '@/lib/api/core';
 import { itemTitle, scaleText, worthText } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
+
+/** core wants a reason: judges have scored somebody, which the ranking may not show. */
+const wantsReason = (err: unknown) => err instanceof ProblemError && err.code === 'reason_required';
 
 const problemOf = (err: unknown, fallback: string) =>
   criterionProblem(err) ?? scoringProblem(err, fallback);
@@ -73,7 +79,7 @@ export function CriterionScores({
         >
           {name}{' '}
           <span className="text-foreground font-semibold whitespace-nowrap tabular-nums">
-            {points === null ? '—' : formatPoints(points)}
+            {points === null ? '—' : formatAverage(points)}
           </span>
           <span className="sr-only">, {judges} jüri</span>
         </li>
@@ -95,6 +101,7 @@ function CriterionDrawer({
   judged,
   asks,
   onClose,
+  onAsked,
   onChanged,
 }: {
   competitionId: string;
@@ -104,11 +111,13 @@ function CriterionDrawer({
   /** Null: closed. */
   target: Target | null;
   items: Question[];
-  /** Whether judges have scored somebody. */
+  /** Whether judges have scored somebody, or may have. */
   judged: boolean;
   /** Whether a change of the weight or the scale needs its reason. */
   asks: boolean;
   onClose: () => void;
+  /** core wants a reason this page did not ask for. */
+  onAsked: () => void;
   onChanged: () => Promise<unknown>;
 }) {
   const notify = useNotify();
@@ -168,6 +177,9 @@ function CriterionDrawer({
         try {
           if (criterion) await questionsApi.update(competitionId, stageId, criterion.id, body);
           else await questionsApi.create(competitionId, stageId, body);
+        } catch (err) {
+          if (wantsReason(err)) onAsked();
+          throw err;
         } finally {
           await onChanged();
         }
@@ -234,8 +246,8 @@ function CriterionDrawer({
         {judged && (rescaled || !criterion) ? (
           <p className={cn('text-warning', TEXT_SECONDARY)}>
             {criterion
-              ? 'Yeni aralığın dışında kalan puan sayılmaz; jüri o teslimi yeniden puanlar.'
-              : 'Jüri puan vermeye başladı. Yeni kriteri de puanlayana kadar teslimler eksik puanlanmış görünür.'}
+              ? RESCALED
+              : 'Puanlanmış teslimler, jüri yeni kriteri de puanlayana kadar eksik puanlanmış görünür.'}
           </p>
         ) : null}
         {rescored && asks ? (
@@ -261,6 +273,7 @@ export function CompetitionCriteria({
   questions,
   ledger,
   judged,
+  takesNothing,
   editable,
   onScoring,
   onChanged,
@@ -274,6 +287,8 @@ export function CompetitionCriteria({
   ledger: CompetitionEntry[] | null;
   /** Whether judges have scored somebody; null while that is not known. */
   judged: boolean | null;
+  /** Whether no submissions are taken yet, and the reader may start it: judges have none to score. */
+  takesNothing: boolean;
   editable: boolean;
   /** Opens the settings of the scoring; absent while core's methods are not read. */
   onScoring?: () => void;
@@ -288,20 +303,27 @@ export function CompetitionCriteria({
   const reason = useRef('');
   const all = questions.found ?? [];
   const live = all.filter((one) => !one.archivedAt);
-  const asks = judged !== false || asksReason(competition, ledger);
+  // core wants a reason this page did not know of: points that no criterion counts are not shown
+  const [asked, setAsked] = useState(false);
+  const mayBeJudged = asked || judged !== false;
+  const asks = mayBeJudged || asksReason(competition, ledger);
   const worth = worthOf(methodOf(methodsOf(strategies), stage));
   const weighs = worth === 'criterion';
   const picks = picksOf(stage);
   const { minJudges, tieChain = ['higher_item'] } = stage.config ?? {};
   const changed = () => Promise.all([questions.read(), onChanged()]);
   const nameOf = (one: Question) => `${itemTitle(one)} kriteri`;
-  const askWhy = asks ? (
+  const reasonBox = (
     <ReasonBox
       onChange={(typed) => {
         reason.current = typed;
       }}
     />
-  ) : undefined;
+  );
+  const askWhy = {
+    content: asks ? reasonBox : undefined,
+    afterFailure: (err: unknown) => (wantsReason(err) ? { content: reasonBox } : undefined),
+  };
 
   /** Writes a change that was asked about, with its reason where core wants one. */
   async function write(criterion: Question, body: QuestionInput) {
@@ -312,24 +334,31 @@ export function CompetitionCriteria({
         ...body,
         ...(why ? { reason: why } : {}),
       });
+    } catch (err) {
+      if (wantsReason(err)) setAsked(true);
+      throw err;
     } finally {
       await changed();
     }
+  }
+
+  function askMove(criterion: Question, to: Question) {
+    confirm({
+      title: `${nameOf(criterion)} ${to.position < criterion.position ? 'yukarı' : 'aşağı'} taşınsın mı?`,
+      description: 'Eşitlikte önce üstteki kritere bakılır; eşit puanlıların sırası değişebilir.',
+      content: reasonBox,
+      actionLabel: 'Taşı',
+      destructive: false,
+      failure: (err) => problemOf(err, 'Kriterin sırası değiştirilemedi'),
+      onConfirm: () => write(criterion, { position: to.position }),
+    });
   }
 
   async function move(criterion: Question, to: Question) {
     reason.current = '';
     setError(null);
     if (asks) {
-      confirm({
-        title: `${nameOf(criterion)} ${to.position < criterion.position ? 'yukarı' : 'aşağı'} taşınsın mı?`,
-        description: 'Eşitlikte önce üstteki kritere bakılır; eşit puanlıların sırası değişebilir.',
-        content: askWhy,
-        actionLabel: 'Taşı',
-        destructive: false,
-        failure: (err) => problemOf(err, 'Kriterin sırası değiştirilemedi'),
-        onConfirm: () => write(criterion, { position: to.position }),
-      });
+      askMove(criterion, to);
       return;
     }
     if (moving.current) return;
@@ -337,7 +366,8 @@ export function CompetitionCriteria({
     try {
       await write(criterion, { position: to.position });
     } catch (err) {
-      setError(`${nameOf(criterion)}: ${problemOf(err, 'sırası değiştirilemedi')}`);
+      if (wantsReason(err)) askMove(criterion, to);
+      else setError(`${nameOf(criterion)}: ${problemOf(err, 'sırası değiştirilemedi')}`);
     } finally {
       moving.current = false;
     }
@@ -358,7 +388,7 @@ export function CompetitionCriteria({
               ? ` Eski ayarı (${worthText(criterion.config)}) bu yönteme uymuyor; silinir.`
               : ''
           }`,
-      content: askWhy,
+      ...askWhy,
       actionLabel: out ? 'Kaldır' : 'Geri getir',
       destructive: out,
       failure: (err) => problemOf(err, out ? 'Kriter kaldırılamadı' : 'Kriter geri getirilemedi'),
@@ -414,6 +444,11 @@ export function CompetitionCriteria({
               ? ' Eşitlikte önce ilk kriterin puanına bakılır.'
               : ''}
         </p>
+        {takesNothing ? (
+          <p className={cn('text-warning', TEXT_SECONDARY)}>
+            Bu aşama teslim almıyor; jürinin puanlaması için yarışma menüsünden "Teslim al…"ı seç.
+          </p>
+        ) : null}
         {error ? (
           <p role="alert" className="text-destructive text-sm">
             {error}
@@ -454,9 +489,10 @@ export function CompetitionCriteria({
           weighs={weighs}
           target={target}
           items={all}
-          judged={judged === true}
+          judged={mayBeJudged}
           asks={asks}
           onClose={() => setTarget(null)}
+          onAsked={() => setAsked(true)}
           onChanged={changed}
         />
       ) : null}

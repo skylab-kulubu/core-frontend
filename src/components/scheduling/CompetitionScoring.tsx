@@ -19,6 +19,7 @@ import {
   methodTitle,
   methodsOf,
   picksOf,
+  presetOf,
   questionsApi,
   settingsOf,
   worthOf,
@@ -38,7 +39,7 @@ import {
   type CompetitionEvent,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
-import { itemTitle, valueText, when, worthText } from '@/lib/competition-scoring';
+import { itemTitle, ruleTitle, valueText, when, worthText } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -200,7 +201,7 @@ function TieRules({
             .filter((one) => !chain.slice(0, at).includes(one.const))
             .map((one) => (
               <option key={String(one.const)} value={String(one.const)}>
-                {one.title}
+                {ruleTitle(one)}
               </option>
             ))}
           <option value={SHARED}>{shared?.title ?? 'Eşitler aynı dereceyi paylaşır'}</option>
@@ -354,6 +355,24 @@ const KEPT: Record<string, string> = {
   rubric: 'Jürinin verdiği puanlar silinmez ama artık sayılmaz. Jüriye dönersen yeniden sayılır.',
 };
 
+/** Of the points judges gave, once a criterion's scale is another. */
+export const RESCALED =
+  'Yeni aralığın dışındaki puanlar sayılmaz, içindekiler olduğu gibi sayılır. Eski ayara dönersen yeniden sayılır.';
+
+/** What of the judges' work another way of judging leaves out; null when it is all counted. */
+function leftOut(stage: Stage, method: Method, picksNow: number | null): string | null {
+  const picked = picksOf(stage);
+  if (picked === null && picksNow === null)
+    return presetOf(stage.config) === presetOf(method.config) ? null : RESCALED;
+  if (picked === null)
+    return 'Kriterlere verilen puanlar bu yöntemde sayılmaz. Eski yönteme dönersen yeniden sayılır.';
+  if (picksNow === null)
+    return 'Jürinin verdiği sıralar bu yöntemde sayılmaz. Eski yönteme dönersen yeniden sayılır.';
+  return picksNow < picked
+    ? `Jürinin ${formatPoints(picksNow)}. sıradan sonraki seçimleri sayılmaz. Eski ayara dönersen yeniden sayılır.`
+    : null;
+}
+
 /** Where the Items are taken out, which the judges' ranking has none of. */
 const TAKE_OUT: Record<string, string> = {
   manual:
@@ -492,9 +511,15 @@ export function ScoringDrawer({
   const asks = asked || asksReason(competition, ledger) || (wereCriteria && judged !== false);
   const switched = method !== undefined && method.strategy.key !== stage.strategy;
   const written = wereCriteria
-    ? judged !== false
+    ? asked || judged !== false
     : (ledger?.some((entry) => !entry.revokedAt) ?? false);
   const picks = method && picksOf({ strategy: method.strategy.key, config: method.config });
+  // Typed, so not yet a number maybe
+  const picksNow = picks === null ? null : parsePoints(String(draft.values.picks ?? picks));
+  const lost =
+    method && byJudges && wereCriteria && written
+      ? leftOut(stage, method, picks ? (picksNow ?? picks) : null)
+      : null;
   const titleOf = (one: Method, config: StageConfig) =>
     methodTitle(one.strategy, config) ?? one.title;
   const dirty =
@@ -674,6 +699,7 @@ export function ScoringDrawer({
         {switched && written ? (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>{KEPT[stage.strategy]}</p>
         ) : null}
+        {lost ? <p className={cn('text-warning', TEXT_SECONDARY)}>{lost}</p> : null}
         {byJudges ? (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
             Puanları jüri verir. Tablo, sonuç ilan edilene kadar yalnız yöneticilere açık.

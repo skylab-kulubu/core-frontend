@@ -60,10 +60,12 @@ export type ConfirmRequest = {
    */
   failure?: string | ((error: unknown) => string);
   /**
-   * What the question says after `onConfirm` throws, when that changed: a
+   * What the question says or asks for after `onConfirm` throws, when that changed: a
    * retry of a partly refused batch names only the ones left.
    */
-  afterFailure?: (error: unknown) => Partial<Pick<ConfirmRequest, 'title' | 'description'>> | void;
+  afterFailure?: (
+    error: unknown,
+  ) => Partial<Pick<ConfirmRequest, 'title' | 'description' | 'content'>> | void;
   /**
    * The action closes the drawer the question sits in, so on success that
    * drawer, not this dialog, decides where focus goes.

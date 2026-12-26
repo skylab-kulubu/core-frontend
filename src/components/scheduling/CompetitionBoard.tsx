@@ -1827,6 +1827,7 @@ export function CompetitionBoard({
               questions={questions}
               ledger={ledger.found}
               judged={scoredByJudges}
+              takesNothing={submissions.item !== null}
               editable={editable}
               onScoring={knowsQuestions(methods) ? () => setScoring(true) : undefined}
               onChanged={refresh}

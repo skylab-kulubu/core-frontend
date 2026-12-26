@@ -181,7 +181,7 @@ const PROBLEMS = 'problems';
 /** core-backend docs/competition-judging.md "Scoring": what judges gave on the Stage's criteria. */
 const RUBRIC = 'rubric';
 
-const presetOf = (config: StageConfig | undefined) => config?.preset;
+export const presetOf = (config: StageConfig | undefined) => config?.preset;
 
 /** The first Stage, which a Competition has at least. */
 export const stageOf = (competition: Competition | null): Stage | null =>

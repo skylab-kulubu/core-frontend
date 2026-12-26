@@ -32,8 +32,11 @@ export const criterionOf = (
  * criteria takes none; the table of a judged Stage is hidden; the last version alone counts, and
  * not one that was refused; the ranking is kept from an organizer who competes.
  *
+ * A point outside its criterion's scale and a place past `picks` count for nothing, the score is
+ * rounded once from the exact averages, and `higher_item` tells equal ones apart.
+ *
  * Not in it: a normalization and the other ways than the mean to put the judges' points together,
- * the bounds of a scale, penalties, publishing.
+ * penalties, publishing.
  */
 export function judgingCore({
   items: start = [],
@@ -97,26 +100,50 @@ export function judgingCore({
       invalid('item_config_invalid');
   };
 
+  /** Whether a point is on the criterion's scale as it is now. */
+  const onScale = (points: number, { config }: Question) => {
+    const [low, high] = stage.config?.preset === 'devpost' ? [1, 5] : (config.scale ?? [1, 10]);
+    return points >= low && points <= high;
+  };
   const rows = (): LeaderboardRow[] => {
+    const { tieChain = ['higher_item'] } = stage.config ?? {};
+    const byItem = !picks() && (tieChain as string[]).includes('higher_item');
     const table = options.people
       .filter(({ status }) => (status ?? 'active') === 'active')
       .map(({ id, displayName }) => {
-        const all = countsOf(id);
+        const most = picks();
+        // By judge, what counts of the last version
+        const all = countsOf(id)
+          .map(({ pick, points }) => ({
+            pick: most && pick && pick <= most ? pick : null,
+            points: most
+              ? []
+              : (live().flatMap((one) => {
+                  const value = points?.[one.id];
+                  return value === undefined || !onScale(value, one) ? [] : [[one.id, value]];
+                }) as Array<[string, number]>),
+          }))
+          .filter(({ pick, points }) => pick || points.length);
         const scores = live().map(({ id: itemId, key, config }) => {
-          const got = all.flatMap(({ points }) => points?.[itemId] ?? []);
+          const got = all.flatMap(({ points }) =>
+            points.filter(([of]) => of === itemId).map(([, value]) => value),
+          );
           const sum = got.reduce((total, one) => total + one, 0);
-          const points = got.length ? Math.round((sum / got.length) * 1000) / 1000 : 0;
-          return { itemId, key, solved: false, attempts: 0, points, judges: got.length, config };
+          return { itemId, key, config, sum, judges: got.length };
         });
-        const picked = all.reduce(
-          (total, { pick }) => total + (pick ? (picks() ?? 0) + 1 - pick : 0),
+        // Of 1 to 12 judges a thousandth of the exact score is a whole number of these
+        const whole = 27720 * 1000;
+        const exact = scores.reduce(
+          (total, { sum, judges, config }) =>
+            total + (judges ? (sum * (config.weight ?? 1) * whole) / judges : 0),
           0,
         );
-        const sum = scores.reduce(
-          (total, { points, config }) => total + points * (config.weight ?? 1),
-          0,
-        );
-        const score = all.length ? (picks() ? picked : Math.round(sum * 1000) / 1000) : null;
+        const picked = all.reduce((total, { pick }) => total + (pick ? most! + 1 - pick : 0), 0);
+        const score = !all.length
+          ? null
+          : most
+            ? picked
+            : Math.floor(Math.round(exact) / 27720 + 0.5) / 1000;
         return {
           entrantId: id,
           displayName,
@@ -126,18 +153,33 @@ export function judgingCore({
           partiallyJudged:
             all.length < Number(stage.config?.minJudges ?? 1) ||
             scores.some(({ judges }) => judges < all.length),
-          ...(picks() || !all.length
+          ...(most || !all.length
             ? {}
-            : { items: scores.map(({ config: _config, ...one }) => one) }),
+            : {
+                items: scores.map(({ itemId, key, sum, judges }) => ({
+                  itemId,
+                  key,
+                  solved: false,
+                  attempts: 0,
+                  points: judges ? Math.round((sum / judges) * 1000) / 1000 : 0,
+                  judges,
+                })),
+              }),
         };
-      })
-      .sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity));
-    return table.map((row) => ({
+      });
+    type Row = (typeof table)[number];
+    const ahead = (a: Row, b: Row) => {
+      const by = (b.score ?? -Infinity) - (a.score ?? -Infinity);
+      if (by || a.score === null || !byItem) return by || 0;
+      const at = a.items!.findIndex(({ points }, one) => points !== b.items![one].points);
+      return at < 0 ? 0 : b.items![at].points - a.items![at].points;
+    };
+    return [...table].sort(ahead).map((row) => ({
       ...row,
       rank:
         row.score === null
           ? null
-          : table.filter(({ score }) => score !== null && score > row.score!).length + 1,
+          : table.filter((one) => one.score !== null && ahead(one, row) < 0).length + 1,
     }));
   };
 
