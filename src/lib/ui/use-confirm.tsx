@@ -40,6 +40,8 @@ export type ConfirmRequest = {
   content?: ReactNode;
   /** A verb for the action, such as "Oturumu sil"; never "Tamam". */
   actionLabel: string;
+  /** The action cannot be run now; the question says why, and only Vazgeç is left. */
+  blocked?: boolean;
   /** Off for a confirmed action that removes nothing, such as a retry. */
   destructive?: boolean;
   /**
@@ -63,7 +65,9 @@ export type ConfirmRequest = {
    * What the question says after `onConfirm` throws, when that changed: a
    * retry of a partly refused batch names only the ones left.
    */
-  afterFailure?: (error: unknown) => Partial<Pick<ConfirmRequest, 'title' | 'description'>> | void;
+  afterFailure?: (
+    error: unknown,
+  ) => Partial<Pick<ConfirmRequest, 'title' | 'description' | 'content' | 'blocked'>> | void;
   /**
    * The action closes the drawer the question sits in, so on success that
    * drawer, not this dialog, decides where focus goes.
@@ -146,7 +150,7 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
   };
 
   const confirm = async () => {
-    if (!request || running.current) return;
+    if (!request || request.blocked || running.current) return;
     running.current = true;
     const id = run.current;
     setPending(true);
@@ -183,6 +187,11 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
 
   // Until core answers or stalls, the reader cannot leave: the result belongs here
   const locked = pending && !stalled;
+  // A question blocked by its own answer: the action under the keyboard went dead
+  const blocked = Boolean(request?.blocked);
+  useEffect(() => {
+    if (blocked && !locked) cancel.current?.focus();
+  }, [blocked, locked]);
   const alert = error ?? (stalled ? STALLED_TEXT : null);
   // On a phone a long question is taller than the screen, and its button far below the line
   const alertLine = useRef<HTMLParagraphElement>(null);
@@ -244,6 +253,7 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
             className={BUTTON_TEXT}
             variant={(request?.destructive ?? true) ? 'destructive' : 'primary'}
             pending={pending}
+            disabled={request?.blocked}
             onClick={() => void confirm()}
           >
             {request?.actionLabel ?? ''}

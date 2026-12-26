@@ -59,6 +59,49 @@ describe('useConfirm', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   });
 
+  it('blocks the action when the answer leaves nothing to do, and puts the keyboard on Vazgeç', async () => {
+    const user = userEvent.setup();
+    const onConfirm = jest.fn().mockRejectedValue(new ProblemError(422, 'x'));
+    function Sender() {
+      const [ask, dialog] = useConfirm();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() =>
+              ask({
+                title: '2 kişiye gönderilsin mi?',
+                content: <p>İki kişi</p>,
+                actionLabel: 'Gönder',
+                onConfirm,
+                afterFailure: () => ({
+                  title: 'Gidecek kimse yok',
+                  content: <p>Kimse</p>,
+                  blocked: true,
+                }),
+              })
+            }
+          >
+            Aç
+          </button>
+          {dialog}
+        </>
+      );
+    }
+    render(<Sender />);
+    await user.click(screen.getByRole('button', { name: 'Aç' }));
+    const dialog = await screen.findByRole('alertdialog');
+    const action = within(dialog).getByRole('button', { name: 'Gönder' });
+    await user.click(action);
+    await waitFor(() => expect(dialog).toHaveAccessibleName('Gidecek kimse yok'));
+    expect(dialog).toHaveTextContent('Kimse');
+    expect(action).toBeDisabled();
+    const leave = within(dialog).getByRole('button', { name: 'Vazgeç' });
+    await waitFor(() => expect(leave).toHaveFocus());
+    fireEvent.click(action);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
   it('stays open with its button pending until the action finishes, then closes', async () => {
     const user = userEvent.setup();
     let finish: () => void = () => {};
