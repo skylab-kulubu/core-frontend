@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
@@ -56,7 +56,10 @@ describe('who judges a Competition', () => {
     global.fetch = realFetch;
   });
 
-  async function show(options: Partial<Parameters<typeof judgingCore>[0]> = {}) {
+  async function show(
+    options: Partial<Parameters<typeof judgingCore>[0]> = {},
+    judgesUntil?: Date,
+  ) {
     core = judgingCore({
       people: PEOPLE,
       items: ITEMS,
@@ -70,7 +73,7 @@ describe('who judges a Competition', () => {
       competition: { publicResults: true, ...options.competition },
     });
     const user = userEvent.setup();
-    render(<CompetitionBoard eventId="e1" canManage />);
+    render(<CompetitionBoard eventId="e1" canManage judgesUntil={judgesUntil} />);
     await screen.findByRole('heading', { name: 'Sıralama' });
     return user;
   }
@@ -94,7 +97,7 @@ describe('who judges a Competition', () => {
     const user = await show();
     expect(await screen.findByText('1 / 3 teslimin puanlaması tamam.')).toBeInTheDocument();
     expect(await judges()).toEqual([
-      'Nil Temsil1 / 3 puanladı · 1 eksik',
+      'Nil Temsil1 / 3 puanladı · 1 yarım kaldı',
       'Can Sınama1 / 2 puanladı · 1 çekildi',
     ]);
     await user.click(screen.getByRole('button', { name: /^Teslimler/ }));
@@ -112,7 +115,7 @@ describe('who judges a Competition', () => {
       within(drawer.getByRole('list', { name: 'Jüri' }))
         .getAllByRole('listitem')
         .map((one) => one.textContent),
-    ).toEqual(['Nil TemsilEksik', 'Can SınamaÇekildi']);
+    ).toEqual(['Nil TemsilYarım kaldı', 'Can SınamaÇekildi']);
   });
 
   it('shows what each gave once core tells it, after the result', async () => {
@@ -158,7 +161,9 @@ describe('who judges a Competition', () => {
 
   it('asks which Stages where judges score several, and changes them', async () => {
     const user = await show({ competition: { stages: [{}, FINAL] as never } });
-    expect((await judges())[0]).toBe('Nil Temsil1 / 3 puanladı · 1 eksik · Bütün jürili aşamalar');
+    expect((await judges())[0]).toBe(
+      'Nil Temsil1 / 3 puanladı · 1 yarım kaldı · Bütün jürili aşamalar',
+    );
     await rowMenu(user, 'Nil Temsil', 'Aşamalarını değiştir…');
     const ask = within(await screen.findByRole('alertdialog'));
     await user.click(ask.getByRole('checkbox', { name: /^Bütün jürili aşamalar/ }));
@@ -173,6 +178,173 @@ describe('who judges a Competition', () => {
     await waitFor(async () =>
       expect((await judges())[0]).toBe('Nil TemsilBu aşamada değil · Final'),
     );
+    // What they left half scored here is not waited for: Efe has nobody to wait for
+    await user.click(screen.getByRole('button', { name: /^Teslimler/ }));
+    expect(
+      screen
+        .getAllByRole('button', { name: /jüriden/ })
+        .map((one) => one.getAttribute('aria-label')),
+    ).toEqual([
+      'Efe Deneme: 0 jüriden 0 puanladı',
+      'Su Misal: 1 jüriden 0 puanladı',
+      'Ada Örnek: 2 jüriden 2 puanladı',
+    ]);
+    expect(screen.queryByText(/Bekleyen:.*Nil Temsil/)).not.toBeInTheDocument();
+  });
+
+  describe('whose Stages are changed, in two requests', () => {
+    const several = { competition: { stages: [{}, FINAL] as never } };
+    /** What becomes of the next requests: refused before it is done, or done and its answer lost. */
+    const breaks = (method: string, ...how: Array<'refused' | 'lost'>) => {
+      const answer = core.answer;
+      core.answer = (asked, url, body) => {
+        const next = asked === method && url.pathname.includes('/judges') ? how.shift() : undefined;
+        if (next === 'lost') answer(asked, url, body);
+        return next
+          ? { status: next === 'lost' ? 502 : 503, json: { title: 'Bad gateway' } }
+          : answer(asked, url, body);
+      };
+    };
+    const toFinal = async (user: User) => {
+      await rowMenu(user, 'Nil Temsil', 'Aşamalarını değiştir…');
+      const ask = within(await screen.findByRole('alertdialog'));
+      await user.click(ask.getByRole('checkbox', { name: /^Bütün jürili aşamalar/ }));
+      await user.click(ask.getByRole('checkbox', { name: 'Final' }));
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      return ask;
+    };
+    const saved = () =>
+      waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(core.judges().find(({ id }) => id === 'j1')).toMatchObject({ stageIds: ['st2'] });
+        expect(core.judges().find(({ id }) => id === 'j1')?.revokedAt).toBeUndefined();
+      });
+
+    it('says that they are off when they could not be added, and then only adds', async () => {
+      const user = await show(several);
+      breaks('POST', 'refused');
+      const ask = await toFinal(user);
+      expect(await ask.findByRole('alert')).toHaveTextContent(
+        /^Jüriden alındı ama yeniden eklenemedi:.*Yeniden kaydet ya da "Jüri ekle"den ekle\.$/,
+      );
+      expect(core.judges()[0].revokedAt).toBeDefined();
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      await saved();
+      expect(served.bodies('DELETE judges/j1')).toHaveLength(1);
+      expect(served.bodies('POST judges')).toHaveLength(2);
+    });
+
+    it('goes on to add them when the answer of taking them off is lost', async () => {
+      const user = await show(several);
+      breaks('DELETE', 'lost');
+      await toFinal(user);
+      await saved();
+      expect(served.bodies('DELETE judges/j1')).toHaveLength(1);
+      expect(served.bodies('POST judges')).toHaveLength(1);
+    });
+
+    it('adds nobody while it is not known that they are off', async () => {
+      const user = await show(several);
+      breaks('DELETE', 'refused');
+      const ask = await toFinal(user);
+      expect(await ask.findByRole('alert')).not.toHaveTextContent('Jüriden alındı');
+      expect(served.bodies('POST judges')).toHaveLength(0);
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      await saved();
+    });
+
+    it('is done when the answer of adding them is lost', async () => {
+      const user = await show(several);
+      breaks('POST', 'lost');
+      await toFinal(user);
+      await saved();
+      expect(served.bodies('POST judges')).toHaveLength(1);
+    });
+
+    it('is done on the second press too, when that could not be read', async () => {
+      const user = await show(several);
+      breaks('POST', 'lost');
+      const lost = core.answer;
+      let reads = 0;
+      core.answer = (method, url, body) => {
+        // The list right after the lost answer, and the one the card reads
+        const listed = method === 'GET' && url.pathname.endsWith('/judges');
+        return listed && served.bodies('POST judges').length === 1 && (reads += 1) <= 2
+          ? { status: 503, json: { title: 'Unavailable' } }
+          : lost(method, url, body);
+      };
+      const ask = await toFinal(user);
+      expect(await ask.findByRole('alert')).toBeInTheDocument();
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      await saved();
+      expect(served.bodies('DELETE judges/j1')).toHaveLength(1);
+    });
+
+    it('takes them off first when another organizer has added them meanwhile', async () => {
+      const user = await show(several);
+      breaks('POST', 'refused');
+      const ask = await toFinal(user);
+      await ask.findByRole('alert');
+      core.assignJudge({ userId: 'u-j1', stageIds: ['st1'] });
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() =>
+        expect(ask.getByRole('alert')).toHaveTextContent('bu arada başka aşamalarla yeniden'),
+      );
+      await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+      await saved();
+    });
+  });
+
+  it('is closed to new judges and other Stages once the Event is long over', async () => {
+    const several = { competition: { stages: [{}, FINAL] as never } };
+    const user = await show({ ...several, ended: true });
+    await rowMenu(user, 'Nil Temsil', 'Aşamalarını değiştir…');
+    let ask = within(await screen.findByRole('alertdialog'));
+    await user.click(ask.getByRole('button', { name: 'Kaydet' }));
+    // It could not be known before: they are off, and it says so
+    expect(await ask.findByRole('alert')).toHaveTextContent(
+      'Jüriden alındı ama yeniden eklenemedi: Etkinlik biteli 30 günü geçti; artık jüri eklenemez.',
+    );
+    await user.click(ask.getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Jüri ekle' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Can Sınama: eylemler' }));
+    expect((await screen.findAllByRole('menuitem')).map((one) => one.textContent)).toEqual([
+      'Jüriden al…',
+    ]);
+    cleanup();
+
+    // With the Event's date it is closed before anybody is taken off
+    const again = await show(several, new Date('2020-01-31T10:00:00Z'));
+    await judges();
+    expect(screen.queryByRole('button', { name: 'Jüri ekle' })).not.toBeInTheDocument();
+    await again.click(screen.getByRole('button', { name: 'Nil Temsil: eylemler' }));
+    expect((await screen.findAllByRole('menuitem')).map((one) => one.textContent)).toEqual([
+      'Jüriden al…',
+    ]);
+  });
+
+  it('says of somebody left out that what they give is too, as they are assigned again', async () => {
+    const LEFT_OUT =
+      'Puanları sayılmıyor; yeni vereceği puanlar da sayılmaz. Saydırmak için listeden "Puanlarını yeniden say…"ı seç.';
+    const out = { userId: 'u8', scoresExcludedAt: '2026-12-25T09:00:00Z' };
+    const user = await show({
+      competition: { stages: [{}, FINAL] as never },
+      judges: [
+        judgeOf('j1', 'Grace Deneme', { ...out, revokedAt: '2026-12-25T08:00:00Z' }),
+        judgeOf('j2', 'Can Sınama', { scoresExcludedAt: '2026-12-25T09:00:00Z' }),
+      ],
+    });
+    const drawer = await search(user, 'grace');
+    await user.click(await drawer.findByRole('button', { name: /Grace Deneme/ }));
+    let ask = await screen.findByRole('alertdialog', { name: 'Grace Deneme jüri olsun mu?' });
+    expect(ask).toHaveTextContent(LEFT_OUT);
+    await user.click(within(ask).getByRole('button', { name: 'Vazgeç' }));
+    await user.keyboard('{Escape}');
+    await rowMenu(user, 'Can Sınama', 'Aşamalarını değiştir…');
+    ask = await screen.findByRole('alertdialog', { name: /Can Sınama hangi aşamaları/ });
+    expect(ask).toHaveTextContent(LEFT_OUT);
+    expect(ask).not.toHaveTextContent('sayılmaya devam eder');
   });
 
   it('takes a judge off, leaves their scores out with a reason, and counts them again', async () => {

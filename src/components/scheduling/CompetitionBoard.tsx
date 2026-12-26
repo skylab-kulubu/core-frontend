@@ -629,6 +629,7 @@ export function CompetitionBoard({
   certificateRights = NO_CERTIFICATE_RIGHTS,
   seriesEvent = null,
   eventDated,
+  judgesUntil,
   only = null,
 }: {
   /** Whose Competitions; left out with `only`. */
@@ -648,6 +649,8 @@ export function CompetitionBoard({
   seriesEvent?: SeriesEvent | null;
   /** Whether the Event has a date, for when its staff's right ends; left out with `only`. */
   eventDated?: boolean;
+  /** Since when core takes no judge; null for an Event with no date. */
+  judgesUntil?: Date | null;
   /**
    * One Competition for its staff: nothing of the Event is asked for. `onClosed` is told when core
    * does not give it to the reader (`onClosed` stays the same function).
@@ -1840,6 +1843,7 @@ export function CompetitionBoard({
               competition={current}
               stage={stage}
               words={words}
+              until={judgesUntil}
               onChanged={refresh}
             />
           ) : null}

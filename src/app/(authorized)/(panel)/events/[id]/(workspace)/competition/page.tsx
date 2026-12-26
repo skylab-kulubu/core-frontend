@@ -67,6 +67,8 @@ export default function EventCompetitionPage() {
         }}
         seriesEvent={knowsSeries(capabilities) ? event : null}
         eventDated={personExpiry(event) !== null}
+        // A judge's rights end with those of the staff
+        judgesUntil={personExpiry(event)}
       />
       {competitorsFailed ? (
         <EmptyState

@@ -38,8 +38,8 @@ export const criterionOf = (
 
 /**
  * A stand-in core of a Stage (`st1`) that judges score, over `submissionCore`, for Jest and the
- * browser, with who judges and how far they are. As in core (docs/competition-judging.md): the method and the criteria are changed with a
- * reason once it runs or somebody is scored, and the order of the criteria too; a rule without
+ * browser, with who judges and how far they are. As in core (docs/competition-judging.md): the
+ * method and the criteria are changed with a reason once it runs or somebody is scored, and the order of the criteria too; a rule without
  * criteria takes none; the table of a judged Stage is hidden; the last version alone counts, and
  * not one that was refused; the ranking is kept from an organizer who competes.
  *
@@ -56,6 +56,7 @@ export function judgingCore({
   accounts: directory = [],
   apart = [],
   closed = null,
+  ended = false,
   off = false,
   stage: stageStart = {},
   ...options
@@ -69,6 +70,8 @@ export function judgingCore({
   apart?: Array<{ judgeId: string; entrantId: string; state: 'recused' | 'own_entrant' }>;
   /** Why the reader gets no ranking. */
   closed?: 'competes_here' | 'judges_here' | null;
+  /** The Event is long over: core takes no judge. */
+  ended?: boolean;
   /** core with the judging turned off. */
   off?: boolean;
   stage?: Partial<Stage>;
@@ -225,7 +228,18 @@ export function judgingCore({
   const progress = (): Judging => {
     if (!judged()) refuse(404, 'stage_not_found');
     if (closed === 'competes_here') refuse(403, closed);
-    const here = listed().filter(({ stageIds }) => !stageIds.length || stageIds.includes('st1'));
+    const judgesHere = ({ stageIds, revokedAt }: Judge) =>
+      !revokedAt && (!stageIds.length || stageIds.includes('st1'));
+    // Who no longer judges the Stage is there for what they gave
+    const here = listed().filter(
+      (judge) =>
+        judgesHere(judge) ||
+        options.people.some(({ id }) =>
+          given.some(
+            (one) => one.judgeId === judge.id && one.submissionId === base.versions(id)[0]?.id,
+          ),
+        ),
+    );
     return copy({
       stage: {
         id: 'st1',
@@ -249,7 +263,7 @@ export function judgingCore({
               (one) => one.judgeId === judge.id && one.submissionId === last.id,
             );
             const not = apart.find((one) => one.judgeId === judge.id && one.entrantId === id);
-            if (judge.revokedAt && !got) return [];
+            if (!judgesHere(judge) && !got) return [];
             const whole = got && (picks() || live().every((one) => got.points?.[one.id]));
             return {
               judgeId: judge.id,
@@ -355,6 +369,7 @@ export function judgingCore({
     },
     assignJudge: ({ userId, stageIds = [] }: { userId: string; stageIds?: string[] }): Judge => {
       if (first.status === 'cancelled') refuse(409, 'competition_status');
+      if (ended) refuse(409, 'judging_ended');
       const had = judges.find((one) => one.userId === userId);
       if (had && !had.revokedAt) refuse(409, 'judge_assigned');
       const name = had?.name ?? directory.find((one) => one.userId === userId)?.name;

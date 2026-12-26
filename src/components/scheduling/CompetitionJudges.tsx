@@ -20,7 +20,7 @@ import {
 import { ReadFailure, useRead, useReadOf } from '@/components/scheduling/CompetitionAdjustments';
 import { MoreRows } from '@/components/scheduling/CompetitionImportDrawer';
 import { ReasonBox } from '@/components/scheduling/CompetitionQuestions';
-import { REASON_REQUIRED } from '@/components/scheduling/CompetitionScoring';
+import { REASON_REQUIRED, unanswered } from '@/components/scheduling/CompetitionScoring';
 import { LIST_ROWS } from '@/components/scheduling/CompetitionSubmissionList';
 import { judgingApi, type Judge, type Judging } from '@/lib/api/competition-judging';
 import { isJudged, type Stage } from '@/lib/api/competition-questions';
@@ -32,6 +32,7 @@ import {
   JUDGE_CHIPS,
   givenText,
   judgeLine,
+  judgesStage,
   judgingProblem,
   progressOf,
   type SubmissionProgress,
@@ -49,6 +50,11 @@ const WHEN = new Intl.DateTimeFormat('tr-TR', {
 });
 
 const STAGE_REQUIRED = 'En az bir aşama seç.';
+
+const isCode = (err: unknown, code: string) => err instanceof ProblemError && err.code === code;
+
+const sameStages = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((one) => b.includes(one));
 
 const problemOf = (err: unknown, fallback: string) =>
   err instanceof Error && [REASON_REQUIRED, STAGE_REQUIRED].includes(err.message)
@@ -107,12 +113,15 @@ export function CompetitionJudges({
   competition,
   stage,
   words,
+  until = null,
   onChanged,
 }: {
   competition: Competition;
   /** One that judges score. */
   stage: Stage;
   words: EntrantWords;
+  /** Since when core takes no judge, long after the Event; null while it has no date. */
+  until?: Date | null;
   /** Reads the ranking, the competition and its history again. */
   onChanged: () => Promise<unknown>;
 }) {
@@ -129,6 +138,9 @@ export function CompetitionJudges({
   const [adding, setAdding] = useState(false);
   const [view, setView] = useState<'judges' | 'submissions'>('judges');
   const [opened, setOpened] = useState<string | null>(null);
+  const [openedAt] = useState(Date.now);
+  // core said so, by its own clock and the Event's date as it is now
+  const [ended, setEnded] = useState(false);
   const reason = useRef('');
   const chosen = useRef<string[] | null>([]);
 
@@ -151,7 +163,8 @@ export function CompetitionJudges({
   const found = competes ? null : progress.found;
   const rows = found ? progressOf(found, minJudges) : [];
   const complete = rows.filter((row) => row.complete).length;
-  const here = (judge: Judge) => !judge.stageIds.length || judge.stageIds.includes(stage.id);
+  const here = (judge: Judge) => judgesStage({ ...judge, revokedAt: undefined }, stage.id);
+  const assignable = takes && !ended && (until === null || openedAt < until.getTime());
 
   const changed = () => Promise.all([judges.read(), progress.read(), onChanged()]);
   /** Writes, and reads again whatever came of it. */
@@ -163,6 +176,39 @@ export function CompetitionJudges({
     }
   };
 
+  /** The judge as core has them now: null once not listed, undefined when that cannot be read. */
+  const judgeNow = async (judge: Judge) => {
+    try {
+      const now = await judgingApi.judges(id);
+      return now ? (now.find((one) => one.id === judge.id) ?? null) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** Takes a judge off; one who is off already, by a lost answer or another organizer, is that. */
+  async function takeOff(judge: Judge) {
+    try {
+      await judgingApi.revoke(id, judge.id);
+    } catch (err) {
+      if (isCode(err, 'judge_not_found')) return;
+      const now = unanswered(err) ? await judgeNow(judge) : undefined;
+      if (now === undefined || (now && !now.revokedAt)) throw err;
+    }
+  }
+
+  function noteEnded(err: unknown) {
+    if (isCode(err, 'judging_ended')) setEnded(true);
+  }
+
+  /** What becomes of the points of somebody left out, who is assigned again. */
+  const leftOutText = ({ scoresExcludedAt }: Judge) =>
+    scoresExcludedAt
+      ? `Puanları sayılmıyor; yeni vereceği puanlar da sayılmaz.${
+          settles ? ' Saydırmak için listeden "Puanlarını yeniden say…"ı seç.' : ''
+        }`
+      : null;
+
   function askOff(judge: Judge) {
     confirm({
       title: `${judge.name} jüriden alınsın mı?`,
@@ -173,14 +219,7 @@ export function CompetitionJudges({
       failure: (err) => judgingProblem(err, 'Jüriden alınamadı'),
       focusAfter: () => judges.place.current,
       onConfirm: async () => {
-        await write(async () => {
-          try {
-            await judgingApi.revoke(id, judge.id);
-          } catch (err) {
-            // Taken off by another organizer meanwhile: what was asked for is so
-            if (!(err instanceof ProblemError && err.code === 'judge_not_found')) throw err;
-          }
-        });
+        await write(() => takeOff(judge));
         notify.success(`${judge.name} jüriden alındı`);
       },
     });
@@ -203,7 +242,7 @@ export function CompetitionJudges({
       actionLabel: out ? 'Sayılmasın' : 'Yeniden say',
       destructive: out,
       failure: (err) =>
-        err instanceof ProblemError && err.code === 'judge_assigned'
+        isCode(err, 'judge_assigned')
           ? 'Bu kişi bu arada yeniden jüriye eklenmiş. Önce jüriden al.'
           : problemOf(err, 'Puanların sayılması değiştirilemedi'),
       focusAfter: () => judges.place.current,
@@ -224,10 +263,13 @@ export function CompetitionJudges({
   function askStages(judge: Judge, userId: string) {
     const start = judge.stageIds.filter((one) => choices.some((choice) => choice.id === one));
     chosen.current = judge.stageIds.length && !start.length ? null : start;
+    // Not taken off again once that is done
     let off = false;
     confirm({
       title: `${judge.name} hangi aşamaları puanlasın?`,
-      description: 'Çıkardığın aşamada artık puan veremez; verdiği puanlar sayılmaya devam eder.',
+      description:
+        leftOutText(judge) ??
+        'Çıkardığın aşamada artık puan veremez; verdiği puanlar sayılmaya devam eder.',
       content: (
         <StageChoice
           stages={choices}
@@ -239,18 +281,37 @@ export function CompetitionJudges({
       ),
       actionLabel: 'Kaydet',
       destructive: false,
-      failure: (err) =>
-        off
-          ? `Jüriden alındı ama yeniden eklenemedi: ${judgingProblem(err, 'Kaydedilemedi.')} Yeniden dene ya da "Jüri ekle"den ekle.`
-          : problemOf(err, 'Aşamaları değiştirilemedi'),
-      onConfirm: async () => {
+      failure: (err) => {
+        if (isCode(err, 'judge_assigned') && !off)
+          return 'Bu kişi bu arada başka aşamalarla yeniden eklenmiş. Yeniden kaydedersen seçtiklerin geçerli olur.';
+        if (!off || (err instanceof Error && err.message === STAGE_REQUIRED))
+          return problemOf(err, 'Aşamaları değiştirilemedi');
+        const why = `Jüriden alındı ama yeniden eklenemedi: ${judgingProblem(err, 'Kaydedilemedi.')}`;
+        return isCode(err, 'judging_ended')
+          ? why
+          : `${why} Yeniden kaydet ya da "Jüri ekle"den ekle.`;
+      },
+      onConfirm: async (answered) => {
         const stageIds = chosen.current;
         if (!stageIds) throw new Error(STAGE_REQUIRED);
         // core has no change of the Stages: taken off and assigned again is the same judge
         await write(async () => {
-          if (!off) await judgingApi.revoke(id, judge.id);
+          if (!off) await takeOff(judge);
           off = true;
-          await judgingApi.assign(id, { userId, stageIds });
+          answered();
+          try {
+            await judgingApi.assign(id, { userId, stageIds });
+          } catch (err) {
+            noteEnded(err);
+            const lost = unanswered(err) || isCode(err, 'judge_assigned');
+            const now = lost ? await judgeNow(judge) : null;
+            const again = now && !now.revokedAt ? now : null;
+            // Its answer was lost, now or the time before
+            if (again && sameStages(again.stageIds, stageIds)) return;
+            // Assigned by another organizer to other Stages: to be taken off first
+            if (again) off = false;
+            throw err;
+          }
         });
         notify.success(`${judge.name}: aşamaları kaydedildi`);
       },
@@ -260,7 +321,7 @@ export function CompetitionJudges({
   const menuOf = (judge: Judge) => {
     const { userId } = judge;
     const items = [
-      takes && several && !judge.revokedAt && userId ? (
+      assignable && several && !judge.revokedAt && userId ? (
         <MenuItem key="stages" icon={Layers} onClick={() => askStages(judge, userId)}>
           Aşamalarını değiştir…
         </MenuItem>
@@ -327,7 +388,7 @@ export function CompetitionJudges({
       <ObjectCard
         title="Jüri"
         action={
-          takes && on ? (
+          assignable && on ? (
             <ActionButton icon={Plus} label="Jüri ekle" showLabel onClick={() => setAdding(true)} />
           ) : undefined
         }
@@ -391,6 +452,11 @@ export function CompetitionJudges({
         <AddJudge
           competitionId={id}
           stages={choices}
+          noteOf={(userId) => {
+            const had = all.find((one) => one.userId === userId);
+            return had ? leftOutText(had) : null;
+          }}
+          onRefused={noteEnded}
           open={adding}
           onClose={() => setAdding(false)}
           onAdded={changed}
@@ -539,6 +605,8 @@ function GivenDrawer({
 function AddJudge({
   competitionId,
   stages,
+  noteOf,
+  onRefused,
   open,
   onClose,
   onAdded,
@@ -546,6 +614,9 @@ function AddJudge({
   competitionId: string;
   /** Those that judges score. */
   stages: Array<{ id: string; name: string }>;
+  /** What there is to know of somebody who was a judge before. */
+  noteOf: (userId: string) => string | null;
+  onRefused: (err: unknown) => void;
   open: boolean;
   onClose: () => void;
   onAdded: () => Promise<unknown>;
@@ -591,8 +662,12 @@ function AddJudge({
     chosen.current = [];
     confirm({
       title: `${person.name} jüri olsun mu?`,
-      description:
+      description: [
+        noteOf(userId),
         'Teslimleri görür ve puanlar; yarışmanın geri kalanını göremez. Ona bildirim gitmez, sen haber ver.',
+      ]
+        .filter(Boolean)
+        .join(' '),
       content:
         stages.length > 1 ? (
           <StageChoice
@@ -610,7 +685,12 @@ function AddJudge({
       onConfirm: async () => {
         const stageIds = chosen.current;
         if (!stageIds) throw new Error(STAGE_REQUIRED);
-        await judgingApi.assign(competitionId, { userId, stageIds });
+        try {
+          await judgingApi.assign(competitionId, { userId, stageIds });
+        } catch (err) {
+          onRefused(err);
+          throw err;
+        }
         close();
         notify.success(`${person.name} jüriye eklendi`);
         await onAdded();

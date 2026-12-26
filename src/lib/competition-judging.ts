@@ -13,13 +13,17 @@ import { coreProblemMessage } from '@/lib/core-problems';
 
 export const JUDGE_CHIPS: Record<JudgeState, { kind: StatusChipKind; label: string }> = {
   scored: { kind: 'active', label: 'Puanladı' },
-  incomplete: { kind: 'pending', label: 'Eksik' },
+  incomplete: { kind: 'pending', label: 'Yarım kaldı' },
   pending: { kind: 'pending', label: 'Bekliyor' },
   recused: { kind: 'neutral', label: 'Çekildi' },
   own_entrant: { kind: 'neutral', label: 'Kendisi yarışıyor' },
 };
 
-/** Whose score is waited for: not of one taken off. */
+/** Whether they score the Stage now: neither taken off nor judging others alone. */
+export const judgesStage = ({ revokedAt, stageIds }: Judge, stageId: string) =>
+  !revokedAt && (!stageIds.length || stageIds.includes(stageId));
+
+/** What is not all scored yet; waited for from one who still judges the Stage. */
 const waits = (state: JudgeState) => state === 'pending' || state === 'incomplete';
 
 /** How far a judge is in the Stage: "12 / 18 puanladı · 1 çekildi". */
@@ -30,13 +34,14 @@ export function judgeLine({ submissions }: Judging, judge: Judge): string {
   const count = (state: JudgeState) => states.filter((one) => one === state).length;
   const done = count('scored');
   const left = states.filter(waits).length;
+  const half = judge.revokedAt ? 0 : count('incomplete');
   return [
     judge.revokedAt
       ? `${done} teslim puanladı`
       : done + left
         ? `${done} / ${done + left} puanladı`
         : 'Puanlayacağı teslim yok',
-    count('incomplete') && `${count('incomplete')} eksik`,
+    half && `${half} yarım kaldı`,
     count('recused') && `${count('recused')} çekildi`,
   ]
     .filter(Boolean)
@@ -56,7 +61,7 @@ export type SubmissionProgress = {
 
 /** How far each submission is, the unfinished ones first. Scores that are left out are not in it. */
 export function progressOf(
-  { judges, submissions }: Judging,
+  { stage, judges, submissions }: Judging,
   minJudges: number,
 ): SubmissionProgress[] {
   const of = new Map(judges.map((one) => [one.id, one]));
@@ -68,7 +73,7 @@ export function progressOf(
       });
       const done = counted.filter(({ state }) => state === 'scored').length;
       const waiting = counted
-        .filter(({ judge, state }) => !judge.revokedAt && waits(state))
+        .filter(({ judge, state }) => judgesStage(judge, stage.id) && waits(state))
         .map(({ judge }) => judge.name);
       return {
         submission,
