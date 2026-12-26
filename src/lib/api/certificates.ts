@@ -301,7 +301,12 @@ export type CertificateMailState = {
 };
 
 /** POST …/mail/resend: mails written, and certificates whose mail was already waiting. */
-export type CertificateMailResend = { queued: number; alreadyQueued: number };
+export type CertificateMailResend = {
+  queued: number;
+  alreadyQueued: number;
+  /** One certificate's: this request was answered before, nothing new was queued. */
+  replayed?: boolean;
+};
 
 export type CertificateEventSummary = {
   eventId: string;

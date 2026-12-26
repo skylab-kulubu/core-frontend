@@ -265,7 +265,8 @@ export function EventCertificatesPanel({
     [ownerTeam, templates],
   );
 
-  async function load() {
+  /** `failure`: what a refused command said, kept on the page the reading brings up to date. */
+  async function load(failure?: string) {
     setLoading(true);
     try {
       const [nextSummary, nextTemplates, nextIssued, nextRule, nextAttendance] = await Promise.all([
@@ -312,9 +313,9 @@ export function EventCertificatesPanel({
       setIssued(nextIssued);
       setFailed(failedBatches(nextBatches ?? []));
       setFailedUnread(nextBatches === null);
-      setError(undefined);
+      setError(failure);
     } catch (cause) {
-      setError(coreProblemMessage(cause, 'Sertifika bilgileri yüklenemedi'));
+      setError(failure ?? coreProblemMessage(cause, 'Sertifika bilgileri yüklenemedi'));
     } finally {
       setLoading(false);
     }
@@ -450,11 +451,18 @@ export function EventCertificatesPanel({
     try {
       const result = await certificatesApi.resendMail(serial, key);
       resendKeys.current.delete(serial);
-      done(result.queued ? `${name} için posta sıraya alındı` : `${name} için posta zaten sırada`);
+      done(
+        result.replayed
+          ? `${name} için posta zaten sıraya alınmıştı`
+          : result.queued
+            ? `${name} için posta sıraya alındı`
+            : `${name} için posta zaten sırada`,
+      );
       await load();
     } catch (cause) {
       if (cause instanceof ProblemError && cause.status < 500) resendKeys.current.delete(serial);
-      setError(coreProblemMessage(cause, 'Posta yeniden gönderilemedi'));
+      // The mail may be on its way though the answer was lost
+      await load(coreProblemMessage(cause, 'Posta yeniden gönderilemedi'));
     } finally {
       setBusy(false);
     }

@@ -246,8 +246,6 @@ const CODE_MESSAGES: Record<string, string> = {
   attendance_rule_required: 'Önce sertifika kuralını seç; kural "Yok" iken sertifika üretilmez.',
   resend_scope_invalid: 'Kimlere yeniden gönderileceği seçilmedi; sayfayı yenileyip tekrar dene.',
   certificate_mail_unavailable: 'Sertifika postası şu an gönderilemiyor; yöneticiye haber ver.',
-  certificate_resend_rate_limited:
-    'Bu sertifika çok sık gönderildi (saatte 3, günde 6). Bir saat sonra tekrar dene.',
   certificate_queue_unavailable: 'Sertifika üretimi şu an kullanılamıyor; yöneticiye haber ver.',
   certificate_templates_unavailable:
     'Sertifika şablonları şu an kullanılamıyor; yöneticiye haber ver.',
@@ -819,7 +817,8 @@ const OWNER_TEAM_REASONS: Record<string, string> = {
  * A Turkish sentence for a failed core call, for every place the panel shows
  * one: a known code (media refusals, door, short links) in its own words;
  * otherwise the status in Turkish (`statusText` lets a caller word one for its
- * own action). core's title and detail are English and never shown: a refusal
+ * own action). core's title and detail are not shown (only
+ * `certificate_resend_rate_limited`'s detail is, in Turkish): a refusal
  * without a Turkish sentence of its own gets the status's or the caller's
  * general text. A network failure says the server could not be reached;
  * anything else is the caller's `fallback`.
@@ -969,6 +968,12 @@ export function coreProblemMessage(
       return `Çok fazla örnek bilet açıldı; ${tryAgain(fields)}`;
     case 'ticket_pdf_unavailable':
       return `Bilet şu an çizilemiyor; ${tryAgain(fields)}`;
+    case 'certificate_resend_rate_limited': {
+      // One code for both limits: only core's detail says which was met
+      const met = error.detail || 'Bu sertifika çok sık gönderildi (saatte 3, günde 6).';
+      const seconds = Number(fields.retryAfterSeconds);
+      return `${met} ${seconds > 0 ? `${formatWait(seconds)} sonra` : 'Daha sonra'} tekrar dene.`;
+    }
     case 'skypass_wallet_rate_limited':
       return `Bu SkyPass ile çok fazla yanlış kod okundu; ${tryAgain(fields)}`;
     case 'event_closed':

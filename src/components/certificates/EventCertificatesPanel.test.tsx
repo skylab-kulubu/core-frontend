@@ -985,7 +985,11 @@ describe('EventCertificatesPanel certificate mail', () => {
       () => Promise.resolve({ queued: 1, alreadyQueued: 0, replayed: true }),
       () =>
         Promise.reject(
-          new ProblemError(429, 'Too Many Requests', { code: 'certificate_resend_rate_limited' }),
+          new ProblemError(429, 'Too Many Requests', {
+            code: 'certificate_resend_rate_limited',
+            detail: 'Bu sertifika son bir saatte 3 kez gönderildi.',
+            fields: { retryAfterSeconds: 3600 },
+          }),
         ),
       () => Promise.resolve({ queued: 1, alreadyQueued: 0 }),
     ];
@@ -997,12 +1001,12 @@ describe('EventCertificatesPanel certificate mail', () => {
       await waitFor(() => expect(api.resendMail).toHaveBeenCalledTimes(index + 1));
       if (index === 2)
         expect(
-          await screen.findByText('Ada Lovelace için posta sıraya alındı'),
+          await screen.findByText('Ada Lovelace için posta zaten sıraya alınmıştı'),
         ).toBeInTheDocument();
       if (index === 3)
         expect(
           await screen.findByText(
-            'Bu sertifika çok sık gönderildi (saatte 3, günde 6). Bir saat sonra tekrar dene.',
+            'Bu sertifika son bir saatte 3 kez gönderildi. 1 saat sonra tekrar dene.',
           ),
         ).toBeInTheDocument();
     }
@@ -1010,6 +1014,22 @@ describe('EventCertificatesPanel certificate mail', () => {
     expect(keys[0]).toEqual(expect.any(String));
     expect(keys.slice(1, 3)).toEqual([keys[0], keys[0]]);
     expect(new Set(keys).size).toBe(3);
+  });
+
+  it("reads the list again after a lost answer, and keeps saying the mail's error", async () => {
+    const user = userEvent.setup();
+    api.resendMail.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    renderMail();
+    const list = await screen.findByRole('region', { name: 'Verilen sertifikalar' });
+    expect(within(list).queryByText('Sırada')).not.toBeInTheDocument();
+    // core took the request; only its answer was lost
+    api.listIssued.mockResolvedValue([
+      certificate('S1', 'Ada Lovelace', { status: 'queued', attempts: 0 }),
+    ]);
+    await choose(user, 'Postayı yeniden gönder');
+    const reread = await screen.findByRole('region', { name: 'Verilen sertifikalar' });
+    expect((await within(reread).findAllByText('Sırada')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('alert')).toHaveTextContent('Sunucuya ulaşılamadı');
   });
 
   it('offers no resend on an older core, nor to who may not issue', async () => {

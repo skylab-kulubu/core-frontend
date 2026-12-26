@@ -14,7 +14,7 @@ import { SESSION_RENEWED_EVENT } from '@/lib/auth/session-renewal';
  */
 export const CORE_READ_MAX_AGE_MS = 30_000;
 
-export type CoreAnswer = { status: number; text: string };
+export type CoreAnswer = { status: number; text: string; retryAfter?: number };
 
 type Kept = { at: number; answer: Promise<CoreAnswer> };
 
