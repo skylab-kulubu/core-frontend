@@ -592,10 +592,15 @@ export const certificatesApi = {
     coreFetch<CertificateBatch>(`/v1/certificate-batches/${encodeURIComponent(id)}`, {
       cache: 'no-store',
     }),
-  /** One certificate's mail again; 409 for a revoked one. */
-  resendMail: (serial: string) =>
+  /**
+   * One certificate's mail again: 409 for a revoked one, 429
+   * `certificate_resend_rate_limited` (3 an hour, 6 a day). The same
+   * `Idempotency-Key` sends one mail.
+   */
+  resendMail: (serial: string, idempotencyKey: string) =>
     coreFetch<CertificateMailResend>(`/v1/certificates/${encodeURIComponent(serial)}/mail/resend`, {
       method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
     }),
   /** The Event's mails again: those that failed, or every active certificate's. */
   resendEventMails: (eventId: string, scope: 'failed' | 'all') =>

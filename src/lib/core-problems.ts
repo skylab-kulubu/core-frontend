@@ -246,6 +246,8 @@ const CODE_MESSAGES: Record<string, string> = {
   attendance_rule_required: 'Önce sertifika kuralını seç; kural "Yok" iken sertifika üretilmez.',
   resend_scope_invalid: 'Kimlere yeniden gönderileceği seçilmedi; sayfayı yenileyip tekrar dene.',
   certificate_mail_unavailable: 'Sertifika postası şu an gönderilemiyor; yöneticiye haber ver.',
+  certificate_resend_rate_limited:
+    'Bu sertifika çok sık gönderildi (saatte 3, günde 6). Bir saat sonra tekrar dene.',
   certificate_queue_unavailable: 'Sertifika üretimi şu an kullanılamıyor; yöneticiye haber ver.',
   certificate_templates_unavailable:
     'Sertifika şablonları şu an kullanılamıyor; yöneticiye haber ver.',

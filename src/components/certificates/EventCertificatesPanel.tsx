@@ -8,7 +8,7 @@ import {
   type DataListColumn,
 } from '@skylab-kulubu/skylcn-ui';
 import { DataList } from '@/components/chrome/DataList';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Ban,
   Clock,
@@ -438,15 +438,22 @@ export function EventCertificatesPanel({
     }
   }
 
+  /** The key of a mail core has not answered for, by serial: asked again, it is still one mail. */
+  const resendKeys = useRef(new Map<string, string>());
+
   /** One person's mail again: the certificate stays as it is. */
   async function resendOne(name: string, serial: string) {
     setBusy(true);
     setError(undefined);
+    const key = resendKeys.current.get(serial) ?? crypto.randomUUID();
+    resendKeys.current.set(serial, key);
     try {
-      const result = await certificatesApi.resendMail(serial);
+      const result = await certificatesApi.resendMail(serial, key);
+      resendKeys.current.delete(serial);
       done(result.queued ? `${name} için posta sıraya alındı` : `${name} için posta zaten sırada`);
       await load();
     } catch (cause) {
+      if (cause instanceof ProblemError && cause.status < 500) resendKeys.current.delete(serial);
       setError(coreProblemMessage(cause, 'Posta yeniden gönderilemedi'));
     } finally {
       setBusy(false);
