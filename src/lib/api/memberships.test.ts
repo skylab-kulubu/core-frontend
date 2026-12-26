@@ -53,4 +53,16 @@ describe('membershipsApi', () => {
     await membershipsApi.resendMail('m1');
     expect(sent).toEqual([{ method: 'POST', path: '/v1/memberships/m1/resend-mail', key: null }]);
   });
+
+  it('sends the renewal mail with its key and the last sending seen, none for the first', async () => {
+    await membershipsApi.renewal();
+    await membershipsApi.sendRenewal('2026-09-03T09:00:00.123456+03:00', 'k1');
+    await membershipsApi.sendRenewal(undefined, 'k2');
+    const path = '/v1/memberships/renewal-mail';
+    expect(sent).toEqual([
+      { method: 'GET', path, key: null },
+      { method: 'POST', path, key: 'k1', body: { lastSentAt: '2026-09-03T09:00:00.123456+03:00' } },
+      { method: 'POST', path, key: 'k2', body: {} },
+    ]);
+  });
 });
