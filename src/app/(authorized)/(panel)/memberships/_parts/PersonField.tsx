@@ -4,7 +4,7 @@ import { Button } from '@skylab-kulubu/skylcn-ui';
 import { useId, useState } from 'react';
 import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
-import { ListItem } from '@/components/chrome/ListItem';
+import { ListItem, PRESS_THROUGH_END } from '@/components/chrome/ListItem';
 import { ListPanel } from '@/components/chrome/ListPanel';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -104,6 +104,7 @@ export function PersonField({
           {people.map((person) => (
             <ListItem
               key={person.id}
+              className={PRESS_THROUGH_END}
               title={person.name}
               subtitle={person.email}
               trailing={person.yearMember ? <StatusChip kind="active" label="Üye" /> : undefined}

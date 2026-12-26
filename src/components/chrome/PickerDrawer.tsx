@@ -2,7 +2,7 @@
 
 import { Drawer } from '@/components/chrome/Drawer';
 import { Field } from '@/components/chrome/Field';
-import { ListItem } from '@/components/chrome/ListItem';
+import { ListItem, PRESS_THROUGH_END } from '@/components/chrome/ListItem';
 import { ListPanel } from '@/components/chrome/ListPanel';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { StatusChip } from '@/components/chrome/StatusChip';
@@ -142,6 +142,7 @@ export function PickerDrawer({
           ) : (
             <ListItem
               key={row.id}
+              className={PRESS_THROUGH_END}
               title={row.title}
               subtitle={row.subtitle}
               trailing={row.marker ? <StatusChip kind="pending" label={row.marker} /> : undefined}
