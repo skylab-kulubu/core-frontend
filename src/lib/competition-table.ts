@@ -44,7 +44,7 @@ function hiddenText(competition: Competition, stage: Stage | null): string {
   const { status, publicResults, latestResult } = competition;
   const { visibility, freezeAt } = stage ?? {};
   if (status === 'cancelled') return 'Yarışma iptal edildi; tabloyu kimse görmez.';
-  if (visibility === 'hidden' && !latestResult) return 'Yalnız düzenleyenler görür.';
+  if (visibility === 'hidden' && !latestResult) return 'Yalnız yöneticiler görür.';
   if (publicResults === false && visibility !== 'participants')
     return '"Herkese açık" kapalı; tabloyu kimse görmez.';
   if (status === 'draft' || status === 'open') {

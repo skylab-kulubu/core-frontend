@@ -195,11 +195,14 @@ const LONG_DAY = new Intl.DateTimeFormat('tr-TR', {
   timeZone: 'UTC',
 });
 
+/** YYYY-MM-DD in words: "1 Eylül 2027". */
+export const longDay = (day: string) => LONG_DAY.format(new Date(`${day}T00:00:00Z`));
+
 /** YYYY-MM-DD as a sentence says when: "1 Eylül 2027'de". */
 export function onDay(day: string): string {
   const [year] = day.split('-').map(Number);
   // A year is read by its last two digits, like a minute: 2027'de, 2026'da
-  return `${LONG_DAY.format(new Date(`${day}T00:00:00Z`))}${locativeAfterTime(20, year % 100)}`;
+  return `${longDay(day)}${locativeAfterTime(20, year % 100)}`;
 }
 
 function addDays(day: string, days: number): string {

@@ -171,6 +171,82 @@ test.describe('Üyelik (telefon, klavye, axe)', () => {
   });
 
   for (const theme of ['dark', 'light'] as const) {
+    test(`yenileme postası önizlemeden gönderilir (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
+      page,
+    }) => {
+      await prefer(page, theme);
+      await page.route(
+        (url) => url.pathname.endsWith('/v1/users/me/capabilities'),
+        async (route) => {
+          const json = READS['/v1/users/me/capabilities'] as { can: Record<string, boolean> };
+          await route.fulfill({
+            json: { ...json, can: { ...json.can, 'membership.renewalMail': true } },
+          });
+        },
+      );
+      const [year, previousYear] = MEMBERSHIP_YEARS;
+      const note = 'Kulüp odasında elden ya da havaleyle.\nIBAN: TR00 0000 0000 0000 0000 0000 00';
+      let lastSent = { sentAt: '2026-09-03T09:00:00.123456+03:00', people: 120 };
+      let recipients = 74;
+      const sent: unknown[] = [];
+      await page.route(
+        (url) => url.pathname.endsWith('/v1/memberships/renewal-mail'),
+        async (route) => {
+          if (route.request().method() === 'POST') {
+            sent.push(route.request().postDataJSON());
+            // Somebody else was first
+            lastSent = { sentAt: '2026-12-26T11:32:00.5+03:00', people: 74 };
+            recipients = 0;
+            return route.fulfill({
+              status: 409,
+              contentType: 'application/problem+json',
+              json: { status: 409, code: 'membership_renewal_already_sent', lastSent },
+            });
+          }
+          return route.fulfill({
+            json: {
+              year: { ...year, paymentNote: note },
+              previousYear,
+              recipients,
+              withoutAccount: recipients ? 2 : 0,
+              skipped: { renewed: 41, optedOut: 3, waiting: 74 - recipients, unreachable: 1 },
+              lastSent,
+            },
+          });
+        },
+      );
+      await page.goto('/memberships');
+      const open = page.getByRole('button', { name: 'Yenileme postası gönder' });
+      await expect(open).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Yenileme postası' })).toContainText('120 kişi');
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      expect(await problems(page)).toEqual([]);
+
+      await open.focus();
+      await page.keyboard.press('Enter');
+      const question = page.getByRole('alertdialog');
+      await expect(question).toHaveAccessibleName('74 kişiye yenileme postası gönderilsin mi?');
+      await expect(question).toContainText("3 Eylül 2026'da 120 kişiye gönderildi.");
+      await expect(question.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      expect(await problems(page, '[role=alertdialog]')).toEqual([]);
+
+      const send = question.getByRole('button', { name: 'Gönder' });
+      await send.focus();
+      await page.keyboard.press('Enter');
+      await expect(question.getByRole('alert')).toBeInViewport();
+      await expect(question).toHaveAccessibleName('Yenileme postası gidecek kimse yok');
+      await expect(send).toBeDisabled();
+      await expect(question.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
+      expect(await problems(page, '[role=alertdialog]')).toEqual([]);
+      expect(sent).toEqual([{ lastSentAt: '2026-09-03T09:00:00.123456+03:00' }]);
+      await page.keyboard.press('Escape');
+      await expect(question).toBeHidden();
+      await expect(open).toBeFocused();
+    });
+  }
+
+  for (const theme of ['dark', 'light'] as const) {
     test(`şerit, ekip listesi ve kişi kartı (${theme === 'dark' ? 'koyu' : 'açık'} tema)`, async ({
       page,
     }) => {

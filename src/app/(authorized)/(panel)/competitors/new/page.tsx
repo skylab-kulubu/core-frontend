@@ -8,8 +8,6 @@ export default async function NewCompetitorRedirect({
 }) {
   const { eventId } = await searchParams;
   redirect(
-    typeof eventId === 'string' && eventId
-      ? `${eventTabHref(eventId, 'competition')}/new`
-      : '/events',
+    typeof eventId === 'string' && eventId ? eventTabHref(eventId, 'competition') : '/events',
   );
 }

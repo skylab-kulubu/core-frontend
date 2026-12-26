@@ -55,7 +55,6 @@ describe('chromeCrumbs', () => {
 
   it('names a competitor and a template by their kind until a name is known', () => {
     expect(chromeCrumbs('/events/e1/competition/c1').at(-1)?.label).toBe('Yarışmacı');
-    expect(chromeCrumbs('/events/e1/competition/new').at(-1)?.label).toBe('Yeni');
     expect(chromeCrumbs('/certificates/templates/t1').at(-1)?.label).toBe('Şablon');
     expect(
       chromeCrumbs('/certificates/templates/t1', { '/certificates/templates/t1': 'Katılım' }).at(-1)

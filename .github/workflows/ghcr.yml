@@ -8,8 +8,9 @@ name: GHCR
 #   production -> production-candidate-<sha>, not deployed.
 # - push to production (or a manual run on it): production is a squash of main, so the tree is
 #   compared, not the commit. When main already built the production image of this tree, its tags
-#   are copied to production and <sha> (promote, no rebuild) and production deploys; otherwise
-#   (a hotfix straight on production) it is built as before.
+#   are copied to production and <sha> (promote, no rebuild) and production deploys. While main's run
+#   is still going it is waited for; a tree of main without an image stops the job. Only a tree main
+#   never had (a hotfix straight on production) is built.
 # Every pushed image gets a GitHub artifact attestation (SLSA build provenance, signed by this
 # workflow); promote verifies it before it moves production and stops when it does not hold
 # (ADR 0105 G24).
@@ -36,7 +37,8 @@ env:
 jobs:
   scope:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # On production it may wait 30 minutes for main's image.
+    timeout-minutes: ${{ github.ref == 'refs/heads/production' && 40 || 5 }}
     permissions:
       contents: read
       actions: read
@@ -48,7 +50,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # A pull request checks out GitHub's merge commit: HEAD^1 is the base it merges into.
-          fetch-depth: 2
+          # production needs main's whole history: is this tree in it?
+          fetch-depth: ${{ github.ref == 'refs/heads/production' && '0' || '2' }}
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: github.ref == 'refs/heads/production'
@@ -75,23 +78,61 @@ jobs:
             echo "builds: $(jq -cs '[.[].variant]' <<<"$1") promote from: ${2:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           }
-          # The production-candidate image of a successful push to main of this same tree.
-          built_on_main() {
-            local tree run_id head_sha
-            tree=$(git rev-parse 'HEAD^{tree}')
-            while read -r run_id head_sha; do
-              [[ $run_id =~ ^[0-9]+$ && $head_sha =~ ^[0-9a-f]{40}$ ]] || continue
-              [[ $(gh api "repos/$GITHUB_REPOSITORY/git/commits/$head_sha" --jq .tree.sha) == "$tree" ]] || continue
-              if docker buildx imagetools inspect "$IMAGE:production-candidate-$head_sha" >/dev/null 2>&1; then
-                echo "$IMAGE:production-candidate-$head_sha"
-                return 0
-              fi
-              # Success is filtered with jq, not the API's status= filter: that list leaves some green runs out
-              # for hours (2026-12-04: a tested main run was missing, so a production push rebuilt instead of promoting).
-            done < <(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ghcr.yml/runs" \
-              -f branch=main -f event=push -f per_page=50 \
-              --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | "\(.id) \(.head_sha)"')
+          # tag_exists REF: 0 it exists, 1 it does not. Only the registry's "not found" for this tag
+          # means no; any other error is tried three times, then stops the job. Call it in a condition.
+          tag_exists() {
+            local i error
+            for i in 1 2 3; do
+              if error=$(docker buildx imagetools inspect --raw "$1" 2>&1 >/dev/null); then return 0; fi
+              if [[ $error == "ERROR: $1: not found" ]]; then return 1; fi
+              if (( i < 3 )); then sleep 15; fi
+            done
+            echo "$1 could not be read: $error" >&2
+            exit 1
+          }
+          # github_api PATH: tried three times.
+          github_api() {
+            local i body
+            for i in 1 2 3; do
+              if body=$(gh api "$1"); then printf '%s' "$body"; return 0; fi
+              if (( i < 3 )); then sleep 10; fi
+            done
+            echo "The GitHub API could not be read: $1" >&2
             return 1
+          }
+          # Sets source to main's production-candidate image of this same tree; empty when main never had
+          # the tree (a hotfix, which is built). A tree of main is never built again: a run of main still
+          # going is waited for, for 30 minutes at most, and without its image the job stops.
+          source=''
+          find_main_image() {
+            local tree commits head_sha runs waiting deadline
+            tree=$(git rev-parse 'HEAD^{tree}')
+            commits=$(git log origin/main --format='%H %T' | awk -v tree="$tree" '$2 == tree {print $1}')
+            if [[ -z $commits ]]; then return 0; fi
+            deadline=$((SECONDS + 30 * 60))
+            while :; do
+              waiting=''
+              for head_sha in $commits; do
+                # Main's own runs: its push, or one started by hand on main (GitHub can miss a push).
+                # The state is filtered with jq, not the API's status= filter: that list leaves some green
+                # runs out for hours.
+                runs=$(github_api "repos/$GITHUB_REPOSITORY/actions/workflows/ghcr.yml/runs?head_sha=$head_sha&per_page=50")
+                runs=$(jq -r '.workflow_runs[] | select(.head_branch == "main" and (.event == "push" or .event == "workflow_dispatch")) | if .status == "completed" then .conclusion else "going" end' <<<"$runs")
+                if grep -qx going <<<"$runs"; then waiting="main's image run of $head_sha is not finished"; fi
+                if grep -qx success <<<"$runs"; then
+                  if tag_exists "$IMAGE:production-candidate-$head_sha"; then
+                    source="$IMAGE:production-candidate-$head_sha"
+                    return 0
+                  fi
+                  waiting="$IMAGE:production-candidate-$head_sha is not there yet"
+                fi
+              done
+              if [[ -z $waiting ]] || (( SECONDS >= deadline )); then break; fi
+              echo "Waiting: $waiting"
+              sleep 60
+            done
+            echo "This tree is on main (${commits//$'\n'/ }) but its image is not there${waiting:+ ($waiting)}; it is not built again. Let main's GHCR run pass, or start it by hand on main, then rerun this one." >&2
+            exit 1
           }
 
           case $EVENT:$REF in
@@ -110,7 +151,8 @@ jobs:
               out "$(build sandbox "$IMAGE:latest,$IMAGE:sandbox,$IMAGE:$sha" sandbox)
           $(build production "$IMAGE:production-candidate-$sha" none)" ;;
             *:refs/heads/production)
-              if source=$(built_on_main); then
+              find_main_image
+              if [[ -n $source ]]; then
                 out '' "$source"
               fi
               out "$(build production "$IMAGE:production,$IMAGE:$sha" production)" ;;
@@ -271,7 +313,21 @@ jobs:
           VERIFIED: ${{ steps.verify.outputs.digest }}
         run: |
           set -euo pipefail
-          digest() { docker buildx imagetools inspect --raw "$1" | sha256sum | cut -d' ' -f1; }
+          # pushed_digest REF: the digest of a tag just pushed. GHCR may answer "not found" for a few
+          # seconds; only that answer is tried again.
+          pushed_digest() {
+            local i
+            for i in 1 2 3 4 5; do
+              if docker buildx imagetools inspect --raw "$1" >"$RUNNER_TEMP/raw" 2>"$RUNNER_TEMP/error"; then
+                sha256sum <"$RUNNER_TEMP/raw" | cut -d' ' -f1
+                return 0
+              fi
+              if (( i == 5 )) || [[ $(<"$RUNNER_TEMP/error") != "ERROR: $1: not found" ]]; then break; fi
+              sleep $(( i * 2 ))
+            done
+            echo "$1 was pushed but could not be read: $(<"$RUNNER_TEMP/error")" >&2
+            return 1
+          }
           # The verified digest is promoted, even if the tag moved in between.
           [[ $VERIFIED =~ ^sha256:[0-9a-f]{64}$ ]]
           source_digest=${VERIFIED#sha256:}
@@ -279,7 +335,7 @@ jobs:
           docker buildx imagetools create --prefer-index=false \
             --tag "${targets[0]}" --tag "${targets[1]}" "$IMAGE@$VERIFIED"
           for target in "${targets[@]}"; do
-            test "$(digest "$target")" = "$source_digest"
+            test "$(pushed_digest "$target")" = "$source_digest"
           done
           echo "Promoted, not rebuilt: \`$SOURCE\` (sha256:$source_digest) → \`production\`, \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Notify Dokploy

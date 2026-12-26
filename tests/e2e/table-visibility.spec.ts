@@ -239,7 +239,7 @@ test.describe('Puan tablosunu kim görür', () => {
       await page.setViewportSize({ width: 375, height: 812 });
       await start(page, baseURL!, YK, MANAGES, { theme });
       await page.goto('/events/e1/competition');
-      await expect(bar(page)).toContainText('Yalnız düzenleyenler görür.');
+      await expect(bar(page)).toContainText('Yalnız yöneticiler görür.');
       await expect(bar(page)).toContainText('Bu tabloyu başkalarına gösterme');
       await expect(bar(page).getByRole('link')).toHaveCount(0);
       await sound(page);

@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge, StatusDot as Dot, cn, type BadgeTone } from '@skylab-kulubu/skylcn-ui';
+import { Badge, cn, type BadgeTone } from '@skylab-kulubu/skylcn-ui';
 import { statusChip, type StatusChipKind } from '@/lib/status-chip';
 
 const TONE: Record<StatusChipKind, BadgeTone> = {
@@ -21,24 +21,6 @@ const TONE: Record<StatusChipKind, BadgeTone> = {
   cancelled: 'danger',
 };
 
-const DOT_TONE: Record<StatusChipKind, 'neutral' | 'brand' | 'success' | 'warning' | 'danger'> = {
-  active: 'success',
-  passive: 'danger',
-  pending: 'warning',
-  'checked-in': 'success',
-  guest: 'brand',
-  member: 'neutral',
-  featured: 'brand',
-  winner: 'success',
-  neutral: 'neutral',
-  draft: 'neutral',
-  upcoming: 'brand',
-  live: 'success',
-  ended: 'neutral',
-  undated: 'neutral',
-  cancelled: 'danger',
-};
-
 export function StatusChip({
   kind,
   label,
@@ -53,19 +35,5 @@ export function StatusChip({
     <Badge tone={TONE[kind]} className={cn('text-xs', className)}>
       {label ?? statusChip(kind).label}
     </Badge>
-  );
-}
-
-export function StatusDot({
-  kind,
-  title,
-  className,
-}: {
-  kind: StatusChipKind;
-  title?: string;
-  className?: string;
-}) {
-  return (
-    <Dot tone={DOT_TONE[kind]} label={title ?? statusChip(kind).label} className={className} />
   );
 }

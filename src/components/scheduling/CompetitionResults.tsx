@@ -248,6 +248,7 @@ function previewNotes(
   const unscored = people('unscored_entrants');
   const missing = people('missing_stage_scores');
   const shared = people('shared_ranks');
+  const partly = people('partially_judged');
   const small = people('team_too_small');
   const large = people('team_too_large');
   const bare = people('ranks_without_award');
@@ -261,6 +262,9 @@ function previewNotes(
     unscored ? `Puanı olmayan ${unscored.count} ${one} sonuca girmez: ${unscored.names}.` : '',
     missing
       ? `Bir aşamada puanı olmayan ${missing.count} ${one} o aşamadan 0 alır: ${missing.names}.`
+      : '',
+    partly
+      ? `Eksik puanlanan ${partly.count} ${one} var, şimdiki puanıyla sıralanır: ${partly.names}.`
       : '',
     shared ? `${shared.count} ${one} derecesini paylaşıyor: ${shared.names}.` : '',
     small
