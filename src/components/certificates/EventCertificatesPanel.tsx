@@ -82,7 +82,7 @@ import { ruleSummaryParts } from '@/lib/certificate-rule';
 import type { Ticket } from '@/lib/api/tickets';
 import { listStatus } from '@/lib/list-status';
 import { DEFAULT_PAGE_SIZE } from '@/lib/ui/page-sizes';
-import { useConfirm, type ConfirmRequest } from '@/lib/ui/use-confirm';
+import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 
 const WHEN = new Intl.DateTimeFormat('tr-TR', {
@@ -242,11 +242,10 @@ export function EventCertificatesPanel({
   // The tab was read once and could not be read again: what is on screen may be old
   const [stale, setStale] = useState(false);
   const { place, retry } = useRetryFocus();
-  const issuedList = useRef<HTMLElement>(null);
   // A count the organizer reads stays on the tab; a plain "it went through" is a toast
   const [message, setMessage] = useState<string>();
   const notify = useNotify();
-  const [confirm, confirmDialog] = useConfirm();
+  const [ask, confirmDialog, asking] = useConfirm();
   // Who only edits the event reads no figures: core keeps them to the certificate roles
   // Binding a template (every editor of the Event may) opens no figures: those take a certificate role
   const workspace = canReadIssued || canIssue || canRevoke || !canEditEvent;
@@ -349,36 +348,26 @@ export function EventCertificatesPanel({
     setLoading(false);
   }
 
-  /**
-   * A write, then the tab read again behind what is on screen, whether core took the write or
-   * refused it: a refusal often says the list is old. The caller says the refusal at once.
-   */
+  /** core has answered a write, taken or refused, and the tab was not read since. */
+  const [due, setDue] = useState(false);
+  const windowOpen = asking || issuing !== null || picking;
+  // Read once the window that asked is gone: the page does not change under it, and the keyboard is
+  // back on the row by then. A refusal often says the list is old, so it is read after one too
+  useEffect(() => {
+    if (!due || windowOpen) return;
+    setDue(false);
+    retry(load);
+  }, [due, windowOpen]);
+
+  /** A write, after which the tab is read again. The caller says a refusal. */
   async function run(write: () => Promise<void>) {
     setBusy(true);
     try {
       await write();
-      const read = load();
-      // The row's menu may go away with what was done
-      retry(() => read);
-      await read;
-    } catch (cause) {
-      retry(load);
-      throw cause;
     } finally {
       setBusy(false);
+      setDue(true);
     }
-  }
-
-  /** Asks first; the keyboard goes on from the tab when the button that asked is gone or off. */
-  function ask(request: ConfirmRequest) {
-    const from = document.activeElement;
-    confirm({
-      focusAfter: () =>
-        from instanceof HTMLButtonElement && (!from.isConnected || from.disabled)
-          ? place.current
-          : null,
-      ...request,
-    });
   }
 
   useEffect(() => {
@@ -460,8 +449,6 @@ export function EventCertificatesPanel({
           await certificatesApi.revoke(certificate.serial);
           done(`${certificate.recipientName} sertifikası iptal edildi`);
         }),
-      // Geçerli shows the row no more
-      ...(view === 'valid' ? { focusAfter: () => issuedList.current } : {}),
       failure: 'Sertifika iptal edilemedi',
     });
   }
@@ -1201,7 +1188,7 @@ export function EventCertificatesPanel({
       ) : null}
 
       {canReadIssued ? (
-        <section ref={issuedList} className="flex flex-col gap-3" aria-label="Verilen sertifikalar">
+        <section className="flex flex-col gap-3" aria-label="Verilen sertifikalar">
           <h2 className="text-foreground text-sm font-semibold">Verilen sertifikalar</h2>
           {issued.length ? (
             <ListToolbar

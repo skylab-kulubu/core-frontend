@@ -17,7 +17,11 @@ export function useFocusAfterRetry() {
   const arrived = useCallback((next?: HTMLElement | null) => {
     if (!asked.current) return;
     asked.current = false;
-    if (document.activeElement && document.activeElement !== document.body) return;
+    const at = document.activeElement;
+    // A button that went off lets the keyboard go too, a moment later
+    if (at && at !== document.body && !at.matches(':disabled')) return;
+    // A window is open over it: the keyboard stays there
+    if (place.current?.closest('[aria-hidden="true"]')) return;
     (next ?? place.current)?.focus({ preventScroll: true });
   }, []);
   return { place, ask, arrived };
