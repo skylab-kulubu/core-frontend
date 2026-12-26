@@ -18,7 +18,7 @@ import {
   unanswered,
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
-import { questionsApi, type Stage } from '@/lib/api/competition-questions';
+import { isJudged, questionsApi, type Stage } from '@/lib/api/competition-questions';
 import { stageIn } from '@/lib/api/competition-stages';
 import {
   VISIBILITY_LABELS,
@@ -37,7 +37,7 @@ import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 const HINTS: Record<TableVisibility, string> = {
-  hidden: 'Yalnız düzenleyenler görür.',
+  hidden: 'Yalnız yöneticiler görür.',
   live: 'Yazılan puan hemen görünür.',
   frozen: 'O andan sonra yazılanlar ilana kadar görünmez.',
   participants: 'Hesabıyla giriş yapan yarışmacı canlı görür.',
@@ -477,7 +477,14 @@ export function TableVisibilityBar({
   const another = shown && shown.id !== stage.id ? shown : null;
   // The choice for a Stage that is over changes nothing outside
   const over = another !== null && stages.indexOf(stage) < stages.indexOf(another);
-  const chooses = competition.can?.publish === true && competition.status !== 'cancelled' && !over;
+  // Judges are scoring: that the table is hidden is said above, and there is no other to differ from
+  const judging = isJudged(stage) && view.state === 'hidden' && !competition.latestResult;
+  // core shows what the judges gave to nobody else before the result
+  const chooses =
+    competition.can?.publish === true &&
+    competition.status !== 'cancelled' &&
+    !over &&
+    !isJudged(stage);
   return (
     <section aria-label="Tablo dışarıda" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -507,7 +514,7 @@ export function TableVisibilityBar({
         </p>
       ) : null}
       {href ? <PublicPage href={href} /> : null}
-      {!reading && board?.aheadOfPublic && board.rows.length ? (
+      {!reading && board?.aheadOfPublic && board.rows.length && !judging ? (
         <AheadNote view={view} page={href !== null} another={another !== null} />
       ) : null}
       {chooses ? (

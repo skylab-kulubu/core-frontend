@@ -99,7 +99,6 @@ function Figures({ o }: { o: Overview }) {
       key="registered"
       href={participants}
       label="Kayıt"
-      dot="brand"
       value={capacity > 0 ? `${counts.all} / ${capacity}` : counts.all}
       hint={waitlistCount ? `${waitlistCount} bekliyor` : undefined}
     />,
@@ -107,14 +106,12 @@ function Figures({ o }: { o: Overview }) {
       key="entered"
       href={eventParticipantsViewHref(o.event.id, 'checked-in')}
       label="Girdi"
-      dot="success"
       value={entered}
     />,
     <StatCard
       key="unsent"
       href={eventParticipantsViewHref(o.event.id, 'unsent')}
       label="Bilet gitmedi"
-      dot={counts.unsent ? 'warning' : 'neutral'}
       valueTone={counts.unsent ? 'warning' : 'default'}
       value={counts.unsent}
     />,
@@ -124,7 +121,6 @@ function Figures({ o }: { o: Overview }) {
         key="certificates"
         href={o.href('certificates')}
         label="Sertifika alacak"
-        dot="neutral"
         value={summary ? Math.max(0, summary.eligibleCount - summary.issuedCount) : '—'}
         hint={summary?.issuedCount ? `${summary.issuedCount} verildi` : undefined}
       />

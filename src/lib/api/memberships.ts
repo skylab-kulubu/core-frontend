@@ -110,6 +110,32 @@ export type MembershipYearSettings = {
   paymentNote?: string;
 };
 
+/** A sending of the renewal mail; `people` is whom it went out to, not whom it reached. */
+export type RenewalSending = { sentAt: string; people: number };
+
+/** The mail that asks last year's members to renew, as it would be sent now. */
+export type RenewalMail = {
+  year: MembershipYear;
+  previousYear: MembershipYear;
+  /** How many people it would go to, and how many of them have no account. */
+  recipients: number;
+  withoutAccount: number;
+  /** Last year's members it would not go to. */
+  skipped: {
+    renewed: number;
+    /** On their account; who turned the announcements off without one counts in `recipients`. */
+    optedOut: number;
+    /** Their mail of the last sending has not left yet. */
+    waiting: number;
+    /** A closed account, or an address that is not theirs alone. */
+    unreachable: number;
+  };
+  /** The last sending this year; left out before the first. */
+  lastSent?: RenewalSending;
+};
+
+const RENEWAL = '/v1/memberships/renewal-mail';
+
 const one = (id: string) => `/v1/memberships/${encodeURIComponent(id)}`;
 
 /** core docs/club-membership.md; without CLUB_MEMBERSHIP core has none of these routes (404). */
@@ -164,4 +190,17 @@ export const membershipsApi = {
       `${one(id)}/resend-mail`,
       { method: 'POST' },
     ),
+  /** 404 while core does not send it; 422 outside a year, or in the first one. */
+  renewal: (init?: RequestInit) => coreFetch<RenewalMail>(RENEWAL, init),
+  /**
+   * `lastSentAt`: the last sending the person saw, as core gave it; if there is a later one core
+   * sends nothing (409). `key`: the same key for the same sending asked again.
+   */
+  sendRenewal: (lastSentAt: string | undefined, key: string, signal?: AbortSignal) =>
+    coreFetch<RenewalSending & { replayed: boolean }>(RENEWAL, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: JSON.stringify({ lastSentAt }),
+      signal,
+    }),
 };

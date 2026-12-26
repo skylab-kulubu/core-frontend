@@ -110,12 +110,12 @@ const PILL_VIEWS: readonly { value: RosterView; label: string }[] = [
   { value: 'unsent', label: 'Bilet gitmedi' },
 ];
 /** The others, behind the filter button with the sort. */
-const MORE_VIEWS: readonly { value: ListView; label: string; dot?: string; wide?: boolean }[] = [
+const MORE_VIEWS: readonly { value: ListView; label: string; wide?: boolean }[] = [
   { value: 'member', label: 'Hesabıyla' },
-  { value: 'waitlisted', label: 'Bekleme listesi', dot: 'bg-warning' },
-  { value: 'cancelled', label: 'İptal edilenler', dot: 'bg-destructive' },
-  { value: 'unticketed', label: 'Bileti yok', dot: 'bg-warning' },
-  { value: 'formsPending', label: 'Forms’ta onay bekliyor', dot: 'bg-warning', wide: true },
+  { value: 'waitlisted', label: 'Bekleme listesi' },
+  { value: 'cancelled', label: 'İptal edilenler' },
+  { value: 'unticketed', label: 'Bileti yok' },
+  { value: 'formsPending', label: 'Forms’ta onay bekliyor', wide: true },
 ];
 const VIEW_LABELS = Object.fromEntries(
   [...PILL_VIEWS, ...MORE_VIEWS].map((view) => [view.value, view.label]),
@@ -796,7 +796,6 @@ function ChoiceGroup({
     value: string;
     label: string;
     count?: number;
-    dot?: string;
     wide?: boolean;
   }[];
   onChange: (value: string) => void;
@@ -819,9 +818,6 @@ function ChoiceGroup({
                 : 'border-border bg-muted text-secondary-foreground hover:text-foreground',
             )}
           >
-            {option.dot ? (
-              <span className={cn('size-1.5 shrink-0 rounded-full', option.dot)} />
-            ) : null}
             <span className="min-w-0 flex-1 truncate text-left">{option.label}</span>
             {option.count !== undefined ? (
               <span className="text-subtle-foreground tabular-nums">{option.count}</span>

@@ -4,7 +4,7 @@ import { Button, cn } from '@skylab-kulubu/skylcn-ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SectionHeading } from '@/components/chrome/PanelChart';
-import { StatusChip, StatusDot } from '@/components/chrome/StatusChip';
+import { StatusChip } from '@/components/chrome/StatusChip';
 import type { CoreEvent } from '@/lib/api/events';
 import { monthTitle, shiftMonth, weekdayLabels } from '@/lib/date-picker';
 import { monthAgenda, monthWeeks, weekBars } from '@/lib/event-calendar';
@@ -43,7 +43,6 @@ function CalendarRow({ event, onOpen }: { event: CoreEvent; onOpen: (id: string)
       onClick={() => onOpen(event.id)}
       className="hover:bg-accent focus-visible:ring-ring flex w-full items-center gap-3 px-3 py-2.5 text-left outline-hidden focus-visible:ring-2"
     >
-      <StatusDot kind={status} />
       <span className="min-w-0 flex-1">
         <span className="text-foreground block truncate text-sm font-medium">{event.name}</span>
         <span className={cn('text-subtle-foreground block truncate', TEXT_SECONDARY)}>

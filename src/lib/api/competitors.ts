@@ -17,10 +17,12 @@ export type CompetitorBody = {
   isWinner: boolean;
 };
 
+/**
+ * The old competitor records, kept beside core's competitions: read, corrected and withdrawn here,
+ * never added. A new one is an Entrant of a competition (competitionsApi).
+ */
 export const competitorsApi = {
   get: (id: string) => coreFetch<Competitor>(`/v1/competitors/${encodeURIComponent(id)}`),
-  create: (body: CompetitorBody) =>
-    coreFetch<Competitor>('/v1/competitors', { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, body: CompetitorBody) =>
     coreFetch<Competitor>(`/v1/competitors/${encodeURIComponent(id)}`, {
       method: 'PUT',

@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+import NewCompetitorRedirect from '@/app/(authorized)/(panel)/events/[id]/competition/new/page';
 import EventDaysRedirect from '@/app/(authorized)/(panel)/events/[id]/days/page';
 import EventTicketsRedirect from '@/app/(authorized)/(panel)/events/[id]/tickets/page';
 import EventSettingsRedirect from '@/app/(authorized)/(panel)/events/[id]/(workspace)/settings/page';
@@ -17,6 +18,12 @@ describe('old event addresses', () => {
   it('sends /events/[id]/tickets, where a ticket’s trail leads, to the Katılımcılar tab', async () => {
     expect(await redirectTarget(() => EventTicketsRedirect({ params }))).toBe(
       '/events/e1/participants',
+    );
+  });
+
+  it('sends /events/[id]/competition/new, the old form, to the Yarışma tab', async () => {
+    expect(await redirectTarget(() => NewCompetitorRedirect({ params }))).toBe(
+      '/events/e1/competition',
     );
   });
 

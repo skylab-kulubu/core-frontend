@@ -20,6 +20,7 @@ export type MediaPurpose =
   | 'news_image'
   | 'news_file'
   | 'team_logo'
+  | 'competition_submission'
   | 'legacy';
 
 /** The roles superadmin links a Media under; core names each after the purpose it takes. */
@@ -53,6 +54,7 @@ export const MEDIA_PURPOSES: Record<MediaPurpose, MediaPurposeInfo> = {
   news_image: { label: 'Haber görseli' },
   news_file: { label: 'Haber dosyası' },
   team_logo: { label: 'Ekip logosu', roleName: 'ekip logosu' },
+  competition_submission: { label: 'Yarışma teslimi' },
   legacy: { label: 'Eski kayıt (legacy)' },
 };
 

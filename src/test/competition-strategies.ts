@@ -204,3 +204,127 @@ export const ALL_RULES: Strategy = {
     })),
   },
 };
+
+const RUBRIC_PRESETS: { key: string; title: string; config: Record<string, unknown> }[] = [
+  {
+    key: 'devpost',
+    title: 'Devpost (1–5, eşit ağırlık)',
+    config: {
+      preset: 'devpost',
+      aggregate: 'mean',
+      normalization: 'none',
+      minJudges: 1,
+      tieChain: ['higher_item'],
+    },
+  },
+  {
+    key: 'weighted',
+    title: 'Ağırlıklı kriterler',
+    config: {
+      preset: 'weighted',
+      aggregate: 'mean',
+      normalization: 'none',
+      minJudges: 1,
+      tieChain: ['higher_item'],
+    },
+  },
+  {
+    key: 'mlh-stack',
+    title: 'En iyileri seçme (MLH)',
+    config: { preset: 'mlh-stack', picks: 3, minJudges: 1, tieChain: ['shared'] },
+  },
+];
+const CRITERION = {
+  weight: { title: 'Ağırlık', type: 'number', maximum: 1000, default: 1 },
+  scale: { title: 'Puan aralığı', type: 'array', default: [1, 10] },
+};
+const RUBRIC_SETTINGS = {
+  picks: {
+    title: 'Her jürinin seçtiği',
+    description:
+      'Jüri gördüklerinin en iyilerini bu kadar kişiye kadar sıralar. 3 ise sırasıyla 3, 2 ve 1 puan verir.',
+    type: 'integer',
+    minimum: 1,
+    maximum: 10,
+  },
+  aggregate: {
+    title: 'Kriterin puanı',
+    description:
+      'Bir kriterde jürilerin puanları böyle birleştirilir. Uçları atılmış ortalama, üç jüriden itibaren en yüksek ve en düşük birer puanı atar.',
+    oneOf: [
+      { const: 'mean', title: 'Ortalama' },
+      { const: 'median', title: 'Ortanca' },
+      { const: 'trimmed_mean', title: 'Uçları atılmış ortalama' },
+    ],
+  },
+  normalization: {
+    title: 'Jüri farkını dengeleme',
+    description:
+      'Sert ve yumuşak jürileri dengeler: her jürinin bir kriterdeki puanları, kendi verdiği puanlara göre yeniden ölçeklenir.',
+    oneOf: [
+      { const: 'none', title: 'Yok' },
+      { const: 'zscore', title: 'Ortalamasına uzaklığı (z-puanı)' },
+      { const: 'minmax', title: 'En düşüğü 0, en yükseği 1' },
+    ],
+  },
+  minJudges: {
+    title: 'En az jüri',
+    description: 'Daha azının puanladığı yarışmacı eksik puanlanmış görünür.',
+    type: 'integer',
+    minimum: 1,
+    maximum: 100,
+  },
+  tieChain: {
+    title: 'Eşitlik',
+    description: 'Puanı eşit olanları sırasıyla bu kurallar ayırır.',
+    type: 'array',
+    items: {
+      oneOf: [
+        {
+          const: 'higher_item',
+          title: 'İlk kriterde önde olan önde, eşitse sonraki kritere bakılır',
+        },
+        { const: 'shared', title: 'Eşitler aynı dereceyi paylaşır' },
+      ],
+    },
+  },
+};
+
+/** What judges score by; core sends it while judging is on (docs/competition-judging.md). */
+export const RUBRIC: Strategy = {
+  key: 'rubric',
+  title: 'Jüri puanı',
+  presets: RUBRIC_PRESETS.map((one) => ({
+    ...one,
+    itemSchema: { properties: one.key === 'weighted' ? CRITERION : {} },
+    needsStart: false,
+  })),
+  configSchema: {
+    properties: {
+      preset: {
+        title: 'Puanlama kuralı',
+        oneOf: RUBRIC_PRESETS.map(({ key, title }) => ({ const: key, title })),
+      },
+      ...RUBRIC_SETTINGS,
+    },
+    allOf: RUBRIC_PRESETS.map(({ key, config }) => ({
+      if: { properties: { preset: { const: key } } },
+      then: {
+        properties: Object.fromEntries(
+          Object.keys(RUBRIC_SETTINGS).map((name) => [
+            name,
+            !(name in config)
+              ? false
+              : name === 'tieChain'
+                ? {
+                    default: config[name],
+                    items: { enum: key === 'mlh-stack' ? ['shared'] : ['higher_item', 'shared'] },
+                  }
+                : { default: config[name] },
+          ]),
+        ),
+      },
+    })),
+  },
+  itemSchema: { properties: CRITERION },
+};

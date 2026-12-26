@@ -276,7 +276,9 @@ test.describe('Görevliler', () => {
     const mine = page.getByRole('region', { name: 'Görevli olduğum yarışmalar' });
     await expect(mine).toContainText('Algoritma Gecesi · 2 Eki 2026');
     await sound(page);
-    await mine.getByRole('link', { name: /Hafta 4/ }).click();
+    // Pressed on its state, at the row's end: the row opens there too
+    const state = (await mine.getByText('Sürüyor').boundingBox())!;
+    await page.mouse.click(state.x + state.width / 2, state.y + state.height / 2);
     await expect(page).toHaveURL(/\/events\/competitions\/c1$/);
     await expect(page.getByLabel('Emre Örnek: puan')).toBeEnabled();
     await expect(page.getByText(LONG_NAME)).toBeVisible();

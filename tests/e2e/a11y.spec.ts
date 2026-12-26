@@ -398,6 +398,102 @@ test.describe('Yarışma sonucu (telefon, klavye, axe)', () => {
   });
 });
 
+/** The home page's to-dos on a phone: a long line is read whole, and its tag opens the row too. */
+test.describe('Yapılacaklar (telefon)', () => {
+  let core: http.Server;
+
+  test.beforeEach(async ({ page, baseURL }) => {
+    const waiting = (n: number) => ({
+      id: `n${n}`,
+      kind: 'haber',
+      title: `Haber ${n}`,
+      state: 'draft',
+      pendingState: 'in_review',
+      pending: { state: 'in_review', submittedAt: new Date().toISOString() },
+    });
+    core = sharedStandIn({
+      '/v1/users/me/capabilities': {
+        can: APP_ALL,
+        otherTeams: { can: TEAM_ALL },
+        noOwnerTeam: { can: TEAM_ALL },
+        managedTeams: [],
+        news: {
+          mode: 'on',
+          writableTeams: [],
+          reviewTeams: [],
+          canApprove: true,
+          canManage: true,
+          canReadAll: true,
+          surfaces: [],
+        },
+      },
+      '/v1/users/me': {},
+      '/v1/users/me/shell': { products: [] },
+      '/v1/news': { items: [waiting(1), waiting(2), waiting(3)], nextCursor: null, people: {} },
+      '/v1/dashboard/summary': {
+        generatedAt: new Date().toISOString(),
+        timeZone: 'Europe/Istanbul',
+        ownerTeams: [],
+        events: { total: 0, upcoming: 0, live: 0, byMonth: [] },
+        applications: { total: 0, members: 0, guests: 0, checkedIn: 0, daily: [] },
+        eventStats: [],
+        members: null,
+        home: {
+          todo: {
+            drafts: [],
+            incomplete: [],
+            failedCertificates: [],
+            subjectRequests: { open: 2, overdue: 0 },
+          },
+          week: { from: '', to: '', events: [], sessions: [] },
+          compare: null,
+          daily: [],
+          monthly: [],
+          teams: [],
+          sessions: 0,
+          certificates: null,
+          season: null,
+          club: { eventsByMonth: [], eventsByTeam: [] },
+        },
+      },
+    });
+    await listen(core, PORT);
+    await signIn(page, baseURL!, {
+      id: 'aaaaaaaa-0000-4000-8000-000000000001',
+      first: 'Deneme',
+      last: 'Yönetici',
+      groups: ['/ADMIN'],
+    });
+  });
+
+  test.afterEach(async () => {
+    await close(core);
+  });
+
+  test('uzun satır kesilmez, etikete basmak satırı açar', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await prefer(page, 'light');
+    for (const [title, address] of [
+      ['3 haber ve duyuru onayını bekliyor', /\/news\/queue\?view=approval$/],
+      ['2 KVKK başvurusu yanıt bekliyor', /\/subject-requests$/],
+    ] as const) {
+      await page.goto('/dashboard');
+      const row = page
+        .getByRole('region', { name: /^Yapılacaklar/ })
+        .locator('[data-slot="list-item"]')
+        .filter({ hasText: title });
+      const line = row.locator('p').first();
+      await expect(line).toHaveText(title);
+      await settle(page);
+      expect(await line.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
+      const tag = (await row.getByText('Bekliyor', { exact: true }).boundingBox())!;
+      expect(tag.x + tag.width).toBeLessThanOrEqual(375);
+      await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2);
+      await expect(page).toHaveURL(address);
+    }
+  });
+});
+
 test.describe('Erişilebilirlik (axe, WCAG 2.2 AA)', () => {
   let core: http.Server;
 

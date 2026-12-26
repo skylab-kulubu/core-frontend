@@ -46,6 +46,7 @@ import {
   type ScoreParts,
 } from '@/lib/api/competitions';
 import { isScoringField, scoringLines, when, type ScoringWords } from '@/lib/competition-scoring';
+import { SUBMISSION_FIELD_LABELS, closeChange, decidedText } from '@/lib/competition-submissions';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -732,6 +733,7 @@ const FIELD_LABELS: Record<string, string> = {
   teamMin: 'en az üye',
   teamMax: 'en çok üye',
   composite: 'birleşik sonuç kuralı',
+  ...SUBMISSION_FIELD_LABELS,
 };
 
 const AWARD_FIELD_LABELS: Record<string, string> = {
@@ -763,10 +765,19 @@ function eventText(
       return 'Yarışma, etkinlik kopyalanırken oluştu';
     case 'updated': {
       const all = Array.isArray(data.fields) ? data.fields.map(String) : [];
-      const fields = all.map((field) => FIELD_LABELS[field]).filter(Boolean);
-      const edited = fields.length ? [`Düzenlendi: ${fields.join(', ')}`] : [];
-      if (all.some(isScoringField)) return [...edited, ...scoringLines(data, scoring)].join('\n');
-      return edited[0] ?? 'Düzenlendi';
+      const close = closeChange(data);
+      // Every setting is new then
+      if (close?.first) return close.text;
+      const fields = all
+        .filter((field) => !close || field !== 'submissions.closesAt')
+        .map((field) => FIELD_LABELS[field])
+        .filter(Boolean);
+      const lines = [
+        ...(fields.length ? [`Düzenlendi: ${fields.join(', ')}`] : []),
+        ...(close ? [close.text] : []),
+        ...(all.some(isScoringField) ? scoringLines(data, scoring) : []),
+      ];
+      return lines.join('\n') || 'Düzenlendi';
     }
     case 'status': {
       const label = (value: unknown) =>
@@ -807,6 +818,18 @@ function eventText(
       return `${personName ?? 'Bir kişi'} görevli oldu`;
     case 'staff_revoked':
       return `${personName ?? 'Bir kişi'} görevden alındı`;
+    case 'judge_assigned':
+      return `${personName ?? 'Bir kişi'} jüriye eklendi`;
+    case 'judge_revoked':
+      return `${personName ?? 'Bir jüri'} jüriden alındı`;
+    case 'judge_scores_excluded':
+      return `${personName ?? 'Bir jüri'}: jüri puanları sayılmıyor`;
+    case 'judge_scores_restored':
+      return `${personName ?? 'Bir jüri'}: jüri puanları yeniden sayılıyor`;
+    case 'judge_recused':
+      return `${nameOf(String(data.entrantId))}: jüri puanlamaktan çekildi`;
+    case 'judge_rescored':
+      return `${nameOf(String(data.entrantId))}: jüri verdiği puanı değiştirdi`;
     case 'award_created':
     case 'award_updated':
     case 'award_deleted':
@@ -832,6 +855,12 @@ function eventText(
       return `${Number(data.entrants ?? 0).toLocaleString('tr-TR')} yarışmacı sonraki aşamaya geçti`;
     case 'advancement_revoked':
       return `${Number(data.entrants ?? 0).toLocaleString('tr-TR')} yarışmacının sonraki aşamaya geçişi geri alındı`;
+    case 'submission_sent':
+      return `${nameOf(String(data.entrantId))}: ${String(data.version)}. sürümü yönetici gönderdi`;
+    case 'submission_status':
+      return `${nameOf(String(data.entrantId))}: ${decidedText(data.version, data.to)}`;
+    case 'submission_removed':
+      return `${nameOf(String(data.entrantId))}: ${String(data.version)}. sürümün içeriği kaldırıldı`;
     case 'emails_exported':
       return `Sıralama e-postalarla indirildi (${Number(data.rows ?? 0).toLocaleString('tr-TR')} adres)`;
     default:
@@ -872,6 +901,7 @@ export function CompetitionRecord({
   scoring = { strategies: [], questions: [] },
   entrants = [],
   canReadTickets = false,
+  onArchivedStage,
   onChanged,
 }: {
   competition: Competition;
@@ -892,6 +922,8 @@ export function CompetitionRecord({
   entrants?: Entrant[];
   /** Whether the reader adds entrants, so may read the names of the event's registrations. */
   canReadTickets?: boolean;
+  /** Opens what was handed in for a Stage that was taken out. */
+  onArchivedStage?: (stage: { id: string; name: string }) => void;
   onChanged: () => Promise<unknown>;
 }) {
   const id = competition.id;
@@ -984,6 +1016,22 @@ export function CompetitionRecord({
                     <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
                       {event.actorName} · {when(event.at)}
                     </p>
+                    {onArchivedStage && event.kind === 'stage_archived' ? (
+                      <Button
+                        className={cn('mt-1', BUTTON_TEXT)}
+                        size="sm"
+                        variant="outline"
+                        aria-label={`${String(event.data.stage)}: teslimler`}
+                        onClick={() =>
+                          onArchivedStage({
+                            id: String(event.data.stageId),
+                            name: String(event.data.stage),
+                          })
+                        }
+                      >
+                        Teslimler
+                      </Button>
+                    ) : null}
                   </li>
                 ))}
               </ul>
