@@ -199,13 +199,13 @@ const ORDER = ['pending', 'removed', 'accepted', 'rejected', 'hidden', 'disquali
 export const sorted = (rows: SubmissionRow[]) =>
   [...rows].sort((a, b) => ORDER.indexOf(groupOf(a)) - ORDER.indexOf(groupOf(b)));
 
-/** "2. sürüm · 23 Ara 21:40 · geç · düzenleyici gönderdi". */
+/** "2. sürüm · 23 Ara 21:40 · geç · yönetici gönderdi". */
 export const versionText = (one: StageSubmission) =>
   [
     `${one.version}. sürüm`,
     when(one.submittedAt),
     one.late && 'geç',
-    one.submittedAs === 'organizer' && 'düzenleyici gönderdi',
+    one.submittedAs === 'organizer' && 'yönetici gönderdi',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -259,7 +259,7 @@ export function submissionProblem(err: unknown, fallback: string): string {
   if (err instanceof ProblemError) {
     switch (err.code) {
       case 'competes_here':
-        return 'Bu yarışmada yarışıyorsun; teslimlere başka bir düzenleyici bakar.';
+        return 'Bu yarışmada yarışıyorsun; teslimlere başka bir yönetici bakar.';
       case 'submission_changed':
         return 'Bu teslim bu arada değişti. Son hâline bakıp yeniden karar ver.';
       case 'submission_disqualified':

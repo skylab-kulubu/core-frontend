@@ -60,8 +60,16 @@ export type Question = {
   /** What the table calls it: "A". */
   key: string;
   name: string;
-  /** Its points, or by the IOI rules those of its parts; empty where it has none of its own. */
-  config: { points?: number; subtasks?: number[] } & StageConfig;
+  /**
+   * Its points, or by the IOI rules those of its parts; of a criterion its weight and the lowest
+   * and highest a judge may give. Empty where it has none of its own.
+   */
+  config: {
+    points?: number;
+    subtasks?: number[];
+    weight?: number;
+    scale?: number[];
+  } & StageConfig;
   /** Taken out of the scoring; its verdicts are kept. */
   archivedAt?: string;
 };
@@ -170,6 +178,8 @@ export const questionsApi = {
 
 const MANUAL = 'manual';
 const PROBLEMS = 'problems';
+/** core-backend docs/competition-judging.md "Scoring": what judges gave on the Stage's criteria. */
+const RUBRIC = 'rubric';
 
 const presetOf = (config: StageConfig | undefined) => config?.preset;
 
@@ -181,6 +191,13 @@ export const stageOf = (competition: Competition | null): Stage | null =>
 export const asksQuestions = (stage: Pick<Stage, 'strategy'> | null) =>
   stage?.strategy === PROBLEMS;
 
+/** Whether judges score the Stage: its Items are criteria then. */
+export const isJudged = (stage: Pick<Stage, 'strategy'> | null) => stage?.strategy === RUBRIC;
+
+/** How many each judge puts in order, by the rule that has no criteria; null by any other. */
+export const picksOf = ({ strategy, config }: Pick<Stage, 'strategy' | 'config'>): number | null =>
+  strategy === RUBRIC && presetOf(config) === 'mlh-stack' ? Number(config?.picks ?? 3) : null;
+
 /**
  * Whether the time of a submission counts to the second, so one typed in needs them. core does not
  * say it by rule: AtCoder's does.
@@ -188,9 +205,9 @@ export const asksQuestions = (stage: Pick<Stage, 'strategy'> | null) =>
 export const countsSeconds = (stage: Pick<Stage, 'config'> | null) =>
   presetOf(stage?.config) === 'atcoder';
 
-/** The strategies this panel can draw: scores typed in, and questions. */
+/** The strategies this panel can draw: scores typed in, questions, and judges. */
 export const drawable = (strategies: Strategy[]) =>
-  strategies.filter(({ key }) => key === MANUAL || key === PROBLEMS);
+  strategies.filter(({ key }) => [MANUAL, PROBLEMS, RUBRIC].includes(key));
 
 /** Whether core scores questions. */
 export const knowsQuestions = (strategies: Strategy[]) =>
@@ -206,12 +223,34 @@ export type Method = {
   needsStart?: boolean;
 };
 
+/** The accusative of 1 to 10, after the apostrophe: "3'ü". */
+const ACCUSATIVE = ['i', 'yi', 'ü', 'ü', 'i', 'yı', 'yi', 'i', 'u', 'u'];
+
+/** What the judges do by a rule, where core's title is the name of whose rule it is. */
+export function methodTitle(strategy: Pick<Strategy, 'key'>, config: StageConfig = {}) {
+  if (strategy.key !== RUBRIC) return undefined;
+  switch (presetOf(config)) {
+    case 'devpost':
+      return 'Jüri: eşit ağırlıklı kriterler (1–5)';
+    case 'weighted':
+      return 'Jüri: ağırlıklı kriterler';
+    case 'mlh-stack': {
+      const ending = ACCUSATIVE[Number(config.picks) - 1];
+      return ending
+        ? `Jüri: en iyi ${Number(config.picks)}'${ending} sıralama`
+        : 'Jüri: en iyileri sıralama';
+    }
+    default:
+      return undefined;
+  }
+}
+
 export const methodsOf = (strategies: Strategy[]): Method[] =>
   drawable(strategies).flatMap((strategy) =>
     strategy.presets.length
       ? strategy.presets.map((preset) => ({
           id: `${strategy.key}/${preset.key}`,
-          title: `${strategy.title}: ${preset.title}`,
+          title: methodTitle(strategy, preset.config) ?? `${strategy.title}: ${preset.title}`,
           strategy,
           config: preset.config,
           itemSchema: preset.itemSchema ?? strategy.itemSchema,
@@ -257,11 +296,12 @@ export const choicesOf = ({ items }: Setting) =>
  * What a question is worth by a method: points of its own, those of its parts, or nothing to say
  * (each counts 1). Undefined for a method that is not known.
  */
-export type Worth = 'points' | 'subtasks' | null | undefined;
+export type Worth = 'points' | 'subtasks' | 'criterion' | null | undefined;
 
 export const worthOf = (method: Method | undefined): Worth => {
   if (!method) return undefined;
   const takes = method.itemSchema?.properties ?? {};
+  if ('scale' in takes) return 'criterion';
   return 'points' in takes ? 'points' : 'subtasks' in takes ? 'subtasks' : null;
 };
 
@@ -269,7 +309,8 @@ export const worthOf = (method: Method | undefined): Worth => {
 export const misfits = ({ config }: Pick<Question, 'config'>, worth: Worth) =>
   worth !== undefined &&
   ((worth !== 'points' && config.points !== undefined) ||
-    (worth !== 'subtasks' && config.subtasks !== undefined));
+    (worth !== 'subtasks' && config.subtasks !== undefined) ||
+    (worth !== 'criterion' && (config.weight ?? config.scale) !== undefined));
 
 /** A question's parts by the IOI rules: one of 100 points where none are written. */
 export const subtasksOf = ({ config }: Pick<Question, 'config'>): number[] =>

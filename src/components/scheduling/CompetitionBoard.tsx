@@ -76,6 +76,7 @@ import {
 import {
   asksQuestions,
   countsSeconds,
+  isJudged,
   isVerdict,
   knowsQuestions,
   methodOf,
@@ -113,6 +114,7 @@ import {
   useEntrantMove,
   useEntrants,
 } from '@/components/scheduling/CompetitionEntrants';
+import { CompetitionCriteria, CriterionScores } from '@/components/scheduling/CompetitionCriteria';
 import {
   CompetitionResults,
   HiddenNameNote,
@@ -352,6 +354,14 @@ function ScoreCell({
     </span>
   );
 }
+
+/** Of a ranking core keeps from the reader until the result: they compete, or are its judge. */
+const CLOSED: Record<string, string> = {
+  competes_here:
+    'Bu yarışmaya katıldığın için jüri puanlarını ilk ilandan önce göremezsin. Sonucu başka bir yönetici ilan eder.',
+  judges_here:
+    'Jüri olarak puanlamadığın teslimler var. Hepsini puanlayınca sıralama burada açılır.',
+};
 
 /** Where both people and teams enter. */
 const ALONE_NOTE = 'Tek başına eklenen kişi bu yarışmada sonradan takıma alınamaz.';
@@ -654,6 +664,8 @@ export function CompetitionBoard({
   const [entries, setEntries] = useState<CompetitionEntry[] | null>(null);
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
+  // What the judges gave is kept from this reader for now, and why
+  const [boardClosed, setBoardClosed] = useState<string | null>(null);
   // A write that failed, with its competition and Stage: another may be on screen by the time it
   // is known
   const [writeError, setWriteError] = useState<{
@@ -756,9 +768,17 @@ export function CompetitionBoard({
       if (turn !== boardRead.current) return;
       setBoard(found);
       setBoardError(null);
+      setBoardClosed(null);
       ruleAnswered(by);
     } catch (err) {
       if (turn !== boardRead.current) return;
+      const closed = err instanceof ProblemError ? CLOSED[err.code ?? ''] : undefined;
+      if (closed) {
+        setBoard(null);
+        setBoardError(null);
+        setBoardClosed(closed);
+        return;
+      }
       setBoardError(coreProblemMessage(err, 'Sıralama yüklenemedi'));
     }
   }, [openId, stageNamed, stageReady, here, ruleAsked, ruleAnswered]);
@@ -766,6 +786,7 @@ export function CompetitionBoard({
   useEffect(() => {
     setBoard(null);
     setBoardError(null);
+    setBoardClosed(null);
     setEntries(null);
     setEntriesError(null);
     setHistory(false);
@@ -925,12 +946,14 @@ export function CompetitionBoard({
   const strategies = useRead<Strategy[]>(questionsApi.strategies, stage !== null, stage?.id);
   const methods = Array.isArray(strategies.found) ? strategies.found : [];
   const byQuestions = asksQuestions(stage);
+  const byJudges = isJudged(stages.stage);
+  const byHand = !byQuestions && !byJudges;
   // By hand it is told only to who misses "Geri getir" by it; an older core has none to read
   const olderCore = strategies.error instanceof ProblemError && strategies.error.status === 404;
   const rulesUnread =
     Boolean(strategies.error) &&
     !methods.length &&
-    (byQuestions || (editable && stage !== null && !olderCore));
+    (byQuestions || byJudges || (editable && stage !== null && !olderCore));
   const stageId = stage?.id;
   // The questions, and the version of the scoring known when they were asked for: they are no older
   const configVersion = stage?.configVersion;
@@ -946,7 +969,7 @@ export function CompetitionBoard({
     stageId,
     loadQuestions,
     // Scored by hand it may still have some from before: a rule may not take them as they are
-    byQuestions || scoring,
+    !byHand || scoring,
     // Read again once the scoring or a question has changed
     `${stage?.strategy} ${configVersion}`,
   );
@@ -958,7 +981,7 @@ export function CompetitionBoard({
   const ledger = useReadOf<CompetitionEntry[]>(
     here,
     loadLedger,
-    editable && (byQuestions || scoring),
+    editable && (!byHand || scoring),
     board,
   );
   const judges =
@@ -979,7 +1002,7 @@ export function CompetitionBoard({
     await Promise.all([
       refresh(),
       stage ? strategies.read() : null,
-      byQuestions ? questions.read() : null,
+      byHand ? null : questions.read(),
       submissions.read(),
     ]);
     setRefreshing((running) => (running === openId ? null : running));
@@ -1222,13 +1245,25 @@ export function CompetitionBoard({
   const rows = board?.rows ?? [];
   const scored = rows.filter((row) => row.score !== null);
   // Every core that scores questions brings a score back; none does in a Stage scored by them
-  const restores = editable && stage !== null && !byQuestions && knowsQuestions(methods);
+  const restores = editable && stage !== null && byHand && knowsQuestions(methods);
   const back = restorableScores(restores ? (entries ?? []) : []);
   // Penalties are written only over a core that tells the raw score: over an older one the cell
   // would correct the score with the penalty in it
   const adjustable = rows.some((row) => row.rawScore !== undefined);
-  const entrants = useEntrants(openId, board);
+  const entrants = useEntrants(openId, board ?? boardClosed);
   const nameOf = namesOf(entrants.all, rows);
+  // Without the ranking they are told by who is in the competition, or went on to the Stage
+  const wentOn = stages.list.find((one) => one.toStageId === stageNamed && !one.revokedAt);
+  const present =
+    board?.rows ??
+    (boardClosed && entrants.all.length
+      ? entrants.all
+          .filter(
+            ({ id, status }) =>
+              status === 'active' && (stages.first || wentOn?.entrantIds.includes(id)),
+          )
+          .map(({ id, displayName }) => ({ entrantId: id, displayName }))
+      : null);
   const rowOf = (id: string) =>
     boardFocus.place.current?.querySelector<HTMLElement>(`[data-entrant="${id}"]`);
   const submissions = useSubmissions({
@@ -1236,13 +1271,13 @@ export function CompetitionBoard({
     stage: stages.stage,
     manages,
     editable,
-    board,
+    present,
     entrants: entrants.all,
     nameOf,
     words,
-    // The one place that shows what was done; nothing else here changes with it
+    // It shows what was done; and what judges gave counts by the decision
     onHistory: () => {
-      if (history) void refresh();
+      if (history || byJudges) void refresh();
     },
   });
   const askMove = useEntrantMove({
@@ -1272,7 +1307,7 @@ export function CompetitionBoard({
   const takesPeople = current?.entrantMode !== 'team';
   const takesTeams = current !== null && current.entrantMode !== 'individual';
   // Beside "Takım ekle" or "Gönderim yaz" the line has no room for it: it is in the menu there
-  const arrivalsInLine = !takesTeams && !byQuestions;
+  const arrivalsInLine = !takesTeams && byHand;
   // A core without teams answers no limits; asked before there is a competition to tell it by,
   // where the Series it came after are there
   const known = competitions?.[0] ?? archived[0];
@@ -1306,7 +1341,9 @@ export function CompetitionBoard({
   );
 
   // Its ranking could not be read: no figures and no empty cards beside the failure
-  const boardUnread = Boolean(boardError) && !board;
+  const boardUnread = (Boolean(boardError) || boardClosed !== null) && !board;
+  // Whether judges have scored somebody
+  const scoredByJudges = board ? rows.some((row) => rawScoreOf(row) !== null) : null;
 
   if (competitions === null) return <PageSkeleton variant="list" />;
 
@@ -1367,6 +1404,12 @@ export function CompetitionBoard({
               </span>
             ) : null}
             {byQuestions ? <QuestionChips items={row.items} className="md:hidden" /> : null}
+            {byJudges ? (
+              <CriterionScores items={row.items} questions={questions.found ?? []} />
+            ) : null}
+            {row.partiallyJudged ? (
+              <span className={cn('text-warning block', TEXT_SECONDARY)}>Eksik puanlandı</span>
+            ) : null}
           </span>
           {row.rank === 1 ? (
             <Trophy className="text-warning size-4 shrink-0 max-sm:hidden" aria-hidden />
@@ -1390,9 +1433,9 @@ export function CompetitionBoard({
       width: { base: '6rem', sm: '7rem' },
       align: 'end',
       header: 'Puan',
-      interactive: editable && !byQuestions,
+      interactive: editable && byHand,
       cell: (row) =>
-        byQuestions ? (
+        !byHand ? (
           <span className="flex flex-col items-end">
             <ScoreCell row={row} editable={false} onSave={save} />
             <PenaltyTime penaltyTime={row.penaltyTime} penaltySeconds={row.penaltySeconds} />
@@ -1755,7 +1798,7 @@ export function CompetitionBoard({
           {rulesUnread ? (
             <ReadFailure
               message={
-                byQuestions
+                byQuestions || byJudges
                   ? coreProblemMessage(strategies.error, 'Puanlama kuralları yüklenemedi')
                   : 'Puanlama kuralları yüklenemedi; geri alınmış puanlar şimdilik geri getirilemez.'
               }
@@ -1775,6 +1818,25 @@ export function CompetitionBoard({
               onChanged={refresh}
             />
           ) : null}
+          {stage && byJudges ? (
+            <CompetitionCriteria
+              key={`kriterler-${here}`}
+              competition={current}
+              stage={stage}
+              strategies={methods}
+              questions={questions}
+              ledger={ledger.found}
+              judged={scoredByJudges}
+              editable={editable}
+              onScoring={knowsQuestions(methods) ? () => setScoring(true) : undefined}
+              onChanged={refresh}
+            />
+          ) : null}
+          {boardClosed ? (
+            <ObjectCard title="Sıralama">
+              <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>{boardClosed}</p>
+            </ObjectCard>
+          ) : null}
           {boardUnread ? null : (
             // Side by side only where a name still has room: the event's own menu is beside them
             <div className="@container">
@@ -1788,7 +1850,7 @@ export function CompetitionBoard({
                 <ObjectCard
                   title="Sıralama"
                   action={
-                    editable && !byQuestions && unscoredOf(rows).length ? (
+                    editable && byHand && unscoredOf(rows).length ? (
                       <Button
                         className={BUTTON_TEXT}
                         size="sm"
@@ -1844,7 +1906,9 @@ export function CompetitionBoard({
                     <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
                       {byQuestions
                         ? 'Gönderim yazılınca burada görünür'
-                        : 'Puan yazılınca burada görünür'}
+                        : byJudges
+                          ? 'Jüri puan verince burada görünür'
+                          : 'Puan yazılınca burada görünür'}
                     </p>
                   )}
                 </ObjectCard>
@@ -1992,7 +2056,11 @@ export function CompetitionBoard({
               canRevoke={editable}
               nameOf={nameOf}
               seriesNameOf={series.nameOf}
-              scoring={{ strategies: methods, questions: questions.found ?? [] }}
+              scoring={{
+                strategies: methods,
+                questions: questions.found ?? [],
+                judged: (id) => isJudged(stages.all.find((one) => one.id === id) ?? stages.stage),
+              }}
               entrants={entrants.all}
               canReadTickets={manages}
               onArchivedStage={submissions.openArchived}
@@ -2014,7 +2082,7 @@ export function CompetitionBoard({
             }}
           />
           {/* Cancelled while it is open, it stays to say why nothing was written */}
-          {manages && !byQuestions ? (
+          {manages && byHand ? (
             <BulkScoresDrawer
               key={`toplu-puan-${here}`}
               competition={current}
@@ -2044,6 +2112,7 @@ export function CompetitionBoard({
               questions={questions.found}
               questionsVersion={questionsRead.found?.version}
               ledger={ledger.found}
+              judged={scoredByJudges}
               open={scoring}
               onClose={() => setScoring(false)}
               onSaved={(next) => {

@@ -844,7 +844,7 @@ function eventText(
     case 'advancement_revoked':
       return `${Number(data.entrants ?? 0).toLocaleString('tr-TR')} yarışmacının sonraki aşamaya geçişi geri alındı`;
     case 'submission_sent':
-      return `${nameOf(String(data.entrantId))}: ${String(data.version)}. sürümü düzenleyici gönderdi`;
+      return `${nameOf(String(data.entrantId))}: ${String(data.version)}. sürümü yönetici gönderdi`;
     case 'submission_status':
       return `${nameOf(String(data.entrantId))}: ${decidedText(data.version, data.to)}`;
     case 'submission_removed':

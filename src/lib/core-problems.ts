@@ -289,6 +289,9 @@ const CODE_MESSAGES: Record<string, string> = {
   import_not_found: 'Bu aktarma bulunamadı; sayfayı yenile.',
   import_reverted: 'Bu aktarma zaten geri alınmış; liste yenilendi.',
   import_too_many_columns: 'Dosyada çok fazla sütun var (en çok 100). Gerekmeyenleri sil.',
+  competes_here:
+    'Bu yarışmaya katıldığın için jüri puanlarını ilk ilandan önce göremezsin. Bunu başka bir yönetici yapar.',
+  judges_here: 'Jüri olarak puanlamadığın teslimler var. Önce onları puanla, sonra yeniden dene.',
   staff_assigned: 'Bu kişi zaten görevli; sayfayı yenile.',
   staff_expired: 'Etkinlik biteli 30 günü geçti; artık görevli eklenemez.',
   staff_not_found: 'Bu kişi artık görevli değil; sayfayı yenile.',
@@ -720,6 +723,7 @@ const COMPETITION_REASONS: Record<string, string> = {
   stage_dates_exclude_verdicts:
     'Bu saatlerin dışında kalan gönderimler var. Saatleri onları kapsayacak biçimde yaz ya da önce o gönderimleri geri al.',
   stage_visibility_unknown: 'Bu seçim geçersiz; sayfayı yenileyip yeniden seç.',
+  stage_visibility_judged: 'Jüriyle puanlanan aşamanın tablosu ilana kadar gizli kalır.',
   stage_freeze_required: 'Donma anını yaz.',
   stage_freeze_invalid: 'Tablonun donma anı yarışmanın başlangıcı ile bitişi arasında olmalı.',
   too_many_stages: 'Bir yarışmada en çok 10 aşama olabilir.',

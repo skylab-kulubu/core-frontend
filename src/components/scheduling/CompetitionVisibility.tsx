@@ -18,7 +18,7 @@ import {
   unanswered,
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
-import { questionsApi, type Stage } from '@/lib/api/competition-questions';
+import { isJudged, questionsApi, type Stage } from '@/lib/api/competition-questions';
 import { stageIn } from '@/lib/api/competition-stages';
 import {
   VISIBILITY_LABELS,
@@ -477,7 +477,12 @@ export function TableVisibilityBar({
   const another = shown && shown.id !== stage.id ? shown : null;
   // The choice for a Stage that is over changes nothing outside
   const over = another !== null && stages.indexOf(stage) < stages.indexOf(another);
-  const chooses = competition.can?.publish === true && competition.status !== 'cancelled' && !over;
+  // core shows what the judges gave to nobody else before the result
+  const chooses =
+    competition.can?.publish === true &&
+    competition.status !== 'cancelled' &&
+    !over &&
+    !isJudged(stage);
   return (
     <section aria-label="Tablo dışarıda" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

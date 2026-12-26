@@ -31,7 +31,7 @@ export type Competition = {
     outsideEvent?: boolean;
     /** Its percent of a weighted result; absent by any other rule. */
     weight?: number;
-    /** `manual` takes scores typed in, `problems` verdicts on its questions. */
+    /** `manual` takes scores typed in, `problems` verdicts on its questions, `rubric` judges'. */
     strategy: string;
     /** The strategy's settings (`GET /v1/competition-strategies`). */
     config?: Record<string, unknown>;
@@ -172,6 +172,8 @@ export type LeaderboardRow = {
    * Absent from an older core.
    */
   tieReopened?: boolean;
+  /** Not every judge has scored it on every criterion; only in a Stage judges score. */
+  partiallyJudged?: boolean;
   /** The live score's Entry: what a correction replaces; null in a Stage scored by verdicts. */
   entryId: string | null;
 } & QuestionScore;
@@ -197,6 +199,8 @@ export type QuestionScore = {
     /** A solved one's share of the row's `penaltyTime`, in minutes. */
     penaltyTime?: number;
     acceptedAt?: string;
+    /** How many judges' points `points` is made of; only on a criterion. */
+    judges?: number;
   }>;
 };
 
@@ -228,7 +232,8 @@ export type Adjustment = {
   aheadOf?: string[];
   /**
    * A tiebreak that no longer counts though not revoked: somebody else reached the tie, or a later
-   * one replaced it. Worked out at each read; absent from an older core.
+   * one replaced it. Worked out at each read; absent from an older core, and where the reader may
+   * not see what the judges gave: not known then.
    */
   lapsed?: boolean;
   reason: string;
@@ -358,7 +363,7 @@ export type ResultPreview = {
   /**
    * `last_stage_empty` (nobody has gone on to the last Stage: refused, nothing to publish),
    * `unscored_entrants` (left out), `missing_stage_scores` (0 from a Stage of a composite result),
-   * `shared_ranks`, the teams outside the limits (`team_too_small`, `team_too_large`), and of the
+   * `shared_ranks`, `partially_judged` (not all of its judges have scored it), the teams outside the limits (`team_too_small`, `team_too_large`), and of the
    * Awards `ranks_without_award`, `awards_without_entrant` (its `awardIds`),
    * `recipients_not_in_result` and `organizer_awards`; none of those stops a publication.
    */

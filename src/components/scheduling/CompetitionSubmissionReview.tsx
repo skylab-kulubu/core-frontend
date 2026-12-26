@@ -202,6 +202,7 @@ function SubmissionPane({
   place: { competitionId, stageId },
   row,
   decides,
+  judged = false,
   removes,
   opens,
   arrived,
@@ -213,6 +214,8 @@ function SubmissionPane({
   place: Place;
   row: SubmissionRow;
   decides: boolean;
+  /** Whether a decision changes what the judges' points come to. */
+  judged?: boolean;
   /** Whether the reader may empty a version. */
   removes: boolean;
   /** Whether core still opens the files. */
@@ -491,7 +494,11 @@ function SubmissionPane({
           <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
             {shown.status === 'disqualified'
               ? 'Karar geri alınana kadar yeni sürüm gönderemez.'
-              : 'Yarışma dışı bırakılan yeni sürüm gönderemez. Karar sıralamayı değiştirmez.'}
+              : `Yarışma dışı bırakılan yeni sürüm gönderemez. ${
+                  judged
+                    ? 'Reddedilen ve yarışma dışı bırakılan teslimin jüri puanı sayılmaz (ilk ilandan önce).'
+                    : 'Karar sıralamayı değiştirmez.'
+                }`}
           </p>
         </div>
       ) : null}
@@ -547,6 +554,7 @@ export function SubmissionDrawer({
   target,
   list,
   decides,
+  judged,
   removes,
   sendsFor,
   onClose,
@@ -560,6 +568,8 @@ export function SubmissionDrawer({
   /** Where the list is: a decision may take the row it was opened from out of the filter. */
   list: RefObject<HTMLElement | null>;
   decides: boolean;
+  /** Whether judges score the Stage and no result is out: a decision changes the ranking then. */
+  judged: boolean;
   removes: boolean;
   /** Whether an organizer may send for them now. */
   sendsFor: (row: SubmissionRow) => boolean;
@@ -680,6 +690,7 @@ export function SubmissionDrawer({
             place={place}
             row={row}
             decides={decides}
+            judged={judged}
             removes={removes}
             opens
             arrived={arrived}

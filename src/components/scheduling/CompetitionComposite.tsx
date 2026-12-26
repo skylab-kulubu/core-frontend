@@ -15,6 +15,7 @@ import {
   unanswered,
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
+import { isJudged } from '@/lib/api/competition-questions';
 import { stageName, stagesApi, type CompositeInput } from '@/lib/api/competition-stages';
 import {
   competitionsApi,
@@ -87,9 +88,16 @@ export function compositeRows(last: LeaderboardRow[], { rows }: ResultPreview): 
     .sort((a, b) => rankOf(a) - rankOf(b));
 }
 
-/** Points of one kind, which add up as they are: by one strategy and one preset of it. */
+/**
+ * Points of one kind, which add up as they are: by one strategy and one preset of it, and with the
+ * judges' points levelled the same way.
+ */
 const sameScale = (stages: Competition['stages']) =>
-  new Set(stages.map(({ strategy, config }) => `${strategy} ${config?.preset ?? ''}`)).size === 1;
+  new Set(
+    stages.map(({ strategy, config = {} }) =>
+      [strategy, config.preset, isJudged({ strategy }) && config.normalization].join(' '),
+    ),
+  ).size === 1;
 
 /** As much for each as whole percents give, the last one the rest. */
 const evenly = (count: number, at: number) => {

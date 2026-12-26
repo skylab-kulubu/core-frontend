@@ -734,7 +734,7 @@ describe('corrections of a competition', () => {
       ])
         expect(screen.getByText(`Final · Ada Lovelace: ${line}`)).toBeInTheDocument();
       expect(
-        screen.getByText('Final · Katılımcı: 1. sürümü düzenleyici gönderdi'),
+        screen.getByText('Final · Katılımcı: 1. sürümü yönetici gönderdi'),
       ).toBeInTheDocument();
       expect(
         screen.getByText(
