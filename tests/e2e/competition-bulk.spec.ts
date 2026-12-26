@@ -197,6 +197,8 @@ for (const theme of ['dark', 'light'] as const) {
       const question = page.getByRole('alertdialog');
       await question.getByRole('button', { name: 'Gelenleri ekle' }).press('Enter');
       await expect(page.getByText('1 kişi eklendi')).toBeVisible();
+      // While it closes it still gives focus back to its button, over whatever opens meanwhile
+      await expect(question).toBeHidden();
 
       await page.getByRole('button', { name: 'Puansızlara puan ver' }).press('Enter');
       const drawer = page.getByRole('dialog', { name: 'Puansızlara puan ver' });
