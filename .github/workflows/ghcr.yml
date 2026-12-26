@@ -8,8 +8,9 @@ name: GHCR
 #   production -> production-candidate-<sha>, not deployed.
 # - push to production (or a manual run on it): production is a squash of main, so the tree is
 #   compared, not the commit. When main already built the production image of this tree, its tags
-#   are copied to production and <sha> (promote, no rebuild) and production deploys; otherwise
-#   (a hotfix straight on production) it is built as before.
+#   are copied to production and <sha> (promote, no rebuild) and production deploys. While main's run
+#   is still going it is waited for; a tree of main without an image stops the job. Only a tree main
+#   never had (a hotfix straight on production) is built.
 # Every pushed image gets a GitHub artifact attestation (SLSA build provenance, signed by this
 # workflow); promote verifies it before it moves production and stops when it does not hold
 # (ADR 0105 G24).
@@ -36,7 +37,8 @@ env:
 jobs:
   scope:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # On production it may wait 30 minutes for main's image.
+    timeout-minutes: 40
     permissions:
       contents: read
       actions: read
@@ -48,7 +50,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # A pull request checks out GitHub's merge commit: HEAD^1 is the base it merges into.
-          fetch-depth: 2
+          # production needs main's whole history: is this tree in it?
+          fetch-depth: ${{ github.ref == 'refs/heads/production' && '0' || '2' }}
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: github.ref == 'refs/heads/production'
@@ -76,7 +79,7 @@ jobs:
             exit 0
           }
           # tag_exists REF: 0 it exists, 1 it does not. Only the registry's "not found" for this tag
-          # means no; any other error is tried three times, then exits 2. Call it in a condition.
+          # means no; any other error is tried three times, then stops the job. Call it in a condition.
           tag_exists() {
             local i error
             for i in 1 2 3; do
@@ -85,26 +88,50 @@ jobs:
               if (( i < 3 )); then sleep 15; fi
             done
             echo "$1 could not be read: $error" >&2
-            exit 2
+            exit 1
           }
-          # The production-candidate image of a successful push to main of this same tree. 1: none;
-          # 2: the registry could not be read.
-          built_on_main() {
-            local tree run_id head_sha
-            tree=$(git rev-parse 'HEAD^{tree}')
-            while read -r run_id head_sha; do
-              [[ $run_id =~ ^[0-9]+$ && $head_sha =~ ^[0-9a-f]{40}$ ]] || continue
-              [[ $(gh api "repos/$GITHUB_REPOSITORY/git/commits/$head_sha" --jq .tree.sha) == "$tree" ]] || continue
-              if tag_exists "$IMAGE:production-candidate-$head_sha"; then
-                echo "$IMAGE:production-candidate-$head_sha"
-                return 0
-              fi
-              # Success is filtered with jq, not the API's status= filter: that list leaves some green runs out
-              # for hours (2026-12-04: a tested main run was missing, so a production push rebuilt instead of promoting).
-            done < <(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ghcr.yml/runs" \
-              -f branch=main -f event=push -f per_page=50 \
-              --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | "\(.id) \(.head_sha)"')
+          # github_api PATH: tried three times.
+          github_api() {
+            local i body
+            for i in 1 2 3; do
+              if body=$(gh api "$1"); then printf '%s' "$body"; return 0; fi
+              if (( i < 3 )); then sleep 10; fi
+            done
+            echo "The GitHub API could not be read: $1" >&2
             return 1
+          }
+          # Sets source to main's production-candidate image of this same tree; empty when main never had
+          # the tree (a hotfix, which is built). A tree of main is never built again: a run of main still
+          # going is waited for, for 30 minutes at most, and without its image the job stops.
+          source=''
+          find_main_image() {
+            local tree commits head_sha runs waiting deadline
+            tree=$(git rev-parse 'HEAD^{tree}')
+            commits=$(git log origin/main --format='%H %T' | awk -v tree="$tree" '$2 == tree {print $1}')
+            if [[ -z $commits ]]; then return 0; fi
+            deadline=$((SECONDS + 30 * 60))
+            while :; do
+              waiting=''
+              for head_sha in $commits; do
+                # The state is filtered with jq, not the API's status= filter: that list leaves some green
+                # runs out for hours.
+                runs=$(github_api "repos/$GITHUB_REPOSITORY/actions/workflows/ghcr.yml/runs?head_sha=$head_sha&event=push&per_page=20")
+                runs=$(jq -r '.workflow_runs[] | select(.head_branch == "main") | if .status == "completed" then .conclusion else "going" end' <<<"$runs")
+                if grep -qx going <<<"$runs"; then waiting="main's image run of $head_sha is not finished"; fi
+                if grep -qx success <<<"$runs"; then
+                  if tag_exists "$IMAGE:production-candidate-$head_sha"; then
+                    source="$IMAGE:production-candidate-$head_sha"
+                    return 0
+                  fi
+                  waiting="$IMAGE:production-candidate-$head_sha is not there yet"
+                fi
+              done
+              if [[ -z $waiting ]] || (( SECONDS >= deadline )); then break; fi
+              echo "Waiting: $waiting"
+              sleep 60
+            done
+            echo "This tree is on main (${commits//$'\n'/ }) but its image is not there${waiting:+ ($waiting)}; it is not built again. Let main's GHCR run pass, then rerun this one." >&2
+            exit 1
           }
 
           case $EVENT:$REF in
@@ -123,12 +150,9 @@ jobs:
               out "$(build sandbox "$IMAGE:latest,$IMAGE:sandbox,$IMAGE:$sha" sandbox)
           $(build production "$IMAGE:production-candidate-$sha" none)" ;;
             *:refs/heads/production)
-              found=0
-              source=$(built_on_main) || found=$?
-              if (( found == 0 )); then
+              find_main_image
+              if [[ -n $source ]]; then
                 out '' "$source"
-              elif (( found != 1 )); then
-                exit 1
               fi
               out "$(build production "$IMAGE:production,$IMAGE:$sha" production)" ;;
             *:refs/tags/v*)
