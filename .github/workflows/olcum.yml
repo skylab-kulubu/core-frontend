@@ -1,0 +1,99 @@
+name: Olcum
+on:
+  push:
+    branches: ['olcum/**']
+permissions:
+  contents: read
+env:
+  HUSKY: '0'
+  NEXT_TELEMETRY_DISABLED: '1'
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:18701
+      NEXT_PUBLIC_CMS_URL: http://127.0.0.1:18702/api
+      E2E_CORE_PORT: '18701'
+      E2E_OTHER_SITE_PORT: '18703'
+      E2E_PRODUCT_PORT: '18704'
+      PLAYWRIGHT_BASE_URL: http://localhost:3100
+      AUTH_COOKIE_SECURE: 'false'
+      CSP_ENFORCE: 'true'
+      OAUTH2_ISSUER: http://127.0.0.1:18704/realms/e2e
+      OAUTH2_CLIENT_ID: admin
+      SKYNOTIFY_API_URL: http://127.0.0.1:18704/notify
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          check-latest: true
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --only-shell chromium
+      - run: |
+          pnpm --dir tests/e2e/module install --ignore-workspace --frozen-lockfile
+          pnpm --dir tests/e2e/module build
+      - name: Build soguk
+        run: pnpm build | tail -3; du -sm .next/cache
+      - name: Build onbellekli
+        run: pnpm build | grep -E 'Compiled|TypeScript'
+      - name: Parca 4 serit
+        run: |
+          specs=$(ls tests/e2e/*.spec.ts | grep -v smoke)
+          a=$(date +%s); read -r b0 t0 < <(awk '/^cpu /{print $2+$3+$4+$7+$8, $2+$3+$4+$5+$6+$7+$8}' /proc/stat)
+          E2E_LANES=4 E2E_PARTS=12 scripts/e2e-parts.sh $specs; rc=$?
+          read -r b1 t1 < <(awk '/^cpu /{print $2+$3+$4+$7+$8, $2+$3+$4+$5+$6+$7+$8}' /proc/stat)
+          echo "SONUC 4x12 $(( $(date +%s) - a ))s cpu=$(( 100*(b1-b0)/(t1-t0) )) rc=$rc"
+      - name: Parca 3 serit
+        if: ${{ !cancelled() }}
+        run: |
+          for i in 1 2 3 4; do sudo ip netns del e2e-$i || true; done
+          specs=$(ls tests/e2e/*.spec.ts | grep -v smoke)
+          a=$(date +%s)
+          E2E_LANES=3 E2E_PARTS=12 scripts/e2e-parts.sh $specs; rc=$?
+          echo "SONUC 3x12 $(( $(date +%s) - a ))s rc=$rc"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: olcum-e2e
+          path: |
+            blob-report
+            next-*.log
+            test-results
+          retention-days: 7
+  jest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          check-latest: true
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Jest
+        run: |
+          kos() { local ad=$1; shift; pnpm exec jest --ci "$@" > "$ad.log" 2>&1; echo "SONUC $ad rc=$? $(grep -E '^(Time|Tests):' "$ad.log" | xargs)"; }
+          K="--coverage --coverageReporters=json-summary"
+          grep -m1 'model name' /proc/cpuinfo; nproc
+          kos soguk-w3 --cacheDirectory .jc $K
+          du -sm .jc; cp coverage/coverage-summary.json soguk.json
+          kos sicak-w3 --cacheDirectory .jc $K
+          cmp coverage/coverage-summary.json soguk.json && echo ayni-kapsam
+          kos sicak-w4 --cacheDirectory .jc $K --maxWorkers=4
+          kos yalniz-yukleme-w4 --cacheDirectory .jc $K --maxWorkers=4 -t 'zzz-hicbiri'
+          kos kapsamsiz-soguk-w4 --cacheDirectory .jc2 --maxWorkers=4
+          kos kapsamsiz-sicak-w4 --cacheDirectory .jc2 --maxWorkers=4
+          du -sm .jc2
+          tar cf - .jc | zstd -3 -T0 | wc -c
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: olcum-jest
+          path: '*.log'
+          retention-days: 7
