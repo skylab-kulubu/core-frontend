@@ -114,7 +114,7 @@ export default function MembershipsPage() {
   const canMail = can('membership.mail');
   const canManage = can('membership.manage');
   const notify = useNotify();
-  const [confirm, confirmDialog] = useConfirm();
+  const [confirm, confirmDialog, confirming] = useConfirm();
   const [params, setParams] = useListParams({ view: 'active' });
   const view = VIEWS.find((one) => one === params.view) ?? 'active';
   const asked = useSearchParams()?.get(YEAR_PARAM) ?? '';
@@ -161,6 +161,7 @@ export default function MembershipsPage() {
     years: started,
     round,
     confirm,
+    elsewhere: recording || setting !== null || confirming,
     onSent: reload,
   });
   const { q, page, size } = params;
@@ -412,7 +413,8 @@ export default function MembershipsPage() {
           }))}
         />
       ) : null}
-      {renewal.lastSending}
+      {/* The mail is this year's, whichever year's figures are shown */}
+      {year.seasonId === current?.seasonId ? renewal.lastSending : null}
     </div>
   ) : null;
 

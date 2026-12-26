@@ -6,15 +6,37 @@ import { capabilitiesApi } from '@/lib/api/capabilities';
 import {
   clubMembershipsCore,
   LAST_YEAR,
+  membership,
   NEXT_YEAR,
   renewalCounts,
   THIS_YEAR,
 } from '@/test/club-memberships';
 
+// The address is the list's state: the page writes history, and this reads it back
+const mockListeners = new Set<() => void>();
+function mockSubscribe(listener: () => void) {
+  mockListeners.add(listener);
+  return () => mockListeners.delete(listener);
+}
+for (const method of ['pushState', 'replaceState'] as const) {
+  const original = window.history[method].bind(window.history);
+  window.history[method] = (...args: Parameters<History['pushState']>) => {
+    original(...args);
+    mockListeners.forEach((listener) => listener());
+  };
+}
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   usePathname: () => '/memberships',
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  useSearchParams: () => {
+    const { useSyncExternalStore } = jest.requireActual('react') as typeof import('react');
+    const text = useSyncExternalStore(
+      mockSubscribe,
+      () => window.location.search,
+      () => '',
+    );
+    return new URLSearchParams(text);
+  },
 }));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 
@@ -67,10 +89,10 @@ describe('Yenileme postası: the first sending', () => {
     expect(within(box).getByRole('group', { name: 'Gitmeyecekler' })).toHaveTextContent(
       /^Yenileyen41·Duyuruları kapatan3$/,
     );
-    const mail = within(box).getByRole('group', { name: 'Posta metni' });
-    expect(mail).toHaveTextContent('2026–2027 SKY LAB üyeliğini yenile');
-    expect(mail).toHaveTextContent('Ücret: 20 TL');
-    expect(mail).toHaveTextContent('Kulüp odasında elden. Ya da havaleyle.');
+    // The year's own values, from core; the template's words are SkyNotify's, and are not copied
+    expect(within(box).getByRole('group', { name: 'Postada yazacaklar' })).toHaveTextContent(
+      /^Üyelik yılı2026–2027Ücret20 TLNasıl ödenirKulüp odasında elden. Ya da havaleyle.$/,
+    );
     // Not sent before: nothing to warn of
     expect(within(box).queryByText(/gönderildi/)).toBeNull();
 
@@ -84,6 +106,12 @@ describe('Yenileme postası: the first sending', () => {
     await waitFor(() => expect(last).toHaveTextContent(/son gönderim.*74 kişi$/));
     // Queued, not delivered: nowhere is it said to have reached anyone
     expect(document.body).not.toHaveTextContent(/ulaştı/);
+  });
+
+  it('says so when the year has no payment note', async () => {
+    const { user } = setup({}, [THIS_YEAR, LAST_YEAR]);
+    const box = await preview(user);
+    expect(within(box).getByText('Ödeme notu yok')).toBeVisible();
   });
 
   it('leaves without sending', async () => {
@@ -112,11 +140,22 @@ describe('Yenileme postası: sent before', () => {
     expect(strip).toHaveTextContent('son gönderim3 Eylül 2026120 kişi');
     const box = await preview(user);
     expect(within(box).getByText("3 Eylül 2026'da 120 kişiye gönderildi.")).toBeVisible();
+    expect(box).toHaveTextContent('Yenilemeyenlere bir daha gider.');
     expect(send(box)).toBeEnabled();
     await user.click(send(box));
     expect(await screen.findByText('50 kişiye gönderiliyor')).toBeVisible();
     // As core gave it, to the microsecond
     expect(core.renewalsSent()[0].body).toEqual({ lastSentAt: EARLIER.sentAt });
+  });
+
+  it('says when the last one was beside this year’s figures alone', async () => {
+    const { user } = setup({ lastSent: EARLIER });
+    await screen.findByRole('group', { name: 'Yenileme postası' });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Üyelik yılı' }), 's-old');
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Yenileme postası' })).toBeNull(),
+    );
+    expect(await button()).toBeVisible();
   });
 
   it('shows a sending made meanwhile, and asks again', async () => {
@@ -131,7 +170,7 @@ describe('Yenileme postası: sent before', () => {
     });
     await user.click(send(box));
     expect(await within(box).findByRole('alert')).toHaveTextContent(
-      'Gönderilmedi. Bu pencere açıkken bir gönderim yapıldı: 26 Aralık 2026 11:32, 74 kişi.',
+      /^Gönderilmedi. Bu pencere açıkken bir gönderim yapıldı.$/,
     );
     // The new numbers, and the new day to decide on
     expect(box).toHaveAccessibleName('5 kişiye yenileme postası gönderilsin mi?');
@@ -153,7 +192,7 @@ describe('Yenileme postası: sent before', () => {
     core.refusePreview = { status: 503, body: { code: 'membership_unavailable' } };
     await user.click(send(box));
     expect(await within(box).findByRole('alert')).toHaveTextContent(
-      'Yeni sayılar okunamadı; pencereyi kapatıp yeniden aç.',
+      'Gönderilmedi. Bu pencere açıkken bir gönderim yapıldı: 3 Eylül 2026 09:00, 120 kişi. Yeni sayılar okunamadı; pencereyi kapatıp yeniden aç.',
     );
     expect(send(box)).toBeDisabled();
   });
@@ -171,7 +210,7 @@ describe('Yenileme postası: nobody to send to', () => {
     expect(box).toHaveAccessibleName('Yenileme postası gidecek kimse yok');
     expect(box).toHaveAccessibleDescription('2025–2026 yılının bütün üyeleri yeniledi.');
     expect(send(box)).toBeDisabled();
-    expect(within(box).queryByRole('group', { name: 'Posta metni' })).toBeNull();
+    expect(within(box).queryByRole('group', { name: 'Postada yazacaklar' })).toBeNull();
   });
 
   it('is told so when the last of them renewed while the preview was open', async () => {
@@ -237,6 +276,82 @@ describe('Yenileme postası: one sending', () => {
       /^Şu an gönderilemedi. Yeniden dene.$/,
     );
     expect(send(box)).toBeEnabled();
+  });
+});
+
+describe('Yenileme postası: something else opened before the preview came', () => {
+  /** Presses the command, and holds its answer until `arrive`. */
+  async function pressed(refuse?: { status: number; body: Record<string, unknown> }) {
+    const { core, user } = setup();
+    core.rows.push(membership({ state: 'unlinked', userId: undefined, email: 'a@example.test' }));
+    await user.click(await screen.findByRole('button', { name: 'Yenile' }));
+    await screen.findByRole('button', { name: 'Ayşe Yılmaz: eylemler' });
+    let release = () => {};
+    core.holdPreview = new Promise((resolve) => {
+      release = resolve;
+    });
+    if (refuse) core.refusePreview = refuse;
+    await user.click(await button());
+    return { core, user, arrive: () => act(async () => release()) };
+  }
+
+  it('leaves the question that is open as it is', async () => {
+    const { core, user, arrive } = await pressed();
+    await user.click(screen.getByRole('button', { name: 'Ayşe Yılmaz: eylemler' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Yanlış kaydı iptal et' }));
+    const box = await screen.findByRole('alertdialog');
+    const asked = box.textContent;
+    await arrive();
+    expect(box).toHaveTextContent(asked!);
+    expect(within(box).queryByRole('button', { name: 'Gönder' })).toBeNull();
+    await user.click(within(box).getByRole('button', { name: 'Kaydı iptal et' }));
+    expect(await screen.findByText('Kayıt iptal edildi')).toBeVisible();
+    expect(core.renewalsSent()).toHaveLength(0);
+  });
+
+  it.each(['Üye kaydet', 'Yıl ayarı'])('does not come over the drawer "%s"', async (name) => {
+    const { user, arrive } = await pressed();
+    await user.click(screen.getByRole('button', { name }));
+    await screen.findByRole('dialog', { name });
+    await arrive();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('dialog', { name })).toBeVisible();
+  });
+
+  it('does not come after that was closed either, unless pressed again', async () => {
+    const { user, arrive } = await pressed();
+    const visit = async () => {
+      await user.click(screen.getByRole('button', { name: 'Üye kaydet' }));
+      await screen.findByRole('dialog', { name: 'Üye kaydet' });
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Üye kaydet' })).toBeNull());
+    };
+    await visit();
+    await arrive();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(await preview(user)).toBeVisible();
+  });
+
+  it('comes when the command is pressed again after it', async () => {
+    const { user, arrive } = await pressed();
+    await user.click(screen.getByRole('button', { name: 'Üye kaydet' }));
+    await screen.findByRole('dialog', { name: 'Üye kaydet' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Üye kaydet' })).toBeNull());
+    await user.click(await button());
+    await arrive();
+    expect(await screen.findByRole('alertdialog')).toHaveAccessibleName(/^74 kişiye/);
+  });
+
+  it('says nothing of a preview that failed', async () => {
+    const { user, arrive } = await pressed({
+      status: 503,
+      body: { code: 'membership_unavailable' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Üye kaydet' }));
+    await screen.findByRole('dialog', { name: 'Üye kaydet' });
+    await arrive();
+    expect(screen.queryByText('Önizleme açılamadı. Yeniden dene.')).toBeNull();
   });
 });
 

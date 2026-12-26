@@ -11,7 +11,7 @@ import { ANSWER_WAIT_MS } from '@/lib/club-membership';
 import {
   lastSentLine,
   renewalClosed,
-  renewalMail,
+  renewalFacts,
   renewalMoved,
   renewalProblem,
   renewalQuestion,
@@ -22,16 +22,16 @@ import type { ConfirmRequest } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 
 const NAME = 'Yenileme postası';
+const FACTS = 'Postada yazacaklar';
 
-/** Whom it does not go to, the last sending and the mail itself, under the question. */
+/** The last sending, whom it does not go to and the year's values in the mail, under the question. */
 function Preview({ mail }: { mail: RenewalMail }) {
   const skipped = skippedFigures(mail);
-  const text = renewalMail(mail);
   return (
     <div className="space-y-3 pt-3">
       {mail.lastSent ? (
         <Notice tone="warning" title={lastSentLine(mail.lastSent)}>
-          {mail.recipients ? 'O günden beri yenilemeyen yeniden alır.' : null}
+          {mail.recipients ? 'Yenilemeyenlere bir daha gider.' : null}
         </Notice>
       ) : null}
       {skipped.length ? (
@@ -42,27 +42,22 @@ function Preview({ mail }: { mail: RenewalMail }) {
       ) : null}
       {mail.recipients ? (
         <div className="space-y-1">
-          <FieldLabel>Posta</FieldLabel>
+          <FieldLabel>{FACTS}</FieldLabel>
           <div
             role="group"
-            aria-label="Posta metni"
+            aria-label={FACTS}
             // On a short screen the question scrolls, and nothing else in it takes the keyboard
             tabIndex={0}
-            className="border-border-subtle text-secondary-foreground focus-visible:ring-ring space-y-2 rounded-md border px-3 py-2.5 text-[13px]/5 outline-hidden focus-visible:ring-2"
+            className="border-border-subtle focus-visible:ring-ring rounded-md border px-3 py-2.5 outline-hidden focus-visible:ring-2"
           >
-            <p className="text-foreground font-medium">{text.subject}</p>
-            <p>{text.opening}</p>
-            <p>{text.fee}</p>
-            {text.payment ? (
-              <div>
-                <p className="text-foreground font-medium">Nasıl ödenir</p>
-                <p className="wrap-anywhere whitespace-pre-line">{text.payment}</p>
-              </div>
-            ) : null}
-            <p>{text.closing}</p>
-            <p className="text-muted-foreground text-xs">
-              {text.reason} · {text.unsubscribe}
-            </p>
+            <dl className="grid grid-cols-[minmax(5rem,7rem)_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]/5">
+              {renewalFacts(mail).map((row) => (
+                <div key={row.label} className="contents">
+                  <dt className="text-muted-foreground">{row.label}</dt>
+                  <dd className="text-foreground wrap-anywhere whitespace-pre-line">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </div>
       ) : null}
@@ -86,6 +81,7 @@ export function useRenewalMail({
   years,
   round,
   confirm,
+  elsewhere,
   onSent,
 }: {
   may: boolean;
@@ -94,6 +90,8 @@ export function useRenewalMail({
   /** Changes when the page is read again. */
   round: number;
   confirm: (request: ConfirmRequest) => void;
+  /** Another question or a drawer of the page is open. */
+  elsewhere: boolean;
   /** It was sent, or may have been, or cannot be any more: the page is to be read again. */
   onSent: () => void;
 }): { command: ReactNode; lastSending: ReactNode } {
@@ -104,7 +102,8 @@ export function useRenewalMail({
   /** Null until core answers; `unread`: it could not say. */
   const [read, setRead] = useState<RenewalMail | 'closed' | 'unread' | null>(null);
   const [opening, setOpening] = useState(false);
-  const asking = useRef(false);
+  /** The press whose preview is awaited; null: none, or the reader opened something else since. */
+  const awaited = useRef<symbol | null>(null);
   const offered =
     may &&
     years.some((year) => year.state === 'current') &&
@@ -125,6 +124,13 @@ export function useRenewalMail({
       left = true;
     };
   }, [offered, round]);
+
+  // The preview would come over what the reader has turned to, or take its place
+  useEffect(() => {
+    if (!elsewhere) return;
+    awaited.current = null;
+    setOpening(false);
+  }, [elsewhere]);
 
   if (!offered || !read || read === 'closed') return { command: null, lastSending: null };
 
@@ -159,22 +165,22 @@ export function useRenewalMail({
           onSent();
         }
       },
-      failure: (error) =>
-        renewalMoved(error) && !seen
-          ? `${renewalProblem(error)} Yeni sayılar okunamadı; pencereyi kapatıp yeniden aç.`
-          : renewalProblem(error),
+      failure: (error) => renewalProblem(error, { unread: !seen }),
       afterFailure: () => (seen ? questionOf(seen) : { blocked: true }),
     });
   }
 
   async function open() {
-    if (asking.current) return;
-    asking.current = true;
+    if (awaited.current) return;
+    const press = Symbol();
+    awaited.current = press;
     setOpening(true);
     if (failed.current) close(failed.current);
     try {
-      ask(await fresh());
+      const mail = await fresh();
+      if (awaited.current === press) ask(mail);
     } catch (error) {
+      if (awaited.current !== press) return;
       const closed = renewalClosed(error);
       failed.current = add({
         title: closed ? renewalProblem(error) : 'Önizleme açılamadı. Yeniden dene.',
@@ -183,8 +189,10 @@ export function useRenewalMail({
       });
       if (closed) onSent();
     } finally {
-      asking.current = false;
-      setOpening(false);
+      if (awaited.current === press) {
+        awaited.current = null;
+        setOpening(false);
+      }
     }
   }
 

@@ -50,22 +50,14 @@ export function renewalQuestion(mail: RenewalMail) {
 }
 
 /**
- * The mail as it is read. Its words are SkyNotify's template `club.membership-renewal`
- * (skynotify-frontend emails/club-membership-renewal.tsx), which core does not send: a change
- * there is made here too.
+ * The year's own values that core puts in the mail. The words around them are SkyNotify's template,
+ * which can be edited there: they are not copied here.
  */
-export function renewalMail({ year, previousYear }: RenewalMail) {
-  return {
-    subject: `${year.label} SKY LAB üyeliğini yenile`,
-    opening: `${year.label} üyelik yılı başladı. Üyeliğin, bu yılın ücretini ödeyince yenilenir.`,
-    fee: `Ücret: ${lira(year.feeKurus)}`,
-    /** The year's "Nasıl ödenir"; without it the mail has no such part. */
-    payment: year.paymentNote || undefined,
-    closing: 'Bu yılın ücretini ödediysen bu e-postayı dikkate alma.',
-    reason: `Bu e-postayı ${previousYear.label} yılı SKY LAB üyesi olduğun için alıyorsun.`,
-    unsubscribe: 'Abonelikten çık',
-  };
-}
+export const renewalFacts = ({ year }: RenewalMail) => [
+  { label: 'Üyelik yılı', value: year.label },
+  { label: 'Ücret', value: lira(year.feeKurus) },
+  { label: 'Nasıl ödenir', value: year.paymentNote || 'Ödeme notu yok' },
+];
 
 const code = (error: unknown) => (error instanceof ProblemError ? error.code : undefined);
 
@@ -95,21 +87,26 @@ const WHEN = new Intl.DateTimeFormat('tr-TR', {
 const leftOpen = (error: unknown) =>
   !(error instanceof ProblemError) || error.status === 408 || (error.status >= 500 && !error.code);
 
-/** Why it was not sent, in the panel's words. */
-export function renewalProblem(error: unknown): string {
+/**
+ * Why it was not sent, in the panel's words. `unread`: the preview was to be read again and could
+ * not be, so a sending made meanwhile is told here; otherwise the preview shows it.
+ */
+export function renewalProblem(error: unknown, { unread = false } = {}): string {
   if (leftOpen(error)) {
     // The same key goes with the next try
     return 'Yanıt gelmedi; posta gönderilmiş olabilir. Yeniden dene, ikinci kez gönderilmez.';
   }
   const problem = error as ProblemError;
+  const again = unread ? ' Yeni sayılar okunamadı; pencereyi kapatıp yeniden aç.' : '';
   if (problem.code === 'membership_renewal_already_sent') {
     const last = problem.fields.lastSent as RenewalSending | undefined;
-    const when = last
-      ? `: ${sentOn(last.sentAt)} ${WHEN.format(new Date(last.sentAt))}, ${last.people} kişi`
-      : '';
-    return `Gönderilmedi. Bu pencere açıkken bir gönderim yapıldı${when}.`;
+    const when =
+      unread && last
+        ? `: ${sentOn(last.sentAt)} ${WHEN.format(new Date(last.sentAt))}, ${last.people} kişi`
+        : '';
+    return `Gönderilmedi. Bu pencere açıkken bir gönderim yapıldı${when}.${again}`;
   }
-  if (problem.code === 'membership_renewal_no_recipients') return 'Gidecek kimse kalmadı.';
+  if (problem.code === 'membership_renewal_no_recipients') return `Gidecek kimse kalmadı.${again}`;
   if (problem.code && CLOSED_CODES[problem.code]) return CLOSED_CODES[problem.code];
   if (problem.status >= 500) return 'Şu an gönderilemedi. Yeniden dene.';
   return coreProblemMessage(error, 'Gönderilemedi. Yeniden dene.', {

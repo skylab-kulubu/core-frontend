@@ -99,10 +99,16 @@ function failureText(request: ConfirmRequest, error: unknown): string {
  * gone through: a late success still shows its toast, and a late refusal
  * after the dialog has closed becomes an error toast.
  *
+ * The third value is whether a question is open now.
+ *
  * Render `dialog` once. When the action sits in a drawer, render it inside
  * the drawer so the question opens over it.
  */
-export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
+export function useConfirm(): [
+  ask: (request: ConfirmRequest) => void,
+  dialog: ReactNode,
+  open: boolean,
+] {
   const { messages } = useSkylcn();
   const { add } = useToast();
   // The last request stays shown while the dialog closes, so its text does not blank out
@@ -262,5 +268,5 @@ export function useConfirm(): [(request: ConfirmRequest) => void, ReactNode] {
       </DialogContent>
     </Dialog>
   );
-  return [ask, dialog];
+  return [ask, dialog, open];
 }

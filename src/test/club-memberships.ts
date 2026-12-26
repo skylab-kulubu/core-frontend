@@ -122,6 +122,8 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
     renewal: null as RenewalCounts | null,
     /** Answers the next preview in core's place. */
     refusePreview: null as { status: number; body: Record<string, unknown> } | null,
+    /** Holds the next preview's answer until it is called. */
+    holdPreview: null as Promise<void> | null,
     renewalsSent: () => core.calls.filter((call) => call.method === 'POST' && isRenewal(call)),
     sent: () => core.calls.filter((call) => call.path === '/v1/memberships' && call.body),
   };
@@ -286,7 +288,12 @@ export function clubMembershipsCore(years: MembershipYearSummary[] = [THIS_YEAR]
       return core.off ? { status: 404, body: {} } : { status: 200, body: memberships(person[1]) };
     if (call.path === '/v1/seasons') return { status: 200, body: core.seasons };
     if (call.path.endsWith('/resend-mail')) return core.resend;
-    if (isRenewal(call) && call.method === 'GET') return previewRenewal();
+    if (isRenewal(call) && call.method === 'GET') {
+      const held = core.holdPreview;
+      core.holdPreview = null;
+      if (held) await held;
+      return previewRenewal();
+    }
     if (call.method === 'GET') {
       const state = url.searchParams.get('state');
       const items = core.rows.filter(

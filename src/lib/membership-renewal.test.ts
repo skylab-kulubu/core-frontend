@@ -1,12 +1,6 @@
 import { ProblemError } from '@/lib/api/core';
 import type { RenewalMail } from '@/lib/api/memberships';
-import {
-  renewalClosed,
-  renewalMail,
-  renewalProblem,
-  renewalQuestion,
-  sentOn,
-} from '@/lib/membership-renewal';
+import { renewalClosed, renewalProblem, renewalQuestion, sentOn } from '@/lib/membership-renewal';
 import { LAST_YEAR, renewalCounts, THIS_YEAR } from '@/test/club-memberships';
 
 const problem = (status: number, code?: string, fields: Record<string, unknown> = {}) =>
@@ -46,11 +40,6 @@ it('takes the day of a sending in Turkey', () => {
   expect(sentOn('2026-09-02T22:30:00Z')).toBe('3 Eylül 2026');
 });
 
-it('writes no way to pay when the year has none', () => {
-  expect(renewalMail(mail()).payment).toBeUndefined();
-  expect(renewalMail(mail({ year: { ...THIS_YEAR, paymentNote: 'Elden' } })).payment).toBe('Elden');
-});
-
 it('knows when core has nothing to send, from when it could not say', () => {
   for (const error of [
     problem(404),
@@ -86,5 +75,14 @@ describe('renewalProblem', () => {
     );
     expect(renewalProblem(problem(403))).toBe('Buna yetkin yok.');
     expect(renewalProblem(problem(404))).toBe('Yenileme postası kapalı.');
+  });
+
+  it('names the sending made meanwhile only when the preview cannot show it', () => {
+    const lastSent = { sentAt: '2026-12-26T08:32:00.5Z', people: 74 };
+    const moved = problem(409, 'membership_renewal_already_sent', { lastSent });
+    expect(renewalProblem(moved)).toBe('Gönderilmedi. Bu pencere açıkken bir gönderim yapıldı.');
+    expect(renewalProblem(moved, { unread: true })).toBe(
+      'Gönderilmedi. Bu pencere açıkken bir gönderim yapıldı: 26 Aralık 2026 11:32, 74 kişi. Yeni sayılar okunamadı; pencereyi kapatıp yeniden aç.',
+    );
   });
 });
