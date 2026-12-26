@@ -104,7 +104,6 @@ type TrailCrumb = ChromeCrumb & {
 
 // Records whose page has no name to give: the kind stands in, after the list it sits in
 const RECORD_KINDS: Readonly<Record<string, string>> = {
-  competition: 'Yarışmacı',
   templates: 'Şablon',
   competitions: 'Yarışma',
 };

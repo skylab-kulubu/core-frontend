@@ -15,14 +15,13 @@ import { formatPoints } from '@/lib/api/competitions';
 import { canManageCompetitors } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { personExpiry } from '@/lib/event-organizers';
-import { eventTabHref } from '@/lib/event-workspace';
 import { listStatus } from '@/lib/list-status';
 import { knowsSeries } from '@/lib/series-view';
 import { eventDecision } from '@/lib/use-app-can';
 
 /**
  * Yarışma tab: the event's competitions in core's competition module (ADR-0068). The records of
- * the old competitor list stay readable below while an event still has them.
+ * the old competitor list stay below, read only, while an event still has them.
  */
 export default function EventCompetitionPage() {
   const {
@@ -105,7 +104,6 @@ export default function EventCompetitionPage() {
                 return (
                   <ListItem
                     key={row.id}
-                    href={`${eventTabHref(event.id, 'competition')}/${encodeURIComponent(row.id)}`}
                     title={person ? personLabel(person) : row.userId}
                     subtitle={
                       row.score !== undefined ? `${formatPoints(row.score)} puan` : 'Puansız'

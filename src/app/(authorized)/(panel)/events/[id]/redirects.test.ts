@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import NewCompetitorRedirect from '@/app/(authorized)/(panel)/events/[id]/competition/new/page';
+import CompetitorRedirect from '@/app/(authorized)/(panel)/events/[id]/competition/[competitorId]/page';
 import EventDaysRedirect from '@/app/(authorized)/(panel)/events/[id]/days/page';
 import EventTicketsRedirect from '@/app/(authorized)/(panel)/events/[id]/tickets/page';
 import EventSettingsRedirect from '@/app/(authorized)/(panel)/events/[id]/(workspace)/settings/page';
@@ -21,8 +21,8 @@ describe('old event addresses', () => {
     );
   });
 
-  it('sends /events/[id]/competition/new, the old form, to the Yarışma tab', async () => {
-    expect(await redirectTarget(() => NewCompetitorRedirect({ params }))).toBe(
+  it('sends /events/[id]/competition/…, the old form and records, to the Yarışma tab', async () => {
+    expect(await redirectTarget(() => CompetitorRedirect({ params }))).toBe(
       '/events/e1/competition',
     );
   });

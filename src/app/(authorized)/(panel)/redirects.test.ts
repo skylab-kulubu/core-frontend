@@ -29,7 +29,7 @@ describe('removed global pages', () => {
     expect(await redirectTarget(() => Redirect({ searchParams: query() }))).toBe('/events');
   });
 
-  it('sends the old competitor list and form to the event Yarışma tab, a record to its page', async () => {
+  it('sends the old competitor list and form to the event Yarışma tab, a record too', async () => {
     expect(
       await redirectTarget(() => CompetitorsRedirect({ searchParams: query({ eventId: 'e1' }) })),
     ).toBe('/events/e1/competition');
@@ -44,17 +44,12 @@ describe('removed global pages', () => {
     );
     expect(
       await redirectTarget(() =>
-        EditCompetitorRedirect({
-          params: Promise.resolve({ id: 'c1' }),
-          searchParams: query({ eventId: 'e1' }),
-        }),
+        EditCompetitorRedirect({ searchParams: query({ eventId: 'e1' }) }),
       ),
-    ).toBe('/events/e1/competition/c1');
-    expect(
-      await redirectTarget(() =>
-        EditCompetitorRedirect({ params: Promise.resolve({ id: 'c1' }), searchParams: query() }),
-      ),
-    ).toBe('/events');
+    ).toBe('/events/e1/competition');
+    expect(await redirectTarget(() => EditCompetitorRedirect({ searchParams: query() }))).toBe(
+      '/events',
+    );
   });
 
   it('sends the old announcement editor to the record’s own page', async () => {

@@ -91,9 +91,9 @@ describe('Event Yarışma tab', () => {
     expect(await screen.findByText('Henüz yarışma yok')).toBeInTheDocument();
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Göster' }));
 
-    expect(await screen.findByRole('link', { name: /Bo K/ })).toBeInTheDocument();
+    expect(await screen.findByText('Bo K')).toBeInTheDocument();
     expect(screen.getByText('40,5 puan')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Ada L/ })).toBeInTheDocument();
+    expect(screen.getByText('Ada L')).toBeInTheDocument();
     expect(identityApi.getUser).toHaveBeenCalledTimes(1);
     expect(identityApi.getUser).toHaveBeenCalledWith('u-other');
     expect(identityApi.listUsers).not.toHaveBeenCalled();

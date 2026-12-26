@@ -553,15 +553,6 @@ export function groupDeleteProblemMessage(error: unknown): string {
   return coreProblemMessage(error, 'Grup silinemedi');
 }
 
-/**
- * A bare 409 on an old competitor record's save, from a core (1.6 and before) that does not say
- * which of several things it means (the person already competes, their account is not active,
- * the event is archived), so the text names what to check.
- */
-export const COMPETITOR_CONFLICT = {
-  409: 'Yarışmacı kaydedilemedi; kişiyi ve etkinliğin durumunu denetle.',
-};
-
 /** The English titles a core 1.6 and before gives these refusals without a code. */
 const TITLE_MESSAGES: Record<string, string> = {
   'No mail recipients': CODE_MESSAGES.no_mail_recipients,
