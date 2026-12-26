@@ -75,14 +75,27 @@ jobs:
             echo "builds: $(jq -cs '[.[].variant]' <<<"$1") promote from: ${2:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           }
-          # The production-candidate image of a successful push to main of this same tree.
+          # tag_exists REF: 0 it exists, 1 it does not. Only the registry's "not found" for this tag
+          # means no; any other error is tried three times, then exits 2. Call it in a condition.
+          tag_exists() {
+            local i error
+            for i in 1 2 3; do
+              if error=$(docker buildx imagetools inspect --raw "$1" 2>&1 >/dev/null); then return 0; fi
+              if [[ $error == "ERROR: $1: not found" ]]; then return 1; fi
+              if (( i < 3 )); then sleep 15; fi
+            done
+            echo "$1 could not be read: $error" >&2
+            exit 2
+          }
+          # The production-candidate image of a successful push to main of this same tree. 1: none;
+          # 2: the registry could not be read.
           built_on_main() {
             local tree run_id head_sha
             tree=$(git rev-parse 'HEAD^{tree}')
             while read -r run_id head_sha; do
               [[ $run_id =~ ^[0-9]+$ && $head_sha =~ ^[0-9a-f]{40}$ ]] || continue
               [[ $(gh api "repos/$GITHUB_REPOSITORY/git/commits/$head_sha" --jq .tree.sha) == "$tree" ]] || continue
-              if docker buildx imagetools inspect "$IMAGE:production-candidate-$head_sha" >/dev/null 2>&1; then
+              if tag_exists "$IMAGE:production-candidate-$head_sha"; then
                 echo "$IMAGE:production-candidate-$head_sha"
                 return 0
               fi
@@ -110,8 +123,12 @@ jobs:
               out "$(build sandbox "$IMAGE:latest,$IMAGE:sandbox,$IMAGE:$sha" sandbox)
           $(build production "$IMAGE:production-candidate-$sha" none)" ;;
             *:refs/heads/production)
-              if source=$(built_on_main); then
+              found=0
+              source=$(built_on_main) || found=$?
+              if (( found == 0 )); then
                 out '' "$source"
+              elif (( found != 1 )); then
+                exit 1
               fi
               out "$(build production "$IMAGE:production,$IMAGE:$sha" production)" ;;
             *:refs/tags/v*)
@@ -271,7 +288,21 @@ jobs:
           VERIFIED: ${{ steps.verify.outputs.digest }}
         run: |
           set -euo pipefail
-          digest() { docker buildx imagetools inspect --raw "$1" | sha256sum | cut -d' ' -f1; }
+          # pushed_digest REF: the digest of a tag just pushed. GHCR may answer "not found" for a few
+          # seconds; only that answer is tried again.
+          pushed_digest() {
+            local i
+            for i in 1 2 3 4 5; do
+              if docker buildx imagetools inspect --raw "$1" >"$RUNNER_TEMP/raw" 2>"$RUNNER_TEMP/error"; then
+                sha256sum <"$RUNNER_TEMP/raw" | cut -d' ' -f1
+                return 0
+              fi
+              if (( i == 5 )) || [[ $(<"$RUNNER_TEMP/error") != "ERROR: $1: not found" ]]; then break; fi
+              sleep $(( i * 2 ))
+            done
+            echo "$1 was pushed but could not be read: $(<"$RUNNER_TEMP/error")" >&2
+            return 1
+          }
           # The verified digest is promoted, even if the tag moved in between.
           [[ $VERIFIED =~ ^sha256:[0-9a-f]{64}$ ]]
           source_digest=${VERIFIED#sha256:}
@@ -279,7 +310,7 @@ jobs:
           docker buildx imagetools create --prefer-index=false \
             --tag "${targets[0]}" --tag "${targets[1]}" "$IMAGE@$VERIFIED"
           for target in "${targets[@]}"; do
-            test "$(digest "$target")" = "$source_digest"
+            test "$(pushed_digest "$target")" = "$source_digest"
           done
           echo "Promoted, not rebuilt: \`$SOURCE\` (sha256:$source_digest) → \`production\`, \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Notify Dokploy
