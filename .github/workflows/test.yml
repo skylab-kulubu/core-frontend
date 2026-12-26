@@ -2,7 +2,8 @@ name: Test
 
 # Jest. A pull request runs the tests that the changed files reach (--changedSince the base
 # branch, through the import graph), so the check stays short; a change to the setup, the
-# dependencies or the config runs the whole suite, as main always does.
+# dependencies or the config runs the whole suite, as main always does. Two machines share the
+# tests (jest --shard).
 # Not in ghcr.yml's gate: a separate check, which branch protection can require later.
 #
 # Coverage, with no threshold (it informs, it fails nothing; sector audit T5): main measures
@@ -25,8 +26,8 @@ concurrency:
 
 jobs:
   # The types of the whole tree, the tests' too: Jest strips types without looking at them, and
-  # `next build` leaves out the errors of *.test and *.spec files. Beside Jest, so the check takes
-  # no longer.
+  # `next build` leaves out the errors of *.test and *.spec files. With it, ESLint and the contract
+  # package. Beside Jest, so the check takes no longer.
   types:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -35,6 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The contract package's step compares with the base branch
+          fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -52,17 +55,35 @@ jobs:
       # next-env.d.ts and the routes' types, which git does not keep
       - run: pnpm exec next typegen
       - run: pnpm typecheck
+      # The whole tree, warnings too, as the commit hook asks of the files it is given
+      - name: ESLint
+        if: ${{ !cancelled() }}
+        run: pnpm lint --max-warnings=0
+      # The contract between the panel and its runtime modules (packages/panel-modul): types, tests,
+      # build. A pull request that touches neither it nor the dependencies skips it.
+      - name: Contract package
+        if: ${{ !cancelled() }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [[ $EVENT == pull_request ]] && git diff --quiet "origin/$BASE...HEAD" -- \
+            packages .changeset package.json pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/test.yml; then
+            echo "unchanged"
+            exit 0
+          fi
+          pnpm --filter @skylab-kulubu/panel-modul check
 
   jest:
+    name: jest (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
-      # main's last coverage summary (an artifact of this workflow)
-      actions: read
-      # the coverage comment; a fork's pull request gets a read-only token, so its
-      # report stays in the job summary only
-      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    outputs:
+      full: ${{ steps.jest.outputs.full }}
     env:
       HUSKY: '0'
     steps:
@@ -83,57 +104,94 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
+          SHARD: ${{ matrix.shard }}/2
         run: |
           set -euo pipefail
-          coverage=(--coverage --coverageReporters=json-summary)
+          run=(pnpm exec jest --ci --shard="$SHARD" --coverage --coverageReporters=json)
           if [[ $EVENT == pull_request ]]; then
             # Setup, dependencies and config reach every test: then the whole suite
             if git diff --name-only "origin/$BASE...HEAD" |
               grep -qE '^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|jest\.config\.cjs|tsconfig\.json|src/test/setup/)'; then
               echo full=true >> "$GITHUB_OUTPUT"
-              pnpm exec jest --ci "${coverage[@]}"
+              "${run[@]}"
             else
-              pnpm exec jest --ci --changedSince="origin/$BASE" "${coverage[@]}"
+              "${run[@]}" --changedSince="origin/$BASE"
             fi
           else
-            pnpm exec jest --ci "${coverage[@]}"
+            "${run[@]}"
           fi
-      # The whole tree, warnings too, as the commit hook asks of the files it is given
-      - name: ESLint
-        if: ${{ !cancelled() }}
-        run: pnpm lint --max-warnings=0
-      # The contract between the panel and its runtime modules (packages/panel-modul): types, tests,
-      # build. A pull request that touches neither it nor the dependencies skips it.
-      - name: Contract package
-        if: ${{ !cancelled() }}
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.base_ref }}
+      - name: Keep the part's coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jest-coverage-part-${{ matrix.shard }}
+          path: coverage/coverage-final.json
+          retention-days: 1
+
+  # The two parts' coverage as one summary, and the report from it. Information only: every step
+  # may fail, so that the check stays green (continue-on-error on the job would leave it red)
+  coverage:
+    needs: jest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # main's last coverage summary (an artifact of this workflow)
+      actions: read
+      # the coverage comment; a fork's pull request gets a read-only token, so its
+      # report stays in the job summary only
+      pull-requests: write
+    env:
+      HUSKY: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        with:
+          # The changed files, against the base branch
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        continue-on-error: true
+        with:
+          node-version: 26
+          check-latest: true
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        id: install
+        continue-on-error: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: parts
+        continue-on-error: true
+        with:
+          pattern: jest-coverage-part-*
+          path: coverage
+      - name: One summary of the parts
+        id: summary
+        if: steps.install.outcome == 'success' && steps.parts.outcome == 'success'
+        continue-on-error: true
+        # No part when the changed files reach no test; the report says so
         run: |
-          if [[ $EVENT == pull_request ]] && git diff --quiet "origin/$BASE...HEAD" -- \
-            packages .changeset package.json pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/test.yml; then
-            echo "unchanged"
-            exit 0
-          fi
-          pnpm --filter @skylab-kulubu/panel-modul check
+          find coverage -name coverage-final.json -print0 |
+            xargs -0 -r node scripts/coverage-merge.mjs > coverage-summary.json
       - name: Keep main's coverage summary
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.summary.outcome == 'success'
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jest-coverage-summary
-          path: coverage/coverage-summary.json
+          path: coverage-summary.json
           retention-days: 90
       - name: Coverage report (main)
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.summary.outcome == 'success'
         continue-on-error: true
         env:
           SHA: ${{ github.sha }}
         run: |
-          node scripts/coverage-report.mjs --current coverage/coverage-summary.json \
+          node scripts/coverage-report.mjs --current coverage-summary.json \
             --head-sha "$SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Coverage report (pull request)
-        if: github.event_name == 'pull_request'
-        # Information only: a report that cannot be written fails nothing
+        if: github.event_name == 'pull_request' && steps.summary.outcome == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -141,7 +199,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          FULL: ${{ steps.jest.outputs.full }}
+          FULL: ${{ needs.jest.outputs.full }}
         run: |
           set -euo pipefail
           git diff --name-only --diff-filter=d "origin/$BASE...HEAD" > "$RUNNER_TEMP/changed.txt"
@@ -154,7 +212,7 @@ jobs:
           fi
           full=()
           if [[ $FULL == true ]]; then full=(--full); fi
-          node scripts/coverage-report.mjs --current coverage/coverage-summary.json \
+          node scripts/coverage-report.mjs --current coverage-summary.json \
             --changed "$RUNNER_TEMP/changed.txt" --head-sha "$HEAD_SHA" "${base[@]}" "${full[@]}" \
             > "$RUNNER_TEMP/report.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
