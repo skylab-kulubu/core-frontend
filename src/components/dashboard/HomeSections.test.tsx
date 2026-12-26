@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
-import { WeekCard } from '@/components/dashboard/HomeSections';
-import type { WeekDay } from '@/lib/dashboard/home';
+import { TodoCard, WeekCard } from '@/components/dashboard/HomeSections';
+import type { TodoRow, WeekDay } from '@/lib/dashboard/home';
 
 const days: WeekDay[] = [
   {
@@ -50,5 +50,37 @@ describe('WeekCard', () => {
     if (!(next instanceof HTMLElement)) throw new Error('no next row');
     expect(within(next).getByText('18:00')).toBeInTheDocument();
     expect(within(next).queryByRole('link', { name: 'Kapı' })).not.toBeInTheDocument();
+  });
+});
+
+describe('TodoCard', () => {
+  const row = (key: string, over: Partial<TodoRow>): TodoRow => ({
+    key,
+    title: key,
+    href: `/${key}`,
+    tone: 'neutral',
+    ...over,
+  });
+
+  it('says in a coloured tag how pressing each row is, with no dot', () => {
+    const { container } = render(
+      <TodoCard
+        rows={[
+          row('requests', { tone: 'danger' }),
+          row('place', { tone: 'warning', missing: true }),
+          row('approval', { tone: 'warning' }),
+          row('draft', {}),
+        ]}
+        loading={false}
+      />,
+    );
+    const tags = [...container.querySelectorAll('[data-slot="badge"]')];
+    expect(tags.map((tag) => tag.textContent)).toEqual(['Acil', 'Eksik', 'Bekliyor', 'Bekliyor']);
+    expect(tags[0]).toHaveClass('text-destructive');
+    expect(tags[1]).toHaveClass('text-warning');
+    expect(tags[2]).toHaveClass('text-warning');
+    expect(tags[3]).toHaveClass('text-muted-foreground');
+    expect(container.querySelector('[data-slot="status-dot"]')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'requests' })).toHaveAttribute('href', '/requests');
   });
 });

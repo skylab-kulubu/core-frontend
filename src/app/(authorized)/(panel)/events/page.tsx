@@ -21,7 +21,7 @@ import { Command, CommandBar, RefreshCommand } from '@/components/chrome/object-
 import { EmptyState } from '@/components/chrome/PageState';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SidePanel, panelNeighbours } from '@/components/chrome/SidePanel';
-import { StatusChip, StatusDot } from '@/components/chrome/StatusChip';
+import { StatusChip } from '@/components/chrome/StatusChip';
 import { EventCalendar } from '@/components/scheduling/EventCalendar';
 import { StaffedCompetitions } from '@/components/scheduling/StaffedCompetitions';
 import { useEventCopy } from '@/components/scheduling/EventCopyDialog';
@@ -41,7 +41,6 @@ import { useEventCreate } from '@/lib/use-event-create';
 import {
   countEventsByStatus,
   EVENT_SORTS,
-  EVENT_STATUS_LABELS,
   EVENT_STATUS_FILTERS,
   eventDisplayStatus,
   eventGapLine,
@@ -316,11 +315,7 @@ function EventsPageContent() {
                     registered === undefined && 'sm:hidden',
                   )}
                 >
-                  <span className="inline-flex items-center gap-1.5 sm:hidden">
-                    <StatusDot kind={status} />
-                    {EVENT_STATUS_LABELS[status]}
-                    {registered !== undefined ? <span aria-hidden>·</span> : null}
-                  </span>
+                  <StatusChip kind={status} className="my-0.5 sm:hidden" />
                   {registered !== undefined ? (
                     <span className="tabular-nums">{registered} kayıt</span>
                   ) : null}

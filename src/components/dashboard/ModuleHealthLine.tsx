@@ -1,6 +1,5 @@
 'use client';
 
-import { StatusDot } from '@skylab-kulubu/skylcn-ui';
 import { ChevronRight } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { bffFetch } from '@/lib/api/core';
@@ -105,7 +104,6 @@ export function ModuleHealthLine({ userId }: { userId: string }) {
           className={`border-border-subtle bg-card text-secondary-foreground group rounded-lg border [&_summary::-webkit-details-marker]:hidden ${TEXT_SECONDARY}`}
         >
           <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 select-none">
-            <StatusDot tone="warning" label="Sorun var" />
             <span className="min-w-0 flex-1 tabular-nums">
               <span className="text-foreground font-medium">
                 {apps?.find((app) => app.id === row.module)?.name ?? row.module}

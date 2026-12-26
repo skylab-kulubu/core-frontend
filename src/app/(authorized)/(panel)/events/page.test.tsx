@@ -127,6 +127,10 @@ describe('Etkinlikler listesi', () => {
       managed: true,
     });
     expect(within(rowOf('Taslak Kodu')).getAllByText('Taslak').length).toBeGreaterThan(0);
+    // The phone's line says the state in the same coloured tag as the column, with no dot
+    for (const state of within(rowOf('Taslak Kodu')).getAllByText('Taslak')) {
+      expect(state).toHaveAttribute('data-slot', 'badge');
+    }
     expect(within(rowOf('Yakın Kodu')).getAllByText('Yaklaşıyor').length).toBeGreaterThan(0);
     expect(within(rowOf('Eski Kodu')).getAllByText('Bitti').length).toBeGreaterThan(0);
     expect(within(rowOf('İptal Kodu')).getAllByText('İptal').length).toBeGreaterThan(0);

@@ -21,6 +21,8 @@ export type TodoRow = {
   detail?: string;
   href: string;
   tone: TodoTone;
+  /** True where something is still to be filled in or opened: its tag says Eksik, not Bekliyor. */
+  missing?: true;
 };
 
 /** One line of the week: a Session, or an Event with no Session that day. */
@@ -113,6 +115,7 @@ export function todoRows(todo: DashboardHome['todo'], now = new Date()): TodoRow
         : 'Yıl açılmadan üye kaydedilmez',
       href: '/memberships',
       tone: 'warning',
+      missing: true,
     });
   }
   for (const item of todo.incomplete) {
@@ -127,6 +130,7 @@ export function todoRows(todo: DashboardHome['todo'], now = new Date()): TodoRow
           ? `/events/${item.id}/program`
           : `/events/${item.id}`,
       tone: 'warning',
+      missing: true,
     });
   }
   if (todo.drafts.length > 3) {
