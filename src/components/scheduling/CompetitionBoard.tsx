@@ -145,6 +145,7 @@ import {
   useStages,
 } from '@/components/scheduling/CompetitionStages';
 import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
+import { useSubmissions } from '@/components/scheduling/CompetitionSubmissions';
 import {
   TableVisibilityBar,
   useTableRereads,
@@ -979,6 +980,7 @@ export function CompetitionBoard({
       refresh(),
       stage ? strategies.read() : null,
       byQuestions ? questions.read() : null,
+      submissions.read(),
     ]);
     setRefreshing((running) => (running === openId ? null : running));
   }
@@ -1229,6 +1231,20 @@ export function CompetitionBoard({
   const nameOf = namesOf(entrants.all, rows);
   const rowOf = (id: string) =>
     boardFocus.place.current?.querySelector<HTMLElement>(`[data-entrant="${id}"]`);
+  const submissions = useSubmissions({
+    competition: current,
+    stage: stages.stage,
+    manages,
+    editable,
+    board,
+    entrants: entrants.all,
+    nameOf,
+    words,
+    // The one place that shows what was done; nothing else here changes with it
+    onHistory: () => {
+      if (history) void refresh();
+    },
+  });
   const askMove = useEntrantMove({
     competitionId: openId,
     confirm,
@@ -1661,6 +1677,7 @@ export function CompetitionBoard({
                           </MenuItem>,
                         ]
                       : []),
+                    submissions.item,
                     ...stageCommands.items,
                     ...(canManage
                       ? [
@@ -1734,6 +1751,7 @@ export function CompetitionBoard({
             </p>
           ) : null}
 
+          {submissions.card}
           {rulesUnread ? (
             <ReadFailure
               message={
@@ -1977,9 +1995,11 @@ export function CompetitionBoard({
               scoring={{ strategies: methods, questions: questions.found ?? [] }}
               entrants={entrants.all}
               canReadTickets={manages}
+              onArchivedStage={submissions.openArchived}
               onChanged={refresh}
             />
           ) : null}
+          {submissions.drawers}
 
           <AddEntrants
             key={current.id}

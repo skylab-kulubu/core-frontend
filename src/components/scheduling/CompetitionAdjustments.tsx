@@ -889,6 +889,7 @@ export function CompetitionRecord({
   scoring = { strategies: [], questions: [] },
   entrants = [],
   canReadTickets = false,
+  onArchivedStage,
   onChanged,
 }: {
   competition: Competition;
@@ -909,6 +910,8 @@ export function CompetitionRecord({
   entrants?: Entrant[];
   /** Whether the reader adds entrants, so may read the names of the event's registrations. */
   canReadTickets?: boolean;
+  /** Opens what was handed in for a Stage that was taken out. */
+  onArchivedStage?: (stage: { id: string; name: string }) => void;
   onChanged: () => Promise<unknown>;
 }) {
   const id = competition.id;
@@ -1001,6 +1004,22 @@ export function CompetitionRecord({
                     <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
                       {event.actorName} · {when(event.at)}
                     </p>
+                    {onArchivedStage && event.kind === 'stage_archived' ? (
+                      <Button
+                        className={cn('mt-1', BUTTON_TEXT)}
+                        size="sm"
+                        variant="outline"
+                        aria-label={`${String(event.data.stage)}: teslimler`}
+                        onClick={() =>
+                          onArchivedStage({
+                            id: String(event.data.stageId),
+                            name: String(event.data.stage),
+                          })
+                        }
+                      >
+                        Teslimler
+                      </Button>
+                    ) : null}
                   </li>
                 ))}
               </ul>
