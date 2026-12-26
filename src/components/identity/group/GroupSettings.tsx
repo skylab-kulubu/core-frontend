@@ -111,6 +111,25 @@ function formOf(group: Group): Form {
   };
 }
 
+/** `typed` over `saved`, for every field that differs from `before`. */
+function carry(typed: Form, before: Form, saved: Form): Form {
+  const pick = <T,>(was: T, now: T, next: T): T =>
+    JSON.stringify(now) === JSON.stringify(was) ? next : now;
+  const each = <T,>(was: Record<string, T>, now: Record<string, T>, next: Record<string, T>) =>
+    Object.fromEntries(
+      Object.entries(next).map(([key, value]) => [key, pick(was[key], now[key], value)]),
+    );
+  return {
+    name: pick(before.name, typed.name, saved.name),
+    toggles: each(before.toggles, typed.toggles, saved.toggles),
+    texts: each(before.texts, typed.texts, saved.texts),
+    logo: pick(before.logo, typed.logo, saved.logo),
+    extra: pick(before.extra, typed.extra, saved.extra),
+    competition: pick(before.competition, typed.competition, saved.competition),
+    news: pick(before.news, typed.news, saved.news),
+  };
+}
+
 /** Why a typed extra attribute cannot be kept; null when it can. */
 function extraProblem(rows: readonly Extra[]): string | null {
   const keys = rows.map((row) => row.key.trim()).filter(Boolean);
@@ -219,7 +238,9 @@ export function GroupSettings() {
   const [form, setForm] = useState<Form>(saved);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  // What a save that went through halfway did not write: it stays typed over the Group read again
+  const read = useRef(saved);
+  // What stays typed over the Group read after a save: what is typed since, or what a save that
+  // went through halfway did not write
   const unwritten = useRef<((typed: Form, fresh: Form) => Form) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(false);
@@ -234,10 +255,12 @@ export function GroupSettings() {
   );
 
   useEffect(() => {
+    const before = read.current;
+    read.current = saved;
     const keep = unwritten.current;
     unwritten.current = null;
-    setForm((typed) => (keep ? keep(typed, saved) : saved));
-    if (!keep) setError(null);
+    // Read again without a save (Yenile): everything typed stays
+    setForm((typed) => (keep ? keep(typed, saved) : carry(typed, before, saved)));
   }, [saved]);
 
   // A Team's settings show to whoever reads the Team; whoever manages it (its
@@ -303,6 +326,7 @@ export function GroupSettings() {
         await identityApi.setTeamSettings(id, settings);
       }
       notify.success('Ayarlar kaydedildi');
+      unwritten.current = (typed, fresh) => carry(typed, form, fresh);
       await reload();
     } catch (err) {
       if (groupWritten || profileWritten) {
