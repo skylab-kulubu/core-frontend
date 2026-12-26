@@ -241,6 +241,35 @@ describe('useConfirm', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it('a question its action asks at once opens with its button ready', async () => {
+    const user = userEvent.setup();
+    const second = jest.fn(async () => {});
+    function Asker() {
+      const [confirm, dialog] = useConfirm();
+      const first = () =>
+        confirm({
+          title: 'İlk soru',
+          actionLabel: 'Devam et',
+          onConfirm: async () => {
+            confirm({ title: 'İkinci soru', actionLabel: 'Bitir', onConfirm: second });
+          },
+        });
+      return (
+        <>
+          <button onClick={first}>Sor</button>
+          {dialog}
+        </>
+      );
+    }
+    render(<Asker />);
+    await user.click(screen.getByRole('button', { name: 'Sor' }));
+    await user.click(await screen.findByRole('button', { name: 'Devam et' }));
+    const finish = await screen.findByRole('button', { name: 'Bitir' });
+    expect(finish).toBeEnabled();
+    await user.click(finish);
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
   describe('while the dialog closes', () => {
     // jsdom animates nothing, so a dialog is gone at once: here its closing lasts until `gone`
     let end: () => void = () => {};
