@@ -80,6 +80,15 @@ export type ConfirmRequest = {
   focusAfter?: () => HTMLElement | null | undefined;
 };
 
+/**
+ * A button that went off while its request ran let the keyboard go: puts it on `to`, unless it is
+ * somewhere in the window still.
+ */
+export function takeBackFocus(window: HTMLElement | null, to: HTMLElement | null) {
+  const at = document.activeElement;
+  if (!window?.contains(at) || at?.matches(':disabled')) to?.focus();
+}
+
 function failureText(request: ConfirmRequest, error: unknown): string {
   if (typeof request.failure === 'function') return request.failure(error);
   return coreProblemMessage(error, request.failure ?? DEFAULT_FAILURE);
@@ -102,7 +111,8 @@ function failureText(request: ConfirmRequest, error: unknown): string {
  * A closing dialog is still on screen for a moment: its button does nothing then,
  * its buttons keep the look they had, and focus that has moved on is left where it is.
  *
- * The third value is whether a question is open now.
+ * The third value is whether a question is on screen, closing included: once it is false the
+ * keyboard is back on the page.
  *
  * Render `dialog` once. When the action sits in a drawer, render it inside
  * the drawer so the question opens over it.
@@ -110,13 +120,14 @@ function failureText(request: ConfirmRequest, error: unknown): string {
 export function useConfirm(): [
   ask: (request: ConfirmRequest) => void,
   dialog: ReactNode,
-  open: boolean,
+  onScreen: boolean,
 ] {
   const { messages } = useSkylcn();
   const { add } = useToast();
   // The last request stays shown while the dialog closes, so its text does not blank out
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
   const [open, setOpen] = useState(false);
+  const [onScreen, setOnScreen] = useState(false);
   const [pending, setPending] = useState(false);
   const [stalled, setStalled] = useState(false);
   // The action answered before its loader showed: none starts while the dialog closes
@@ -146,6 +157,11 @@ export function useConfirm(): [
     if (stalled) cancel.current?.focus();
   }, [stalled]);
 
+  // Like ConfirmDialog: after a refusal the keyboard is on the way out, not behind the dialog
+  useEffect(() => {
+    if (error) takeBackFocus(popup.current, cancel.current);
+  }, [error]);
+
   const close = () => {
     setOpen(false);
     setError(null);
@@ -163,6 +179,7 @@ export function useConfirm(): [
     setStalled(false);
     setQuick(false);
     setOpen(true);
+    setOnScreen(true);
   };
 
   const confirm = async () => {
@@ -231,6 +248,9 @@ export function useConfirm(): [
         if (next) setOpen(true);
         else if (!locked) close();
       }}
+      onOpenChangeComplete={(next) => {
+        if (!next) setOnScreen(false);
+      }}
     >
       <DialogContent
         ref={popup}
@@ -296,5 +316,5 @@ export function useConfirm(): [
       </DialogContent>
     </Dialog>
   );
-  return [ask, dialog, open];
+  return [ask, dialog, onScreen];
 }

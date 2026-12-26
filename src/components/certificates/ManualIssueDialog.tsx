@@ -11,13 +11,14 @@ import {
   DialogTitle,
   useSkylcn,
 } from '@skylab-kulubu/skylcn-ui';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { TextArea } from '@/components/chrome/TextArea';
 import { ProblemError } from '@/lib/api/core';
 import type { CertificateAttendanceRow } from '@/lib/api/certificates';
 import { attendedText, JUSTIFICATION_MAX } from '@/lib/certificate-attendance';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { takeBackFocus } from '@/lib/ui/use-confirm';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 const FIELD_ERRORS: Record<string, string> = {
@@ -53,6 +54,14 @@ export function ManualIssueDialog({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const running = useRef(false);
+  const popup = useRef<HTMLDivElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (error || fieldError)
+      takeBackFocus(popup.current, fieldError ? field.current : cancel.current);
+  }, [error, fieldError]);
 
   async function submit() {
     if (running.current) return;
@@ -87,7 +96,7 @@ export function ManualIssueDialog({
         if (!next && !pending) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent ref={popup}>
         <form
           noValidate
           onSubmit={(e) => {
@@ -120,6 +129,7 @@ export function ManualIssueDialog({
                 </label>
                 <TextArea
                   id={fieldId}
+                  ref={field}
                   value={reason}
                   maxLength={JUSTIFICATION_MAX}
                   rows={3}
@@ -147,7 +157,9 @@ export function ManualIssueDialog({
           </DialogBody>
           <DialogFooter className="mt-4">
             <DialogClose
-              render={<Button className={BUTTON_TEXT} type="button" disabled={pending} />}
+              render={
+                <Button ref={cancel} className={BUTTON_TEXT} type="button" disabled={pending} />
+              }
             >
               {messages.cancel}
             </DialogClose>

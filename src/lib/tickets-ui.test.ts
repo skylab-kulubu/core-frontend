@@ -366,10 +366,11 @@ describe('Ticket code', () => {
         new ProblemError(429, 'Too Many Requests', {
           code: 'ticket_resend_rate_limited',
           detail: 'Bu bilet son bir saatte 3 kez gönderildi.',
+          fields: { retryAfterSeconds: 3600 },
         }),
         'x',
       ),
-    ).toBe('Bu bilet çok sık gönderildi (saatte 3, günde 6). Bir saat sonra tekrar dene.');
+    ).toBe('Bu bilet son bir saatte 3 kez gönderildi. 1 saat sonra tekrar dene.');
     expect(
       ticketSendProblem(
         new ProblemError(503, 'Service Unavailable', { code: 'audit_unavailable' }),

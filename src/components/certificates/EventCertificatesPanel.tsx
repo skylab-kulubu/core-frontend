@@ -40,6 +40,8 @@ import { ManualIssueDialog } from '@/components/certificates/ManualIssueDialog';
 import { EmptyState } from '@/components/chrome/PageState';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { StatusChip } from '@/components/chrome/StatusChip';
+import { useRetryFocus } from '@/components/chrome/use-retry-focus';
+import { ReadFailure } from '@/components/scheduling/CompetitionAdjustments';
 import { matchesQuery, paginateRows } from '@/lib/list-query';
 import { openPdf, samplePdfName } from '@/lib/open-pdf';
 import { pickerMatch } from '@/lib/picker';
@@ -237,10 +239,13 @@ export function EventCertificatesPanel({
   // core refused the figures (403): the tab shows the rule and the template alone
   const [figuresRefused, setFiguresRefused] = useState(false);
   const [error, setError] = useState<string>();
+  // The tab was read once and could not be read again: what is on screen may be old
+  const [stale, setStale] = useState(false);
+  const { place, retry } = useRetryFocus();
   // A count the organizer reads stays on the tab; a plain "it went through" is a toast
   const [message, setMessage] = useState<string>();
   const notify = useNotify();
-  const [confirm, confirmDialog] = useConfirm();
+  const [ask, confirmDialog, asking] = useConfirm();
   // Who only edits the event reads no figures: core keeps them to the certificate roles
   // Binding a template (every editor of the Event may) opens no figures: those take a certificate role
   const workspace = canReadIssued || canIssue || canRevoke || !canEditEvent;
@@ -265,9 +270,13 @@ export function EventCertificatesPanel({
     [ownerTeam, templates],
   );
 
-  /** `failure`: what a refused command said, kept on the page the reading brings up to date. */
-  async function load(failure?: string) {
-    setLoading(true);
+  /** Counts the reads: only the last one asked for is drawn. */
+  const reads = useRef(0);
+  /** Whether the tab has something to show, which a read that fails leaves on screen. */
+  const drawn = useRef(false);
+
+  async function load() {
+    const read = ++reads.current;
     try {
       const [nextSummary, nextTemplates, nextIssued, nextRule, nextAttendance] = await Promise.all([
         // A refused figures read (403) is a reader without them: the rule and template stay
@@ -278,7 +287,7 @@ export function EventCertificatesPanel({
             })
           : Promise.resolve(undefined),
         // An older core's template list, for its picker; a refusal leaves it empty
-        canBind ? certificatesApi.templates().catch(() => []) : Promise.resolve([]),
+        canBind ? certificatesApi.templates().catch(() => null) : Promise.resolve([]),
         canReadIssued
           ? certificatesApi.listIssued(eventId).catch((cause: unknown) => {
               if (cause instanceof ProblemError && cause.status === 403) return [];
@@ -286,7 +295,13 @@ export function EventCertificatesPanel({
             })
           : Promise.resolve([]),
         // An older core answers 404: the card says the rule as before
-        certificatesApi.rule(eventId).catch(() => null),
+        certificatesApi
+          .rule(eventId)
+          .catch((cause: unknown) =>
+            cause instanceof ProblemError && (cause.status === 404 || cause.status === 403)
+              ? null
+              : ('failed' as const),
+          ),
         // An older core answers 404: the tab stays as it was; another failure says so
         workspace
           ? certificatesApi
@@ -304,38 +319,74 @@ export function EventCertificatesPanel({
         canIssue && nextSummary && nextSummary.failedCount > 0
           ? await certificatesApi.listBatches(eventId).catch(() => null)
           : [];
+      if (read !== reads.current) return;
+      // A part that could not be read again keeps what it shows
+      const kept = drawn.current;
       setSummary(nextSummary);
       setFiguresRefused(workspace && !nextSummary);
-      setRule(nextRule);
-      setAttendance(nextAttendance === 'failed' ? null : nextAttendance);
-      setAttendanceFailed(nextAttendance === 'failed');
-      setTemplates(nextTemplates);
+      if (nextRule !== 'failed') setRule(nextRule);
+      else if (!kept) setRule(null);
+      if (nextAttendance !== 'failed' || !kept) {
+        setAttendance(nextAttendance === 'failed' ? null : nextAttendance);
+        setAttendanceFailed(nextAttendance === 'failed');
+      }
+      if (nextTemplates || !kept) setTemplates(nextTemplates ?? []);
       setIssued(nextIssued);
-      setFailed(failedBatches(nextBatches ?? []));
-      setFailedUnread(nextBatches === null);
-      setError(failure);
+      if (nextBatches || !kept) {
+        setFailed(failedBatches(nextBatches ?? []));
+        setFailedUnread(nextBatches === null);
+      }
+      setStale(
+        kept && (nextRule === 'failed' || nextAttendance === 'failed' || nextBatches === null),
+      );
+      drawn.current = true;
     } catch (cause) {
-      setError(failure ?? coreProblemMessage(cause, 'Sertifika bilgileri yüklenemedi'));
+      if (read !== reads.current) return;
+      if (drawn.current) setStale(true);
+      else setError(coreProblemMessage(cause, 'Sertifika bilgileri yüklenemedi'));
+    }
+    setLoading(false);
+  }
+
+  /** core has answered a write, taken or refused, and the tab was not read since. */
+  const [due, setDue] = useState(false);
+  const windowOpen = asking || issuing !== null || picking;
+  // Read once the window that asked is gone: the page does not change under it, and the keyboard is
+  // back on the row by then. A refusal often says the list is old, so it is read after one too
+  useEffect(() => {
+    if (!due || windowOpen) return;
+    setDue(false);
+    retry(load);
+  }, [due, windowOpen]);
+
+  /** A write, after which the tab is read again. The caller says a refusal. */
+  async function run(write: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await write();
     } finally {
-      setLoading(false);
+      setBusy(false);
+      setDue(true);
     }
   }
 
   useEffect(() => {
+    drawn.current = false;
+    setLoading(true);
+    setStale(false);
+    setError(undefined);
     void load();
   }, [canBind, canIssue, canReadIssued, canRevoke, eventId]);
 
   async function issueTo(ticketId: string) {
-    setBusy(true);
     try {
-      await certificatesApi.issue(eventId, ticketId);
-      done('Elle verilen sertifika sıraya alındı');
-      setPicking(false);
-      await load();
+      await run(async () => {
+        await certificatesApi.issue(eventId, ticketId);
+        done('Elle verilen sertifika sıraya alındı');
+        setPicking(false);
+      });
     } catch (cause) {
       setError(coreProblemMessage(cause, 'Sertifika kuyruğa alınamadı'));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -350,92 +401,71 @@ export function EventCertificatesPanel({
 
   /** From the attendance list's row: the dialog shows a refusal itself. */
   async function issueRow(row: CertificateAttendanceRow, justification?: string) {
-    setBusy(true);
-    try {
+    await run(async () => {
       await certificatesApi.issue(eventId, row.ticketId, justification);
       setIssuing(null);
       done(`${row.name} için sertifika kuyruğa alındı`);
-      await load();
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   function askRescan(count: number) {
-    confirm({
+    ask({
       title: 'Uygunlar yeniden taransın mı?',
       description: `${count} kişiye sertifika üretilip e-postayla gönderilecek.`,
       actionLabel: 'Yeniden tara',
       destructive: false,
-      onConfirm: async () => {
-        setBusy(true);
-        try {
+      onConfirm: () =>
+        run(async () => {
           const result = await certificatesApi.rescan(eventId);
           settled(
             result.queued ? `${result.queued} sertifika sıraya alındı.` : 'Yeni uygun kişi yok.',
           );
-          await load();
-        } finally {
-          setBusy(false);
-        }
-      },
+        }),
       failure: 'Yeniden taranamadı',
     });
   }
 
   function askFinalize(eligible: number) {
-    confirm({
+    ask({
       title: 'Katılım kapatılsın mı?',
       description: `${eligible} kişiye sertifika üretilip e-postayla gönderilecek. Katılım yeniden açılmaz.`,
       actionLabel: 'Kapat ve üret',
-      onConfirm: async () => {
-        setBusy(true);
-        try {
+      onConfirm: () =>
+        run(async () => {
           const batch = await certificatesApi.finalize(eventId);
           settled(`${batch.totalCount} sertifika sıraya alındı.`);
-          await load();
-        } finally {
-          setBusy(false);
-        }
-      },
+        }),
       failure: 'Katılım kapatılamadı',
     });
   }
 
   function askRevoke(certificate: IssuedCertificate) {
-    confirm({
+    ask({
       title: `${certificate.recipientName} sertifikası iptal edilsin mi?`,
       description: `Doğrulama sayfası ${certificate.serial} için "iptal edildi" gösterir. Yeniden verilmesi sıradaysa o da iptal olur. İptal geri alınamaz; gerekirse Yeniden ver yeni bir üretim başlatır.`,
       actionLabel: 'Sertifikayı iptal et',
-      onConfirm: async () => {
-        setBusy(true);
-        try {
+      onConfirm: () =>
+        run(async () => {
           await certificatesApi.revoke(certificate.serial);
           done(`${certificate.recipientName} sertifikası iptal edildi`);
-          await load();
-        } finally {
-          setBusy(false);
-        }
-      },
+        }),
       failure: 'Sertifika iptal edilemedi',
     });
   }
 
   async function reissue(certificate: IssuedCertificate) {
-    setBusy(true);
     setError(undefined);
     try {
-      const outcome = await giveAnew(certificate.serial);
-      done(
-        outcome === 'queued'
-          ? `${certificate.recipientName} sertifikası yeniden sıraya alındı`
-          : `${certificate.recipientName}: ${GIVEN_ALREADY[outcome]}`,
-      );
-      await load();
+      await run(async () => {
+        const outcome = await giveAnew(certificate.serial);
+        done(
+          outcome === 'queued'
+            ? `${certificate.recipientName} sertifikası yeniden sıraya alındı`
+            : `${certificate.recipientName}: ${GIVEN_ALREADY[outcome]}`,
+        );
+      });
     } catch (cause) {
       setError(coreProblemMessage(cause, 'Sertifika yeniden verilemedi'));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -444,32 +474,29 @@ export function EventCertificatesPanel({
 
   /** One person's mail again: the certificate stays as it is. */
   async function resendOne(name: string, serial: string) {
-    setBusy(true);
     setError(undefined);
     const key = resendKeys.current.get(serial) ?? crypto.randomUUID();
     resendKeys.current.set(serial, key);
     try {
-      const result = await certificatesApi.resendMail(serial, key);
-      resendKeys.current.delete(serial);
-      done(
-        result.replayed
-          ? `${name} için posta zaten sıraya alınmıştı`
-          : result.queued
-            ? `${name} için posta sıraya alındı`
-            : `${name} için posta zaten sırada`,
-      );
-      await load();
+      await run(async () => {
+        const result = await certificatesApi.resendMail(serial, key);
+        resendKeys.current.delete(serial);
+        done(
+          result.replayed
+            ? `${name} için posta zaten sıraya alınmıştı`
+            : result.queued
+              ? `${name} için posta sıraya alındı`
+              : `${name} için posta zaten sırada`,
+        );
+      });
     } catch (cause) {
       if (cause instanceof ProblemError && cause.status < 500) resendKeys.current.delete(serial);
-      // The mail may be on its way though the answer was lost
-      await load(coreProblemMessage(cause, 'Posta yeniden gönderilemedi'));
-    } finally {
-      setBusy(false);
+      setError(coreProblemMessage(cause, 'Posta yeniden gönderilemedi'));
     }
   }
 
   function askResend(scope: 'failed' | 'all', count: number) {
-    confirm({
+    ask({
       title: `${count} kişiye sertifika postası yeniden gönderilsin mi?`,
       description:
         scope === 'failed'
@@ -477,15 +504,10 @@ export function EventCertificatesPanel({
           : 'Postayı almış olanlara da gider. Sertifikalar değişmez.',
       actionLabel: 'Yeniden gönder',
       destructive: false,
-      onConfirm: async () => {
-        setBusy(true);
-        try {
+      onConfirm: () =>
+        run(async () => {
           settled(mailResendLine(await certificatesApi.resendEventMails(eventId, scope)));
-          await load();
-        } finally {
-          setBusy(false);
-        }
-      },
+        }),
       failure: 'Postalar yeniden gönderilemedi',
     });
   }
@@ -797,8 +819,14 @@ export function EventCertificatesPanel({
       : 'Açık';
 
   return (
-    <div className="space-y-4">
+    <div ref={place} tabIndex={-1} className="space-y-4 outline-hidden">
       {confirmDialog}
+      {stale ? (
+        <ReadFailure
+          message="Sertifika bilgileri yenilenemedi; görünenler eski olabilir."
+          onRetry={() => retry(load)}
+        />
+      ) : null}
       {error ? (
         <p role="alert" className="text-destructive text-sm">
           {error}
@@ -1082,20 +1110,12 @@ export function EventCertificatesPanel({
                     showLabel
                     disabled={busy}
                     onClick={() =>
-                      confirm({
+                      ask({
                         title: `${batch.failedCount} başarısız sertifika yeniden üretilsin mi?`,
                         description: 'Üretilen sertifikalar sahiplerine e-postayla gönderilir.',
                         actionLabel: 'Yeniden dene',
                         destructive: false,
-                        onConfirm: async () => {
-                          setBusy(true);
-                          try {
-                            settled(await retryFailed(batch));
-                            await load();
-                          } finally {
-                            setBusy(false);
-                          }
-                        },
+                        onConfirm: () => run(async () => settled(await retryFailed(batch))),
                         failure: 'Yeniden denenemedi',
                       })
                     }
@@ -1117,7 +1137,7 @@ export function EventCertificatesPanel({
             <EmptyState
               kind="failed"
               title="Katılımcılar yüklenemedi"
-              onRetry={() => void load()}
+              onRetry={() => retry(load)}
             />
           ) : attendance && attendance.rows.length ? (
             <>

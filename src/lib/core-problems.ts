@@ -126,8 +126,6 @@ const CODE_MESSAGES: Record<string, string> = {
   event_ticket_note_invalid:
     'Bilet duyurusu en çok 500 karakter olabilir, görünmez karakter içermemeli.',
   // Sending a Ticket again, renewing its link (core docs/ticket-resend.md)
-  ticket_resend_rate_limited:
-    'Bu bilet çok sık gönderildi (saatte 3, günde 6). Bir saat sonra tekrar dene.',
   ticket_notification_off: 'Bilet postası kapalı; bilet gönderilemiyor.',
   ticket_holder_erased: 'Bilet sahibinin hesabı silinmiş; gönderilecek kimse yok.',
   // A Ticket's status (core docs/ticket-cancellation.md): the door and the panel's ticket writes
@@ -818,7 +816,7 @@ const OWNER_TEAM_REASONS: Record<string, string> = {
  * one: a known code (media refusals, door, short links) in its own words;
  * otherwise the status in Turkish (`statusText` lets a caller word one for its
  * own action). core's title and detail are not shown (only
- * `certificate_resend_rate_limited`'s detail is, in Turkish): a refusal
+ * that of a mail sent again too often is, in Turkish): a refusal
  * without a Turkish sentence of its own gets the status's or the caller's
  * general text. A network failure says the server could not be reached;
  * anything else is the caller's `fallback`.
@@ -968,9 +966,11 @@ export function coreProblemMessage(
       return `Çok fazla örnek bilet açıldı; ${tryAgain(fields)}`;
     case 'ticket_pdf_unavailable':
       return `Bilet şu an çizilemiyor; ${tryAgain(fields)}`;
+    case 'ticket_resend_rate_limited':
     case 'certificate_resend_rate_limited': {
       // One code for both limits: only core's detail says which was met
-      const met = error.detail || 'Bu sertifika çok sık gönderildi (saatte 3, günde 6).';
+      const what = error.code === 'ticket_resend_rate_limited' ? 'Bu bilet' : 'Bu sertifika';
+      const met = error.detail || `${what} çok sık gönderildi (saatte 3, günde 6).`;
       const seconds = Number(fields.retryAfterSeconds);
       return `${met} ${seconds > 0 ? `${formatWait(seconds)} sonra` : 'Daha sonra'} tekrar dene.`;
     }
