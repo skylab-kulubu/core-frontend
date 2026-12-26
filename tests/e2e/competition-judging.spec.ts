@@ -171,7 +171,7 @@ for (const theme of ['dark', 'light'] as const) {
 
       await pick('Oynanış kriteri: eylemler', 'Düzenle');
       await drawer.getByLabel('En yüksek puan').fill('5');
-      await expect(drawer.getByText(/dışında kalan puan sayılmaz/)).toBeVisible();
+      await expect(drawer.getByText(/dışındaki puanlar sayılmaz/)).toBeVisible();
       await drawer.getByLabel('Neden').fill('5 üzerinden');
       await sound('[role=dialog]');
       await drawer.getByRole('button', { name: 'Kaydet' }).press('Enter');

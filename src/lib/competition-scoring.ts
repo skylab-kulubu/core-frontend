@@ -70,12 +70,17 @@ const asConfig = (value: unknown): StageConfig =>
     ? (value as StageConfig)
     : {};
 
+/** What a rule of a tie is called; core's sentence for `higher_item` is too long for a box. */
+export const ruleTitle = ({ const: rule, title }: { const: unknown; title?: string }) =>
+  rule === 'higher_item' ? 'Önce ilk kriter, sonra sıradakiler' : title;
+
 /** A setting's value in words: a choice's title, a list of them, a number, evet or hayır. */
 export function valueText(setting: Setting, value: unknown): string {
   if (Array.isArray(value)) {
-    const titles = value.map(
-      (one) => setting.items?.oneOf?.find((choice) => choice.const === one)?.title ?? String(one),
-    );
+    const titles = value.map((one) => {
+      const choice = setting.items?.oneOf?.find((rule) => rule.const === one);
+      return (choice && ruleTitle(choice)) ?? String(one);
+    });
     return titles.join(', sonra ') || 'yok';
   }
   const choice = setting.oneOf?.find((one) => one.const === value);

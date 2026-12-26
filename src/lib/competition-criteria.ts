@@ -88,6 +88,10 @@ export function criterionProblem(err: unknown): string | null {
   return null;
 }
 
+/** The average of a criterion, shorter than the score it goes into: "8,33". */
+export const formatAverage = (points: number) =>
+  new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 }).format(points);
+
 /** What the judges gave an Entrant on each criterion: "Tasarım 4,25". */
 export const criterionScores = (items: QuestionScore['items'], questions: Question[]) =>
   (items ?? []).map(({ itemId, key, points, judges }) => ({
