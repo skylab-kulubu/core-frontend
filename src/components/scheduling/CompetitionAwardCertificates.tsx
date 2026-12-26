@@ -356,6 +356,8 @@ export function CompetitionAwardCertificates({
   }
 
   function askResend(one: AwardCertificate) {
+    // One per question: asked again after a lost answer, it is still one mail
+    const key = crypto.randomUUID();
     confirm({
       title: `${one.recipientName}: sertifika postası yeniden gönderilsin mi?`,
       description: mailOn
@@ -371,7 +373,7 @@ export function CompetitionAwardCertificates({
             now?.mail?.status === 'queued' ||
             (now?.mail?.status === 'sent' && now.mail.sentAt !== one.mail?.sentAt),
           write: async () => {
-            await certificatesApi.resendMail(one.serial);
+            await certificatesApi.resendMail(one.serial, key);
           },
           done: `${one.recipientName}: posta sıraya alındı`,
         }),

@@ -106,6 +106,10 @@ let core: Core;
 let asked: string[];
 /** What becomes of the next answer to a write: core did it, but the page hears nothing. */
 let lose: number;
+/** Writes that never reach core. */
+let unsent: number;
+/** The Idempotency-Key of each mail asked for again. */
+let mailKeys: (string | null)[];
 /** Keeps the answers to writes back until it is settled. */
 let held: Promise<void> | undefined;
 /** Reads that do not come through. */
@@ -117,6 +121,8 @@ beforeEach(() => {
   clearCoreReads();
   asked = [];
   lose = 0;
+  unsent = 0;
+  mailKeys = [];
   held = undefined;
   unread = null;
   global.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -124,6 +130,12 @@ beforeEach(() => {
     const method = init?.method ?? 'GET';
     asked.push(`${method} ${path}`);
     if (method === 'GET' && unread?.test(path)) throw new TypeError('Failed to fetch');
+    if (path.endsWith('/mail/resend'))
+      mailKeys.push(new Headers(init?.headers).get('Idempotency-Key'));
+    if (method !== 'GET' && unsent > 0) {
+      unsent -= 1;
+      throw new TypeError('Failed to fetch');
+    }
     const { status, body } = core.answer(
       method,
       path,
@@ -512,6 +524,28 @@ describe('one certificate', () => {
     core.post();
     expect(posts('/mail/resend')).toHaveLength(1);
     expect(core.mailed.filter((one) => one === 't-linus')).toHaveLength(2);
+  });
+
+  it('keeps the key of the mail over a retry, not over a new question', async () => {
+    const { user } = showIssued();
+    const ask = () => rowMenu(user, 'Linus Torvalds, İkincilik', 'Postayı yeniden gönder…');
+    await ask();
+    unsent = 2;
+    await agree(user, 'Postayı gönder');
+    await within(await question()).findByRole('alert');
+    await agree(user, 'Postayı gönder');
+    await waitFor(() => expect(mailKeys).toHaveLength(2));
+    await within(await question()).findByRole('alert');
+    await agree(user, 'Vazgeç');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await ask();
+    await agree(user, 'Postayı gönder');
+    await waitFor(() => expect(mailKeys).toHaveLength(3));
+    const [first, retried, later] = mailKeys;
+    expect(first).toBeTruthy();
+    expect(retried).toBe(first);
+    expect(later).toBeTruthy();
+    expect(later).not.toBe(first);
   });
 });
 
