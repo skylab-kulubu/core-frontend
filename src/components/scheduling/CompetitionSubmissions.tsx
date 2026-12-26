@@ -14,13 +14,13 @@ import {
   SubmissionDrawer,
   type ReviewTarget,
 } from '@/components/scheduling/CompetitionSubmissionReview';
-import type { Stage } from '@/lib/api/competition-questions';
+import { isJudged, type Stage } from '@/lib/api/competition-questions';
 import {
   submissionsApi,
   type StageSubmission,
   type SubmissionSettings,
 } from '@/lib/api/competition-submissions';
-import type { Competition, Entrant, EntrantWords, Leaderboard } from '@/lib/api/competitions';
+import type { Competition, Entrant, EntrantWords } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
 import {
   filtersOf,
@@ -62,7 +62,7 @@ export function useSubmissions({
   stage,
   manages,
   editable,
-  board,
+  present,
   entrants,
   nameOf,
   words,
@@ -73,7 +73,8 @@ export function useSubmissions({
   stage: Stage | null;
   manages: boolean;
   editable: boolean;
-  board: Leaderboard | null;
+  /** Who is in the Stage; null until it is known. */
+  present: Array<{ entrantId: string; displayName: string }> | null;
   /** Everyone of the Competition, those out of it too. */
   entrants: Entrant[];
   nameOf: (entrantId: string) => string;
@@ -128,13 +129,13 @@ export function useSubmissions({
     last: one,
   });
   const sent = list.found ?? [];
-  const inStage = board?.rows ?? [];
+  const inStage = present ?? [];
   // Who left the Stage keeps what they sent, and it may still be decided on
   const rows = sorted([
     ...sent.map((one) =>
       rowOf(
         one,
-        board === null || inStage.some(({ entrantId }) => entrantId === one.entrantId)
+        present === null || inStage.some(({ entrantId }) => entrantId === one.entrantId)
           ? null
           : outText(entrantOf(one.entrantId)),
       ),
@@ -227,6 +228,7 @@ export function useSubmissions({
           <SubmissionDrawer
             place={{ competitionId: id, stageId }}
             settings={now}
+            judged={isJudged(stage) && !competition.latestResult}
             rows={rows}
             target={target}
             list={place}

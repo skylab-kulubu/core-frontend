@@ -62,7 +62,7 @@ export type ConfirmRequest = {
    */
   failure?: string | ((error: unknown) => string);
   /**
-   * What the question says after `onConfirm` throws, when that changed: a
+   * What the question says or asks for after `onConfirm` throws, when that changed: a
    * retry of a partly refused batch names only the ones left.
    */
   afterFailure?: (

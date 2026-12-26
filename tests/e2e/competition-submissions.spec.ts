@@ -177,7 +177,7 @@ for (const theme of ['dark', 'light'] as const) {
       await sound('[role=dialog]');
       await drawer.getByLabel('Bağlantı 1').press('Enter');
       await expect(drawer.getByRole('region', { name: 'Ceyda Örnek, 1. sürüm' })).toBeFocused();
-      await expect(drawer.getByText(/geç · düzenleyici gönderdi/)).toBeVisible();
+      await expect(drawer.getByText(/geç · yönetici gönderdi/)).toBeVisible();
       await page.keyboard.press('Escape');
 
       await page.getByRole('button', { name: 'Teslim ayarı' }).press('Enter');

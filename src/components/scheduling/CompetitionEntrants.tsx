@@ -31,12 +31,12 @@ const REASON_REQUIRED = 'Neden gerekli.';
 const isOut = ({ status }: Entrant) => status === 'withdrawn' || status === 'disqualified';
 
 /** Everyone added to the competition on screen, read again whenever its ranking is. */
-export function useEntrants(competitionId: string | null, board: Leaderboard | null) {
+export function useEntrants(competitionId: string | null, turn: unknown) {
   const load = useCallback(
     async () => (competitionId ? competitionsApi.entrants(competitionId) : []),
     [competitionId],
   );
-  const entrants = useRead<Entrant[]>(load, board !== null, board);
+  const entrants = useRead<Entrant[]>(load, Boolean(turn), turn);
   // Those of the competition shown before are not this one's
   const all = (entrants.found ?? []).filter((one) => one.competitionId === competitionId);
   return { ...entrants, all, out: all.filter(isOut) };

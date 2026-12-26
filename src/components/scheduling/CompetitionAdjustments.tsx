@@ -818,6 +818,18 @@ function eventText(
       return `${personName ?? 'Bir kişi'} görevli oldu`;
     case 'staff_revoked':
       return `${personName ?? 'Bir kişi'} görevden alındı`;
+    case 'judge_assigned':
+      return `${personName ?? 'Bir kişi'} jüriye eklendi`;
+    case 'judge_revoked':
+      return `${personName ?? 'Bir jüri'} jüriden alındı`;
+    case 'judge_scores_excluded':
+      return `${personName ?? 'Bir jüri'}: jüri puanları sayılmıyor`;
+    case 'judge_scores_restored':
+      return `${personName ?? 'Bir jüri'}: jüri puanları yeniden sayılıyor`;
+    case 'judge_recused':
+      return `${nameOf(String(data.entrantId))}: jüri puanlamaktan çekildi`;
+    case 'judge_rescored':
+      return `${nameOf(String(data.entrantId))}: jüri verdiği puanı değiştirdi`;
     case 'award_created':
     case 'award_updated':
     case 'award_deleted':
@@ -844,7 +856,7 @@ function eventText(
     case 'advancement_revoked':
       return `${Number(data.entrants ?? 0).toLocaleString('tr-TR')} yarışmacının sonraki aşamaya geçişi geri alındı`;
     case 'submission_sent':
-      return `${nameOf(String(data.entrantId))}: ${String(data.version)}. sürümü düzenleyici gönderdi`;
+      return `${nameOf(String(data.entrantId))}: ${String(data.version)}. sürümü yönetici gönderdi`;
     case 'submission_status':
       return `${nameOf(String(data.entrantId))}: ${decidedText(data.version, data.to)}`;
     case 'submission_removed':

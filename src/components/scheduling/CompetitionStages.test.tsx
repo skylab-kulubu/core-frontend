@@ -343,7 +343,7 @@ describe('several Stages', () => {
       core.advance('st1', { rule: 'top_n', n: 1, entrantIds: ['n1'], reason: 'Kural' });
       const user = await show();
       const outside = await screen.findByRole('region', { name: 'Tablo dışarıda' });
-      expect(outside).toHaveTextContent('GizliYalnız düzenleyenler görür.');
+      expect(outside).toHaveTextContent('GizliYalnız yöneticiler görür.');
       await user.click(within(bar()).getByRole('button', { name: '1. aşama' }));
       await screen.findByLabelText('Grace Hopper: puan');
       const over = screen.getByRole('region', { name: 'Tablo dışarıda' });

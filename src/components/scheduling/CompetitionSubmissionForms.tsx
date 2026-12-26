@@ -207,7 +207,7 @@ export function SendForm({
         {[
           last ? `${last.version + 1}. sürüm olur; kararı sıfırdan verilir.` : null,
           passed(settings.closesAt, new Date()) ? 'Son teslim geçti; geç diye işaretlenir.' : null,
-          'Yarışmacı, düzenleyicinin gönderdiğini görür.',
+          'Yarışmacı, yöneticinin gönderdiğini görür.',
         ]
           .filter(Boolean)
           .join(' ')}

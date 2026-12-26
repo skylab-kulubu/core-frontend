@@ -1,9 +1,10 @@
-import type {
-  Question,
-  Setting,
-  Stage,
-  StageConfig,
-  Strategy,
+import {
+  methodTitle,
+  type Question,
+  type Setting,
+  type Stage,
+  type StageConfig,
+  type Strategy,
 } from '@/lib/api/competition-questions';
 import {
   VISIBILITY_LABELS,
@@ -25,9 +26,21 @@ export const when = (iso: string, seconds = false) =>
 /** The points of a question's parts: "10 + 30 + 60". */
 export const partsText = (points: number[]) => points.map(formatPoints).join(' + ');
 
-/** A question's own points: "100", or those of its parts. */
-export const worthText = ({ points, subtasks }: Question['config']) =>
-  subtasks ? partsText(subtasks) : formatPoints(points ?? null);
+/** The lowest and highest a judge may give: "1–10". */
+export const scaleText = (scale: number[] = [1, 10]) => scale.map(formatPoints).join('–');
+
+/** A question's own points: "100", or those of its parts; of a criterion "ağırlık 3, 1–5". */
+export const worthText = ({ points, subtasks, weight, scale }: Question['config']) =>
+  weight !== undefined || scale
+    ? [weight !== undefined && `ağırlık ${formatPoints(weight)}`, scale && scaleText(scale)]
+        .filter(Boolean)
+        .join(', ')
+    : subtasks
+      ? partsText(subtasks)
+      : formatPoints(points ?? null);
+
+/** What a criterion is called; a question that became one may have its key alone. */
+export const itemTitle = ({ key, name }: Pick<Question, 'key' | 'name'>) => name || key;
 
 /** A penalty time in seconds as a clock: "16:03", "1:02:07". */
 export function clockText(seconds: number): string {
@@ -37,7 +50,12 @@ export function clockText(seconds: number): string {
 }
 
 /** What the history needs to say a change of the scoring in words. */
-export type ScoringWords = { strategies: Strategy[]; questions: Question[] };
+export type ScoringWords = {
+  strategies: Strategy[];
+  questions: Question[];
+  /** Whether judges score that Stage: its Items are criteria. */
+  judged?: (stageId: unknown) => boolean;
+};
 
 type Change = { field: string; from: unknown; to: unknown };
 
@@ -52,12 +70,17 @@ const asConfig = (value: unknown): StageConfig =>
     ? (value as StageConfig)
     : {};
 
+/** What a rule of a tie is called; core's sentence for `higher_item` is too long for a box. */
+export const ruleTitle = ({ const: rule, title }: { const: unknown; title?: string }) =>
+  rule === 'higher_item' ? 'Önce ilk kriter, sonra sıradakiler' : title;
+
 /** A setting's value in words: a choice's title, a list of them, a number, evet or hayır. */
 export function valueText(setting: Setting, value: unknown): string {
   if (Array.isArray(value)) {
-    const titles = value.map(
-      (one) => setting.items?.oneOf?.find((choice) => choice.const === one)?.title ?? String(one),
-    );
+    const titles = value.map((one) => {
+      const choice = setting.items?.oneOf?.find((rule) => rule.const === one);
+      return (choice && ruleTitle(choice)) ?? String(one);
+    });
     return titles.join(', sonra ') || 'yok';
   }
   const choice = setting.oneOf?.find((one) => one.const === value);
@@ -81,9 +104,9 @@ function configLines(strategy: Strategy | undefined, from: StageConfig, to: Stag
     const setting = strategy.configSchema.properties?.[name];
     if (typeof setting !== 'object' || JSON.stringify(before[name]) === JSON.stringify(after[name]))
       return [];
-    return [
-      `${setting.title ?? name}: ${valueText(setting, before[name])} → ${valueText(setting, after[name])}`,
-    ];
+    const said = (config: StageConfig) =>
+      (name === 'preset' && methodTitle(strategy, config)) || valueText(setting, config[name]);
+    return [`${setting.title ?? name}: ${said(before)} → ${said(after)}`];
   });
   return lines.length ? lines : general;
 }
@@ -100,14 +123,21 @@ export const isScoringField = (field: string) =>
  */
 export function scoringLines(
   data: CompetitionEvent['data'],
-  { strategies, questions }: ScoringWords,
+  { strategies, questions, judged }: ScoringWords,
 ): string[] {
   const fields = Array.isArray(data.fields) ? data.fields.map(String) : [];
   const changes = new Map(
     (Array.isArray(data.changes) ? (data.changes as Change[]) : []).map((one) => [one.field, one]),
   );
   const question = questions.find((one) => one.id === data.itemId);
-  const who = question ? `${question.key} sorusu` : 'Bir soru';
+  const criterion = judged?.(data.stageId) === true;
+  const who = criterion
+    ? question
+      ? `${itemTitle(question)} kriteri`
+      : 'Bir kriter'
+    : question
+      ? `${question.key} sorusu`
+      : 'Bir soru';
   const strategyOf = (key: unknown) => strategies.find((one) => one.key === key);
   const moment = (value: unknown) => (typeof value === 'string' ? when(value) : 'yok');
   const seenBy = (value: unknown) => VISIBILITY_LABELS[value as TableVisibility] ?? 'bilinmiyor';
@@ -120,6 +150,18 @@ export function scoringLines(
       case 'items.archived':
         return [to === true ? `${who} kaldırıldı` : `${who} geri getirildi`];
       case 'items.config': {
+        const configs = [asConfig(from), asConfig(to)] as Question['config'][];
+        if (criterion && configs.every(({ points }) => points === undefined)) {
+          const [was, now] = configs.map(({ weight = 1, scale }) => ({
+            weight: formatPoints(weight),
+            scale: scaleText(scale),
+          }));
+          const lines = [
+            was.weight === now.weight ? '' : `${who}: ağırlık ${was.weight} → ${now.weight}`,
+            was.scale === now.scale ? '' : `${who}: puan aralığı ${was.scale} → ${now.scale}`,
+          ].filter(Boolean);
+          return lines.length ? lines : [`${who}: ayarı değişti`];
+        }
         const [before, after] = [asConfig(from).subtasks, asConfig(to).subtasks];
         if (Array.isArray(before) || Array.isArray(after)) {
           const parts = (value: unknown) =>
@@ -137,19 +179,25 @@ export function scoringLines(
       }
       case 'strategy': {
         const chosen = strategyOf(to);
-        const preset = chosen?.presets.find(
-          (one) => one.config.preset === asConfig(changes.get('config')?.to).preset,
-        );
+        const config = asConfig(changes.get('config')?.to);
+        const preset = chosen?.presets.find((one) => one.config.preset === config.preset);
+        const judges = methodTitle({ key: String(to) }, config);
         const name = (one: Strategy | undefined, key: unknown) => one?.title ?? String(key ?? '');
         return [
-          `Puanlama yöntemi: ${name(strategyOf(from), from)} → ${name(chosen, to)}${preset ? `: ${preset.title}` : ''}`,
+          `Puanlama yöntemi: ${name(strategyOf(from), from)} → ${judges ?? `${name(chosen, to)}${preset ? `: ${preset.title}` : ''}`}`,
         ];
       }
       case 'config': {
         // Said with the method it came with
         if (strategy) return [];
-        const problems = strategies.find((one) => one.itemSchema);
-        const of = asConfig(to).preset === undefined ? undefined : problems;
+        const { preset } = asConfig(to);
+        const withItems = strategies.filter((one) => one.itemSchema);
+        const of =
+          preset === undefined
+            ? undefined
+            : (withItems.find((one) =>
+                one.presets.some(({ config }) => config.preset === preset),
+              ) ?? withItems[0]);
         return configLines(of, asConfig(from), asConfig(to));
       }
       case 'startsAt':

@@ -135,9 +135,7 @@ describe('what the entrants hand in', () => {
       ],
     });
     expect(await rows()).toEqual(['Ada Örnek: bekliyor', 'Su Misal: bekliyor']);
-    expect(
-      screen.getByText(/2\. sürüm · .* · geç · düzenleyici gönderdi · 1 bağlantı/),
-    ).toBeVisible();
+    expect(screen.getByText(/2\. sürüm · .* · geç · yönetici gönderdi · 1 bağlantı/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: /^Teslim yok/ }));
     expect(await rows()).toEqual(['Can Temsil: teslim yok']);
     await user.click(screen.getByRole('button', { name: /^Tümü/ }));
