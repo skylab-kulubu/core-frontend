@@ -38,7 +38,7 @@ jobs:
   scope:
     runs-on: ubuntu-latest
     # On production it may wait 30 minutes for main's image.
-    timeout-minutes: 40
+    timeout-minutes: ${{ github.ref == 'refs/heads/production' && 40 || 5 }}
     permissions:
       contents: read
       actions: read
@@ -113,10 +113,11 @@ jobs:
             while :; do
               waiting=''
               for head_sha in $commits; do
+                # Main's own runs: its push, or one started by hand on main (GitHub can miss a push).
                 # The state is filtered with jq, not the API's status= filter: that list leaves some green
                 # runs out for hours.
-                runs=$(github_api "repos/$GITHUB_REPOSITORY/actions/workflows/ghcr.yml/runs?head_sha=$head_sha&event=push&per_page=20")
-                runs=$(jq -r '.workflow_runs[] | select(.head_branch == "main") | if .status == "completed" then .conclusion else "going" end' <<<"$runs")
+                runs=$(github_api "repos/$GITHUB_REPOSITORY/actions/workflows/ghcr.yml/runs?head_sha=$head_sha&per_page=50")
+                runs=$(jq -r '.workflow_runs[] | select(.head_branch == "main" and (.event == "push" or .event == "workflow_dispatch")) | if .status == "completed" then .conclusion else "going" end' <<<"$runs")
                 if grep -qx going <<<"$runs"; then waiting="main's image run of $head_sha is not finished"; fi
                 if grep -qx success <<<"$runs"; then
                   if tag_exists "$IMAGE:production-candidate-$head_sha"; then
@@ -130,7 +131,7 @@ jobs:
               echo "Waiting: $waiting"
               sleep 60
             done
-            echo "This tree is on main (${commits//$'\n'/ }) but its image is not there${waiting:+ ($waiting)}; it is not built again. Let main's GHCR run pass, then rerun this one." >&2
+            echo "This tree is on main (${commits//$'\n'/ }) but its image is not there${waiting:+ ($waiting)}; it is not built again. Let main's GHCR run pass, or start it by hand on main, then rerun this one." >&2
             exit 1
           }
 
