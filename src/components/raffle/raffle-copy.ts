@@ -39,6 +39,8 @@ export function raffleProblemMessage(error: unknown, fallback = 'İşlem tamamla
       }
       case 'audit_unavailable':
         return 'Denetim kaydı açılamadı, çekiliş yapılmadı. Biraz sonra tekrar dene.';
+      case 'idempotency_conflict':
+        return 'Bu soruyla daha önce başka şartlarda çekiliş istenmiş; yenisi yapılmadı. Vazgeçip listeye bak, gerekiyorsa yeniden çek.';
       case 'raffle_no_alternates':
         return 'Yedek kalmadı; yerine kimse çağrılamaz.';
       case 'raffle_entry_not_winner':
