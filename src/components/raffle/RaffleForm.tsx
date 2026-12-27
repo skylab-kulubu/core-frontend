@@ -100,12 +100,15 @@ export function RaffleForm({
   sessions,
   dates,
   onDrawn,
+  onUnsure,
 }: {
   eventId: string;
   sessions: readonly EventSession[];
   /** The Event's days, 'YYYY-MM-DD'. */
   dates: readonly string[];
   onDrawn: (raffle: Raffle) => void;
+  /** The draw failed or was left unanswered: core may have drawn all the same. */
+  onUnsure: () => void;
 }) {
   const ids = useId();
   const [confirm, confirmDialog] = useConfirm();
@@ -159,6 +162,9 @@ export function RaffleForm({
       winners: winnerCount,
       alternates: alternateCount,
     };
+    // One question, one Raffle: trying again after a lost answer does not draw a second one
+    const key = crypto.randomUUID();
+    let sent = false;
     confirm({
       title: 'Çekiliş yapılsın mı?',
       description: `${eligible} kişi arasından ${winnerCount} kazanan ve ${drawnAlternates} yedek çekilecek. Çekiliş kaydı silinemez.`,
@@ -166,8 +172,15 @@ export function RaffleForm({
       destructive: false,
       failure: (err) => raffleProblemMessage(err, 'Çekiliş yapılamadı'),
       onConfirm: async () => {
-        const raffle = await rafflesApi.draw(eventId, body);
+        sent = true;
+        const raffle = await rafflesApi.draw(eventId, body, key).catch((err: unknown) => {
+          onUnsure();
+          throw err;
+        });
         onDrawn(raffle);
+      },
+      onCancel: () => {
+        if (sent) onUnsure();
       },
     });
   }

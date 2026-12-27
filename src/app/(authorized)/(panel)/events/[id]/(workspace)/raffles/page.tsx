@@ -3,7 +3,7 @@
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StateCard } from '@/components/chrome/StateCard';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import {
@@ -32,22 +32,34 @@ export default function EventRafflesPage() {
   const [forbidden, setForbidden] = useState(false);
   useChromeCrumbName(rafflesHref(event.id), 'Çekiliş');
 
-  const read = useCallback(async () => {
-    if (!allowed) return;
-    setLoading(true);
-    setFailed(null);
-    try {
-      const rows = await rafflesApi.list(event.id);
-      setRaffles(rows);
-      // The event's menu lists Çekiliş once there is one
-      setRaffleCount(rows.length);
-    } catch (err) {
-      if (isRaffleForbidden(err)) setForbidden(true);
-      else setFailed(raffleProblemMessage(err, 'Çekilişler okunamadı'));
-    } finally {
-      setLoading(false);
-    }
-  }, [allowed, event.id, setRaffleCount]);
+  const reads = useRef(0);
+  // Read `again` under an open form, what is shown stays until the answer, and the form after it
+  const read = useCallback(
+    async (again = false) => {
+      if (!allowed) return;
+      const turn = ++reads.current;
+      if (!again) {
+        setLoading(true);
+        setFailed(null);
+      }
+      try {
+        const rows = await rafflesApi.list(event.id);
+        // A later question has the newer answer
+        if (turn !== reads.current) return;
+        setRaffles(rows);
+        setFailed(null);
+        // The event's menu lists Çekiliş once there is one
+        setRaffleCount(rows.length);
+      } catch (err) {
+        if (turn !== reads.current) return;
+        if (!again && isRaffleForbidden(err)) setForbidden(true);
+        else setFailed(raffleProblemMessage(err, 'Çekilişler okunamadı'));
+      } finally {
+        if (turn === reads.current) setLoading(false);
+      }
+    },
+    [allowed, event.id, setRaffleCount],
+  );
 
   useEffect(() => {
     void read();
@@ -83,6 +95,7 @@ export default function EventRafflesPage() {
         eventId={event.id}
         sessions={sessions}
         dates={dates}
+        onUnsure={() => void read(true)}
         onDrawn={(raffle) => {
           setRaffleCount(raffles.length + 1);
           router.push(raffleHref(event.id, raffle.id));

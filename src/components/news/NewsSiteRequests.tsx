@@ -5,6 +5,7 @@ import { Check, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { DrawerProblem } from '@/components/chrome/DrawerProblem';
 import { StatusChip } from '@/components/chrome/StatusChip';
+import { useFocusAfterRetry } from '@/components/modules/use-focus-after-retry';
 import { useSiteAnswer, type SiteAsk } from '@/components/news/use-site-answer';
 import {
   newsApi,
@@ -123,15 +124,15 @@ export function NewsSiteRequests({
     news.sites?.length && pending?.state === 'in_review' && !pending.surfaceOutcomes,
   );
   const [reads, setReads] = useState(false);
-  const card = useRef<HTMLDivElement>(null);
+  // The button goes with its line: once that is drawn, the keyboard is on the card
+  const { place: card, ask: askAgain, arrived } = useFocusAfterRetry();
+  useEffect(() => {
+    if (!reads) arrived();
+  }, [reads, arrived]);
   async function refresh() {
     setReads(true);
-    await onRefresh();
+    await askAgain(onRefresh);
     setReads(false);
-    requestAnimationFrame(() => {
-      // The button went with its line
-      if (document.activeElement === document.body) card.current?.focus();
-    });
   }
   if (!requests.length && !unasked.length && !unread && !left.sites.length && !left.declined.length)
     return null;

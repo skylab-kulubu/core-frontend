@@ -403,6 +403,8 @@ for (const theme of ['dark', 'light'] as const) {
     ).toBeVisible();
     await clean(page, '[role=alertdialog]');
     await page.keyboard.press('Escape');
+    // While it closes it still gives focus back to its button, over the row focused below
+    await expect(dialog).toBeHidden();
     // YK accepts in the Team's place, and the approval no longer leaves the site out
     const accept = `POST ${BASE}/surface-requests/skydays/accept`;
     answers[accept] = () => {

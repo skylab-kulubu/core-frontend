@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NoteField } from '@/components/news/NewsNoteField';
 import { ProblemError } from '@/lib/api/core';
 import { newsApi, type NewsSiteRequest } from '@/lib/api/news';
@@ -36,14 +36,12 @@ function staleText(err: unknown): string | null {
 
 /** Puts the keyboard back when the pressed button took it along; never takes it from a field. */
 function keepFocus(pressed: Element | null, ask: SiteAsk) {
-  requestAnimationFrame(() => {
-    const to =
-      pressed instanceof HTMLElement && pressed.isConnected && !pressed.matches(':disabled')
-        ? pressed
-        : ask.focus();
-    const at = document.activeElement;
-    if (to && at !== to && (!at || at.contains(to))) to.focus();
-  });
+  const to =
+    pressed instanceof HTMLElement && pressed.isConnected && !pressed.matches(':disabled')
+      ? pressed
+      : ask.focus();
+  const at = document.activeElement;
+  if (to && at !== to && (!at || at.contains(to))) to.focus();
 }
 
 /**
@@ -69,6 +67,18 @@ export function useSiteAnswer({
   const [confirm, dialog] = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ key: string; text: string } | null>(null);
+  const answered = useRef<{ pressed: Element | null; ask: SiteAsk } | null>(null);
+
+  // Once the answer is drawn and the buttons work again
+  useEffect(() => {
+    if (busy || !answered.current) return undefined;
+    const { pressed, ask } = answered.current;
+    answered.current = null;
+    keepFocus(pressed, ask);
+    // A side panel takes the keyboard to itself a frame after the button under it went away
+    const frame = requestAnimationFrame(() => keepFocus(pressed, ask));
+    return () => cancelAnimationFrame(frame);
+  }, [busy]);
 
   async function accept(ask: SiteAsk) {
     if (busy) return;
@@ -84,8 +94,8 @@ export function useSiteAnswer({
       if (stale) await onStale(stale, ask);
       else setError({ key: askKey(ask), text: newsProblemMessage(err, FAILED) });
     } finally {
+      answered.current = { pressed, ask };
       setBusy(false);
-      keepFocus(pressed, ask);
     }
   }
 

@@ -456,6 +456,58 @@ describe('The sites’ answers on the News', () => {
     await waitFor(() => expect(card).toHaveFocus());
   });
 
+  it('the keyboard goes to the card though the next frame comes before the new answers', async () => {
+    const user = userEvent.setup();
+    capabilities = yk();
+    get.mockResolvedValue(unread(waiting({}, decides)));
+    render(<NewsRecordPage />);
+    const card = await screen.findByRole('region', { name: 'Site yanıtları' });
+    get.mockResolvedValue(waiting({}, decides));
+    // As on a busy page: the frame does not wait for React to draw what was just read
+    const frames = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
+      frame(performance.now());
+      return 0;
+    });
+    try {
+      await user.click(within(card).getByRole('button', { name: 'Yenile' }));
+      await within(card).findByRole('button', { name: 'SkyDays: kabul et' });
+      await waitFor(() => expect(card).toHaveFocus());
+    } finally {
+      frames.mockRestore();
+    }
+  });
+
+  it('an acceptance core refuses leaves the keyboard on its button', async () => {
+    const user = userEvent.setup();
+    capabilities = caps({ sites: [ARTLAB] });
+    get.mockResolvedValue(waiting({}, {}, { answers: ['artlab'] }));
+    let refuse: () => void = () => {};
+    (newsApi.acceptForSite as jest.Mock).mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = () => reject(new ProblemError(503, 'Service Unavailable', {}));
+      }),
+    );
+    render(<NewsRecordPage />);
+    const accept = await screen.findByRole('button', { name: 'ARTLAB: kabul et' });
+    // As on a busy page: the frame does not wait for React to draw the button enabled again
+    const frames = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
+      frame(performance.now());
+      return 0;
+    });
+    try {
+      await user.click(accept);
+      await waitFor(() => expect(accept).toBeDisabled());
+      // A browser takes the focus from a button that goes dead; jsdom leaves it there
+      act(() => accept.blur());
+      refuse();
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      await waitFor(() => expect(accept).toBeEnabled());
+      await waitFor(() => expect(accept).toHaveFocus());
+    } finally {
+      frames.mockRestore();
+    }
+  });
+
   it('a later read without core’s word keeps the buttons and the warnings', async () => {
     const user = userEvent.setup();
     capabilities = yk();

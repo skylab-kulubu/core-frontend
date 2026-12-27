@@ -23,7 +23,7 @@ Husky kurulumu `pnpm install` sonrası otomatik olarak `prepare` scriptiyle teti
 ## Test ve Mock Yönetimi
 
 - Jest kurulumunda `src/test/setup/jest.setup.ts` dosyası Testing Library ve MSW sunucusunu hazırlar.
-- Playwright yapılandırması `playwright.config.ts` altındadır. `tests/e2e` klasöründe örnek bir smoke senaryosu bulunur.
+- Playwright yapılandırması `playwright.config.ts` altındadır. `tests/e2e` klasöründeki dosyaları `.github/workflows/e2e.yml` içindeki liste koşturur; yeni dosya oraya da yazılır.
 
 ## Önerilen CI Adımları
 

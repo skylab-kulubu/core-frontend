@@ -10,6 +10,7 @@ import {
 import { useRef, type ReactNode } from 'react';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { DISCARD_ACTION, DISCARD_TITLE } from '@/lib/ui/use-unsaved-changes';
+import { whileOpen } from '@/lib/ui/while-open';
 
 type DrawerProps = {
   open: boolean;
@@ -73,6 +74,7 @@ export function Drawer({
   return (
     <Panel open={open} onOpenChange={(next) => (next ? undefined : requestClose())}>
       <DrawerContent
+        {...whileOpen(open)}
         className={className}
         initialFocus={() => firstField(body.current) ?? true}
         finalFocus={finalFocus ? () => finalFocus() ?? true : undefined}

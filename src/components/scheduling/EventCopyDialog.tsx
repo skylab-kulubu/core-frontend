@@ -37,6 +37,7 @@ import {
 } from '@/lib/event-copy';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT } from '@/lib/ui/type-scale';
+import { whileOpen } from '@/lib/ui/while-open';
 
 type EventCopyDialogProps = {
   source: CoreEvent;
@@ -178,7 +179,7 @@ export function EventCopyDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent>
+      <DialogContent {...whileOpen(open)}>
         <form
           noValidate
           onSubmit={(e) => {

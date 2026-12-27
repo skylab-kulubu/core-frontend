@@ -8,6 +8,7 @@ import { MixChart } from '@/components/chrome/PanelChart';
 import { StateCard } from '@/components/chrome/StateCard';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { Drawer } from '@/components/chrome/Drawer';
+import { slowClosing } from '@/test/slow-closing';
 
 describe('Forms chrome primitives', () => {
   it('renders a status chip with the domain label', () => {
@@ -120,5 +121,53 @@ describe('Forms chrome primitives', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Ayarlar' })).not.toBeInTheDocument();
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('a drawer’s form is sent once when Enter comes again as it slides out', async () => {
+    const user = userEvent.setup();
+    const sent = jest.fn();
+    function Harness() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Ekle</button>
+          <Drawer open={open} onClose={() => setOpen(false)} title="Toplantı ekle">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                sent();
+                setOpen(false);
+              }}
+            >
+              <input aria-label="Başlık" />
+              <button type="submit">Kaydet</button>
+            </form>
+          </Drawer>
+        </>
+      );
+    }
+    const { finish } = slowClosing();
+    try {
+      render(<Harness />);
+      await user.click(screen.getByRole('button', { name: 'Ekle' }));
+      const drawer = await screen.findByRole('dialog');
+      const save = within(drawer).getByRole('button', { name: 'Kaydet' });
+      save.focus();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(drawer).toHaveAttribute('data-ending-style'));
+      // Base UI takes the pointer from a closing drawer, not the keyboard
+      expect(save).toHaveFocus();
+      await user.keyboard('{Enter}');
+      within(drawer).getByLabelText('Başlık').focus();
+      await user.keyboard('{Enter}');
+      expect(sent).toHaveBeenCalledTimes(1);
+    } finally {
+      await finish();
+    }
+    // Opened again, it sends again
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Ekle' }));
+    await user.click(await screen.findByRole('button', { name: 'Kaydet' }));
+    expect(sent).toHaveBeenCalledTimes(2);
   });
 });
