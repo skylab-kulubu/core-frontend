@@ -845,7 +845,7 @@ const DOCUMENTED: Record<number, string> = {
   404: 'series_not_found period_not_found award_not_found import_not_found stage_not_found',
   413: 'body_too_large import_too_large import_too_many_rows import_too_many_columns',
   422: 'no_mail_recipients',
-  429: 'walk_in_rate_limited ticket_resend_rate_limited resend_too_soon',
+  429: 'walk_in_rate_limited ticket_resend_rate_limited certificate_resend_rate_limited resend_too_soon',
   502: 'mail_upstream_refused',
   503: 'mail_unavailable certificate_mail_unavailable',
 };

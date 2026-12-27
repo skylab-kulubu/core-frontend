@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import EventRafflesPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/raffles/page';
 import { ProblemError } from '@/lib/api/core';
 import { DEFAULT_RAFFLE_CRITERIA, rafflesApi } from '@/lib/api/raffles';
+import { CONFIRM_STALL_MS } from '@/lib/ui/use-confirm';
 import {
   eventDaysModule,
   primeEventWorkspace,
@@ -178,14 +179,53 @@ describe('Çekiliş page', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Çek' }));
 
     await waitFor(() =>
-      expect(rafflesApi.draw).toHaveBeenCalledWith('e1', {
-        title: 'Kapanış çekilişi',
-        criteria: DEFAULT_RAFFLE_CRITERIA,
-        winners: 3,
-        alternates: 2,
-      }),
+      expect(rafflesApi.draw).toHaveBeenCalledWith(
+        'e1',
+        {
+          title: 'Kapanış çekilişi',
+          criteria: DEFAULT_RAFFLE_CRITERIA,
+          winners: 3,
+          alternates: 2,
+        },
+        expect.any(String),
+      ),
     );
     expect(workspaceRouter.push).toHaveBeenCalledWith('/events/e1/raffles/r9');
+  });
+
+  it('draws again under the same key after a failure, and under a new one in a new question', async () => {
+    const user = userEvent.setup();
+    signInAs(LEADER);
+    const draw = rafflesApi.draw as jest.Mock;
+    draw.mockReset().mockRejectedValue(new ProblemError(503, 'Unavailable', {}));
+    await renderRaffles();
+    await screen.findByText('Uygun: 312 kişi');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Çek' })).toBeEnabled());
+    const ask = async () => {
+      await user.click(screen.getByRole('button', { name: 'Çek' }));
+      return screen.findByRole('alertdialog');
+    };
+    const press = async (dialog: HTMLElement, times: number) => {
+      await waitFor(() =>
+        expect(within(dialog).getByRole('button', { name: 'Çek' })).toBeEnabled(),
+      );
+      await user.click(within(dialog).getByRole('button', { name: 'Çek' }));
+      await waitFor(() => expect(draw).toHaveBeenCalledTimes(times));
+      expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+    };
+
+    const first = await ask();
+    await press(first, 1);
+    await press(first, 2);
+    await user.click(within(first).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await press(await ask(), 3);
+
+    const [one, again, other] = draw.mock.calls.map((call) => call[2]);
+    expect(one).toMatch(/^[0-9a-f-]{36}$/);
+    expect(again).toBe(one);
+    expect(other).toMatch(/^[0-9a-f-]{36}$/);
+    expect(other).not.toBe(one);
   });
 
   it.each([
@@ -200,6 +240,10 @@ describe('Çekiliş page', () => {
       new ProblemError(503, 'Unavailable', { code: 'audit_unavailable' }),
       'Denetim kaydı açılamadı, çekiliş yapılmadı. Biraz sonra tekrar dene.',
     ],
+    [
+      new ProblemError(409, 'Conflict', { code: 'idempotency_conflict' }),
+      'Bu soruyla daha önce başka şartlarda çekiliş istenmiş; yenisi yapılmadı. Vazgeçip listeye bak, gerekiyorsa yeniden çek.',
+    ],
   ])('says core’s refusal in the question (%#)', async (problem, text) => {
     const user = userEvent.setup();
     signInAs(LEADER);
@@ -212,6 +256,91 @@ describe('Çekiliş page', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Çek' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(text);
     expect(workspaceRouter.push).not.toHaveBeenCalled();
+  });
+
+  describe('a draw whose answer was lost', () => {
+    const drawn = {
+      id: 'r7',
+      title: 'Kapanış çekilişi',
+      drawnAt: '2026-11-27T09:30:00Z',
+      drawnBy: { id: 'u1', name: 'Deniz Kaya' },
+      eligibleCount: 312,
+      winnerCount: 1,
+      alternateCount: 1,
+      criteria: DEFAULT_RAFFLE_CRITERIA,
+    };
+    type User = ReturnType<typeof userEvent.setup>;
+    async function draw(user: User) {
+      signInAs(LEADER);
+      await renderRaffles();
+      await screen.findByText('Uygun: 312 kişi');
+      await user.type(screen.getByLabelText('Başlık'), 'Kapanış çekilişi');
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Çek' })).toBeEnabled());
+      await user.click(screen.getByRole('button', { name: 'Çek' }));
+      const dialog = await screen.findByRole('alertdialog');
+      (rafflesApi.list as jest.Mock).mockResolvedValue([drawn]);
+      await user.click(within(dialog).getByRole('button', { name: 'Çek' }));
+      return dialog;
+    }
+    async function leave(user: User, dialog: HTMLElement) {
+      await user.click(within(dialog).getByRole('button', { name: 'Vazgeç' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(await screen.findByRole('link', { name: /Kapanış çekilişi/ })).toBeInTheDocument();
+      expect(screen.getByLabelText('Başlık')).toHaveValue('Kapanış çekilişi');
+      expect(screen.getByRole('button', { name: 'Çek' })).toHaveFocus();
+    }
+
+    it('shows in the list behind the question what core drew all the same', async () => {
+      const user = userEvent.setup();
+      (rafflesApi.draw as jest.Mock).mockRejectedValue(new ProblemError(504, 'Timeout', {}));
+      const dialog = await draw(user);
+      expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+      // Behind the question, hidden from the reader until it closes
+      expect(
+        await screen.findByRole('link', { name: /Kapanış çekilişi/, hidden: true }),
+      ).toBeInTheDocument();
+      expect(dialog).toBeInTheDocument();
+      await leave(user, dialog);
+    });
+
+    it('is looked for again once the reader leaves a question core never answered', async () => {
+      jest.useFakeTimers();
+      try {
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        (rafflesApi.draw as jest.Mock).mockReturnValue(new Promise(() => {}));
+        const dialog = await draw(user);
+        await act(async () => jest.advanceTimersByTime(CONFIRM_STALL_MS));
+        await leave(user, dialog);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('keeps the form when the list cannot be read either', async () => {
+      const user = userEvent.setup();
+      (rafflesApi.draw as jest.Mock).mockRejectedValue(new ProblemError(504, 'Timeout', {}));
+      const dialog = await draw(user);
+      (rafflesApi.list as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden', {}));
+      expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Vazgeç' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(await screen.findByRole('button', { name: 'Tekrar dene' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Başlık')).toHaveValue('Kapanış çekilişi');
+    });
+
+    it('leaving without drawing reads nothing', async () => {
+      const user = userEvent.setup();
+      signInAs(LEADER);
+      await renderRaffles();
+      await screen.findByText('Uygun: 312 kişi');
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Çek' })).toBeEnabled());
+      (rafflesApi.list as jest.Mock).mockClear();
+      await user.click(screen.getByRole('button', { name: 'Çek' }));
+      await user.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Vazgeç' }),
+      );
+      expect(rafflesApi.list).not.toHaveBeenCalled();
+    });
   });
 
   it('lists the raffles drawn so far with their counts and criteria', async () => {
