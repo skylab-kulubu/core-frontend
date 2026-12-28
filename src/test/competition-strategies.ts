@@ -347,14 +347,14 @@ export const CTF: Strategy = {
   presets: [
     {
       key: 'ctfd-static',
-      title: 'Sabit değerli görevler (CTFd)',
+      title: 'CTFd, varsayılan değer sabit',
       config: ctf('ctfd-static'),
       itemSchema: { properties: TASK },
       needsStart: false,
     },
     {
       key: 'ctfd-dynamic',
-      title: 'Çözüldükçe değeri düşen görevler (CTFd)',
+      title: 'CTFd, varsayılan değer düşen',
       config: ctf('ctfd-dynamic'),
       itemSchema: { properties: TASK },
       needsStart: false,
@@ -365,8 +365,8 @@ export const CTF: Strategy = {
       preset: {
         title: 'Puanlama kuralı',
         oneOf: [
-          { const: 'ctfd-static', title: 'Sabit değerli görevler (CTFd)' },
-          { const: 'ctfd-dynamic', title: 'Çözüldükçe değeri düşen görevler (CTFd)' },
+          { const: 'ctfd-static', title: 'CTFd, varsayılan değer sabit' },
+          { const: 'ctfd-dynamic', title: 'CTFd, varsayılan değer düşen' },
         ],
       },
       firstBloodBonus: {

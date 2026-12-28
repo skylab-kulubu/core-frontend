@@ -123,7 +123,8 @@ function ResultIcon({ result: { solved, attempts, points } }: { result: Question
 
 /**
  * An Entrant's result on each question: cells of one width, so they stand under each other row
- * after row and go on to another line where they do not fit.
+ * after row and go on to another line where they do not fit. A task's key is a word, not a letter:
+ * its cell is as wide as that.
  */
 export function QuestionCells({
   items = [],
@@ -140,7 +141,11 @@ export function QuestionCells({
           <li
             key={result.itemId}
             title={text}
-            className={cn('w-[4.5rem] rounded-md border px-1.5 py-1', toneOf(result))}
+            className={cn(
+              flagged ? 'max-w-full min-w-[4.5rem]' : 'w-[4.5rem]',
+              'rounded-md border px-1.5 py-1',
+              toneOf(result),
+            )}
           >
             <span className="sr-only">{text}</span>
             <span aria-hidden className="flex items-center justify-between gap-1 text-xs/4">

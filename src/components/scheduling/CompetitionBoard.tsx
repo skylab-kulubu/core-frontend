@@ -1360,8 +1360,8 @@ export function CompetitionBoard({
     canHide && hasShownName(who) ? hideItem(who, askHide) : null;
   const takesPeople = current?.entrantMode !== 'team';
   const takesTeams = current !== null && current.entrantMode !== 'individual';
-  // Beside "Takım ekle" or "Gönderim yaz" the line has no room for it: it is in the menu there
-  const arrivalsInLine = !takesTeams && byHand;
+  // Beside "Takım ekle", or a "Gönderim yaz" that is the first thing to do, it is in the menu
+  const arrivalsInLine = !takesTeams && (byHand || flagged);
   // A core without teams answers no limits; asked before there is a competition to tell it by,
   // where the Series it came after are there
   const known = competitions?.[0] ?? archived[0];
