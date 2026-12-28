@@ -245,7 +245,7 @@ function AnswerKeyDrawer({
           Ayraç virgül, ondalık nokta olmalı. Türkçe Excel noktalı virgül ve ondalık virgül yazar.
         </Note>
         <Note>
-          {`${replaces ? 'Kayıtlı anahtar geri okunmaz; yenisi onun yerine geçer.' : 'Kaydedilen anahtar geri okunmaz.'} İlk tahminden sonra değişmez.`}
+          {`${replaces ? 'Kayıtlı anahtar geri okunmaz; yenisi onun yerine geçer.' : 'Kaydedilen anahtar geri okunmaz.'} Sırada ya da puanlanmış tahmin varken değişmez.`}
         </Note>
         {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         <SaveButton focusableWhenDisabled disabled={saving || picked === 'reading'}>

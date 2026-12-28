@@ -16,10 +16,10 @@ import { coreProblemMessage } from '@/lib/core-problems';
 export const isError = ({ strategy, config }: Pick<Stage, 'strategy' | 'config'>) =>
   isPredicted({ strategy }) && ['rmse', 'mae'].includes(String(config?.metric));
 
-/** The settings that stay from the first prediction on, with the method and the answer key. */
+/** What stays, with the method and the answer key, while a prediction is queued or scored. */
 export const KEPT_SETTINGS: readonly string[] = ['metric', 'publicFraction'];
 export const KEPT_NOTE =
-  'Tahmin geldi; yöntem, ölçüt, genel puanın payı ve cevap anahtarı artık değişmez.';
+  'Sırada ya da puanlanmış tahmin var; yöntem, ölçüt, genel puanın payı ve cevap anahtarı değişmez.';
 
 /** "Doğruluk · genel puan satırların %30'undan · günde 5 dosya · sonuç için 2 seçim". */
 export function predictionRules(stage: Stage, strategies: Strategy[]): string {

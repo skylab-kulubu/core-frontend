@@ -286,7 +286,7 @@ describe('the answer key', () => {
   it('stays once a prediction came, with the metric and the public share', async () => {
     predictions.key.mockResolvedValue({ key: { ...KEY, locked: true } });
     const { user } = await show();
-    expect(await screen.findByText(/^Tahmin geldi; yöntem, ölçüt/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Sırada ya da puanlanmış tahmin var/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Anahtarı değiştir' })).toBeNull();
     await pickCommand(user, 'Puanlama…');
     const drawer = await screen.findByRole('dialog', { name: 'Puanlama' });
@@ -294,7 +294,7 @@ describe('the answer key', () => {
     expect(within(drawer).getByRole('combobox', { name: 'Ölçüt' })).toBeDisabled();
     const share = within(drawer).getByRole('textbox', { name: 'Genel puanın payı' });
     expect(share).toBeDisabled();
-    expect(share).toHaveAccessibleDescription(/Tahmin geldi; yöntem, ölçüt/);
+    expect(share).toHaveAccessibleDescription(/Sırada ya da puanlanmış tahmin var/);
     expect(within(drawer).getByRole('textbox', { name: 'Günlük gönderim' })).toBeEnabled();
   });
 
@@ -354,6 +354,21 @@ describe('the scoring', () => {
       metric: 'accuracy',
       publicFraction: 0.4,
     });
+  });
+
+  it('says what an error needs of the composite result', async () => {
+    questions.updateStage.mockRejectedValue(
+      refused(400, 'competition_invalid', { reason: 'normalization_required' }),
+    );
+    const { user } = await show();
+    await pickCommand(user, 'Puanlama…');
+    const drawer = await screen.findByRole('dialog', { name: 'Puanlama' });
+    await user.selectOptions(within(drawer).getByRole('combobox', { name: 'Ölçüt' }), 'mae');
+    await user.type(within(drawer).getByRole('textbox', { name: 'Neden' }), 'Fiyat tahmini');
+    await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+    expect(
+      await within(drawer).findByText(/^Hata ölçütünün puanı birleşik sonuçta yalnız/),
+    ).toBeInTheDocument();
   });
 
   it('goes back to the saved metric when a prediction came meanwhile', async () => {

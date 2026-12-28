@@ -43,7 +43,7 @@ import {
   type CompetitionEvent,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
-import { KEPT_NOTE, KEPT_SETTINGS } from '@/lib/competition-predictions';
+import { KEPT_NOTE, KEPT_SETTINGS, isError } from '@/lib/competition-predictions';
 import { itemTitle, ruleTitle, valueText, when, worthText } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
@@ -636,6 +636,11 @@ export function ScoringDrawer({
       const at = stage.freezeAt ? ` (${when(stage.freezeAt)})` : '';
       return `Tablonun donma anı${at} yeni tarihlerin dışında kalıyor. Önce Sıralama'daki "Değiştir" ile başka bir seçim yap, sonra tarihi kaydet.`;
     }
+    if (
+      reason === 'normalization_required' &&
+      isError({ strategy: method?.strategy.key ?? '', config: draft.values })
+    )
+      return 'Hata ölçütünün puanı birleşik sonuçta yalnız "En düşük 0, en yüksek 100" ile sayılır. Önce Birleşik sonuç\'ta puanların sayımını değiştir.';
     if (reason === 'item_config_invalid')
       return wereCriteria
         ? 'Bu kural, kriterlerin şimdiki ağırlık ve puan aralıklarını almıyor.'

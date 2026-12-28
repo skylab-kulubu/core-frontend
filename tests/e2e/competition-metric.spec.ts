@@ -254,7 +254,7 @@ for (const theme of ['dark', 'light'] as const) {
 
       key = { ...key!, locked: true };
       await page.reload();
-      await expect(page.getByText('Tahmin geldi; yöntem, ölçüt')).toBeVisible();
+      await expect(page.getByText('Sırada ya da puanlanmış tahmin var')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Anahtarı değiştir' })).toHaveCount(0);
       await page.getByRole('button', { name: 'Puanlama', exact: true }).press('Enter');
       const scoring = page.getByRole('dialog', { name: 'Puanlama' });
