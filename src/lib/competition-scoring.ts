@@ -248,9 +248,17 @@ export function scoringLines(
   });
 }
 
-/** When a Stage is: "2 Eki 18:00 – 2 Eki 21:00"; null without dates. */
+const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString('tr-TR');
+
+/** When a Stage is: "2 Eki 18:00–21:00", "2 Eki 18:00 – 3 Eki 02:00"; null without dates. */
 export function stageTime({ startsAt, endsAt }: Pick<Stage, 'startsAt' | 'endsAt'>): string | null {
-  if (startsAt && endsAt) return `${when(startsAt)} – ${when(endsAt)}`;
+  if (startsAt && endsAt)
+    return dayOf(startsAt) === dayOf(endsAt)
+      ? `${when(startsAt)}–${clock(endsAt)}`
+      : `${when(startsAt)} – ${when(endsAt)}`;
   if (startsAt) return `${when(startsAt)} başlar, bitişi yok`;
   return endsAt ? `${when(endsAt)} biter` : null;
 }

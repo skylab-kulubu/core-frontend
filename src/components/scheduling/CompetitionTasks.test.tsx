@@ -441,6 +441,20 @@ it('says which letters a flag of either case takes for each other', async () => 
   expect(within(drawer).getByText(note)).toBeInTheDocument();
 });
 
+it('has the arrivals in the line of commands', async () => {
+  await show();
+  const commands = await screen.findByRole('group', { name: 'Yarışma komutları' });
+  expect(within(commands).getByRole('button', { name: 'Gelenleri ekle…' })).toBeInTheDocument();
+});
+
+it('names the scoring where a phone draws its icon alone', async () => {
+  await show();
+  expect(await screen.findByRole('button', { name: 'Puanlama' })).toHaveAttribute(
+    'aria-label',
+    'Puanlama',
+  );
+});
+
 describe('the ranking', () => {
   it('says who solved what for how much, not how often they submitted', async () => {
     await show();

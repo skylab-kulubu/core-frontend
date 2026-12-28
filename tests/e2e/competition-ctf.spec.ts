@@ -213,6 +213,8 @@ for (const theme of ['dark', 'light'] as const) {
       await page.goto('/events/e1/competition');
       const list = page.getByRole('list', { name: 'Görevler' });
       await expect(list.getByRole('listitem').nth(1)).toContainText('Bayrak yok');
+      // An icon alone at this width, with its name
+      await expect(page.getByRole('button', { name: 'Puanlama', exact: true })).toBeVisible();
       await sound();
 
       await open('kripto-1 görevi', 'Bayrak yaz…');
