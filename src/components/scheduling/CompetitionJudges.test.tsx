@@ -28,6 +28,7 @@ const ACCOUNTS = [
   { userId: 'u8', name: 'Grace Deneme', email: 'g***@std.yildiz.edu.tr' },
   { userId: 'u9', name: 'Misafir Örnek', guest: 'misafir@example.org' },
 ];
+const LEFT_OUT = 'Puanları sayılmıyor';
 const WAY_OUT =
   'Bitirmesi için onu yeniden bu aşamanın jürisine al ya da şimdiki puanıyla ilan et.';
 const FINAL = {
@@ -452,8 +453,58 @@ describe('who judges a Competition', () => {
         false,
         false,
       ]);
+      // Nobody is asked for more, so the chip does not ask either
+      await user.click(screen.getByRole('button', { name: /^Efe Deneme: .*jüriden/ }));
+      const drawer = within(await screen.findByRole('dialog', { name: 'Efe Deneme' }));
+      const chip = drawer.getByText('Bu yöntemde sayılmıyor');
+      expect(chip.closest('li')).toHaveTextContent('Nil Temsil');
+      expect(chip.className).not.toContain('warning');
+      expect(drawer.queryByText('Yarım kaldı')).not.toBeInTheDocument();
     },
   );
+
+  it.each([
+    [
+      'who scored by the criteria before',
+      { scoresExcludedAt: undefined },
+      'Bu yöntemde sayılmıyor',
+    ],
+    ['whose scores are left out', { scoresExcludedAt: '2026-12-26T10:00:00Z' }, LEFT_OUT],
+  ])('says one thing alone of one who left, %s, after the result too', async (_, values, says) => {
+    const user = await show({
+      items: [],
+      stage: { config: { ...RUBRIC.presets[2].config, picks: 3 } },
+      competition: { status: 'closed', latestResult: { version: 1 } as never },
+      judges: [{ ...JUDGES[0], revokedAt: '2026-12-26T09:00:00Z', ...values }, JUDGES[1]],
+      given: [
+        { judgeId: 'j1', submissionId: 'n2-v1', points: { k1: 6 } },
+        { judgeId: 'j2', submissionId: 'n2-v1' },
+      ],
+      apart: [],
+    });
+    await user.click(await screen.findByRole('button', { name: /^Teslimler/ }));
+    await user.click(screen.getByRole('button', { name: /^Efe Deneme: .*jüriden/ }));
+    const drawer = within(await screen.findByRole('dialog', { name: 'Efe Deneme' }));
+    expect(
+      within(drawer.getByRole('list', { name: 'Jüri' }))
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+      // Can saw it and picked others
+    ).toEqual(['Can SınamaPuanladıİlk sıralara koymadı', `Nil Temsil${says}`]);
+  });
+
+  it('says half of one who still puts the best in order', async () => {
+    const user = await show({
+      items: [],
+      stage: { config: { ...RUBRIC.presets[2].config, picks: 3 } },
+      apart: [],
+    });
+    await user.click(await screen.findByRole('button', { name: /^Teslimler/ }));
+    await user.click(screen.getByRole('button', { name: /^Efe Deneme: .*jüriden/ }));
+    const drawer = await screen.findByRole('dialog', { name: 'Efe Deneme' });
+    expect(drawer).toHaveTextContent('Yarım kaldı');
+    expect(drawer).not.toHaveTextContent('Bu yöntemde sayılmıyor');
+  });
 
   it('is closed to new judges and other Stages once the Event is long over', async () => {
     const several = { competition: { stages: [{}, FINAL] as never } };

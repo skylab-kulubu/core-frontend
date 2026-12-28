@@ -29,8 +29,9 @@ import type { Competition, EntrantWords } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
 import { nameList } from '@/lib/ask-each';
 import {
-  JUDGE_CHIPS,
+  LEFT_OUT,
   givenText,
+  judgeChip,
   judgeLine,
   judgesStage,
   judgingProblem,
@@ -606,15 +607,17 @@ function GivenDrawer({
               {one.judges.map(({ judgeId, state, given }) => {
                 const judge = judges.find((found) => found.id === judgeId);
                 // An erased account is not assigned again
+                const chip = judgeChip(state, judge, stage);
+                const text = given && givenText(given, stage, state);
                 const half = judge?.userId && shown?.left.some(({ id }) => id === judgeId);
                 return (
                   <li key={judgeId} className="space-y-1 py-2">
                     <p className="text-foreground flex items-start justify-between gap-3 text-sm">
                       <span className="min-w-0 break-words">{judge?.name ?? 'Bir jüri'}</span>
-                      <StatusChip {...JUDGE_CHIPS[state]} />
+                      <StatusChip {...chip} />
                     </p>
-                    {judge?.scoresExcludedAt ? (
-                      <p className={cn('text-warning', TEXT_SECONDARY)}>Puanları sayılmıyor</p>
+                    {judge?.scoresExcludedAt && chip.label !== LEFT_OUT ? (
+                      <p className={cn('text-warning', TEXT_SECONDARY)}>{LEFT_OUT}</p>
                     ) : null}
                     {half && completable ? (
                       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
@@ -622,14 +625,14 @@ function GivenDrawer({
                         ilan et.
                       </p>
                     ) : null}
-                    {given ? (
+                    {text ? (
                       <p
                         className={cn(
                           'text-secondary-foreground break-words tabular-nums',
                           TEXT_SECONDARY,
                         )}
                       >
-                        {givenText(given, stage)}
+                        {text}
                       </p>
                     ) : null}
                     {given?.comment ? (
