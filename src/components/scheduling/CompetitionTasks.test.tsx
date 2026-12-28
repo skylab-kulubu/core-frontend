@@ -430,6 +430,17 @@ describe('a solve typed in', () => {
   });
 });
 
+it('says which letters a flag of either case takes for each other', async () => {
+  const { user } = await show();
+  await openMenu(user, 'kripto-1 görevi', 'Bayrak yaz…');
+  const drawer = await screen.findByRole('dialog', { name: 'kripto-1 bayrağı' });
+  await user.type(within(drawer).getByLabelText('Bayrak'), 'SKY{{ışık}');
+  const note = /İ ve ı yalnız kendileriyle eşleşir/;
+  expect(within(drawer).queryByText(note)).toBeNull();
+  await user.click(within(drawer).getByRole('switch', { name: /Büyük\/küçük harf/ }));
+  expect(within(drawer).getByText(note)).toBeInTheDocument();
+});
+
 describe('the ranking', () => {
   it('says who solved what for how much, not how often they submitted', async () => {
     await show();
