@@ -56,7 +56,7 @@ type Tried = {
 };
 
 /** A field's file: held, still being read, or why it is not sent. */
-type Picked = File | 'reading' | FileProblem | null;
+export type Picked = File | 'reading' | FileProblem | null;
 
 /**
  * Writes the results of a contest held elsewhere: core tries the file first and writes nothing,
@@ -369,14 +369,14 @@ export function ResultImportDrawer({
           />
           <FilePick
             label="Sonuç dosyası"
-            kind="results"
+            hold={(file) => heldFile(file, 'results')}
             accept={
               format === 'codeforces_gym'
                 ? '.json,application/json'
                 : '.csv,.tsv,.txt,text/csv,text/plain'
             }
             picked={picked}
-            format={format}
+            problemText={(problem) => fileProblemText(problem, format)}
             disabled={pending !== null}
             onPick={(next) => {
               setPicked(next);
@@ -392,10 +392,10 @@ export function ResultImportDrawer({
                   ? 'Eşleme listesi (CSV)'
                   : 'Eşleme listesi (CSV, isteğe bağlı)'
               }
-              kind="mapping"
+              hold={(file) => heldFile(file, 'mapping')}
               accept=".csv,.tsv,.txt,text/csv,text/plain"
               picked={pickedMapping}
-              format="csv"
+              problemText={(problem) => fileProblemText(problem, 'csv')}
               removable
               disabled={pending !== null}
               onPick={(next) => {
@@ -470,23 +470,23 @@ function FormatChoice({
 }
 
 /** Picks a file and keeps its bytes; the one held stays named when the form comes back. */
-function FilePick({
+export function FilePick({
   label,
-  kind,
+  hold,
   accept,
   picked,
-  format,
+  problemText,
   removable = false,
   disabled,
   onPick,
   children,
 }: {
   label: string;
-  kind: 'results' | 'mapping';
+  /** Reads the chosen file into memory. */
+  hold: (file: File) => Promise<File | FileProblem>;
   accept: string;
   picked: Picked;
-  /** What the file is, for how to save one that cannot be read. */
-  format: ImportFormat;
+  problemText: (problem: FileProblem) => string;
   /** May be left out again: cancelling its window keeps the one held. */
   removable?: boolean;
   disabled: boolean;
@@ -509,7 +509,7 @@ function FilePick({
     const mine = ++turn.current;
     onPick(file ? 'reading' : null);
     if (!file) return;
-    const read = await heldFile(file, kind);
+    const read = await hold(file);
     if (mine === turn.current) onPick(read);
   }
   return (
@@ -534,9 +534,7 @@ function FilePick({
       <p id={hintId} className={cn('text-subtle-foreground break-words', TEXT_SECONDARY)}>
         {picked instanceof File ? `Seçilen: ${picked.name}` : children}
       </p>
-      {problem ? (
-        <DrawerProblem id={problemId}>{fileProblemText(problem, format)}</DrawerProblem>
-      ) : null}
+      {problem ? <DrawerProblem id={problemId}>{problemText(problem)}</DrawerProblem> : null}
       {removable && picked ? (
         <Button
           className={BUTTON_TEXT}

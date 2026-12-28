@@ -70,11 +70,12 @@ export const fileProblemText = (problem: FileProblem, format: ImportFormat) =>
  * The chosen file with its bytes in memory: the import sends what was previewed, whatever becomes
  * of the file on the disk. core reads UTF-8 alone, and any other letters would only name nobody.
  */
-export async function heldFile(
-  file: File,
-  kind: 'results' | 'mapping',
-): Promise<File | FileProblem> {
-  if (file.size > (kind === 'results' ? FILE_MAX_BYTES : MAPPING_MAX_BYTES)) return 'too_large';
+export const heldFile = (file: File, kind: 'results' | 'mapping') =>
+  heldText(file, kind === 'results' ? FILE_MAX_BYTES : MAPPING_MAX_BYTES);
+
+/** The same for any file of UTF-8 text up to that size. */
+export async function heldText(file: File, maxBytes: number): Promise<File | FileProblem> {
+  if (file.size > maxBytes) return 'too_large';
   try {
     const bytes = await file.arrayBuffer();
     new TextDecoder('utf-8', { fatal: true }).decode(bytes);

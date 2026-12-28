@@ -17,6 +17,7 @@ import {
   choicesOf,
   isFlagged,
   isJudged,
+  isPredicted,
   itemWords,
   methodOf,
   methodTitle,
@@ -42,6 +43,7 @@ import {
   type CompetitionEvent,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
+import { KEPT_NOTE, KEPT_SETTINGS } from '@/lib/competition-predictions';
 import { itemTitle, ruleTitle, valueText, when, worthText } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
@@ -75,6 +77,7 @@ export function scoringProblem(err: unknown, fallback: string): string {
     if (err.code === 'stage_changed')
       return 'Puanlama ya da sorular bu arada değişti. Güncel hâline bakıp yeniden kaydet.';
     if (err.code === 'item_not_found') return 'Soru bu arada kaldırılmış; liste yenilendi.';
+    if (err.code === 'predictions_exist') return KEPT_NOTE;
     if (err.code === 'stage_not_found') return 'Yarışma bu arada değişti; sayfayı yenile.';
   }
   return coreProblemMessage(err, fallback);
@@ -220,10 +223,19 @@ const isNumber = ({ type }: Setting) => type === 'integer' || type === 'number';
 /** What is wrong with a number typed for a setting; null when core takes it. */
 function numberProblem(setting: Setting, text: string): string | null {
   const value = parsePoints(text);
-  const { title = 'Ayar', minimum, maximum } = setting;
+  const { title = 'Ayar', exclusiveMinimum, exclusiveMaximum } = setting;
+  const [minimum, maximum] = [
+    setting.minimum ?? exclusiveMinimum,
+    setting.maximum ?? exclusiveMaximum,
+  ];
   if (value === null || (setting.type === 'integer' && !Number.isInteger(value)))
     return `${title}: ${setting.type === 'integer' ? 'tam sayı' : 'sayı'} yaz.`;
-  if ((minimum !== undefined && value < minimum) || (maximum !== undefined && value > maximum))
+  if (
+    (minimum !== undefined && value < minimum) ||
+    (maximum !== undefined && value > maximum) ||
+    value === exclusiveMinimum ||
+    value === exclusiveMaximum
+  )
     return minimum !== undefined && maximum !== undefined
       ? `${title}: ${formatPoints(minimum)} ile ${formatPoints(maximum)} arasında olmalı.`
       : `${title} bu aralığın dışında olamaz.`;
@@ -234,11 +246,16 @@ function numberProblem(setting: Setting, text: string): string | null {
 function SettingFields({
   settings,
   values,
+  kept = [],
+  keptId,
   savedNow,
   onChange,
 }: {
   settings: Record<string, Setting>;
   values: StageConfig;
+  /** Those that do not change any more, and the id of why. */
+  kept?: readonly string[];
+  keptId?: string;
   /** What somebody else has saved in a setting changed here too, in words. */
   savedNow: (name: string) => string | undefined;
   onChange: (name: string, value: unknown) => void;
@@ -272,7 +289,10 @@ function SettingFields({
     if (!isNumber(setting) && !setting.oneOf) return null;
     const value = values[name];
     const [hintId, nowId] = [`${noteId}-${name}`, `${noteId}-${name}-now`];
-    const described = [setting.description && hintId, theirs && nowId].filter(Boolean).join(' ');
+    const stays = kept.includes(name);
+    const described = [setting.description && hintId, theirs && nowId, stays && keptId]
+      .filter(Boolean)
+      .join(' ');
     return (
       <div key={name} className="space-y-1">
         {setting.oneOf ? (
@@ -280,6 +300,7 @@ function SettingFields({
             <FieldLabel>{label}</FieldLabel>
             <Select
               aria-describedby={described || undefined}
+              disabled={stays}
               value={String(value ?? '')}
               onChange={(change) => onChange(name, change.target.value)}
             >
@@ -296,6 +317,7 @@ function SettingFields({
             <Field
               inputMode={setting.type === 'integer' ? 'numeric' : 'decimal'}
               aria-describedby={described || undefined}
+              disabled={stays}
               className="w-32 tabular-nums"
               value={typeof value === 'number' ? pointsText(value) : String(value ?? '')}
               onChange={(typed) => onChange(name, typed.target.value)}
@@ -387,9 +409,10 @@ const TAKE_OUT: Record<string, string> = {
   rubric: 'Önce Kriterler bölümünden kriterleri kaldır.',
 };
 
-/** The same setting; a number typed again is a text. */
+/** The same setting; a number typed again is a text, and a choice stays one. */
 const sameValue = (name: string, a: unknown, b: unknown) => {
-  const plain = (value: unknown) => (typeof value === 'string' ? parsePoints(value) : value);
+  const plain = (value: unknown) =>
+    typeof value === 'string' ? (parsePoints(value) ?? value) : value;
   return sameConfig({ [name]: plain(a) }, { [name]: plain(b) });
 };
 
@@ -450,6 +473,7 @@ export function ScoringDrawer({
   questionsVersion,
   ledger,
   judged = false,
+  kept = false,
   open,
   onClose,
   onSaved,
@@ -466,6 +490,8 @@ export function ScoringDrawer({
   ledger: CompetitionEntry[] | null;
   /** Whether judges have scored somebody, which is not in the ledger; null while that is unread. */
   judged?: boolean | null;
+  /** Predictions came: the method, the metric and the public share stay. */
+  kept?: boolean;
   open: boolean;
   onClose: () => void;
   onSaved: (competition: Competition) => void;
@@ -503,13 +529,31 @@ export function ScoringDrawer({
     setClashes([...clashes, ...clashesOf(draft, base, saved, methods)]);
     setBase(saved);
   }
+  // Somebody's prediction came while another one was picked here
+  const changed = KEPT_SETTINGS.filter(
+    (name) => !sameValue(name, draft.values[name], saved.values[name]),
+  );
+  if (kept && (draft.methodId !== saved.methodId || changed.length))
+    setDraft({
+      ...draft,
+      methodId: saved.methodId,
+      values:
+        draft.methodId === saved.methodId
+          ? {
+              ...draft.values,
+              ...Object.fromEntries(changed.map((name) => [name, saved.values[name]])),
+            }
+          : saved.values,
+    });
   const { saving, error, setError, save } = useDrawerSave(open);
   const method = methods.find(({ id }) => id === draft.methodId);
   const settings = method ? settingsOf(method.strategy.configSchema, method.config) : {};
   const byJudges = method !== undefined && isJudged({ strategy: method.strategy.key });
   const questionsAsked = !byJudges && method?.strategy.itemSchema !== undefined;
+  const predicted = method !== undefined && isPredicted({ strategy: method.strategy.key });
+  const timed = questionsAsked || predicted;
   // Typed for the questions, then hidden with them: not sent
-  const { startsAt, endsAt } = questionsAsked ? draft : saved;
+  const { startsAt, endsAt } = timed ? draft : saved;
   // By one method all questions have the same settings, and every method takes one without any
   const live = questions?.filter((one) => !one.archivedAt) ?? [];
   const pointed = live.filter((one) => Object.keys(one.config).length);
@@ -694,7 +738,12 @@ export function ScoringDrawer({
           <label className="block space-y-1">
             <FieldLabel>Yöntem</FieldLabel>
             <Select
-              aria-describedby={methodNow ? `${notes}-method` : undefined}
+              aria-describedby={
+                [methodNow && `${notes}-method`, kept && `${notes}-kept`]
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
+              disabled={kept}
               value={draft.methodId}
               onChange={(change) => pick(change.target.value)}
             >
@@ -707,8 +756,13 @@ export function ScoringDrawer({
             </Select>
           </label>
           {methodNow ? <SavedNow id={`${notes}-method`} text={methodNow} /> : null}
+          {kept ? (
+            <p id={`${notes}-kept`} className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+              {KEPT_NOTE}
+            </p>
+          ) : null}
         </div>
-        {switched && written && !keepsVerdicts ? (
+        {switched && written && !keepsVerdicts && KEPT[stage.strategy] ? (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>{KEPT[stage.strategy]}</p>
         ) : null}
         {lost ? <p className={cn('text-warning', TEXT_SECONDARY)}>{lost}</p> : null}
@@ -729,13 +783,15 @@ export function ScoringDrawer({
           <SettingFields
             settings={settings}
             values={draft.values}
+            kept={kept ? KEPT_SETTINGS : undefined}
+            keptId={`${notes}-kept`}
             savedNow={theirSetting}
             onChange={(name, value) =>
               setDraft((typed) => ({ ...typed, values: { ...typed.values, [name]: value } }))
             }
           />
         ) : null}
-        {questionsAsked ? (
+        {timed ? (
           <div className="space-y-3">
             <div className="space-y-1">
               <DatePicker
@@ -758,7 +814,9 @@ export function ScoringDrawer({
             <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
               {flagged
                 ? 'Bayraklar yalnız yarışma sürerken, bu saatler arasında denenir.'
-                : 'Yalnız bu saatler arasındaki gönderimler yazılır.'}
+                : predicted
+                  ? 'Tahminler yarışma açıkken ya da sürerken, yalnız bu saatler arasında gönderilir.'
+                  : 'Yalnız bu saatler arasındaki gönderimler yazılır.'}
               {'penaltyMinutes' in settings ? ' Ceza süresi başlangıçtan sayılır.' : ''}
               {'durationMinutes' in settings ? ' Sorunun puanı başlangıçtan sonra düşer.' : ''}
             </p>
