@@ -246,7 +246,7 @@ export function VerdictDrawer({
   const flagged = isFlagged(stage);
   const { one: called } = itemWords(flagged);
   // A flag is not compiled
-  const labels = inParts
+  const labels: Partial<Record<Verdict, string>> = inParts
     ? PART_LABELS
     : flagged
       ? { accepted: VERDICT_LABELS.accepted, rejected: VERDICT_LABELS.rejected }
@@ -312,7 +312,7 @@ export function VerdictDrawer({
         }
         const got = subtasks
           ? `${formatPoints(sumOf(subtasks))} puan`
-          : labels[verdict].toLocaleLowerCase('tr-TR');
+          : (labels[verdict] ?? verdict).toLocaleLowerCase('tr-TR');
         notify.success(`${who}: ${picked?.key ?? ''}, ${got}`);
       },
       {
