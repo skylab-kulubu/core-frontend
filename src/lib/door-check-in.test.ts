@@ -231,6 +231,11 @@ describe('scanRefusal', () => {
       'Bu etkinliğin bileti değil',
     );
     expect(scanRefusal(problem(410, 'ticket_qr_superseded')).title).toBe('Bilet yenilenmiş');
+    expect(scanRefusal(problem(410, 'skypass_apple_pass_revoked'))).toEqual({
+      kind: 'refused',
+      title: 'Kart iptal edilmiş',
+      text: 'Kişiden SkyApp’teki QR’ı açmasını iste.',
+    });
     expect(scanRefusal(problem(403, 'session_closed')).title).toBe('Oturum girişe kapalı');
     expect(scanRefusal(problem(403)).title).toBe('Yetkin yok');
     expect(scanRefusal(new Error('boom'))).toMatchObject({ kind: 'refused', title: 'Okunamadı' });

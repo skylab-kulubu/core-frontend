@@ -148,6 +148,7 @@ const CODE_MESSAGES: Record<string, string> = {
   session_not_in_event: 'Bu bilet oturumun etkinliğine ait değil.',
   skypass_qr_expired: 'SkyPass kodunun süresi dolmuş; karttaki yeni kodu okut.',
   skypass_wallet_code_used: 'Bu SkyPass kodu kullanılmış; bir dakika içinde çıkan yeni kodu okut.',
+  skypass_apple_pass_revoked: 'Bu kart iptal edilmiş; kişiden SkyApp’teki QR’ı açmasını iste.',
   // Deciding an access request (core docs/access-requests.md)
   access_request_own: 'Kendi talebine karar veremezsin.',
   access_request_closed: 'Bu talep sonuçlanmış.',

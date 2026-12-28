@@ -438,6 +438,11 @@ describe('coreProblemMessage for any core refusal', () => {
       'Bu SkyPass kodu kullanılmış; bir dakika içinde çıkan yeni kodu okut.',
     ],
     [
+      'skypass_apple_pass_revoked',
+      410,
+      'Bu kart iptal edilmiş; kişiden SkyApp’teki QR’ı açmasını iste.',
+    ],
+    [
       'media_name_invalid',
       400,
       'Dosya adında geçersiz karakter var; dosyayı yeniden adlandırıp yükle.',
