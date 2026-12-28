@@ -11,6 +11,8 @@ import { ProblemError } from '@/lib/api/core';
 import { itemTitle } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 
+export const LEFT_OUT = 'Puanları sayılmıyor';
+
 const JUDGE_CHIPS: Record<JudgeState, { kind: StatusChipKind; label: string }> = {
   scored: { kind: 'active', label: 'Puanladı' },
   incomplete: { kind: 'pending', label: 'Yarım kaldı' },
@@ -24,14 +26,15 @@ export const judgesStage = ({ revokedAt, stageIds }: Judge, stageId: string) =>
   !revokedAt && (!stageIds.length || stageIds.includes(stageId));
 
 /**
- * What a judge's chip says. Where the judges put the best in order, an old score that does not fit
- * is left out of the ranking: of one who judges the Stage no more it is not half, and nobody waits
- * for it.
+ * What a judge's chip says. Nobody waits for a score that is left out, nor, where the judges put
+ * the best in order, for an old one that does not fit, of one who judges the Stage no more.
  */
-export const judgeChip = (state: JudgeState, judge: Judge | undefined, stage: Judging['stage']) =>
-  state === 'incomplete' && stage.picks && judge && !judgesStage(judge, stage.id)
-    ? ({ kind: 'neutral', label: 'Bu yöntemde sayılmıyor' } as const)
-    : JUDGE_CHIPS[state];
+export function judgeChip(state: JudgeState, judge: Judge | undefined, stage: Judging['stage']) {
+  if (judge?.scoresExcludedAt && waits(state)) return { kind: 'neutral', label: LEFT_OUT } as const;
+  if (state === 'incomplete' && stage.picks && judge && !judgesStage(judge, stage.id))
+    return { kind: 'neutral', label: 'Bu yöntemde sayılmıyor' } as const;
+  return JUDGE_CHIPS[state];
+}
 
 /** What is not all scored yet; waited for from one who still judges the Stage. */
 const waits = (state: JudgeState) => state === 'pending' || state === 'incomplete';
@@ -106,12 +109,21 @@ export function progressOf(
     .sort((a, b) => Number(a.complete) - Number(b.complete));
 }
 
-/** What a judge gave, once core tells it: "Tasarım 8 · Kod 4,5", or the place. */
-export const givenText = ({ scores, pick }: JudgeGiven, { picks, criteria }: Judging['stage']) =>
+/**
+ * What a judge gave, once core tells it: "Tasarım 8 · Kod 4,5", or the place. Nothing of one who
+ * scored by criteria where the best are put in order now: they put nothing in order.
+ */
+export const givenText = (
+  { scores, pick }: JudgeGiven,
+  { picks, criteria }: Judging['stage'],
+  state: JudgeState,
+) =>
   picks
     ? pick
       ? `${pick}. sıra`
-      : 'İlk sıralara koymadı'
+      : state === 'incomplete'
+        ? ''
+        : 'İlk sıralara koymadı'
     : scores
         .map(({ itemId, points }) => {
           const criterion = criteria.find((one) => one.itemId === itemId);
