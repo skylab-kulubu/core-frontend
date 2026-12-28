@@ -338,6 +338,7 @@ export const ticketsApi = {
   /**
    * What the door's camera read: a Ticket QR or a SkyPass code (core-backend
    * docs/ticket-qr.md). 401 `ticket_qr_invalid`, 410 `ticket_qr_superseded`,
+   * 410 `skypass_apple_pass_revoked` (core docs/skypass-apple-wallet.md),
    * 409 when the holder is already in. `checkIn` asks for the session's attendance on an event
    * run with one entry a day too, where a scan writes the day's venue entry alone without it
    * (core docs/venue-entry.md).

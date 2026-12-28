@@ -223,7 +223,8 @@ export function doorConflict(error: unknown): ScanRefusal | null {
 
 /**
  * What a refused scan says (core docs/ticket-qr.md): already in, a cancelled or waitlisted
- * ticket, another event's ticket, an expired (Ticket or SkyPass), renewed or foreign code, a closed session. Never null: anything else is "Okunamadı"
+ * ticket, another event's ticket, an expired (Ticket or SkyPass), renewed or foreign code, a
+ * revoked Apple Wallet pass, a closed session. Never null: anything else is "Okunamadı"
  * with core's reason.
  */
 export function scanRefusal(error: unknown): ScanRefusal {
@@ -256,6 +257,13 @@ export function scanRefusal(error: unknown): ScanRefusal {
   }
   if (code === 'ticket_qr_superseded') {
     return { kind: 'refused', title: 'Bilet yenilenmiş', text: 'Kişi son postadaki bileti açsın.' };
+  }
+  if (code === 'skypass_apple_pass_revoked') {
+    return {
+      kind: 'refused',
+      title: 'Kart iptal edilmiş',
+      text: 'Kişiden SkyApp’teki QR’ı açmasını iste.',
+    };
   }
   if (code === 'skypass_qr_expired') {
     return { kind: 'refused', title: 'Kodun süresi dolmuş', text: 'SkyPass’teki yeni kodu okut.' };
