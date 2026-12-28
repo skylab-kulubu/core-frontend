@@ -350,6 +350,11 @@ export function FlagsDrawer({
                   label="Büyük/küçük harf fark etmesin"
                   hint="Kapalıyken sky{a}, SKY{A} yerine geçmez."
                 />
+                {one.caseInsensitive && /[İı]/.test(one.flag) ? (
+                  <Note tone="warning">
+                    I ile i aynı sayılır; İ ve ı yalnız kendileriyle eşleşir.
+                  </Note>
+                ) : null}
               </fieldset>
             );
           })}
