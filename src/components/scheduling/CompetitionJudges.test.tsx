@@ -452,8 +452,28 @@ describe('who judges a Competition', () => {
         false,
         false,
       ]);
+      // Nobody is asked for more, so the chip does not ask either
+      await user.click(screen.getByRole('button', { name: /^Efe Deneme: .*jüriden/ }));
+      const drawer = within(await screen.findByRole('dialog', { name: 'Efe Deneme' }));
+      const chip = drawer.getByText('Bu yöntemde sayılmıyor');
+      expect(chip.closest('li')).toHaveTextContent('Nil Temsil');
+      expect(chip.className).not.toContain('warning');
+      expect(drawer.queryByText('Yarım kaldı')).not.toBeInTheDocument();
     },
   );
+
+  it('says half of one who still puts the best in order', async () => {
+    const user = await show({
+      items: [],
+      stage: { config: { ...RUBRIC.presets[2].config, picks: 3 } },
+      apart: [],
+    });
+    await user.click(await screen.findByRole('button', { name: /^Teslimler/ }));
+    await user.click(screen.getByRole('button', { name: /^Efe Deneme: .*jüriden/ }));
+    const drawer = await screen.findByRole('dialog', { name: 'Efe Deneme' });
+    expect(drawer).toHaveTextContent('Yarım kaldı');
+    expect(drawer).not.toHaveTextContent('Bu yöntemde sayılmıyor');
+  });
 
   it('is closed to new judges and other Stages once the Event is long over', async () => {
     const several = { competition: { stages: [{}, FINAL] as never } };

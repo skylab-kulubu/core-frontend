@@ -11,7 +11,7 @@ import { ProblemError } from '@/lib/api/core';
 import { itemTitle } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 
-export const JUDGE_CHIPS: Record<JudgeState, { kind: StatusChipKind; label: string }> = {
+const JUDGE_CHIPS: Record<JudgeState, { kind: StatusChipKind; label: string }> = {
   scored: { kind: 'active', label: 'Puanladı' },
   incomplete: { kind: 'pending', label: 'Yarım kaldı' },
   pending: { kind: 'pending', label: 'Bekliyor' },
@@ -22,6 +22,16 @@ export const JUDGE_CHIPS: Record<JudgeState, { kind: StatusChipKind; label: stri
 /** Whether they score the Stage now: neither taken off nor judging others alone. */
 export const judgesStage = ({ revokedAt, stageIds }: Judge, stageId: string) =>
   !revokedAt && (!stageIds.length || stageIds.includes(stageId));
+
+/**
+ * What a judge's chip says. Where the judges put the best in order, an old score that does not fit
+ * is left out of the ranking: of one who judges the Stage no more it is not half, and nobody waits
+ * for it.
+ */
+export const judgeChip = (state: JudgeState, judge: Judge | undefined, stage: Judging['stage']) =>
+  state === 'incomplete' && stage.picks && judge && !judgesStage(judge, stage.id)
+    ? ({ kind: 'neutral', label: 'Bu yöntemde sayılmıyor' } as const)
+    : JUDGE_CHIPS[state];
 
 /** What is not all scored yet; waited for from one who still judges the Stage. */
 const waits = (state: JudgeState) => state === 'pending' || state === 'incomplete';

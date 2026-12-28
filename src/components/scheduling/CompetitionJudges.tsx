@@ -29,8 +29,8 @@ import type { Competition, EntrantWords } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
 import { nameList } from '@/lib/ask-each';
 import {
-  JUDGE_CHIPS,
   givenText,
+  judgeChip,
   judgeLine,
   judgesStage,
   judgingProblem,
@@ -611,7 +611,7 @@ function GivenDrawer({
                   <li key={judgeId} className="space-y-1 py-2">
                     <p className="text-foreground flex items-start justify-between gap-3 text-sm">
                       <span className="min-w-0 break-words">{judge?.name ?? 'Bir jüri'}</span>
-                      <StatusChip {...JUDGE_CHIPS[state]} />
+                      <StatusChip {...judgeChip(state, judge, stage)} />
                     </p>
                     {judge?.scoresExcludedAt ? (
                       <p className={cn('text-warning', TEXT_SECONDARY)}>Puanları sayılmıyor</p>
