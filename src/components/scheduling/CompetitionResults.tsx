@@ -25,6 +25,7 @@ import {
 import { compositeText } from '@/components/scheduling/CompetitionComposite';
 import { PenaltyTime, QuestionChips } from '@/components/scheduling/CompetitionQuestions';
 import { awardsApi, type Award, type AwardCertificates } from '@/lib/api/competition-awards';
+import { isFlagged } from '@/lib/api/competition-questions';
 import { stageName } from '@/lib/api/competition-stages';
 import { ProblemError } from '@/lib/api/core';
 import {
@@ -127,6 +128,7 @@ function StageParts({
 
 const columnsOf = (
   words: EntrantWords,
+  flagged: boolean,
   composite?: ResultComposite,
 ): DataListColumn<ResultRow>[] => [
   {
@@ -152,7 +154,7 @@ const columnsOf = (
         {row.nameHiddenInSeries ? <HiddenNameNote inSeries /> : null}
         <RowAwards awards={row.awards} />
         <StageParts stages={row.stages} composite={composite} />
-        <QuestionChips items={row.items} />
+        <QuestionChips items={row.items} flagged={flagged} />
       </span>
     ),
   },
@@ -179,11 +181,14 @@ function ResultTable({
   composite,
   label,
   words,
+  flagged,
 }: {
   rows: ResultRow[];
   composite?: ResultComposite;
   label: string;
   words: EntrantWords;
+  /** Whether the last Stage's questions are tasks solved by their flag. */
+  flagged: boolean;
 }) {
   const rule = composite && compositeText(composite, composite.stages);
   return (
@@ -193,7 +198,7 @@ function ResultTable({
       ) : null}
       <DataList
         aria-label={label}
-        columns={columnsOf(words, composite)}
+        columns={columnsOf(words, flagged, composite)}
         rows={rows}
         getRowId={(row: ResultRow) => row.entrantId}
       />
@@ -498,6 +503,7 @@ export function PublishDrawer({
             composite={preview.composite}
             label="Önizleme"
             words={words}
+            flagged={isFlagged(competition.stages.at(-1))}
           />
         ) : null}
       </section>
@@ -507,12 +513,12 @@ export function PublishDrawer({
 
 /** One published version as it was, read-only. */
 function VersionDrawer({
-  competitionId,
+  competition,
   words,
   version,
   onClose,
 }: {
-  competitionId: string;
+  competition: Competition;
   words: EntrantWords;
   /** Null: closed. */
   version: ResultVersion | null;
@@ -523,8 +529,8 @@ function VersionDrawer({
   if (version && version !== shown) setShown(version);
   const number = shown?.version ?? 0;
   const load = useCallback(
-    () => competitionsApi.result(competitionId, number),
-    [competitionId, number],
+    () => competitionsApi.result(competition.id, number),
+    [competition.id, number],
   );
   const { found, error, retry, place } = useRead<Result>(load, version !== null, version);
   const result = found?.version === number ? found : null;
@@ -542,6 +548,7 @@ function VersionDrawer({
             composite={result.composite}
             label={`Sürüm ${number}`}
             words={words}
+            flagged={isFlagged(competition.stages.at(-1))}
           />
         ) : (
           <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Bu sürümde kimse yok</p>
@@ -664,7 +671,7 @@ export function CompetitionResults({
         ) : null}
       </ObjectCard>
       <VersionDrawer
-        competitionId={id}
+        competition={competition}
         words={words}
         version={open}
         onClose={() => setOpen(null)}

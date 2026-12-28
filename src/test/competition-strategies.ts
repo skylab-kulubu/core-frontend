@@ -328,3 +328,73 @@ export const RUBRIC: Strategy = {
   },
   itemSchema: { properties: CRITERION },
 };
+
+const TASK = {
+  value: { title: 'Değer' },
+  maxAttempts: { title: 'Deneme hakkı', type: 'integer', minimum: 0, maximum: 1000, default: 0 },
+};
+const ctf = (preset: string) => ({
+  preset,
+  firstBloodBonus: 0,
+  wrongPerMinute: 10,
+  tieChain: ['last_accepted'],
+});
+
+/** Tasks solved by their flag; core sends it while they are on (docs/competition-flags.md). */
+export const CTF: Strategy = {
+  key: 'ctf',
+  title: 'CTF görevleri',
+  presets: [
+    {
+      key: 'ctfd-static',
+      title: 'Sabit değerli görevler (CTFd)',
+      config: ctf('ctfd-static'),
+      itemSchema: { properties: TASK },
+      needsStart: false,
+    },
+    {
+      key: 'ctfd-dynamic',
+      title: 'Çözüldükçe değeri düşen görevler (CTFd)',
+      config: ctf('ctfd-dynamic'),
+      itemSchema: { properties: TASK },
+      needsStart: false,
+    },
+  ],
+  configSchema: {
+    properties: {
+      preset: {
+        title: 'Puanlama kuralı',
+        oneOf: [
+          { const: 'ctfd-static', title: 'Sabit değerli görevler (CTFd)' },
+          { const: 'ctfd-dynamic', title: 'Çözüldükçe değeri düşen görevler (CTFd)' },
+        ],
+      },
+      firstBloodBonus: {
+        title: 'İlk çözene ek puan',
+        description: 'Her görevi ilk çözen, görevin değerine ek olarak bunu alır.',
+        type: 'integer',
+        minimum: 0,
+        maximum: 1_000_000,
+      },
+      wrongPerMinute: {
+        title: 'Bir dakikada yanlış deneme',
+        description:
+          'Bir yarışmacı, takımsa bütün takım, bir dakikada en çok bu kadar yanlış bayrak dener.',
+        type: 'integer',
+        minimum: 1,
+        maximum: 60,
+      },
+      tieChain: {
+        title: 'Eşitlik',
+        type: 'array',
+        items: {
+          oneOf: [
+            { const: 'last_accepted', title: 'Son çözümü daha erken olan önde' },
+            { const: 'shared', title: 'Eşitler aynı dereceyi paylaşır' },
+          ],
+        },
+      },
+    },
+  },
+  itemSchema: { properties: TASK },
+};

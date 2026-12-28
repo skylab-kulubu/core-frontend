@@ -253,6 +253,7 @@ export function ScoreAdjustment({
 function adjustmentLabel(row: Adjustment, nameOf: NameOf): string {
   if (row.kind === 'penalty') return `Ceza ${formatChange(-(row.points ?? 0))}`;
   if (row.kind === 'bonus') return `Ek puan ${formatChange(row.points ?? 0)}`;
+  if (row.kind === 'hint') return `İpucu ${formatChange(-(row.points ?? 0))}`;
   const over = (row.aheadOf ?? []).map(nameOf).join(', ');
   return over ? `Eşitlik kararı, önüne geçtiği: ${over}` : 'Eşitlik kararı';
 }
@@ -364,8 +365,12 @@ function useRevokeAdjustment({
   const ask = (row: Adjustment) => {
     reason.current = '';
     const who = nameOf(row.entrantId);
-    const what =
-      row.kind === 'penalty' ? 'ceza' : row.kind === 'bonus' ? 'ek puan' : 'eşitlik kararı';
+    const what = {
+      penalty: 'ceza',
+      bonus: 'ek puan',
+      hint: 'ipucu bedeli',
+      tiebreak: 'eşitlik kararı',
+    }[row.kind];
     confirm({
       title: `${who}: ${adjustmentLabel(row, nameOf)} geri alınsın mı?`,
       description: 'Sıralama yeniden hesaplanır; satır geçmişte nedeniyle kalır.',

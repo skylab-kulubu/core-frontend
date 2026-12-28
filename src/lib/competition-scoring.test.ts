@@ -34,7 +34,7 @@ describe('the methods core offers', () => {
     };
     expect(methodsOf([later]).at(-1)?.title).toBe('Sorular: Yeni');
     // One this panel has no table for
-    expect(methodsOf([{ ...MANUAL, key: 'ctf', title: 'CTF' }])).toEqual([]);
+    expect(methodsOf([{ ...MANUAL, key: 'oylama', title: 'Oylama' }])).toEqual([]);
     expect(knowsQuestions([MANUAL])).toBe(false);
   });
 

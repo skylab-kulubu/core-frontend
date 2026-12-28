@@ -716,6 +716,13 @@ const COMPETITION_REASONS: Record<string, string> = {
   duplicate_ticket: 'Aynı kişi iki kez seçilmiş; sayfayı yenileyip yeniden seç.',
   ticket_invalid:
     'Seçilenlerden birinin bu etkinlikte geçerli bileti yok; sayfayı yenileyip yeniden seç.',
+  too_many_flags: 'Bir görevde en çok 10 bayrak olur.',
+  flag_type_invalid: 'Bayrak türü geçersiz; sayfayı yenileyip tekrar dene.',
+  flag_invalid: 'Bayrak boş olamaz, en çok 500 karakter olur.',
+  flag_pattern_invalid:
+    'Düzenli ifade okunamadı ya da boş metne de uyuyor. Yazımı RE2 kurallarına göre düzelt.',
+  too_many_hints: 'Bir görevde en çok 10 ipucu olur.',
+  hint_invalid: 'İpucunun metni en çok 2.000 karakter, bedeli 0 ile 1.000.000 arasında olur.',
   stage_not_manual: 'Bu aşamaya elle puan yazılmaz.',
   too_many_scores: 'Tek seferde en çok 500 puan yazılır; bölerek yaz.',
   strategy_unknown: 'Puanlama yöntemi geçersiz; listeden yeniden seç.',
