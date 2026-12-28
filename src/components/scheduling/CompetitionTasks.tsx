@@ -360,19 +360,21 @@ export function FlagsDrawer({
           })}
         </div>
         {flags.length < MAX_FLAGS ? (
-          <Button
-            type="button"
-            className={BUTTON_TEXT}
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              const row = nextRow.current++;
-              setFlags((typed) => [...typed, blankFlag(row)]);
-            }}
-          >
-            <Plus aria-hidden />
-            Başka bayrak ekle
-          </Button>
+          <div>
+            <Button
+              type="button"
+              className={BUTTON_TEXT}
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const row = nextRow.current++;
+                setFlags((typed) => [...typed, blankFlag(row)]);
+              }}
+            >
+              <Plus aria-hidden />
+              Başka bayrak ekle
+            </Button>
+          </div>
         ) : null}
         {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         <SaveButton focusableWhenDisabled disabled={saving}>
@@ -551,19 +553,21 @@ export function HintsDrawer({
           <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>Henüz ipucu yok</p>
         )}
         {hints.length < MAX_HINTS ? (
-          <Button
-            type="button"
-            className={BUTTON_TEXT}
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              const row = ++added.current;
-              setHints((typed) => [...typed, { row: `yeni-${row}`, cost: '', text: '' }]);
-            }}
-          >
-            <Plus aria-hidden />
-            İpucu ekle
-          </Button>
+          <div>
+            <Button
+              type="button"
+              className={BUTTON_TEXT}
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const row = ++added.current;
+                setHints((typed) => [...typed, { row: `yeni-${row}`, cost: '', text: '' }]);
+              }}
+            >
+              <Plus aria-hidden />
+              İpucu ekle
+            </Button>
+          </div>
         ) : null}
         {error ? <DrawerProblem>{error}</DrawerProblem> : null}
         <div>
