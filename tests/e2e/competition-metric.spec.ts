@@ -171,7 +171,8 @@ for (const theme of ['dark', 'light'] as const) {
         stageId: 'st1',
         strategy: 'metric',
         public: { state: 'live', audience: 'everyone' },
-        aheadOfPublic: sent,
+        // Always so while predictions are taken, with or without a score
+        aheadOfPublic: true,
         rows: sent ? ROWS : ROWS.map(unscored),
       }),
       '/v1/competitions/c1/stages/st1/predictions': PREDICTIONS,
@@ -225,6 +226,9 @@ for (const theme of ['dark', 'light'] as const) {
       await signIn(page, baseURL!, YK);
       await page.goto('/events/e1/competition');
       await expect(page.getByText('Anahtar yok')).toBeVisible();
+      // No private score to keep yet
+      await expect(page.getByText('Bu tabloyu yarışmayanlara gösterme.')).toBeVisible();
+      await expect(page.getByText('Bu tabloyu başkalarına gösterme')).toHaveCount(0);
       await sound();
 
       await page.getByRole('button', { name: 'Anahtar yükle' }).press('Enter');

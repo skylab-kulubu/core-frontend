@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
@@ -225,6 +225,36 @@ describe('who may see the flags', () => {
     await user.click(await screen.findByRole('button', { name: 'Ada Lovelace: eylemler' }));
     expect(await screen.findByRole('menuitem', { name: 'Gönderimler…' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Denemeler…' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['web-1 görevi', 'Bayrağı değiştir…', 'web-1 bayrağı'],
+    ['web-1 görevi', 'İpuçları…', 'web-1 ipuçları'],
+    ['Ada Lovelace', 'Denemeler…', 'Ada Lovelace: denemeler'],
+  ])('does not open by itself again once they are told again: %s, %s', async (row, item, name) => {
+    const { user } = await show();
+    await taskLine('web-1');
+    // The hints are read once more as they open
+    const refusals: (() => void)[] = [];
+
+    await screen.findByRole('button', { name: 'web-1 görevi: eylemler' });
+    flags.tasks.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          refusals.push(() => reject(refused(403, 'competes_here')));
+        }),
+    );
+    await pickCommand(user, 'Yenile');
+    await openMenu(user, row, item);
+    expect(await screen.findByRole('dialog', { name })).toBeInTheDocument();
+    await act(async () => refusals.forEach((refuse) => refuse()));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name })).not.toBeInTheDocument());
+    flags.tasks.mockResolvedValue(TASKS);
+    await pickCommand(user, 'Yenile');
+    await waitFor(async () =>
+      expect(await taskLine('web-1')).toHaveTextContent('2 bayrak ayarlandı'),
+    );
+    expect(screen.queryByRole('dialog', { name })).not.toBeInTheDocument();
   });
 
   it('reads them and changes none once the competition is cancelled', async () => {

@@ -350,6 +350,33 @@ describe('the answer key', () => {
     ).toBeGreaterThan(0);
   });
 
+  it.each([
+    ['the key', 'Anahtarı değiştir', 'Cevap anahtarını değiştir'],
+    ['what somebody sent', 'Tahminler…', 'Ada Lovelace: tahminler'],
+  ])('does not open %s by itself once the ranking is told again', async (_, item, name) => {
+    const { user } = await show();
+    await screen.findByText('Anahtar ayarlandı');
+    let refuse = () => {};
+    api.leaderboard.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          refuse = () => reject(refused(403, 'competes_here'));
+        }),
+    );
+    await pickCommand(user, 'Yenile');
+    if (item === 'Tahminler…') {
+      await user.click(screen.getByRole('button', { name: 'Ada Lovelace: eylemler' }));
+      await user.click(await screen.findByRole('menuitem', { name: item }));
+    } else await user.click(screen.getByRole('button', { name: item }));
+    expect(await screen.findByRole('dialog', { name })).toBeInTheDocument();
+    await act(async () => refuse());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name })).not.toBeInTheDocument());
+    api.leaderboard.mockImplementation(async () => ({ ...BOARD }));
+    await pickCommand(user, 'Yenile');
+    expect(await screen.findByRole('button', { name: 'Anahtarı değiştir' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name })).not.toBeInTheDocument();
+  });
+
   it('is not asked for by who only reads', async () => {
     await show(competition({ can: { publish: false, assignStaff: false, archive: false } }), false);
     expect(predictions.key).not.toHaveBeenCalled();

@@ -352,7 +352,7 @@ function AheadNote({
   page: boolean;
   /** The table outside is another Stage's. */
   another: boolean;
-  /** The rows go by the private scores of the predictions, which nobody else sees yet. */
+  /** There are private scores of predictions in the rows, which nobody else sees yet. */
   privately: boolean;
 }) {
   if (view.state === 'live' && !another && !privately)
@@ -524,7 +524,11 @@ export function TableVisibilityBar({
           view={view}
           page={href !== null}
           another={another !== null}
-          privately={isPredicted(stage) && !competition.latestResult}
+          privately={
+            isPredicted(stage) &&
+            !competition.latestResult &&
+            board.rows.some(({ score }) => score !== null)
+          }
         />
       ) : null}
       {chooses ? (
