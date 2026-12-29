@@ -134,7 +134,10 @@ export function QuestionCells({
   flagged?: boolean;
 }) {
   return items.length ? (
-    <ul aria-label="Soru sonuçları" className="flex flex-wrap gap-1 py-0.5">
+    <ul
+      aria-label={flagged ? 'Görev sonuçları' : 'Soru sonuçları'}
+      className="flex flex-wrap gap-1 py-0.5"
+    >
       {items.map((result) => {
         const text = resultText(result, flagged);
         return (
@@ -185,7 +188,10 @@ export function QuestionChips({
 }: Pick<QuestionScore, 'items'> & { flagged?: boolean; className?: string }) {
   const tried = items.filter(({ attempts, solved }) => (flagged ? solved : attempts));
   return tried.length ? (
-    <ul aria-label="Soru sonuçları" className={cn('flex flex-wrap gap-1 pt-1', className)}>
+    <ul
+      aria-label={flagged ? 'Görev sonuçları' : 'Soru sonuçları'}
+      className={cn('flex flex-wrap gap-1 pt-1', className)}
+    >
       {tried.map((result) => (
         <li
           key={result.itemId}
@@ -554,6 +560,8 @@ export function CompetitionQuestions({
   const words = itemWords(flagged);
   const taskOf = (question: Question) =>
     tasks.found?.find((one) => one.itemId === question.id) ?? null;
+  // None is left once core tells the reader no more of them
+  const drawn = task && taskOf(task.question) ? task : null;
   const changed = () => Promise.all([questions.read(), onChanged()]);
 
   async function move(question: Question, to: Question) {
@@ -693,7 +701,14 @@ export function CompetitionQuestions({
                   <MenuItem icon={Flag} onClick={() => setTask({ question, of: 'flags' })}>
                     {flagState(found) === 'none' ? 'Bayrak yaz…' : 'Bayrağı değiştir…'}
                   </MenuItem>
-                  <MenuItem icon={Lightbulb} onClick={() => setTask({ question, of: 'hints' })}>
+                  <MenuItem
+                    icon={Lightbulb}
+                    onClick={() => {
+                      setTask({ question, of: 'hints' });
+                      // They are written as a list: one somebody added since would be taken out
+                      void tasks.read();
+                    }}
+                  >
                     İpuçları…
                   </MenuItem>
                 </>
@@ -742,16 +757,16 @@ export function CompetitionQuestions({
           <FlagsDrawer
             competitionId={competition.id}
             stageId={stage.id}
-            question={task?.of === 'flags' ? task.question : null}
-            task={task && taskOf(task.question)}
+            question={drawn?.of === 'flags' ? drawn.question : null}
+            task={drawn && taskOf(drawn.question)}
             onClose={() => setTask(null)}
             onChanged={tasks.read}
           />
           <HintsDrawer
             competitionId={competition.id}
             stageId={stage.id}
-            question={task?.of === 'hints' ? task.question : null}
-            task={task && taskOf(task.question)}
+            question={drawn?.of === 'hints' ? drawn.question : null}
+            task={drawn && taskOf(drawn.question)}
             onClose={() => setTask(null)}
             onChanged={tasks.read}
           />

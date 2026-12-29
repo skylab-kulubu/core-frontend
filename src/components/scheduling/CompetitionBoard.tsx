@@ -994,12 +994,17 @@ export function CompetitionBoard({
     () => flagsApi.tasks(openId ?? '', stageId ?? ''),
     [openId, stageId],
   );
-  const tasks = useReadOf<Task[] | null>(
+  const tasksRead = useReadOf<Task[] | null>(
     flagged ? stageId : undefined,
     loadTasks,
     flagged && manages,
     board,
   );
+  // Whoever was made to compete meanwhile keeps nothing on screen of what was read before
+  const tasks =
+    tasksRead.error instanceof ProblemError && tasksRead.error.code === 'competes_here'
+      ? { ...tasksRead, found: null }
+      : tasksRead;
   const loadLedger = useCallback(
     async () => inStage(await questionsApi.entries(openId ?? '')),
     [openId, inStage],
@@ -2205,7 +2210,7 @@ export function CompetitionBoard({
               key={`denemeler-${here}`}
               competitionId={current.id}
               stageId={stage.id}
-              row={trying}
+              row={tasks.found ? trying : null}
               questions={questions.found ?? []}
               onClose={() => setTrying(null)}
             />

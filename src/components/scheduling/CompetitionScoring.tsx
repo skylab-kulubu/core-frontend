@@ -74,7 +74,7 @@ export function scoringProblem(err: unknown, fallback: string): string {
     if (err.code === 'competition_status') return 'Yarışma iptal edilmiş; puanlaması değişmez.';
     if (err.code === 'stage_changed')
       return 'Puanlama ya da sorular bu arada değişti. Güncel hâline bakıp yeniden kaydet.';
-    if (err.code === 'item_not_found') return 'Soru bu arada kaldırılmış; liste yenilendi.';
+    if (err.code === 'item_not_found') return 'Bu arada kaldırılmış; liste yenilendi.';
     if (err.code === 'stage_not_found') return 'Yarışma bu arada değişti; sayfayı yenile.';
   }
   return coreProblemMessage(err, fallback);
