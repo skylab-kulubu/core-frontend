@@ -14,6 +14,7 @@ import {
   ArchiveRestore,
   Ban,
   Copy,
+  FileText,
   Flag,
   History,
   Layers,
@@ -79,6 +80,7 @@ import {
   countsSeconds,
   isFlagged,
   isJudged,
+  isPredicted,
   isVerdict,
   itemWords,
   knowsQuestions,
@@ -89,6 +91,7 @@ import {
   type Question,
   type Strategy,
 } from '@/lib/api/competition-questions';
+import { predictionsApi, type StageKey } from '@/lib/api/competition-predictions';
 import { flagsApi, type Task } from '@/lib/api/competition-flags';
 import { stageName } from '@/lib/api/competition-stages';
 import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
@@ -151,6 +154,7 @@ import {
   useStageCommands,
   useStages,
 } from '@/components/scheduling/CompetitionStages';
+import { AnswerKeyCard, PredictionsDrawer } from '@/components/scheduling/CompetitionPredictions';
 import { AttemptsDrawer } from '@/components/scheduling/CompetitionTasks';
 import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
 import { useSubmissions } from '@/components/scheduling/CompetitionSubmissions';
@@ -169,6 +173,7 @@ import {
   teamMenuItem,
   type TeamTarget,
 } from '@/components/scheduling/CompetitionTeams';
+import { PRIVATE_SCORES_CLOSED, isError } from '@/lib/competition-predictions';
 import { importedNote } from '@/lib/result-import';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -673,7 +678,7 @@ export function CompetitionBoard({
   const [entries, setEntries] = useState<CompetitionEntry[] | null>(null);
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
-  // What the judges gave is kept from this reader for now, and why
+  // What the judges gave, or the predictions are worth, is kept from this reader for now, and why
   const [boardClosed, setBoardClosed] = useState<string | null>(null);
   // A write that failed, with its competition and Stage: another may be on screen by the time it
   // is known
@@ -701,6 +706,8 @@ export function CompetitionBoard({
   const [judging, setJudging] = useState<VerdictTarget | null>(null);
   // Whose tries of the flags are open
   const [trying, setTrying] = useState<LeaderboardRow | null>(null);
+  // Whose predictions are open
+  const [predicting, setPredicting] = useState<LeaderboardRow | null>(null);
   const [archivedError, setArchivedError] = useState<string | null>(null);
   const [archivedFailed, setArchivedFailed] = useState(false);
   const boardFocus = useRetryFocus();
@@ -808,6 +815,7 @@ export function CompetitionBoard({
     setBulkScoring(false);
     setJudging(null);
     setTrying(null);
+    setPredicting(null);
     setTeam(null);
     setImporting(false);
     // Leaving a cell for another competition or Stage writes its score: that failure goes along,
@@ -961,13 +969,17 @@ export function CompetitionBoard({
   const flagged = isFlagged(stage);
   const itemsNamed = itemWords(flagged);
   const byJudges = isJudged(stages.stage);
-  const byHand = !byQuestions && !byJudges;
+  const byPredictions = isPredicted(stages.stage);
+  const byItems = byQuestions || byJudges;
+  // Their scores are below 0, the best one nearest to it: no bars to compare
+  const errors = stages.stage !== null && isError(stages.stage);
+  const byHand = !byItems && !byPredictions;
   // By hand it is told only to who misses "Geri getir" by it; an older core has none to read
   const olderCore = strategies.error instanceof ProblemError && strategies.error.status === 404;
   const rulesUnread =
     Boolean(strategies.error) &&
     !methods.length &&
-    (byQuestions || byJudges || (editable && stage !== null && !olderCore));
+    (!byHand || (editable && stage !== null && !olderCore));
   const stageId = stage?.id;
   // The questions, and the version of the scoring known when they were asked for: they are no older
   const configVersion = stage?.configVersion;
@@ -983,7 +995,7 @@ export function CompetitionBoard({
     stageId,
     loadQuestions,
     // Scored by hand it may still have some from before: a rule may not take them as they are
-    !byHand || scoring,
+    byItems || scoring,
     // Read again once the scoring or a question has changed
     `${stage?.strategy} ${configVersion}`,
   );
@@ -1005,6 +1017,17 @@ export function CompetitionBoard({
     tasksRead.error instanceof ProblemError && tasksRead.error.code === 'competes_here'
       ? { ...tasksRead, found: null }
       : tasksRead;
+  // From a first prediction on it stays: known once the ranking is read again
+  const loadKey = useCallback(
+    () => predictionsApi.key(openId ?? '', stageId ?? ''),
+    [openId, stageId],
+  );
+  const answerKey = useReadOf<StageKey | null>(
+    byPredictions ? stageId : undefined,
+    loadKey,
+    byPredictions && manages && stageId !== undefined,
+    board,
+  );
   const loadLedger = useCallback(
     async () => inStage(await questionsApi.entries(openId ?? '')),
     [openId, inStage],
@@ -1012,7 +1035,7 @@ export function CompetitionBoard({
   const ledger = useReadOf<CompetitionEntry[]>(
     here,
     loadLedger,
-    editable && (!byHand || scoring),
+    editable && (byItems || scoring),
     board,
   );
   const judges =
@@ -1036,8 +1059,9 @@ export function CompetitionBoard({
     await Promise.all([
       refresh(),
       stage ? strategies.read() : null,
-      byHand ? null : questions.read(),
+      byItems ? questions.read() : null,
       flagged && manages ? tasks.read() : null,
+      byPredictions && manages && stage ? answerKey.read() : null,
       submissions.read(),
     ]);
     setRefreshing((running) => (running === openId ? null : running));
@@ -1342,7 +1366,7 @@ export function CompetitionBoard({
   const takesPeople = current?.entrantMode !== 'team';
   const takesTeams = current !== null && current.entrantMode !== 'individual';
   // Beside "Takım ekle", or a "Gönderim yaz" that is the first thing to do, it is in the menu
-  const arrivalsInLine = !takesTeams && (byHand || flagged);
+  const arrivalsInLine = !takesTeams && (byHand || flagged || byPredictions);
   // A core without teams answers no limits; asked before there is a competition to tell it by,
   // where the Series it came after are there
   const known = competitions?.[0] ?? archived[0];
@@ -1465,17 +1489,38 @@ export function CompetitionBoard({
           } satisfies DataListColumn<LeaderboardRow>,
         ]
       : []),
+    ...(byPredictions
+      ? [
+          {
+            id: 'public',
+            from: 'sm',
+            width: '7rem',
+            align: 'end',
+            header: 'Genel puan',
+            cell: (row: LeaderboardRow) => (
+              <span className="text-secondary-foreground text-sm tabular-nums">
+                {formatPoints(row.publicScore ?? null)}
+              </span>
+            ),
+          } satisfies DataListColumn<LeaderboardRow>,
+        ]
+      : []),
     {
       id: 'score',
       width: byJudges ? '4.5rem' : { base: '6rem', sm: '7rem' },
       align: 'end',
-      header: 'Puan',
+      header: byPredictions ? 'Gizli puan' : 'Puan',
       interactive: editable && byHand,
       cell: (row) =>
         !byHand ? (
           <span className="flex flex-col items-end">
             <ScoreCell row={row} editable={false} onSave={save} />
             <PenaltyTime penaltyTime={row.penaltyTime} penaltySeconds={row.penaltySeconds} />
+            {row.publicScore !== undefined ? (
+              <span className="text-secondary-foreground text-xs/4 tabular-nums sm:hidden">
+                genel {formatPoints(row.publicScore)}
+              </span>
+            ) : null}
           </span>
         ) : (
           <ScoreCell
@@ -1508,7 +1553,8 @@ export function CompetitionBoard({
                 !edits &&
                 !hide &&
                 !judges &&
-                !tasks.found
+                !tasks.found &&
+                !answerKey.found
               )
                 return null;
               return (
@@ -1525,6 +1571,11 @@ export function CompetitionBoard({
                     {tasks.found ? (
                       <MenuItem icon={Flag} onClick={() => setTrying(row)}>
                         Denemeler…
+                      </MenuItem>
+                    ) : null}
+                    {answerKey.found ? (
+                      <MenuItem icon={FileText} onClick={() => setPredicting(row)}>
+                        Tahminler…
                       </MenuItem>
                     ) : null}
                     {edits ? teamMenuItem(row.entrantId, setTeam) : null}
@@ -1848,7 +1899,7 @@ export function CompetitionBoard({
           {rulesUnread ? (
             <ReadFailure
               message={
-                byQuestions || byJudges
+                !byHand
                   ? coreProblemMessage(strategies.error, 'Puanlama kuralları yüklenemedi')
                   : 'Puanlama kuralları yüklenemedi; geri alınmış puanlar şimdilik geri getirilemez.'
               }
@@ -1894,9 +1945,24 @@ export function CompetitionBoard({
               onChanged={refresh}
             />
           ) : null}
+          {stage && byPredictions && manages ? (
+            <AnswerKeyCard
+              key={`anahtar-${here}`}
+              competition={current}
+              stage={stage}
+              strategies={methods}
+              answerKey={answerKey}
+              competes={boardClosed === CLOSED.competes_here}
+              editable={editable}
+              onScoring={knowsQuestions(methods) ? () => setScoring(true) : undefined}
+              onChanged={refresh}
+            />
+          ) : null}
           {boardClosed ? (
             <ObjectCard title="Sıralama">
-              <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>{boardClosed}</p>
+              <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+                {byPredictions ? PRIVATE_SCORES_CLOSED : boardClosed}
+              </p>
             </ObjectCard>
           ) : null}
           {boardUnread ? null : (
@@ -1906,7 +1972,7 @@ export function CompetitionBoard({
                 className={cn(
                   'grid gap-4',
                   // The questions take the width of both
-                  !byQuestions && '@2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
+                  !byQuestions && !errors && '@2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
                 )}
               >
                 <ObjectCard
@@ -1955,27 +2021,31 @@ export function CompetitionBoard({
                     <PageSkeleton variant="list" />
                   )}
                 </ObjectCard>
-                <ObjectCard title="İlk sıradakiler">
-                  {leaders.length ? (
-                    <BarList
-                      highlightTop
-                      // Against the first; a score is no share of anything
-                      showPercent={false}
-                      max={Math.max(...leaders.map((row) => row.value), 1)}
-                      items={leaders.map((row) => ({ ...row, value: row.value }))}
-                    />
-                  ) : (
-                    <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                      {flagged
-                        ? 'Bayrak bulununca burada görünür'
-                        : byQuestions
-                          ? 'Gönderim yazılınca burada görünür'
-                          : byJudges
-                            ? 'Jüri puan verince burada görünür'
-                            : 'Puan yazılınca burada görünür'}
-                    </p>
-                  )}
-                </ObjectCard>
+                {errors ? null : (
+                  <ObjectCard title="İlk sıradakiler">
+                    {leaders.length ? (
+                      <BarList
+                        highlightTop
+                        // Against the first; a score is no share of anything
+                        showPercent={false}
+                        max={Math.max(...leaders.map((row) => row.value), 1)}
+                        items={leaders.map((row) => ({ ...row, value: row.value }))}
+                      />
+                    ) : (
+                      <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
+                        {flagged
+                          ? 'Bayrak bulununca burada görünür'
+                          : byQuestions
+                            ? 'Gönderim yazılınca burada görünür'
+                            : byJudges
+                              ? 'Jüri puan verince burada görünür'
+                              : byPredictions
+                                ? 'Tahmin puanlanınca burada görünür'
+                                : 'Puan yazılınca burada görünür'}
+                      </p>
+                    )}
+                  </ObjectCard>
+                )}
               </div>
             </div>
           )}
@@ -2178,6 +2248,7 @@ export function CompetitionBoard({
               questionsVersion={questionsRead.found?.version}
               ledger={ledger.found}
               judged={scoredByJudges}
+              kept={answerKey.found?.key?.locked}
               open={scoring}
               onClose={() => setScoring(false)}
               onSaved={(next) => {
@@ -2213,6 +2284,15 @@ export function CompetitionBoard({
               row={tasks.found ? trying : null}
               questions={questions.found ?? []}
               onClose={() => setTrying(null)}
+            />
+          ) : null}
+          {stage && byPredictions && manages ? (
+            <PredictionsDrawer
+              key={`tahminler-${here}`}
+              competition={current}
+              stage={stage}
+              row={boardClosed ? null : predicting}
+              onClose={() => setPredicting(null)}
             />
           ) : null}
           {editable && takesTeams ? (

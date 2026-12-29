@@ -18,7 +18,7 @@ import {
   unanswered,
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
-import { isJudged, questionsApi, type Stage } from '@/lib/api/competition-questions';
+import { isJudged, isPredicted, questionsApi, type Stage } from '@/lib/api/competition-questions';
 import { stageIn } from '@/lib/api/competition-stages';
 import {
   VISIBILITY_LABELS,
@@ -346,13 +346,16 @@ function AheadNote({
   view,
   page,
   another,
+  privately,
 }: {
   view: TableView;
   page: boolean;
   /** The table outside is another Stage's. */
   another: boolean;
+  /** The rows go by the private scores of the predictions, which nobody else sees yet. */
+  privately: boolean;
 }) {
-  if (view.state === 'live' && !another)
+  if (view.state === 'live' && !another && !privately)
     return (
       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
         {page
@@ -366,7 +369,9 @@ function AheadNote({
         ? 'Dışarıda tablo görünmüyor.'
         : another
           ? 'Dışarıda başka bir aşamanın tablosu görünüyor.'
-          : 'Dışarıda görünmeyen puan ve adlar burada görünür.'}
+          : privately
+            ? 'Buradaki sıra gizli puanlara göre; dışarıda genel puanlar görünür.'
+            : 'Dışarıda görünmeyen puan ve adlar burada görünür.'}
       {page ? ` ${PROJECT_PAGE}` : ''}
     </Notice>
   );
@@ -515,7 +520,12 @@ export function TableVisibilityBar({
       ) : null}
       {href ? <PublicPage href={href} /> : null}
       {!reading && board?.aheadOfPublic && board.rows.length && !judging ? (
-        <AheadNote view={view} page={href !== null} another={another !== null} />
+        <AheadNote
+          view={view}
+          page={href !== null}
+          another={another !== null}
+          privately={isPredicted(stage) && !competition.latestResult}
+        />
       ) : null}
       {chooses ? (
         <VisibilityDrawer

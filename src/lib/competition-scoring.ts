@@ -133,8 +133,16 @@ function configLines(strategy: Strategy | undefined, from: StageConfig, to: Stag
 
 /** The field names of a change of the Stage, which `scoringLines` says. */
 export const isScoringField = (field: string) =>
-  ['strategy', 'config', 'startsAt', 'endsAt', 'visibility', 'freezeAt', 'items'].includes(field) ||
-  field.startsWith('items.');
+  [
+    'strategy',
+    'config',
+    'startsAt',
+    'endsAt',
+    'visibility',
+    'freezeAt',
+    'metricKey',
+    'items',
+  ].includes(field) || field.startsWith('items.');
 
 /**
  * A change of how a competition is scored, or of who sees its table, one line each, from the
@@ -229,7 +237,7 @@ export function scoringLines(
         const of =
           preset === undefined
             ? undefined
-            : (withItems.find((one) =>
+            : (strategies.find((one) =>
                 one.presets.some(({ config }) => config.preset === preset),
               ) ?? withItems[0]);
         return configLines(of, asConfig(from), asConfig(to));
@@ -242,6 +250,8 @@ export function scoringLines(
         return [`Tabloyu gören: ${seenBy(from)} → ${seenBy(to)}`];
       case 'freezeAt':
         return [`Tablonun donma anı: ${moment(from)} → ${moment(to)}`];
+      case 'metricKey':
+        return ['Cevap anahtarı yüklendi'];
       default:
         return ITEM_CHANGES[field] ? [`${who}: ${ITEM_CHANGES[field]}`] : [];
     }

@@ -44,6 +44,7 @@ import {
   type ResultVersion,
 } from '@/lib/api/competitions';
 import { when } from '@/lib/competition-scoring';
+import { PRIVATE_SCORES_CLOSED, closesPrivateScores } from '@/lib/competition-predictions';
 import { coreProblemMessage } from '@/lib/core-problems';
 import type { ConfirmRequest } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -252,6 +253,7 @@ function previewNotes(
     ];
   const unscored = people('unscored_entrants');
   const missing = people('missing_stage_scores');
+  const waiting = people('predictions_waiting');
   const shared = people('shared_ranks');
   const partly = people('partially_judged');
   const small = people('team_too_small');
@@ -267,6 +269,9 @@ function previewNotes(
     unscored ? `Puanı olmayan ${unscored.count} ${one} sonuca girmez: ${unscored.names}.` : '',
     missing
       ? `Bir aşamada puanı olmayan ${missing.count} ${one} o aşamadan 0 alır: ${missing.names}.`
+      : '',
+    waiting
+      ? `Tahmini puanlanmayı bekleyen ${waiting.count} ${one} var; şimdi ilan edilirse o tahmin sayılmaz: ${waiting.names}.`
       : '',
     partly
       ? `Eksik puanlanan ${partly.count} ${one} var, şimdiki puanıyla sıralanır: ${partly.names}.`
@@ -484,7 +489,11 @@ export function PublishDrawer({
         </h3>
         {unread ? (
           <ReadFailure
-            message={coreProblemMessage(unread, 'Önizleme yüklenemedi')}
+            message={
+              closesPrivateScores(unread, stages)
+                ? PRIVATE_SCORES_CLOSED
+                : coreProblemMessage(unread, 'Önizleme yüklenemedi')
+            }
             onRetry={retry}
           />
         ) : null}
