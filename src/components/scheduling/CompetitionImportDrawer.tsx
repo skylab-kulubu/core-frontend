@@ -515,7 +515,7 @@ export function FilePick({
   return (
     <div className="space-y-1">
       {/* The browser's own button speaks its language, not the panel's: the field is there, unseen */}
-      <label className="relative block w-fit space-y-1">
+      <label className="relative flex w-fit max-w-full flex-col items-start gap-1">
         <FieldLabel>{label}</FieldLabel>
         <input
           ref={field}
