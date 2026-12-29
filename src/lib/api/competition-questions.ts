@@ -53,6 +53,17 @@ export type Strategy = {
 
 export type Stage = Competition['stages'][number];
 
+/** What a task solved by its flag is worth: always the same, or less with every solve. */
+export type TaskValue =
+  | { type: 'static'; points: number }
+  | {
+      type: 'dynamic';
+      initial: number;
+      minimum: number;
+      decay: number;
+      function: 'linear' | 'logarithmic';
+    };
+
 export type Question = {
   id: string;
   /** Its place in the Stage's list from 1 on, the archived ones counted. */
@@ -62,13 +73,16 @@ export type Question = {
   name: string;
   /**
    * Its points, or by the IOI rules those of its parts; of a criterion its weight and the lowest
-   * and highest a judge may give. Empty where it has none of its own.
+   * and highest a judge may give; of a task solved by its flag its value and how many wrong ones an
+   * Entrant may try. Empty where it has none of its own.
    */
   config: {
     points?: number;
     subtasks?: number[];
     weight?: number;
     scale?: number[];
+    value?: TaskValue;
+    maxAttempts?: number;
   } & StageConfig;
   /** Taken out of the scoring; its verdicts are kept. */
   archivedAt?: string;
@@ -180,6 +194,8 @@ const MANUAL = 'manual';
 const PROBLEMS = 'problems';
 /** core-backend docs/competition-judging.md "Scoring": what judges gave on the Stage's criteria. */
 const RUBRIC = 'rubric';
+/** core-backend docs/competition-flags.md: tasks solved by their flag. */
+const CTF = 'ctf';
 
 export const presetOf = (config: StageConfig | undefined) => config?.preset;
 
@@ -187,9 +203,19 @@ export const presetOf = (config: StageConfig | undefined) => config?.preset;
 export const stageOf = (competition: Competition | null): Stage | null =>
   competition?.stages[0] ?? null;
 
-/** Whether the Stage is scored from its questions. */
+/** Whether the Stage is scored from its questions, or from its tasks. */
 export const asksQuestions = (stage: Pick<Stage, 'strategy'> | null) =>
-  stage?.strategy === PROBLEMS;
+  stage?.strategy === PROBLEMS || isFlagged(stage);
+
+/** Whether the Stage's Items are tasks solved by their flag. */
+export const isFlagged = (stage: Pick<Stage, 'strategy'> | null | undefined) =>
+  stage?.strategy === CTF;
+
+/** What the Items of a Stage scored by them are called. */
+export const itemWords = (flagged: boolean) =>
+  flagged
+    ? { one: 'Görev', many: 'Görevler', of: 'görevi' }
+    : { one: 'Soru', many: 'Sorular', of: 'sorusu' };
 
 /** Whether judges score the Stage: its Items are criteria then. */
 export const isJudged = (stage: Pick<Stage, 'strategy'> | null) => stage?.strategy === RUBRIC;
@@ -205,9 +231,9 @@ export const picksOf = ({ strategy, config }: Pick<Stage, 'strategy' | 'config'>
 export const countsSeconds = (stage: Pick<Stage, 'config'> | null) =>
   presetOf(stage?.config) === 'atcoder';
 
-/** The strategies this panel can draw: scores typed in, questions, and judges. */
+/** The strategies this panel can draw: scores typed in, questions, judges, and flags. */
 export const drawable = (strategies: Strategy[]) =>
-  strategies.filter(({ key }) => [MANUAL, PROBLEMS, RUBRIC].includes(key));
+  strategies.filter(({ key }) => [MANUAL, PROBLEMS, RUBRIC, CTF].includes(key));
 
 /** Whether core scores questions. */
 export const knowsQuestions = (strategies: Strategy[]) =>
@@ -293,15 +319,16 @@ export const choicesOf = ({ items }: Setting) =>
   (items?.oneOf ?? []).filter((choice) => !items?.enum || items.enum.includes(choice.const));
 
 /**
- * What a question is worth by a method: points of its own, those of its parts, or nothing to say
- * (each counts 1). Undefined for a method that is not known.
+ * What a question is worth by a method: points of its own, those of its parts, a task's value, or
+ * nothing to say (each counts 1). Undefined for a method that is not known.
  */
-export type Worth = 'points' | 'subtasks' | 'criterion' | null | undefined;
+export type Worth = 'points' | 'subtasks' | 'criterion' | 'task' | null | undefined;
 
 export const worthOf = (method: Method | undefined): Worth => {
   if (!method) return undefined;
   const takes = method.itemSchema?.properties ?? {};
   if ('scale' in takes) return 'criterion';
+  if ('value' in takes) return 'task';
   return 'points' in takes ? 'points' : 'subtasks' in takes ? 'subtasks' : null;
 };
 
@@ -310,7 +337,8 @@ export const misfits = ({ config }: Pick<Question, 'config'>, worth: Worth) =>
   worth !== undefined &&
   ((worth !== 'points' && config.points !== undefined) ||
     (worth !== 'subtasks' && config.subtasks !== undefined) ||
-    (worth !== 'criterion' && (config.weight ?? config.scale) !== undefined));
+    (worth !== 'criterion' && (config.weight ?? config.scale) !== undefined) ||
+    (worth !== 'task' && (config.value ?? config.maxAttempts) !== undefined));
 
 /** A question's parts by the IOI rules: one of 100 points where none are written. */
 export const subtasksOf = ({ config }: Pick<Question, 'config'>): number[] =>

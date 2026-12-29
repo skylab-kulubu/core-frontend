@@ -9,7 +9,7 @@ import { ReadFailure, useReadOf } from '@/components/scheduling/CompetitionAdjus
 import { ImportReason, ResultImportDrawer } from '@/components/scheduling/CompetitionImportDrawer';
 import { REASON_REQUIRED } from '@/components/scheduling/CompetitionScoring';
 import { importsApi, type ResultImport } from '@/lib/api/competition-imports';
-import type { Stage } from '@/lib/api/competition-questions';
+import { asksQuestions, type Stage } from '@/lib/api/competition-questions';
 import {
   competitionsApi,
   forgetReads,
@@ -85,8 +85,7 @@ export function useCompetitionImports({
     return { items: [], commands: null, card: null, drawer: null };
 
   const known = list !== null;
-  const takesFile =
-    known && editable && (stage?.strategy === 'manual' || stage?.strategy === 'problems');
+  const takesFile = known && editable && (stage?.strategy === 'manual' || asksQuestions(stage));
 
   async function download(of: Competition, withEmail: boolean) {
     if (downloading.current) return;

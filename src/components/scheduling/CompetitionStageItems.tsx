@@ -18,6 +18,8 @@ export function StageItems({
   goneLabel,
   nameOf,
   titleOf,
+  stateOf,
+  menuOf,
   goneTitleOf,
   worthOf,
   editable,
@@ -34,6 +36,10 @@ export function StageItems({
   /** What one is called on its buttons: "A sorusu". */
   nameOf: (item: Question) => string;
   titleOf: (item: Question) => ReactNode;
+  /** On a line of its own under the title. */
+  stateOf?: (item: Question) => ReactNode;
+  /** After "Düzenle" in its menu. */
+  menuOf?: (item: Question) => ReactNode;
   goneTitleOf: (item: Question) => string;
   /** At the end of its line. */
   worthOf: (item: Question) => ReactNode;
@@ -55,7 +61,10 @@ export function StageItems({
             const worth = worthOf(item);
             return (
               <li key={item.id} className="flex min-h-10 items-center gap-3 py-1 text-sm">
-                <span className="text-foreground min-w-0 flex-1 break-words">{titleOf(item)}</span>
+                <span className="text-foreground min-w-0 flex-1 break-words">
+                  {titleOf(item)}
+                  {stateOf?.(item)}
+                </span>
                 {worth ? (
                   <span className="text-secondary-foreground max-w-1/2 shrink-0 text-right tabular-nums">
                     {worth}
@@ -66,6 +75,7 @@ export function StageItems({
                     <MenuItem icon={Pencil} onClick={() => onEdit(item)}>
                       Düzenle
                     </MenuItem>
+                    {menuOf?.(item)}
                     {at > 0 ? (
                       <MenuItem icon={ArrowUp} onClick={() => onMove(item, live[at - 1])}>
                         Yukarı taşı

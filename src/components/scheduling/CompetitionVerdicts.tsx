@@ -20,7 +20,9 @@ import {
 } from '@/components/scheduling/CompetitionScoring';
 import {
   VERDICT_LABELS,
+  isFlagged,
   isVerdict,
+  itemWords,
   questionTitle,
   questionsApi,
   restorable,
@@ -241,7 +243,14 @@ export function VerdictDrawer({
   // One that was taken out in the meantime is not picked any more
   const picked = live.find((one) => one.id === draft.itemId);
   const inParts = worthOf(method) === 'subtasks';
-  const labels = inParts ? PART_LABELS : VERDICT_LABELS;
+  const flagged = isFlagged(stage);
+  const { one: called } = itemWords(flagged);
+  // A flag is not compiled
+  const labels: Partial<Record<Verdict, string>> = inParts
+    ? PART_LABELS
+    : flagged
+      ? { accepted: VERDICT_LABELS.accepted, rejected: VERDICT_LABELS.rejected }
+      : VERDICT_LABELS;
   // The parts to give points to
   const full = inParts && picked && draft.verdict === 'rejected' ? subtasksOf(picked) : null;
   // The moment passed while the drawer was open
@@ -257,7 +266,7 @@ export function VerdictDrawer({
     const missing = !entrantId
       ? `${words.title} seç.`
       : !picked
-        ? 'Soru seç.'
+        ? `${called} seç.`
         : !verdict
           ? 'Sonucu seç.'
           : moment === 'typed' && !toRfc3339(at)
@@ -303,7 +312,7 @@ export function VerdictDrawer({
         }
         const got = subtasks
           ? `${formatPoints(sumOf(subtasks))} puan`
-          : labels[verdict].toLocaleLowerCase('tr-TR');
+          : (labels[verdict] ?? verdict).toLocaleLowerCase('tr-TR');
         notify.success(`${who}: ${picked?.key ?? ''}, ${got}`);
       },
       {
@@ -401,12 +410,14 @@ export function VerdictDrawer({
         </label>
         <div ref={question}>
           <label className="block space-y-1">
-            <FieldLabel>Soru</FieldLabel>
+            <FieldLabel>{called}</FieldLabel>
             <Select
               value={picked?.id ?? ''}
               onChange={(change) => type({ itemId: change.target.value, parts: [] })}
             >
-              <option value="">{live.length ? 'Seç' : 'Henüz soru yok'}</option>
+              <option value="">
+                {live.length ? 'Seç' : `Henüz ${called.toLocaleLowerCase('tr-TR')} yok`}
+              </option>
               {live.map((one) => (
                 <option key={one.id} value={one.id}>
                   {questionTitle(one)}

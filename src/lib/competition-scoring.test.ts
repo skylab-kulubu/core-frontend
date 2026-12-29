@@ -14,7 +14,7 @@ import {
   worthOf,
 } from '@/lib/api/competition-questions';
 import { ALL_RULES, MANUAL, PROBLEMS } from '@/test/competition-strategies';
-import { clockText, scoringLines } from '@/lib/competition-scoring';
+import { clockText, scoringLines, stageTime } from '@/lib/competition-scoring';
 
 const D: Question = { id: 'q4', position: 4, key: 'D', name: 'Köprüler', config: { points: 1000 } };
 const words = { strategies: [MANUAL, PROBLEMS], questions: [D] };
@@ -34,7 +34,7 @@ describe('the methods core offers', () => {
     };
     expect(methodsOf([later]).at(-1)?.title).toBe('Sorular: Yeni');
     // One this panel has no table for
-    expect(methodsOf([{ ...MANUAL, key: 'ctf', title: 'CTF' }])).toEqual([]);
+    expect(methodsOf([{ ...MANUAL, key: 'oylama', title: 'Oylama' }])).toEqual([]);
     expect(knowsQuestions([MANUAL])).toBe(false);
   });
 
@@ -282,5 +282,15 @@ describe('a change of the scoring in the history', () => {
         ],
       ),
     ).toEqual(['Başlangıç: yok → 23 Ara 14:00', 'Bitiş: 23 Ara 17:00 → yok']);
+  });
+});
+
+describe('the time of a Stage', () => {
+  it('says the day once where it starts and ends on one', () => {
+    const at = (startsAt: string, endsAt: string) => stageTime({ startsAt, endsAt });
+    expect(at('2026-10-02T15:00:00Z', '2026-10-02T18:00:00Z')).toMatch(/^2 Eki \d\d:00–\d\d:00$/);
+    expect(at('2026-10-02T15:00:00Z', '2026-10-04T18:00:00Z')).toMatch(
+      /^2 Eki \d\d:00 – 4 Eki \d\d:00$/,
+    );
   });
 });
