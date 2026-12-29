@@ -1,7 +1,7 @@
 'use client';
 
-import { Badge, Button, Radio, RadioGroup, cn } from '@skylab-kulubu/skylcn-ui';
-import { ArrowLeft, TriangleAlert } from 'lucide-react';
+import { Badge, Button, Radio, RadioGroup, buttonVariants, cn } from '@skylab-kulubu/skylcn-ui';
+import { ArrowLeft, TriangleAlert, Upload } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { DrawerProblem } from '@/components/chrome/DrawerProblem';
@@ -426,7 +426,7 @@ export function ResultImportDrawer({
   );
 }
 
-function Sample({ children }: { children: string }) {
+export function Sample({ children }: { children: string }) {
   return (
     <pre className="border-border-subtle bg-muted/40 text-secondary-foreground rounded-md border px-3 py-2 font-mono text-xs/5 break-all whitespace-pre-wrap">
       {children}
@@ -514,11 +514,14 @@ export function FilePick({
   }
   return (
     <div className="space-y-1">
-      <label className="block space-y-1">
+      {/* The browser's own button speaks its language, not the panel's: the field is there, unseen */}
+      <label className="relative block w-fit space-y-1">
         <FieldLabel>{label}</FieldLabel>
         <input
           ref={field}
           type="file"
+          // Without the words of what looks like its button
+          aria-label={label}
           accept={accept}
           disabled={disabled}
           aria-invalid={problem ? true : undefined}
@@ -528,8 +531,19 @@ export function FilePick({
             currentTarget.value = '';
           }}
           onChange={(change) => void pick(change.target.files?.[0])}
-          className="file:bg-skylab-700 file:text-foreground block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-1.5 file:text-sm"
+          className="peer sr-only"
         />
+        <span
+          aria-hidden
+          className={cn(
+            buttonVariants({ variant: 'outline', size: 'sm' }),
+            BUTTON_TEXT,
+            'peer-focus-visible:ring-ring peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-disabled:pointer-events-none peer-disabled:opacity-50',
+          )}
+        >
+          <Upload aria-hidden />
+          Dosya seç
+        </span>
       </label>
       <p id={hintId} className={cn('text-subtle-foreground break-words', TEXT_SECONDARY)}>
         {picked instanceof File ? `Seçilen: ${picked.name}` : children}

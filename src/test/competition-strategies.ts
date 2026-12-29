@@ -431,7 +431,7 @@ export const METRIC: Strategy = {
         oneOf: [
           { const: 'accuracy', title: 'Doğruluk' },
           { const: 'f1_macro', title: 'F1 (sınıfların ortalaması)' },
-          { const: 'rmse', title: 'RMSE (kare hatanın karekökü)' },
+          { const: 'rmse', title: 'RMSE (ortalama kare hatanın karekökü)' },
           { const: 'mae', title: 'MAE (ortalama mutlak hata)' },
         ],
       },

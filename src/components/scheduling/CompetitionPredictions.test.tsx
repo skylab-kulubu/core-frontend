@@ -213,6 +213,22 @@ describe('the answer key', () => {
     expect(screen.getByRole('button', { name: 'Anahtarı değiştir' })).toBeInTheDocument();
   });
 
+  it('says once how the file is written, also when it was refused for that', async () => {
+    predictions.key.mockResolvedValue({ key: null });
+    predictions.uploadKey.mockResolvedValue({ id: 'm1' } as never);
+    predictions.setKey.mockRejectedValue(
+      refused(422, 'metric_key_invalid', { reason: 'unreadable', line: 1 }),
+    );
+    const { user } = await show();
+    const drawer = await openKey(user);
+    expect(within(drawer).getByText('Örnek')).toBeInTheDocument();
+    await user.upload(within(drawer).getByLabelText('Cevap anahtarı (CSV)'), csv());
+    expect(await within(drawer).findAllByText(/anahtar\.csv/)).toHaveLength(1);
+    await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+    await within(drawer).findByText(/^1\. satır/);
+    expect(within(drawer).getAllByText(/Excel/)).toHaveLength(1);
+  });
+
   it('is uploaded, then set', async () => {
     predictions.key.mockResolvedValue({ key: null });
     predictions.uploadKey.mockResolvedValue({ id: 'm1' } as never);
@@ -385,6 +401,17 @@ describe('the scoring', () => {
     await waitFor(() => expect(metric).toBeDisabled());
     expect(metric).toHaveValue('accuracy');
   });
+});
+
+it('has the arrivals in the line of commands, and the scoring by name', async () => {
+  await show();
+  const commands = await screen.findByRole('group', { name: 'Yarışma komutları' });
+  expect(within(commands).getByRole('button', { name: 'Gelenleri ekle…' })).toBeInTheDocument();
+  // A phone draws its icon alone
+  expect(await screen.findByRole('button', { name: 'Puanlama' })).toHaveAttribute(
+    'aria-label',
+    'Puanlama',
+  );
 });
 
 describe('the ranking', () => {

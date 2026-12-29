@@ -1361,7 +1361,7 @@ export function CompetitionBoard({
   const takesPeople = current?.entrantMode !== 'team';
   const takesTeams = current !== null && current.entrantMode !== 'individual';
   // Beside "Takım ekle", or a "Gönderim yaz" that is the first thing to do, it is in the menu
-  const arrivalsInLine = !takesTeams && (byHand || flagged);
+  const arrivalsInLine = !takesTeams && (byHand || flagged || byPredictions);
   // A core without teams answers no limits; asked before there is a competition to tell it by,
   // where the Series it came after are there
   const known = competitions?.[0] ?? archived[0];

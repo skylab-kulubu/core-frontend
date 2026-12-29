@@ -6,12 +6,18 @@ import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Drawer } from '@/components/chrome/Drawer';
 import { DrawerProblem } from '@/components/chrome/DrawerProblem';
+import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { ObjectCard } from '@/components/chrome/object-page/ObjectPage';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { ReadFailure, useReadOf, type Read } from '@/components/scheduling/CompetitionAdjustments';
-import { FilePick, MoreRows, type Picked } from '@/components/scheduling/CompetitionImportDrawer';
+import {
+  FilePick,
+  MoreRows,
+  Sample,
+  type Picked,
+} from '@/components/scheduling/CompetitionImportDrawer';
 import { unanswered, useDrawerSave } from '@/components/scheduling/CompetitionScoring';
 import {
   KEY_MAX_BYTES,
@@ -238,9 +244,10 @@ function AnswerKeyDrawer({
         >
           UTF-8 CSV, en çok 10 MB ve 200.000 satır.
         </FilePick>
-        <pre className="border-border-subtle bg-muted/40 text-secondary-foreground rounded-md border px-3 py-2 font-mono text-xs/5">
-          {isError(stage) ? 'id,value\n1,12.5\n2,8' : 'id,label\n1,kedi\n2,kopek'}
-        </pre>
+        <div className="space-y-1">
+          <FieldLabel>Örnek</FieldLabel>
+          <Sample>{isError(stage) ? 'id,value\n1,12.5\n2,8' : 'id,label\n1,kedi\n2,kopek'}</Sample>
+        </div>
         <Note>
           Ayraç virgül, ondalık nokta olmalı. Türkçe Excel noktalı virgül ve ondalık virgül yazar.
         </Note>

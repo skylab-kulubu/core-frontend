@@ -47,7 +47,7 @@ function keyFileProblem(reason: unknown, line: number, error: boolean): string {
   switch (reason) {
     case 'unreadable':
       return line > 0
-        ? `${at}virgülle ayrılmış iki değer yok. Türkçe Excel noktalı virgül ve ondalık virgül yazar; ayracı virgül, ondalığı nokta yap.`
+        ? `${at}virgülle ayrılmış iki değer yok.`
         : 'Dosya okunamadı ya da boş. UTF-8 CSV olarak kaydedip yeniden yükle.';
     case 'columns':
       return `${at}ilk satıra iki ayrı sütun adı yaz (ör. id,label).`;
