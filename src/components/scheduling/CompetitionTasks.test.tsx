@@ -202,6 +202,31 @@ describe('who may see the flags', () => {
     expect(screen.queryByRole('menuitem', { name: 'Denemeler…' })).not.toBeInTheDocument();
   });
 
+  it('takes them off the screen of an organizer who was made to compete meanwhile', async () => {
+    const { user } = await show();
+    await openMenu(user, 'web-1 görevi', 'İpuçları…');
+    expect(await screen.findByRole('dialog', { name: 'web-1 ipuçları' })).toBeInTheDocument();
+    flags.tasks.mockRejectedValue(refused(403, 'competes_here'));
+    flags.setHints.mockRejectedValue(refused(403, 'competes_here'));
+    const drawer = screen.getByRole('dialog', { name: 'web-1 ipuçları' });
+    await user.type(within(drawer).getAllByLabelText('Metin')[0], ' Yeni');
+    await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'web-1 ipuçları' })).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getAllByText(/bayrakları ve ipuçlarını başka bir yönetici ayarlar/).length,
+    ).toBeGreaterThan(0);
+    expect(await taskLine('web-1')).not.toHaveTextContent('bayrak ayarlandı');
+    await user.click(await screen.findByRole('button', { name: 'web-1 görevi: eylemler' }));
+    expect(await screen.findByRole('menuitem', { name: 'Düzenle' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Bayra|İpuçları/ })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(await screen.findByRole('button', { name: 'Ada Lovelace: eylemler' }));
+    expect(await screen.findByRole('menuitem', { name: 'Gönderimler…' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Denemeler…' })).not.toBeInTheDocument();
+  });
+
   it('reads them and changes none once the competition is cancelled', async () => {
     await show(competition({ status: 'cancelled' }));
     await waitFor(async () =>
@@ -390,6 +415,20 @@ describe('the hints', () => {
     );
   });
 
+  it('has one somebody else added since the page was read', async () => {
+    const [web, ...others] = TASKS;
+    const { user } = await show();
+    await taskLine('web-1');
+    await waitFor(() => expect(flags.tasks).toHaveBeenCalled());
+    flags.tasks.mockResolvedValue([
+      { ...web, hints: [...web.hints, { id: 'h9', cost: 10, text: 'Araya giren.', openedBy: 0 }] },
+      ...others,
+    ]);
+    await openMenu(user, 'web-1 görevi', 'İpuçları…');
+    const drawer = await screen.findByRole('dialog', { name: 'web-1 ipuçları' });
+    expect(await within(drawer).findByDisplayValue('Araya giren.')).toBeInTheDocument();
+  });
+
   it('are read again when one was opened meanwhile, and lose nothing else typed', async () => {
     const [web, crypto] = TASKS;
     flags.setHints.mockRejectedValueOnce(refused(409, 'hint_opened'));
@@ -428,6 +467,19 @@ describe('a solve typed in', () => {
     expect(within(drawer).getByRole('button', { name: 'Kabul' })).toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Derleme hatası' })).toBeNull();
   });
+});
+
+it('says that a flag is too long, and keeps it whole', async () => {
+  const { user } = await show();
+  await openMenu(user, 'kripto-1 görevi', 'Bayrak yaz…');
+  const drawer = await screen.findByRole('dialog', { name: 'kripto-1 bayrağı' });
+  const field = within(drawer).getByLabelText('Bayrak');
+  await user.click(field);
+  await user.paste('a'.repeat(501));
+  await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+  expect(within(drawer).getByRole('alert')).toHaveTextContent('en çok 500 karakter');
+  expect(field).toHaveValue('a'.repeat(501));
+  expect(flags.setFlags).not.toHaveBeenCalled();
 });
 
 it('says which letters a flag of either case takes for each other', async () => {

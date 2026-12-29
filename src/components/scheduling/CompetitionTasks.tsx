@@ -243,6 +243,14 @@ export function FlagsDrawer({
       setError(flags.length > 1 ? `${empty + 1}. bayrağı yaz ya da kaldır.` : 'Bayrağı yaz.');
       return;
     }
+    // Said, not cut off while it is pasted: a saved flag is never seen again
+    const long = flags.findIndex(({ flag }) => [...flag.trim()].length > MAX_FLAG_LENGTH);
+    if (long >= 0) {
+      setError(
+        `${flags.length > 1 ? `${long + 1}. bayrak` : 'Bayrak'} en çok ${MAX_FLAG_LENGTH} karakter olur.`,
+      );
+      return;
+    }
     const { key } = shown.question;
     const done = await save(
       async () => {
@@ -312,7 +320,6 @@ export function FlagsDrawer({
                     <FieldLabel>{nth}</FieldLabel>
                     <Field
                       className="font-mono"
-                      maxLength={MAX_FLAG_LENGTH}
                       autoComplete="off"
                       autoCapitalize="none"
                       autoCorrect="off"
@@ -478,7 +485,10 @@ export function HintsDrawer({
       dirty={!saving && dirty}
     >
       <form className="space-y-4" noValidate onSubmit={(sent) => void submit(sent)}>
-        <Note>Yarışmacı ipucunu açınca bedeli puanından düşer. Metni ancak açınca görür.</Note>
+        <Note>
+          Yarışmacı ipucunu açınca bedeli puanından düşer; puanı yetmezse açamaz. Metni ancak açınca
+          görür.
+        </Note>
         {hints.length ? (
           <ol ref={list} tabIndex={-1} aria-label="İpuçları" className="space-y-4 outline-hidden">
             {hints.map((one, at) => {

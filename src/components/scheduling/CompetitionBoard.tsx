@@ -1006,12 +1006,17 @@ export function CompetitionBoard({
     () => flagsApi.tasks(openId ?? '', stageId ?? ''),
     [openId, stageId],
   );
-  const tasks = useReadOf<Task[] | null>(
+  const tasksRead = useReadOf<Task[] | null>(
     flagged ? stageId : undefined,
     loadTasks,
     flagged && manages,
     board,
   );
+  // Whoever was made to compete meanwhile keeps nothing on screen of what was read before
+  const tasks =
+    tasksRead.error instanceof ProblemError && tasksRead.error.code === 'competes_here'
+      ? { ...tasksRead, found: null }
+      : tasksRead;
   // From a first prediction on it stays: known once the ranking is read again
   const loadKey = useCallback(
     () => predictionsApi.key(openId ?? '', stageId ?? ''),
@@ -2275,7 +2280,7 @@ export function CompetitionBoard({
               key={`denemeler-${here}`}
               competitionId={current.id}
               stageId={stage.id}
-              row={trying}
+              row={tasks.found ? trying : null}
               questions={questions.found ?? []}
               onClose={() => setTrying(null)}
             />
