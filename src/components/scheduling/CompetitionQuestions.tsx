@@ -560,8 +560,8 @@ export function CompetitionQuestions({
   const words = itemWords(flagged);
   const taskOf = (question: Question) =>
     tasks.found?.find((one) => one.itemId === question.id) ?? null;
-  // None is left once core tells the reader no more of them
-  const drawn = task && taskOf(task.question) ? task : null;
+  // None is left once core tells the reader no more of them, nor opens by itself when it does again
+  if (task && !taskOf(task.question)) setTask(null);
   const changed = () => Promise.all([questions.read(), onChanged()]);
 
   async function move(question: Question, to: Question) {
@@ -757,16 +757,16 @@ export function CompetitionQuestions({
           <FlagsDrawer
             competitionId={competition.id}
             stageId={stage.id}
-            question={drawn?.of === 'flags' ? drawn.question : null}
-            task={drawn && taskOf(drawn.question)}
+            question={task?.of === 'flags' ? task.question : null}
+            task={task && taskOf(task.question)}
             onClose={() => setTask(null)}
             onChanged={tasks.read}
           />
           <HintsDrawer
             competitionId={competition.id}
             stageId={stage.id}
-            question={drawn?.of === 'hints' ? drawn.question : null}
-            task={drawn && taskOf(drawn.question)}
+            question={task?.of === 'hints' ? task.question : null}
+            task={task && taskOf(task.question)}
             onClose={() => setTask(null)}
             onChanged={tasks.read}
           />

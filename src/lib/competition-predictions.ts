@@ -63,11 +63,11 @@ function keyFileProblem(reason: unknown, line: number, error: boolean): string {
   return `${at}dosya okunamadı. Biçimini denetleyip yeniden yükle.`;
 }
 
-/** Why an answer key was not set. */
 /** Why an organizer who competes does not set the key. */
 export const KEY_CLOSED =
   'Bu yarışmaya katıldığın için cevap anahtarını başka bir yönetici yükler.';
 
+/** Why an answer key was not set. */
 export function keyProblem(err: unknown, error: boolean): string {
   if (err instanceof ProblemError) {
     switch (err.code) {
