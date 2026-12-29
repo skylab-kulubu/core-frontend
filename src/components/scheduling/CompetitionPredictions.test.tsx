@@ -249,7 +249,10 @@ describe('the answer key', () => {
   });
 
   it.each([
-    [{ reason: 'unreadable', line: 1 }, /^1\. satır: virgülle ayrılmış iki değer yok\./],
+    [
+      { reason: 'unreadable', line: 1 },
+      /^1\. satır: okunamadı\. Virgülle ayrılmış iki değer olmalı/,
+    ],
     [{ reason: 'unreadable' }, /^Dosya okunamadı ya da boş\./],
     [{ reason: 'columns', line: 1 }, /^1\. satır: ilk satıra iki ayrı sütun adı yaz/],
     [{ reason: 'row_count' }, /en az 2, en çok 200\.000 satır/],
@@ -320,18 +323,31 @@ describe('the answer key', () => {
     predictions.setKey.mockRejectedValue(refused(403, 'competes_here'));
     api.listByEvent.mockResolvedValue([competition()]);
     api.get.mockResolvedValue(competition());
-    const user = userEvent.setup();
     render(<CompetitionBoard eventId="e1" canManage />);
     expect(
       await screen.findByText(/gizli puanları ilk ilandan önce göremezsin/),
     ).toBeInTheDocument();
+    expect(await screen.findByText('Anahtar ayarlandı')).toBeInTheDocument();
+    // Said before a file is picked, not after it went up
+    expect(screen.getByText(/cevap anahtarını başka bir yönetici yükler/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Anahtar/ })).not.toBeInTheDocument();
+  });
+
+  it('is refused to an organizer who was made to compete while its file was picked', async () => {
+    const { user } = await show();
     const drawer = await openKey(user, 'Anahtarı değiştir');
     await user.upload(within(drawer).getByLabelText('Cevap anahtarı (CSV)'), csv());
     await within(drawer).findByText('Seçilen: anahtar.csv');
+    predictions.uploadKey.mockResolvedValue({ id: 'm1' } as never);
+    predictions.setKey.mockRejectedValue(refused(403, 'competes_here'));
+    api.leaderboard.mockRejectedValue(refused(403, 'competes_here'));
     await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Anahtarı değiştir' })).not.toBeInTheDocument(),
+    );
     expect(
-      await within(drawer).findByText(/cevap anahtarını başka bir yönetici yükler/),
-    ).toBeInTheDocument();
+      screen.getAllByText(/cevap anahtarını başka bir yönetici yükler/).length,
+    ).toBeGreaterThan(0);
   });
 
   it('is not asked for by who only reads', async () => {
@@ -385,6 +401,18 @@ describe('the scoring', () => {
     expect(
       await within(drawer).findByText(/^Hata ölçütünün puanı birleşik sonuçta yalnız/),
     ).toBeInTheDocument();
+  });
+
+  it('asks why where there are predictions, before the competition runs too', async () => {
+    predictions.key.mockResolvedValue({ key: { ...KEY, locked: true } });
+    const { user } = await show(competition({ status: 'open' }));
+    await screen.findByText(/^Sırada ya da puanlanmış tahmin var/);
+    await pickCommand(user, 'Puanlama…');
+    const drawer = await screen.findByRole('dialog', { name: 'Puanlama' });
+    const limit = within(drawer).getByRole('textbox', { name: 'Günlük gönderim' });
+    await user.clear(limit);
+    await user.type(limit, '3');
+    expect(within(drawer).getByRole('textbox', { name: 'Neden' })).toBeInTheDocument();
   });
 
   it('goes back to the saved metric when a prediction came meanwhile', async () => {

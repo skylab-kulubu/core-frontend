@@ -30,6 +30,7 @@ import type { Stage, Strategy } from '@/lib/api/competition-questions';
 import { formatPoints, type Competition, type LeaderboardRow } from '@/lib/api/competitions';
 import {
   KEPT_NOTE,
+  KEY_CLOSED,
   PRIVATE_SCORES_CLOSED,
   closesPrivateScores,
   failureText,
@@ -80,6 +81,7 @@ export function AnswerKeyCard({
   stage,
   strategies,
   answerKey,
+  competes,
   editable,
   onScoring,
   onChanged,
@@ -88,6 +90,8 @@ export function AnswerKeyCard({
   stage: Stage;
   strategies: Strategy[];
   answerKey: Read<StageKey | null>;
+  /** The reader competes: core takes the key from another organizer alone. */
+  competes: boolean;
   editable: boolean;
   /** Opens the settings of the scoring; absent while core's methods are not read. */
   onScoring?: () => void;
@@ -115,7 +119,7 @@ export function AnswerKeyCard({
                   onClick={onScoring}
                 />
               ) : null}
-              {found && !key?.locked ? (
+              {found && !key?.locked && !competes ? (
                 <ActionButton
                   icon={Upload}
                   label={key ? 'Anahtarı değiştir' : 'Anahtar yükle'}
@@ -137,6 +141,7 @@ export function AnswerKeyCard({
         ) : (
           <KeyState found={key} />
         )}
+        {competes && editable ? <Note>{KEY_CLOSED}</Note> : null}
         <Note>
           {`Puanlanmış tahmini olmayan sıralanmaz${competition.stages.length > 1 ? '; birleşik sonuçta bu aşamadan 0 alır' : ''}.`}
         </Note>
@@ -146,7 +151,7 @@ export function AnswerKeyCard({
           competition={competition}
           stage={stage}
           replaces={key !== null}
-          open={open}
+          open={open && !competes}
           onClose={() => setOpen(false)}
           onChanged={() => Promise.all([answerKey.read(), onChanged()])}
         />

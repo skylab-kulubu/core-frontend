@@ -1952,6 +1952,7 @@ export function CompetitionBoard({
               stage={stage}
               strategies={methods}
               answerKey={answerKey}
+              competes={boardClosed === CLOSED.competes_here}
               editable={editable}
               onScoring={knowsQuestions(methods) ? () => setScoring(true) : undefined}
               onChanged={refresh}
@@ -2290,7 +2291,7 @@ export function CompetitionBoard({
               key={`tahminler-${here}`}
               competition={current}
               stage={stage}
-              row={predicting}
+              row={boardClosed ? null : predicting}
               onClose={() => setPredicting(null)}
             />
           ) : null}

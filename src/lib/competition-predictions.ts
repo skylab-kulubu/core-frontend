@@ -47,7 +47,7 @@ function keyFileProblem(reason: unknown, line: number, error: boolean): string {
   switch (reason) {
     case 'unreadable':
       return line > 0
-        ? `${at}virgülle ayrılmış iki değer yok.`
+        ? `${at}okunamadı. Virgülle ayrılmış iki değer olmalı; her biri en çok 200 karakter, tırnaklar kapalı.`
         : 'Dosya okunamadı ya da boş. UTF-8 CSV olarak kaydedip yeniden yükle.';
     case 'columns':
       return `${at}ilk satıra iki ayrı sütun adı yaz (ör. id,label).`;
@@ -64,6 +64,10 @@ function keyFileProblem(reason: unknown, line: number, error: boolean): string {
 }
 
 /** Why an answer key was not set. */
+/** Why an organizer who competes does not set the key. */
+export const KEY_CLOSED =
+  'Bu yarışmaya katıldığın için cevap anahtarını başka bir yönetici yükler.';
+
 export function keyProblem(err: unknown, error: boolean): string {
   if (err instanceof ProblemError) {
     switch (err.code) {
@@ -79,7 +83,7 @@ export function keyProblem(err: unknown, error: boolean): string {
       case 'file_invalid':
         return 'Yüklenen dosya kullanılamadı; yeniden seç.';
       case 'competes_here':
-        return 'Bu yarışmaya katıldığın için cevap anahtarını başka bir yönetici yükler.';
+        return KEY_CLOSED;
     }
   }
   return coreProblemMessage(err, 'Cevap anahtarı kaydedilemedi');

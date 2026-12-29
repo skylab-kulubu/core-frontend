@@ -558,7 +558,9 @@ export function ScoringDrawer({
   const live = questions?.filter((one) => !one.archivedAt) ?? [];
   const pointed = live.filter((one) => Object.keys(one.config).length);
   const wereCriteria = isJudged(stage);
-  const asks = asked || asksReason(competition, ledger) || (wereCriteria && judged !== false);
+  // A prediction there is asks for it too, before the competition runs as well
+  const asks =
+    asked || kept || asksReason(competition, ledger) || (wereCriteria && judged !== false);
   const switched = method !== undefined && method.strategy.key !== stage.strategy;
   // Questions and tasks are scored from the same submissions
   const keepsVerdicts =

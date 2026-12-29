@@ -95,6 +95,14 @@ const ROWS = [
     entryId: null,
   },
 ];
+const unscored = ({ entrantId, displayName }: (typeof ROWS)[number]) => ({
+  rank: null,
+  entrantId,
+  displayName,
+  score: null,
+  rawScore: null,
+  entryId: null,
+});
 const PREDICTIONS = [
   {
     id: 'p3',
@@ -142,6 +150,8 @@ for (const theme of ['dark', 'light'] as const) {
     // axe on every step
     test.slow();
     let key: MetricKey | null = null;
+    // No prediction is there before the key, and the key stays once there is one
+    let sent = false;
     const core = standInCore({
       '/v1/users/me/capabilities': {
         can: APP_ALL,
@@ -156,14 +166,14 @@ for (const theme of ['dark', 'light'] as const) {
         query.get('lifecycle') ? [] : [COMPETITION],
       '/v1/competitions/c1': COMPETITION,
       '/v1/competition-strategies': [MANUAL, PROBLEMS, METRIC],
-      '/v1/competitions/c1/leaderboard': {
+      '/v1/competitions/c1/leaderboard': () => ({
         competitionId: 'c1',
         stageId: 'st1',
         strategy: 'metric',
         public: { state: 'live', audience: 'everyone' },
-        aheadOfPublic: true,
-        rows: ROWS,
-      },
+        aheadOfPublic: sent,
+        rows: sent ? ROWS : ROWS.map(unscored),
+      }),
       '/v1/competitions/c1/stages/st1/predictions': PREDICTIONS,
     });
     await listen(core, PORT);
@@ -215,7 +225,6 @@ for (const theme of ['dark', 'light'] as const) {
       await signIn(page, baseURL!, YK);
       await page.goto('/events/e1/competition');
       await expect(page.getByText('Anahtar yok')).toBeVisible();
-      await expect(page.getByText('Buradaki sıra gizli puanlara göre')).toBeVisible();
       await sound();
 
       await page.getByRole('button', { name: 'Anahtar yükle' }).press('Enter');
@@ -231,7 +240,9 @@ for (const theme of ['dark', 'light'] as const) {
       await pick('id;label\n1;kedi\n2;kopek\n');
       await expect(form).toContainText('Seçilen: anahtar.csv');
       await save.press('Enter');
-      await expect(form.getByRole('alert')).toContainText('1. satır: virgülle ayrılmış iki değer');
+      await expect(form.getByRole('alert')).toContainText(
+        '1. satır: okunamadı. Virgülle ayrılmış iki değer',
+      );
       await sound('[role=dialog]');
       await pick('id,label\n1,kedi\n2,kopek\n');
       await expect(form.getByRole('alert')).toHaveCount(0);
@@ -240,22 +251,26 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(page.getByText('Anahtar ayarlandı')).toBeVisible();
       await sound();
 
+      sent = true;
+      key = { ...key!, locked: true };
+      await page.reload();
+      await expect(page.getByText('Buradaki sıra gizli puanlara göre')).toBeVisible();
+      await expect(page.getByText('Sırada ya da puanlanmış tahmin var')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Anahtarı değiştir' })).toHaveCount(0);
+      await sound();
+
       await page
         .getByRole('button', { name: `${ROWS[0].displayName}: eylemler`, exact: true })
         .press('Enter');
       await page.getByRole('menuitem', { name: 'Tahminler…', exact: true }).press('Enter');
-      const sent = page.getByRole('dialog', { name: `${ROWS[0].displayName}: tahminler` });
-      const lines = sent.getByRole('list', { name: 'Tahminler' }).getByRole('listitem');
+      const drawer = page.getByRole('dialog', { name: `${ROWS[0].displayName}: tahminler` });
+      const lines = drawer.getByRole('list', { name: 'Tahminler' }).getByRole('listitem');
       await expect(lines.nth(1)).toContainText('Aynı satır iki kez geçiyor (42. satır)');
       await expect(lines.nth(2)).toContainText('Genel 81,5 · Gizli 85,125');
       await sound('[role=dialog]');
       await page.keyboard.press('Escape');
-      await expect(sent).toBeHidden();
+      await expect(drawer).toBeHidden();
 
-      key = { ...key!, locked: true };
-      await page.reload();
-      await expect(page.getByText('Sırada ya da puanlanmış tahmin var')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Anahtarı değiştir' })).toHaveCount(0);
       await page.getByRole('button', { name: 'Puanlama', exact: true }).press('Enter');
       const scoring = page.getByRole('dialog', { name: 'Puanlama' });
       await expect(scoring.getByLabel('Ölçüt')).toBeDisabled();
