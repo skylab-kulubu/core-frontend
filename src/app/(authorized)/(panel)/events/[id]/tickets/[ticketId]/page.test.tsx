@@ -119,6 +119,25 @@ describe('Ticket detail page', () => {
     expect(ticketsApi.checkIn).toHaveBeenCalledWith('t1', 's1');
   });
 
+  it('shows the venue entry of an event without sessions, with the way to take it back', async () => {
+    (ticketsApi.get as jest.Mock).mockResolvedValue({
+      ...registered,
+      status: 'active',
+      venueAttended: true,
+      owner: { id: 'u-ada', email: 'ada@example.com', firstName: 'Ada', lastName: 'Lovelace' },
+    });
+    await renderTicket();
+    await screen.findByRole('heading', { name: 'Ada Lovelace' });
+    expect(screen.queryByText('Giriş yok')).toBeNull();
+    expect(screen.queryByText(/Venue/)).toBeNull();
+    expect(screen.getAllByText('Girdi').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Alana giriş').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'Kapıyı aç' })).toHaveAttribute(
+      'href',
+      '/events/e1/door',
+    );
+  });
+
   it('cancels the ticket with its reason, and shows it cancelled', async () => {
     const ada = {
       ...registered,

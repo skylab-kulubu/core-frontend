@@ -34,6 +34,15 @@ describe('roster views', () => {
     });
   });
 
+  it('counts a venue entry as in where core sends it, an event with sessions as before', () => {
+    const sessionless = [
+      { ticketType: 'GUEST', sent: true, checkIns: [], venueAttended: true },
+      { ticketType: 'GUEST', sent: true, checkIns: [] },
+    ];
+    expect(rosterViewCounts(sessionless)).toMatchObject({ waiting: 1, 'checked-in': 1 });
+    expect(rosterViewCounts(tickets)).toMatchObject({ waiting: 2, 'checked-in': 1 });
+  });
+
   it('keeps an unknown mail state out of "Bilet gitmedi"', () => {
     expect(inRosterView({ ticketType: 'GUEST' }, 'unsent')).toBe(false);
   });

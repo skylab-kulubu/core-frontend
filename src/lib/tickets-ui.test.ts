@@ -421,6 +421,25 @@ describe('ticket cancellation', () => {
     expect(fields.some((field) => field.value === 'Çift kayıt')).toBe(false);
   });
 
+  it('says a venue entry on an event without sessions as an entry, not as an answer', () => {
+    const ticket = {
+      id: 't1',
+      eventId: 'e1',
+      ticketType: 'GUEST',
+      guestFirstName: 'Ada',
+      checkIns: [],
+      venueAttended: true,
+      createdAt: '2026-11-20T10:00:00Z',
+      updatedAt: '2026-11-20T10:00:00Z',
+      status: 'active',
+    } as Ticket;
+    const fields = ticketDetailFields(ticket, new Map(), null);
+    expect(fields.map((field) => field.label).join(' ')).not.toMatch(/Venue/);
+    expect(fields.some((field) => field.group === 'Formdaki diğer cevaplar')).toBe(false);
+    expect(fields.find((field) => field.label === 'Durum')?.value).toBe('Girdi');
+    expect(fields.find((field) => field.label === 'Giriş')?.value).toBe('Alana giriş');
+  });
+
   it('lets who edits the event cancel, never DK', () => {
     expect(canCancelEventTicket(['/UYELER/YK'], 'WEBLAB')).toBe(true);
     expect(canCancelEventTicket(['/UYELER/ADMIN'], 'WEBLAB')).toBe(true);

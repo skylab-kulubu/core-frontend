@@ -85,6 +85,20 @@ describe('ParticipantRoster', () => {
     expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument();
   });
 
+  it('shows who came in at the door of an event without sessions as in', async () => {
+    const inside: Ticket = { ...guest, sent: true, venueAttended: true };
+    const absent: Ticket = { ...guest, id: 't-absent', guestFirstName: 'Alan', sent: true };
+    setup({ tickets: [inside, absent], sessions: [] });
+    const row = (name: string) => screen.getByText(name).closest('[role="row"]') as HTMLElement;
+    expect(within(row('Ada Lovelace')).getByText('Girdi')).toBeInTheDocument();
+    expect(within(row('Ada Lovelace')).queryByText('Gelmedi')).toBeNull();
+    expect(within(row('Alan Lovelace')).getByText('Gelmedi')).toBeInTheDocument();
+    const views = screen.getByRole('group', { name: 'Görünüm' });
+    await userEvent.click(within(views).getByText('Gelmedi'));
+    expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
+    expect(screen.getByText('Alan Lovelace')).toBeInTheDocument();
+  });
+
   it('says the capacity in one line, on a phone too', () => {
     setup({ capacity: 10 });
     const line = screen.getByText('8 yer kaldı');

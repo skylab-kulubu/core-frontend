@@ -9,6 +9,7 @@ import { StatusChip } from '@/components/chrome/StatusChip';
 import { ProblemError } from '@/lib/api/core';
 import { ticketsApi, type Ticket } from '@/lib/api/tickets';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { hasCheckIn } from '@/lib/roster-insights';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { CardSection } from './UserCardView';
 
@@ -106,7 +107,7 @@ export function PersonTickets({ userId, email }: { userId: string; email?: strin
               width: '7rem',
               header: 'Giriş',
               cell: (ticket) =>
-                ticket.checkIns?.length ? (
+                hasCheckIn(ticket) ? (
                   <StatusChip kind="checked-in" />
                 ) : (
                   <span className={cn('text-subtle-foreground', TEXT_SECONDARY)}>—</span>

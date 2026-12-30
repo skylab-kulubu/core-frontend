@@ -39,9 +39,15 @@ import { DoorWalkIn } from '@/components/scheduling/DoorWalkIn';
 import { GuestDoorQr } from '@/components/scheduling/GuestDoorQr';
 import { ProblemError } from '@/lib/api/core';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { eventDaysApi } from '@/lib/api/eventDays';
+import { eventDaysApi, type EventDay } from '@/lib/api/eventDays';
 import { type EventSession } from '@/lib/api/sessions';
-import { ticketsApi, type DoorAttendee, type DoorEvent } from '@/lib/api/tickets';
+import {
+  ticketsApi,
+  type DoorAttendee,
+  type DoorEvent,
+  type VenueEntry,
+  type VenueEntryDay,
+} from '@/lib/api/tickets';
 import {
   ALREADY_CHECKED_IN,
   defaultDoorSessionId,
@@ -60,12 +66,16 @@ import {
   type DoorSignal,
 } from '@/lib/door-feedback';
 import { eventTabHref } from '@/lib/event-workspace';
+import { eventDoorOver, eventEndsAt } from '@/lib/events-view';
 import { formatApplicantWhen } from '@/lib/tickets-ui';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useDeferredUndo } from '@/lib/ui/use-deferred-undo';
+import { venueDayLabel } from '@/lib/venue-days';
 
 type Entry = { id: string; name: string; createdAt: string };
+
+const asEntry = ({ id, name, createdAt }: VenueEntry): Entry => ({ id, name, createdAt });
 
 /** What the last attempt came to, in one large band (pretixSCAN): in, already in, or not. */
 type Outcome =
@@ -80,6 +90,7 @@ type Refused = Extract<Outcome, { kind: 'already' | 'refused' }>;
 /** The full-screen result of a scan, tied to its entry so the name can arrive after it. */
 type Flash = DoorFlashResult & { entryId?: string };
 
+/** How many entries the list shows at first; at the event's door the rest opens under them. */
 const RECENT = 10;
 /**
  * The picker's value for the event's own door, "Alana giriş" (core docs/venue-entry.md): no
@@ -343,6 +354,15 @@ export function DoorDesk({ eventId }: { eventId: string }) {
   const [activityError, setActivityError] = useState<string | null>(null);
   const [recent, setRecent] = useState<Entry[]>([]);
   const [total, setTotal] = useState(0);
+  // The event's door lists the day it is on now, or an earlier one ("" is now): an entry written
+  // by mistake yesterday is taken back there
+  const [eventDays, setEventDays] = useState<EventDay[]>([]);
+  const [venueDays, setVenueDays] = useState<VenueEntryDay[]>([]);
+  const [today, setToday] = useState<string | null>(null);
+  const [venueDay, setVenueDay] = useState('');
+  const [dayEntries, setDayEntries] = useState<Entry[] | null>(null);
+  const [dayError, setDayError] = useState<string | null>(null);
+  const [allShown, setAllShown] = useState(false);
   // The day's venue entries beside a session's attendance (Oturum katılımı)
   const [venueTotal, setVenueTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -414,6 +434,7 @@ export function DoorDesk({ eventId }: { eventId: string }) {
           const listed = await days;
           const nested = await Promise.all(listed.map((day) => eventDaysApi.listSessions(day.id)));
           if (cancelled) return;
+          setEventDays(listed);
           const flat = nested.flat();
           setSessions(flat);
           const door = rows.find((row) => row.id === eventId);
@@ -465,10 +486,9 @@ export function DoorDesk({ eventId }: { eventId: string }) {
     try {
       if (sessionId === EVENT_DOOR) {
         const entries = await ticketsApi.venueEntries(eventId);
-        const rows = entries
-          .slice(0, RECENT)
-          .map((item) => ({ id: item.id, name: item.name, createdAt: item.createdAt }));
+        const rows = entries.map(asEntry);
         setTotal(entries.length);
+        if (entries.length) setToday(entries[0].entryDate);
         setActivityError(null);
         setRecent(rows);
         return rows;
@@ -511,6 +531,40 @@ export function DoorDesk({ eventId }: { eventId: string }) {
     };
   }, [sessionId, refresh]);
 
+  /** The days with an entry, for the day picker; a core without them leaves the picker out. */
+  const readDays = useCallback(async () => {
+    try {
+      setVenueDays((await ticketsApi.venueEntriesSummary(eventId)).days ?? []);
+    } catch {
+      setVenueDays([]);
+    }
+  }, [eventId]);
+
+  useEffect(() => setVenueDay(''), [sessionId]);
+  // Again when the day turns while the door is open: yesterday becomes a day to pick
+  useEffect(() => {
+    if (sessionId === EVENT_DOOR) void readDays();
+  }, [sessionId, today, readDays]);
+
+  useEffect(() => {
+    setAllShown(false);
+    setDayEntries(null);
+    setDayError(null);
+    if (!venueDay) return;
+    let live = true;
+    ticketsApi
+      .venueEntries(eventId, venueDay)
+      .then((entries) => {
+        if (live) setDayEntries(entries.map(asEntry));
+      })
+      .catch((err) => {
+        if (live) setDayError(coreProblemMessage(err, 'Girişler yüklenemedi'));
+      });
+    return () => {
+      live = false;
+    };
+  }, [eventId, venueDay]);
+
   // Names as the door types: the people and guests of this event, from two letters on
   useEffect(() => {
     const typed = query.trim();
@@ -537,7 +591,10 @@ export function DoorDesk({ eventId }: { eventId: string }) {
 
   function admitted(entry: Entry) {
     setOutcome({ kind: 'in', entry });
-    setRecent((rows) => [entry, ...rows.filter((row) => row.id !== entry.id)].slice(0, RECENT));
+    setRecent((rows) => {
+      const next = [entry, ...rows.filter((row) => row.id !== entry.id)];
+      return atEventDoor ? next : next.slice(0, RECENT);
+    });
     setTotal((count) => count + 1);
     setQuery('');
     setSuggestions([]);
@@ -630,6 +687,7 @@ export function DoorDesk({ eventId }: { eventId: string }) {
     const session = sessionId;
     if (!session) return;
     const what = attendance ? 'katılım' : 'giriş';
+    const earlier = atEventDoor && !!venueDay && !recent.some((row) => row.id === entry.id);
     deferred.schedule(entry.id, `${entry.name}: ${what} geri alınıyor`, async () => {
       try {
         if (session === EVENT_DOOR) await ticketsApi.undoEntry(eventId, entry.id);
@@ -637,8 +695,10 @@ export function DoorDesk({ eventId }: { eventId: string }) {
         if (shownSession.current !== session) return;
         setOutcome({ kind: 'undone', name: entry.name });
         setRecent((rows) => rows.filter((row) => row.id !== entry.id));
-        setTotal((count) => Math.max(0, count - 1));
+        setDayEntries((rows) => rows && rows.filter((row) => row.id !== entry.id));
+        if (!earlier) setTotal((count) => Math.max(0, count - 1));
         void refresh();
+        if (session === EVENT_DOOR) void readDays();
       } catch (err) {
         if (shownSession.current === session) {
           setOutcome({ kind: 'refused', text: coreProblemMessage(err, 'Geri alınamadı') });
@@ -713,6 +773,24 @@ export function DoorDesk({ eventId }: { eventId: string }) {
     });
   }
   const writeLabel = attendance ? 'Katılımı yaz' : 'Girişi yaz';
+
+  // The event's door lists a whole day, the session's its last ones
+  const listed = venueDay ? (dayEntries ?? []) : recent;
+  const shownRows = allShown ? listed : listed.slice(0, RECENT);
+  const listError = venueDay ? dayError : activityError;
+  const earlierDays = venueDays
+    .filter((row) => row.date !== today)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  // Once the event is over the day core lists by itself may be the event's, not today: its name
+  const end = event ? eventEndsAt(event) : null;
+  const ended = end !== null && end <= Date.now();
+  const listedDay =
+    ended && today
+      ? venueDayLabel(venueDays.find((row) => row.date === today) ?? { date: today }, eventDays)
+      : null;
+  // Core takes no venue entry back once the event's door is closed for good; a session's check-in
+  // it takes back at any time
+  const undoOver = atEventDoor && !!event && eventDoorOver(event);
 
   const toVenue = () => showDoor(EVENT_DOOR);
   // Nothing is written on Oturum katılımı before a session is taken (with its question)
@@ -869,7 +947,7 @@ export function DoorDesk({ eventId }: { eventId: string }) {
             label={attendance ? 'Katılan sayısı' : 'Giren sayısı'}
             title={
               atEventDoor
-                ? 'Alana giriş · bugün'
+                ? `Alana giriş · ${listedDay ?? 'bugün'}`
                 : attendance
                   ? 'Oturum katılımı'
                   : selectedSession
@@ -1020,22 +1098,49 @@ export function DoorDesk({ eventId }: { eventId: string }) {
           </ul>
         ) : null}
 
-        <section aria-label={attendance ? 'Son katılanlar' : 'Son girişler'} className="space-y-2">
-          <h2 className="text-foreground text-sm font-semibold">
-            {atEventDoor && split
-              ? 'Son alana girişler'
-              : attendance
-                ? 'Bu oturuma son katılanlar'
-                : 'Son girişler'}
-          </h2>
-          {activityError ? (
+        <section
+          aria-label={attendance ? 'Son katılanlar' : atEventDoor ? 'Girişler' : 'Son girişler'}
+          className="space-y-2"
+        >
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-2">
+            <h2 className="text-foreground text-sm font-semibold">
+              {atEventDoor
+                ? split
+                  ? 'Alana girişler'
+                  : 'Girişler'
+                : attendance
+                  ? 'Bu oturuma son katılanlar'
+                  : 'Son girişler'}
+            </h2>
+            {atEventDoor && (venueDay || earlierDays.length) ? (
+              <Select
+                aria-label="Gün"
+                value={venueDay}
+                onChange={(change) => setVenueDay(change.target.value)}
+                className="h-11 w-auto max-w-full"
+              >
+                <option value="">{listedDay ?? 'Bugün'}</option>
+                {earlierDays.map((row) => (
+                  <option key={row.date} value={row.date}>
+                    {venueDayLabel(row, eventDays)} ({row.total})
+                  </option>
+                ))}
+              </Select>
+            ) : null}
+          </div>
+          {listError ? (
             <p role="alert" className="text-destructive text-sm">
-              {activityError}
+              {listError}
             </p>
           ) : null}
-          {recent.length ? (
+          {undoOver && listed.length ? (
+            <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>
+              Etkinliğin üstünden bir gün geçti; giriş geri alınamaz.
+            </p>
+          ) : null}
+          {listed.length ? (
             <ul className="border-border-subtle bg-card divide-border-subtle divide-y overflow-hidden rounded-lg border">
-              {recent.map((row) => {
+              {shownRows.map((row) => {
                 const leaving = deferred.pending.has(row.id);
                 return (
                   <li
@@ -1049,7 +1154,11 @@ export function DoorDesk({ eventId }: { eventId: string }) {
                     <span className="min-w-0 flex-1">
                       <span className="text-foreground block truncate text-sm">{row.name}</span>
                       <span className={cn('text-subtle-foreground block', TEXT_SECONDARY)}>
-                        {leaving ? 'Geri alınıyor…' : formatApplicantWhen(row.createdAt)}
+                        {leaving
+                          ? 'Geri alınıyor…'
+                          : venueDay || (atEventDoor && listedDay)
+                            ? timeOf(row.createdAt)
+                            : formatApplicantWhen(row.createdAt)}
                       </span>
                     </span>
                     {leaving ? (
@@ -1062,7 +1171,7 @@ export function DoorDesk({ eventId }: { eventId: string }) {
                       >
                         Vazgeç
                       </Button>
-                    ) : (
+                    ) : undoOver ? null : (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1078,10 +1187,16 @@ export function DoorDesk({ eventId }: { eventId: string }) {
                 );
               })}
             </ul>
-          ) : (
+          ) : listError ? null : (
             <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
               {atEventDoor
-                ? 'Bugün henüz giriş yok'
+                ? !venueDay
+                  ? ended
+                    ? 'Giriş yok'
+                    : 'Bugün henüz giriş yok'
+                  : dayEntries
+                    ? 'Bu gün giriş yok'
+                    : 'Yükleniyor…'
                 : attendance && sessionId
                   ? 'Bu oturuma henüz katılan yok'
                   : sessionId
@@ -1089,6 +1204,16 @@ export function DoorDesk({ eventId }: { eventId: string }) {
                     : 'Oturum seç'}
             </p>
           )}
+          {shownRows.length < listed.length ? (
+            <Button
+              variant="outline"
+              size="lg"
+              className={cn(BUTTON_TEXT, 'w-full')}
+              onClick={() => setAllShown(true)}
+            >
+              Tümünü göster ({listed.length})
+            </Button>
+          ) : null}
         </section>
       </ModePanel>
       {confirmDialog}

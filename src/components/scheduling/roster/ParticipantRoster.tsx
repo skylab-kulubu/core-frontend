@@ -61,6 +61,7 @@ import { emptyListCopy } from '@/lib/list-query';
 import {
   formatEntry,
   inRosterView,
+  hasCheckIn,
   lastCheckInAt,
   rosterViewCounts,
   type RosterView,
@@ -934,6 +935,8 @@ function StateCell({ ticket, place }: { ticket: Ticket; place?: number }) {
   }
   const entry = lastCheckInAt(ticket);
   if (entry) return <StatusChip kind="checked-in" label={`Girdi ${formatEntry(entry)}`} />;
+  // In at the event's own door: the list does not say when
+  if (hasCheckIn(ticket)) return <StatusChip kind="checked-in" />;
   if (ticket.sent === false) return <StatusChip kind="pending" label="Bilet gitmedi" />;
   return <span className={cn('text-muted-foreground', TEXT_SECONDARY)}>Gelmedi</span>;
 }

@@ -1,5 +1,6 @@
 import {
   attendanceFinalizeOpen,
+  eventDoorOver,
   eventEndsAt,
   eventFormIssue,
   eventGapLine,
@@ -200,6 +201,15 @@ describe('event end (core rule)', () => {
     expect(attendanceFinalizeOpen({ status: 'published', ...running }, now)).toBe(false);
     expect(attendanceFinalizeOpen({ status: 'draft', ...ended }, now)).toBe(false);
     expect(attendanceFinalizeOpen({ status: 'cancelled' }, now)).toBe(false);
+  });
+});
+
+describe('event door (core rule)', () => {
+  it('stays open until a day after the event ends', () => {
+    const event = { endDate: '2026-12-12T18:00:00+03:00' };
+    expect(eventDoorOver(event, new Date('2026-12-13T17:59:59+03:00'))).toBe(false);
+    expect(eventDoorOver(event, new Date('2026-12-13T18:00:00+03:00'))).toBe(true);
+    expect(eventDoorOver({}, new Date('2030-01-01T00:00:00Z'))).toBe(false);
   });
 });
 
