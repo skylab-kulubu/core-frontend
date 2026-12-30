@@ -229,6 +229,10 @@ export const itemWords = (flagged: boolean) =>
 /** Whether judges score the Stage: its Items are criteria then. */
 export const isJudged = (stage: Pick<Stage, 'strategy'> | null) => stage?.strategy === RUBRIC;
 
+/** Whether a judge's points count by their distance from the judge's mean: below it is below 0. */
+export const isZScored = (stage: Pick<Stage, 'strategy' | 'config'>) =>
+  isJudged(stage) && stage.config?.normalization === 'zscore';
+
 /** How many each judge puts in order, by the rule that has no criteria; null by any other. */
 export const picksOf = ({ strategy, config }: Pick<Stage, 'strategy' | 'config'>): number | null =>
   strategy === RUBRIC && presetOf(config) === 'mlh-stack' ? Number(config?.picks ?? 3) : null;

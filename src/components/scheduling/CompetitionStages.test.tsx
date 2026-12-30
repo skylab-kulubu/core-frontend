@@ -4,6 +4,7 @@ import React from 'react';
 import { CompetitionBoard } from '@/components/scheduling/CompetitionBoard';
 import type { CompositeInput } from '@/lib/api/competition-stages';
 import type { Competition } from '@/lib/api/competitions';
+import { refuse } from '@/test/competition-core';
 import { pickCommand } from '@/test/competition-menu';
 import { coreCallUrl } from '@/test/core-call';
 import { stageAnswer, stageCore } from '@/test/stage-core';
@@ -853,6 +854,55 @@ describe('several Stages', () => {
         'En düşük 0, en yüksek 100',
         ...(offered ? ['Olduğu gibi sayılır'] : []),
       ]);
+    });
+
+    it('counts a Stage of z-scores only from its lowest to its highest', async () => {
+      const config = { preset: 'devpost', normalization: 'zscore' };
+      core = stageCore(
+        competitionOf({ stages: [{ ...FIRST, strategy: 'rubric', config }, FINAL] }),
+        PEOPLE,
+      );
+      const user = await show();
+      const drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      const counts = drawer.getByLabelText('Puanlar');
+      expect(counts).toHaveValue('minmax');
+      expect(within(counts).getAllByRole('option')).toHaveLength(1);
+      expect(drawer.getByText(/^1\. aşama z-puanıyla puanlanıyor/)).toBeInTheDocument();
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      // Scored so by somebody else meanwhile
+      jest
+        .spyOn(core, 'compose')
+        .mockImplementationOnce(() => refuse(400, 'competition_invalid', 'normalization_required'));
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      expect(await drawer.findByRole('alert')).toHaveTextContent(
+        'Z-puanlı aşamada "En düşük 0, en yüksek 100" seçilir.',
+      );
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(calls('PUT /composite')).toHaveLength(2));
+      expect(calls('PUT /composite')[1].body).toMatchObject({ normalization: 'minmax' });
+    });
+
+    it('keeps the old rule of a Stage of z-scores to be seen, and offers the right one', async () => {
+      const config = { preset: 'devpost', normalization: 'zscore' };
+      core = stageCore(
+        competitionOf({
+          stages: [
+            { ...FIRST, strategy: 'rubric', config, weight: 50 },
+            { ...FINAL, weight: 50 },
+          ],
+          composite: { kind: 'weighted_sum', normalization: 'max' },
+        }),
+        PEOPLE,
+      );
+      const drawer = await compose(await show());
+      const counts = drawer.getByLabelText('Puanlar');
+      expect(counts).toHaveValue('max');
+      expect(
+        within(counts)
+          .getAllByRole('option')
+          .map((one) => one.textContent),
+      ).toEqual(['En yüksek puan 100 sayılır', 'En düşük 0, en yüksek 100']);
     });
 
     it('sends nothing for a rule tried and put back', async () => {
