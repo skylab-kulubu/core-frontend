@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { authTimeIsFresh } from '@/lib/auth/auth-age';
+import { withReturnTo } from '@/lib/auth/return-to';
 import { readSessionAccessToken, readSessionAuthTime } from '@/lib/auth/session-cookies';
 import {
   contentSecurityPolicy,
@@ -67,9 +68,10 @@ export function proxy(request: NextRequest) {
   }
 
   // No session, or one whose sign-in is older than the panel accepts (auth-age.ts): /login sends
-  // the admin on to Keycloak, which asks them to sign in again.
+  // the admin on to Keycloak, which asks them to sign in again, and then back to this page.
   if (!token || !authTimeIsFresh(readSessionAuthTime(request.cookies))) {
-    return withPolicy(NextResponse.redirect(new URL('/login', request.url)));
+    const login = withReturnTo('/login', pathname + request.nextUrl.search);
+    return withPolicy(NextResponse.redirect(new URL(login, request.url)));
   }
 
   return next();

@@ -12,6 +12,7 @@ import {
 } from 'react';
 import type { UserDto } from '@/types/api';
 import { useRouter, usePathname } from 'next/navigation';
+import { loginFromHere } from '@/lib/auth/return-to';
 import { useSessionDeadline } from '@/lib/auth/use-session-deadline';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
 
@@ -58,6 +59,14 @@ export function AuthProvider({ children, initialUser, sessionExpiresIn }: AuthPr
   const didInit = useRef(false);
 
   const fetchUser = useCallback(async () => {
+    // A server or network fault does not end the session: the person already known stays.
+    const keepPerson = (): boolean => {
+      const known = memoryUserCache ?? readCachedUser();
+      if (!known) return false;
+      setUser(known);
+      memoryUserCache = known;
+      return true;
+    };
     try {
       // Cache'ten doldurulmuş oturumlarda gereksiz loading / login'e flush olmasın
       if (!user && !memoryUserCache) {
@@ -84,11 +93,7 @@ export function AuthProvider({ children, initialUser, sessionExpiresIn }: AuthPr
           data.error.length > 0
         ) {
           // /api/auth/me bazen backend 502 iken kullanıcıyı null dönüyor; çıkışa zorlamayız.
-          const fallback = memoryUserCache ?? readCachedUser();
-          if (fallback) {
-            setUser(fallback);
-            memoryUserCache = fallback;
-          }
+          keepPerson();
           setError(data.error);
         } else {
           setUser(null);
@@ -99,17 +104,19 @@ export function AuthProvider({ children, initialUser, sessionExpiresIn }: AuthPr
           }
         }
       } else {
+        setError('Kullanıcı bilgileri alınamadı');
+        if (response.status >= 500 && keepPerson()) return;
         setUser(null);
         memoryUserCache = null;
         memoryAuthBootstrapped = true;
         if (typeof window !== 'undefined') {
           window.sessionStorage.removeItem(AUTH_USER_STORAGE_KEY);
         }
-        setError('Kullanıcı bilgileri alınamadı');
       }
     } catch (err) {
       console.error('Auth fetch error:', err);
       setError('Bağlantı hatası');
+      if (keepPerson()) return;
       setUser(null);
       memoryUserCache = null;
       memoryAuthBootstrapped = true;
@@ -181,7 +188,7 @@ export function AuthProvider({ children, initialUser, sessionExpiresIn }: AuthPr
 
     if (!user) {
       if (pathname && !pathname.startsWith('/login')) {
-        router.replace('/login');
+        router.replace(loginFromHere());
       }
     }
   }, [user, loading, pathname, router]);

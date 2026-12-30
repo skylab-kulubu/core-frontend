@@ -68,8 +68,12 @@ export async function GET() {
         token = await refreshSession(cookieStore, refreshToken);
         if (!token) return NextResponse.json({ authenticated: false }, { status: 401 });
       } catch (error) {
-        if (error instanceof RefreshTokenRejectedError) clearSessionCookies(cookieStore);
-        return NextResponse.json({ authenticated: false }, { status: 401 });
+        if (error instanceof RefreshTokenRejectedError) {
+          clearSessionCookies(cookieStore);
+          return NextResponse.json({ authenticated: false }, { status: 401 });
+        }
+        // Keycloak could not be asked, which says nothing about the session: the BFF's 503
+        return NextResponse.json({ authenticated: false }, { status: 503 });
       }
     }
 
