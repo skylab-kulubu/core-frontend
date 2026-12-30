@@ -152,8 +152,8 @@ function NewEventPageContent() {
         place: formPlace(handoff.formSlot, slot?.label),
         current: slot?.url,
         others: linkedForms(kept),
-        // Shown on the page and saved with Oluştur: asked only when it takes another's place
-        expected: !slot?.url.trim(),
+        // No button here leaves for Skyforms
+        expected: false,
         link: () => void restore(handoff),
         onLinked: () => undefined,
       });

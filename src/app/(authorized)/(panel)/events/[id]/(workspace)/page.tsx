@@ -72,7 +72,7 @@ function PreviousForms({ event, sessions }: { event: CoreEvent; sessions: EventS
         <a
           key={form.slotKey}
           href={link ?? undefined}
-          onClick={() => startFormTrip(form.slotKey)}
+          onClick={(click) => startFormTrip(form.slotKey, click)}
           className={
             form.slotKey === APPLY_SLOT_KEY
               ? saveClass

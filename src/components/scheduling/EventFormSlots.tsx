@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Field } from '@/components/chrome/Field';
@@ -150,8 +150,8 @@ export function EventFormSlots({
     });
   };
 
-  function leaveToSkyforms(slot: EventFormSlot) {
-    startFormTrip(slot.key);
+  function leaveToSkyforms(slot: EventFormSlot, click: MouseEvent) {
+    startFormTrip(slot.key, click);
     onLeaveToSkyforms?.();
   }
 
@@ -303,7 +303,7 @@ export function EventFormSlots({
               {bounceFor(slot) ? (
                 <a
                   href={bounceFor(slot) ?? undefined}
-                  onClick={() => leaveToSkyforms(slot)}
+                  onClick={(click) => leaveToSkyforms(slot, click)}
                   className="border-skylab-400/40 bg-skylab-500/10 text-skylab-300 hover:border-skylab-300/60 hover:bg-skylab-400/20 inline-flex h-8 items-center rounded-md border px-3 text-[13px] font-medium"
                 >
                   {skyformsFormId(slot.url, origin) ? 'Taslağa git' : 'Form oluştur'}
@@ -349,7 +349,7 @@ export function EventFormSlots({
               newFormHref={
                 skyformsFormId(slot.url, origin) ? newFormFrom(slot, inUse.formId) : null
               }
-              onLeaveToSkyforms={() => leaveToSkyforms(slot)}
+              onLeaveToSkyforms={(click) => leaveToSkyforms(slot, click)}
             />
           ) : null}
           {slot.mode === 'skyforms' &&
@@ -422,7 +422,7 @@ function FormInUseNotice({
 }: {
   inUse: FormInUse;
   newFormHref: string | null;
-  onLeaveToSkyforms?: () => void;
+  onLeaveToSkyforms: (click: MouseEvent) => void;
 }) {
   return (
     <div className="space-y-2">
@@ -447,7 +447,7 @@ function FormInUseNotice({
       {newFormHref ? (
         <a
           href={newFormHref}
-          onClick={() => onLeaveToSkyforms?.()}
+          onClick={onLeaveToSkyforms}
           className="border-skylab-400/40 bg-skylab-500/10 text-skylab-300 hover:border-skylab-300/60 hover:bg-skylab-400/20 inline-flex h-8 items-center rounded-md border px-3 text-[13px] font-medium"
         >
           Bu formdan yeni form aç

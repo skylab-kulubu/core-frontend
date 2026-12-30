@@ -457,15 +457,18 @@ describe('Event workspace layout', () => {
       expect(within(question).getByText(`Gelen form: ${BROUGHT}`)).toBeInTheDocument();
     });
 
-    it('replaces without asking after a trip from the same place, once', async () => {
+    it('asks before it takes another form’s place even after a trip from there', async () => {
       await open({ formUrl: LINKED }, BROUGHT, 'apply', true);
-      await waitFor(() => expect(saveEventWithSeason).toHaveBeenCalledTimes(1));
-      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(
+        await screen.findByRole('alertdialog', { name: 'Başvuru formu değişsin mi?' }),
+      ).toBeInTheDocument();
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+      // The trip is over
       expect(endFormTrip('apply')).toBe(false);
     });
 
     it('asks after a trip from another place', async () => {
-      startFormTrip('feedback', '/events/e1');
+      startFormTrip('feedback', undefined, '/events/e1');
       await open({}, BROUGHT);
       expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
       expect(saveEventWithSeason).not.toHaveBeenCalled();

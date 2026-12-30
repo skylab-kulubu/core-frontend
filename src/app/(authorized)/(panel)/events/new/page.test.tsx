@@ -30,7 +30,7 @@ jest.mock('@/lib/api/capabilities', () => ({
 
 jest.mock('@/lib/api/skyforms', () => ({
   ...jest.requireActual('@/lib/api/skyforms'),
-  readFormTitle: jest.fn().mockResolvedValue(''),
+  readFormTitle: jest.fn(async () => 'Gecekodu başvuru'),
 }));
 jest.mock('@/lib/api/teams', () => ({
   teamsApi: { ownerTeams: jest.fn().mockResolvedValue([{ team: 'GECEKODU' }, { team: 'WEBLAB' }]) },
@@ -246,13 +246,20 @@ describe('Yeni etkinlik', () => {
     );
   });
 
-  it('keeps a form made in Skyforms for this Event (the formUrl return)', async () => {
+  it('asks by name, then keeps a form made in Skyforms for this Event (the formUrl return)', async () => {
     mockSearchParams = new URLSearchParams({
       formUrl: 'https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111',
     });
     save.mockResolvedValueOnce('e-new');
     const user = userEvent.setup();
     render(<NewEventPage />);
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Başvuru formu bağlansın mı?',
+    });
+    expect(within(question).getByText('Gelen form: Gecekodu başvuru')).toBeInTheDocument();
+    expect(screen.queryByText(/Bağlı form/)).not.toBeInTheDocument();
+    await user.click(within(question).getByRole('button', { name: 'Formu bağla' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     await user.type(await screen.findByLabelText('Ad'), 'Gece');
     await user.type(screen.getByLabelText('Konum'), 'YTÜ');
     await user.click(screen.getByRole('button', { name: 'Oluştur' }));

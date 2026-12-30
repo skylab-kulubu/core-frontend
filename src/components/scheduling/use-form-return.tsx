@@ -1,19 +1,28 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { readFormTitle } from '@/lib/api/skyforms';
 import { eventIdFromHref } from '@/lib/event-draft';
 import { APPLY_SLOT_KEY, FEEDBACK_SLOT_KEY, skyformsFormId } from '@/lib/event-forms';
 import { useConfirm } from '@/lib/ui/use-confirm';
 
 const TRIP_KEY = 'superadmin:formTrip';
+const TRIP_MS = 30 * 60_000;
 
 const tripOf = (slotKey: string, href: string) => `${eventIdFromHref(href) ?? 'new'} ${slotKey}`;
 
-/** This tab leaves for Skyforms from an Event's form slot: the form it brings back is expected. */
-export function startFormTrip(slotKey: string, href = window.location.href): void {
+/**
+ * This tab leaves for Skyforms from an Event's form slot: the form it brings back within half an
+ * hour is expected. A click that opens another tab leaves this one where it is: no mark.
+ */
+export function startFormTrip(
+  slotKey: string,
+  click?: Pick<MouseEvent, 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey'>,
+  href = window.location.href,
+): void {
+  if (click && (click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey)) return;
   try {
-    sessionStorage.setItem(TRIP_KEY, tripOf(slotKey, href));
+    sessionStorage.setItem(TRIP_KEY, `${Date.now()} ${tripOf(slotKey, href)}`);
   } catch {
     // Without the mark the return is asked about
   }
@@ -24,7 +33,10 @@ export function endFormTrip(slotKey: string | undefined, href = window.location.
   try {
     const trip = sessionStorage.getItem(TRIP_KEY);
     sessionStorage.removeItem(TRIP_KEY);
-    return slotKey !== undefined && trip === tripOf(slotKey, href);
+    if (!trip || slotKey === undefined) return false;
+    const at = trip.indexOf(' ');
+    const fresh = Date.now() - Number(trip.slice(0, at)) < TRIP_MS;
+    return fresh && trip.slice(at + 1) === tripOf(slotKey, href);
   } catch {
     return false;
   }
@@ -53,7 +65,7 @@ export type FormReturn = {
   current: string | undefined;
   /** The Event's other forms: one of them is not linked again. */
   others: (string | undefined)[];
-  /** Linked without asking. */
+  /** Linked without asking when the place is empty. */
   expected: boolean;
   link: () => void | Promise<void>;
   /** The form is on the Event already; nothing is written. */
@@ -62,7 +74,8 @@ export type FormReturn = {
 
 /**
  * The one rule for a form the address brings. Anybody can write such a link, so only a form
- * this tab went to Skyforms for is linked at once; any other is asked about by its name.
+ * this tab went to Skyforms for is linked at once, and only in an empty place; any other is asked
+ * about by its name.
  */
 export function useFormReturn(): [take: (back: FormReturn) => Promise<void>, dialog: ReactNode] {
   const [confirm, dialog] = useConfirm();
@@ -73,8 +86,8 @@ export function useFormReturn(): [take: (back: FormReturn) => Promise<void>, dia
       (url) => skyformsFormId(url?.trim() ?? '')?.toLowerCase() === formId,
     );
     if (linked) return back.onLinked();
-    if (back.expected) return back.link();
     const filled = Boolean(back.current?.trim());
+    if (back.expected && !filled) return back.link();
     // Not waited for: the page goes on loading behind the question
     void readFormTitle(formId ?? '')
       .catch(() => '')

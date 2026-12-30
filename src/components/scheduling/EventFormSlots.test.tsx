@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { EventFormSlots } from '@/components/scheduling/EventFormSlots';
@@ -315,7 +315,9 @@ describe('EventFormSlots Skyforms form picker', () => {
 });
 
 describe('EventFormSlots: leaving for Skyforms', () => {
-  it('marks the Event and the slot, so the form that comes back is not asked about', async () => {
+  const RETURN = '/events/e1?formSlot=apply';
+
+  function leave(click?: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean }) {
     window.history.replaceState(null, '', '/events/e1/participants/settings');
     const [slot] = slotsFromEvent({});
     render(
@@ -328,10 +330,29 @@ describe('EventFormSlots: leaving for Skyforms', () => {
     );
     const link = screen.getByRole('link', { name: 'Form oluştur' });
     link.addEventListener('click', (e) => e.preventDefault());
-    await userEvent.setup().click(link);
+    fireEvent.click(link, click);
+  }
 
-    expect(endFormTrip('apply', '/events/e1?formSlot=apply')).toBe(true);
-    // Once only
-    expect(endFormTrip('apply', '/events/e1?formSlot=apply')).toBe(false);
+  afterEach(() => jest.restoreAllMocks());
+
+  it('marks the Event and the slot, so the form that comes back is not asked about, once', () => {
+    leave();
+    expect(endFormTrip('apply', RETURN)).toBe(true);
+    expect(endFormTrip('apply', RETURN)).toBe(false);
+  });
+
+  it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }])(
+    'marks nothing when the click opens another tab (%j)',
+    (click) => {
+      leave(click);
+      expect(endFormTrip('apply', RETURN)).toBe(false);
+    },
+  );
+
+  it('forgets the mark after half an hour', () => {
+    leave();
+    const later = Date.now() + 31 * 60_000;
+    jest.spyOn(Date, 'now').mockReturnValue(later);
+    expect(endFormTrip('apply', RETURN)).toBe(false);
   });
 });
