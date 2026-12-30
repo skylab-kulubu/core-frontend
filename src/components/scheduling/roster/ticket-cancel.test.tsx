@@ -28,4 +28,10 @@ describe('cancelShut', () => {
     expect(cancelShut({ checkIns: [] }, true)).toBe(EVENT_OVER);
     expect(cancelShut(entry, true)).toBe('Etkinlik bitti');
   });
+
+  it('counts the venue entry of an event without a session, which no check-in says', () => {
+    expect(cancelShut({ checkIns: [], venueAttended: true }, false)).toBe('Önce girişi geri al');
+    expect(cancelShut({ checkIns: [], venueAttended: false }, false)).toBeNull();
+    expect(cancelShut({ checkIns: [], venueAttended: true }, true)).toBe(EVENT_OVER);
+  });
 });

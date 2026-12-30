@@ -12,10 +12,17 @@ export const ROSTER_VIEWS: readonly { value: RosterView; label: string }[] = [
   { value: 'unsent', label: 'Bilet gitmedi' },
 ];
 
-type RosterTicket = Pick<Ticket, 'ticketType' | 'checkIns' | 'sent'>;
+/** What says a registration came in. */
+export type TicketAttendance = Pick<Ticket, 'checkIns' | 'venueAttended'>;
 
-export function hasCheckIn(ticket: Pick<Ticket, 'checkIns'>): boolean {
-  return (ticket.checkIns?.length ?? 0) > 0;
+type RosterTicket = TicketAttendance & Pick<Ticket, 'ticketType' | 'sent'>;
+
+/**
+ * Whether the registration came in: a session's check-in or, on an event without sessions, the
+ * venue entry (core sends `venueAttended` there alone, so an event with sessions counts as before).
+ */
+export function hasCheckIn(ticket: TicketAttendance): boolean {
+  return (ticket.checkIns?.length ?? 0) > 0 || ticket.venueAttended === true;
 }
 
 export function inRosterView(ticket: RosterTicket, view: RosterView): boolean {

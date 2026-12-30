@@ -81,6 +81,18 @@ export function eventEndsAt(event: Pick<DatedEvent, 'startDate' | 'endDate'>): n
   return null;
 }
 
+/** How long an Event's door stays open after its end, as in core (its Ticket QR's too). */
+const DOOR_OPEN_AFTER_END_MS = 24 * 60 * 60 * 1000;
+
+/** Whether the Event's door is closed for good: core writes and takes back no entry any more. */
+export function eventDoorOver(
+  event: Pick<DatedEvent, 'startDate' | 'endDate'>,
+  now = new Date(),
+): boolean {
+  const end = eventEndsAt(event);
+  return end !== null && end + DOOR_OPEN_AFTER_END_MS <= now.getTime();
+}
+
 /**
  * Whether core opens Attendance finalization (`Event.FinalizeOpenAt`): the
  * Event is published and has ended, or is undated.

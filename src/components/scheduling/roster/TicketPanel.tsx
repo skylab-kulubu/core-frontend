@@ -56,6 +56,9 @@ export function ticketTimeline(
   const entries = [...(ticket.checkIns ?? [])].sort(
     (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
   );
+  if (ticket.venueAttended) {
+    items.push({ id: 'alan', title: 'Alana giriş', icon: LogIn, tone: 'success' });
+  }
   for (const entry of entries) {
     items.push({
       id: entry.id,
