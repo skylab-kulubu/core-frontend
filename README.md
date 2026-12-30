@@ -148,7 +148,18 @@ APP_URL=http://localhost:3000
 
 - İmaj: `.github/workflows/ghcr.yml` GHCR'a derler (`Dockerfile`); sandbox ve production imajı ayrı `NEXT_PUBLIC_*` değerleriyle derlenir (adresler iş akışında). Dokploy imajı çeker.
 - Adresler: production `https://admin.yildizskylab.com`, sandbox `https://sandbox-admin.yildizskylab.com`.
-- `NEXT_PUBLIC_*` değerleri derlemede gömülür; Dokploy'da çalışırken değiştirilemez. Hesap merkezi bağlantısı `NEXT_PUBLIC_ACCOUNT_URL` ile gelir; sandbox imajında boştur (sandbox'ta hesap merkezi yok), bağlantı gösterilmez. Kulüp sitesinin adresi `NEXT_PUBLIC_SITE_URL`'dir; bir yarışmanın herkese açık tablosu `<site>/yarisma/<slug>` diye bağlanır.
+- `NEXT_PUBLIC_*` değerleri derlemede gömülür; Dokploy'da çalışırken değiştirilemez. Sunucunun core'a gittiği adres de `NEXT_PUBLIC_API_URL`'dir. Öbür adresler:
+
+  | Değişken | Ne işe yarar | Boşsa |
+  |---|---|---|
+  | `NEXT_PUBLIC_ADMIN_URL` | konsol geçişinde panelin kendi adresi | `https://admin.yildizskylab.com` |
+  | `NEXT_PUBLIC_FORMS_ADMIN_URL` | Forms panelinin adresi: konsol geçişi, etkinliğin form bağlantıları | `https://forms.yildizskylab.com/admin` |
+  | `NEXT_PUBLIC_MAIL_URL` | SkyNotify panelinin adresi: etkinliğin posta listesi ve yazma ekranı | `https://notify.yildizskylab.com` |
+  | `NEXT_PUBLIC_CDN_URL` | yalnız yolu saklanmış görsellerin kökü; CSP'nin görsel kaynağı | `https://cdn.yildizskylab.com` |
+  | `NEXT_PUBLIC_SHORT_ORIGIN` | gösterilen kısa bağlantıların kökü | `https://skyl.app` |
+
+  Dockerfile'ın istediği değerler boşken imaj derlenmez. `NEXT_PUBLIC_PANEL_MODULES_DEV` elle yazılmaz: `next.config.ts` onu `PANEL_MODULES_DEV`'den üretir ([Ürün modülleri](#ürün-modülleri)).
+- Hesap merkezi bağlantısı `NEXT_PUBLIC_ACCOUNT_URL` ile gelir; sandbox imajında boştur (sandbox'ta hesap merkezi yok), bağlantı gösterilmez. Kulüp sitesinin adresi `NEXT_PUBLIC_SITE_URL`'dir; bir yarışmanın herkese açık tablosu `<site>/yarisma/<slug>` diye bağlanır.
 
 ## Kod Standartları
 
