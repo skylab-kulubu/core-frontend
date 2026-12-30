@@ -7,6 +7,7 @@ import {
   oauthStateMatches,
   readOAuthTransactionCookies,
 } from '@/lib/auth/oauth-transaction';
+import { DEFAULT_RETURN_TO, withReturnTo } from '@/lib/auth/return-to';
 import { expireLegacySessionCookies, writeSessionCookies } from '@/lib/auth/session-cookies';
 import { loginErrorCode } from '@/app/login/login-errors';
 
@@ -28,28 +29,31 @@ export async function GET(request: NextRequest) {
   const error = searchParams.get('error');
   const state = searchParams.get('state');
   const cookieStore = await cookies();
-  const { state: expectedState, codeVerifier } = readOAuthTransactionCookies(cookieStore);
+  const { state: expectedState, codeVerifier, returnTo } = readOAuthTransactionCookies(cookieStore);
   clearOAuthTransactionCookies(cookieStore);
+  // "Tekrar giriş yap" still leads to the page the admin came for
+  const refused = (code: string) =>
+    NextResponse.redirect(new URL(withReturnTo(`/login?error=${code}`, returnTo), request.url));
 
   if (error) {
     const shown = loginErrorCode(error);
     console.error('OAuth error:', shown === error ? error : `unrecognised (${error.length} chars)`);
-    return NextResponse.redirect(new URL('/login?error=' + shown, request.url));
+    return refused(shown);
   }
 
   if (!code) {
     console.error('No authorization code provided');
-    return NextResponse.redirect(new URL('/login?error=no_code', request.url));
+    return refused('no_code');
   }
 
   if (!oauthStateMatches(state, expectedState)) {
     console.error('OAuth state validation failed');
-    return NextResponse.redirect(new URL('/login?error=invalid_state', request.url));
+    return refused('invalid_state');
   }
 
   if (!codeVerifier) {
     console.error('OAuth PKCE verifier is missing');
-    return NextResponse.redirect(new URL('/login?error=missing_code_verifier', request.url));
+    return refused('missing_code_verifier');
   }
 
   try {
@@ -66,7 +70,7 @@ export async function GET(request: NextRequest) {
     });
     if (!('authTime' in idTokenCheck)) {
       console.error('OAuth callback: ID token refused:', idTokenCheck.refused);
-      return NextResponse.redirect(new URL('/login?error=stale_authentication', request.url));
+      return refused('stale_authentication');
     }
     const { authTime } = idTokenCheck;
 
@@ -79,7 +83,7 @@ export async function GET(request: NextRequest) {
     writeSessionCookies(cookieStore, access_token, refresh_token, authTime);
     expireLegacySessionCookies(cookieStore);
 
-    console.log("✅ OAuth callback: Cookie'ler set edildi, dashboard'a yönlendiriliyor");
+    console.log("✅ OAuth callback: Cookie'ler set edildi, sayfaya yönlendiriliyor");
 
     // Redirect URL'ini belirle
     // Docker/Proxy arkasında request.url localhost olabilir, bu yüzden env var'dan almayı dene
@@ -98,13 +102,10 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const redirectUrl = new URL('/dashboard', baseUrl);
-    console.log('Redirecting to:', redirectUrl.toString());
-
-    return NextResponse.redirect(redirectUrl);
+    return NextResponse.redirect(new URL(returnTo ?? DEFAULT_RETURN_TO, baseUrl));
   } catch (error) {
     // The address keeps only the page's code: it stays in the browser's history and proxy logs
     console.error('OAuth callback: token exchange failed:', tokenExchangeFailure(error));
-    return NextResponse.redirect(new URL('/login?error=token_exchange_failed', request.url));
+    return refused('token_exchange_failed');
   }
 }

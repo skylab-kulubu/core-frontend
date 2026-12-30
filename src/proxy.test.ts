@@ -47,6 +47,18 @@ describe('proxy', () => {
     },
   );
 
+  it.each([
+    ['/events/e-1/door', '/events/e-1/door'],
+    ['/events?view=week&q=ali%40example.test', '/events?view=week'],
+    ['/api/handoff-targets', null],
+    ['/', null],
+    ['/%2F%2Fevil.example/x', null],
+  ])('tells /login where %s should come back to: %s', (path, returnTo) => {
+    const location = new URL(visit(path, '').headers.get('location')!);
+    expect(location.origin + location.pathname).toBe('https://admin.yildizskylab.com/login');
+    expect(location.searchParams.get('returnTo')).toBe(returnTo);
+  });
+
   it('lets the health check through without a session, so the container probe gets 200', () => {
     expect(sentToLogin(visit('/api/health', ''))).toBe(false);
   });

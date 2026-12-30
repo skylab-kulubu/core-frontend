@@ -9,6 +9,7 @@ import {
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { performClientLogout } from '@/lib/auth/client-logout';
+import { withReturnTo } from '@/lib/auth/return-to';
 import { accountCenterUrl } from '@/lib/club-switcher';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { loginErrorMessage } from './login-errors';
@@ -36,8 +37,9 @@ function LoginShell({ children }: { children: ReactNode }) {
   );
 }
 
-function startLogin() {
-  window.location.href = LOGIN_START;
+/** Starts the sign-in, which then opens `returnTo` (checked again by the server). */
+function startLogin(returnTo: string | null) {
+  window.location.href = withReturnTo(LOGIN_START, returnTo);
 }
 
 /** One title, one line, then "Tekrar giriş yap" and the account center beside it. */
@@ -87,19 +89,20 @@ function LoginContent() {
   const searchParams = useSearchParams();
   const error = searchParams.get('error');
   const logout = searchParams.get('logout');
+  const returnTo = searchParams.get('returnTo');
   const started = useRef(false);
 
   useEffect(() => {
     if (error || logout || started.current) return;
     started.current = true;
-    startLogin();
-  }, [error, logout]);
+    startLogin(returnTo);
+  }, [error, logout, returnTo]);
 
   // The sign-in is older than the panel accepts (12 hours, auth-age.ts): the session scene's B
   // ("Oturumlar bir süre sonra kendiliğinden kapanır"); A and C tell of a computer left unlocked.
   if (error === STALE_AUTHENTICATION) {
     return (
-      <SessionExpiredScenePage variant="B" onAction={startLogin}>
+      <SessionExpiredScenePage variant="B" onAction={() => startLogin(returnTo)}>
         {accountUrl ? (
           <Button variant="ghost" render={<a href={accountUrl} />}>
             Hesap merkezi
@@ -116,7 +119,7 @@ function LoginContent() {
           title="Giriş yapılamadı"
           message={loginErrorMessage(error)}
           action="Tekrar giriş yap"
-          onAction={startLogin}
+          onAction={() => startLogin(returnTo)}
         />
       </LoginShell>
     );
@@ -144,7 +147,8 @@ function LoginContent() {
         credentials: 'include',
       }).catch(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, 300));
-      startLogin();
+      // Whoever signs in next starts at the front page
+      startLogin(null);
     };
 
     return (

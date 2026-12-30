@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getOAuth2AuthUrl } from '@/lib/auth/oauth2';
 import { createOAuthTransaction, writeOAuthTransactionCookies } from '@/lib/auth/oauth-transaction';
+import { safeReturnTo } from '@/lib/auth/return-to';
 
 export async function GET(request: Request) {
   const transaction = createOAuthTransaction();
@@ -8,7 +9,8 @@ export async function GET(request: Request) {
   const response = NextResponse.redirect(new URL(authUrl, request.url));
 
   if (!authUrl.startsWith('/')) {
-    writeOAuthTransactionCookies(response.cookies, transaction);
+    const returnTo = safeReturnTo(new URL(request.url).searchParams.get('returnTo'));
+    writeOAuthTransactionCookies(response.cookies, { ...transaction, returnTo });
   }
 
   return response;

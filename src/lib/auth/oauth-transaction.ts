@@ -6,6 +6,7 @@ import {
   type CookieReader,
   type CookieWriter,
 } from '@/lib/auth/cookie-secure';
+import { safeReturnTo } from '@/lib/auth/return-to';
 
 /**
  * Base names of the login transaction cookies; `authCookieName` adds `__Host-` when cookies are
@@ -15,6 +16,9 @@ const OAUTH_TRANSACTION_BASE_NAMES = {
   state: 'oauth_state',
   codeVerifier: 'oauth_code_verifier',
 } as const;
+
+/** The page to open after the sign-in (return-to.ts), kept beside the state and verifier. */
+const RETURN_TO_BASE_NAME = 'oauth_return_to';
 
 const OAUTH_TRANSACTION_MAX_AGE_SECONDS = 10 * 60;
 
@@ -26,32 +30,41 @@ export function oauthTransactionCookieNames() {
   return {
     state: authCookieName(OAUTH_TRANSACTION_BASE_NAMES.state),
     codeVerifier: authCookieName(OAUTH_TRANSACTION_BASE_NAMES.codeVerifier),
+    returnTo: authCookieName(RETURN_TO_BASE_NAME),
   };
 }
 
-/** Keeps the state and PKCE verifier until the callback, for at most 10 minutes. */
+/**
+ * Keeps the state, the PKCE verifier and the page to come back to until the callback, for at most 10
+ * minutes. A login without such a page drops the one an abandoned login left.
+ */
 export function writeOAuthTransactionCookies(
   cookies: CookieWriter,
-  transaction: { state: string; codeVerifier: string },
+  transaction: { state: string; codeVerifier: string; returnTo: string | null },
 ): void {
   const names = oauthTransactionCookieNames();
   const options = authCookieOptions(OAUTH_TRANSACTION_MAX_AGE_SECONDS);
   cookies.set(names.state, transaction.state, options);
   cookies.set(names.codeVerifier, transaction.codeVerifier, options);
+  if (transaction.returnTo) cookies.set(names.returnTo, transaction.returnTo, options);
+  else expireAuthCookie(cookies, names.returnTo);
 }
 
 /**
  * The state and PKCE verifier the login left behind, under the current names only: when cookies
  * are Secure an unprefixed pair is ignored, because a sibling subdomain could have planted it.
+ * `returnTo` is checked again here: the cookie is still something the browser sent.
  */
 export function readOAuthTransactionCookies(cookies: CookieReader): {
   state: string | undefined;
   codeVerifier: string | undefined;
+  returnTo: string | null;
 } {
   const names = oauthTransactionCookieNames();
   return {
     state: cookies.get(names.state)?.value,
     codeVerifier: cookies.get(names.codeVerifier)?.value,
+    returnTo: safeReturnTo(cookies.get(names.returnTo)?.value),
   };
 }
 
