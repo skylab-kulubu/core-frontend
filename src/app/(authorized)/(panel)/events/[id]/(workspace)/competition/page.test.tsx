@@ -96,7 +96,7 @@ describe('Event Yarışma tab', () => {
     expect(screen.getByRole('link', { name: /Ada L/ })).toBeInTheDocument();
     expect(identityApi.getUser).toHaveBeenCalledTimes(1);
     expect(identityApi.getUser).toHaveBeenCalledWith('u-other');
-    expect(identityApi.listUsers).not.toHaveBeenCalled();
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
   });
 
   it('says old records that could not be read, and reads them again', async () => {

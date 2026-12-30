@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { identityApi, type Person } from '@/lib/api/identity';
-import { pickerMatch } from '@/lib/picker';
 import { cappedNote, PERSON_SEARCH_HINT, usePersonSearch } from './use-person-search';
 
 export function personLabel(person: Person): string {
@@ -101,13 +100,11 @@ export function PersonPick({
         loading={loading}
         failed={failed}
         note={limit ? cappedNote(people.length, limit) : undefined}
-        options={people
-          .filter((person) => pickerMatch(query, person.email, person.firstName, person.lastName))
-          .map((person) => ({
-            id: person.id,
-            title: personLabel(person),
-            subtitle: person.email,
-          }))}
+        options={people.map((person) => ({
+          id: person.id,
+          title: personLabel(person),
+          subtitle: person.email,
+        }))}
         emptyMessage={ready ? 'Kullanıcı yok' : PERSON_SEARCH_HINT}
         onPick={(id) => {
           const person = people.find((row) => row.id === id) ?? null;

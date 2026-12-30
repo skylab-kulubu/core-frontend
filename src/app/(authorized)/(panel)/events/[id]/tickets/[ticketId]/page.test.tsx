@@ -35,7 +35,7 @@ jest.mock('@/lib/api/capabilities', () => ({
   capabilitiesApi: { get: jest.fn().mockRejectedValue(new Error('down')) },
 }));
 jest.mock('@/lib/api/identity', () => ({
-  identityApi: { listUsers: jest.fn(), getUser: jest.fn() },
+  identityApi: { searchPeople: jest.fn(), getUser: jest.fn() },
 }));
 
 const registered = {
@@ -74,7 +74,7 @@ describe('Ticket detail page', () => {
     });
     await renderTicket();
     expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
-    expect(identityApi.listUsers).not.toHaveBeenCalled();
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
     expect(identityApi.getUser).not.toHaveBeenCalled();
   });
 
@@ -89,7 +89,7 @@ describe('Ticket detail page', () => {
     await renderTicket();
     expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
     expect(identityApi.getUser).toHaveBeenCalledWith('u-ada');
-    expect(identityApi.listUsers).not.toHaveBeenCalled();
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
   });
 
   it('offers Girdi işaretle, the ticket mail and a new link as commands, and the person card', async () => {

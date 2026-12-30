@@ -278,7 +278,7 @@ describe('Kapı', () => {
         { notifyTicketHolders: false },
       ),
     );
-    expect(identityApi.listUsers).not.toHaveBeenCalled();
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
   });
 
   it('shows door staff the scanning alone, without the settings', async () => {

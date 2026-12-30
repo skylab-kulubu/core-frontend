@@ -15,7 +15,7 @@ import { ticketsApi } from '@/lib/api/tickets';
 import { EVENT_CARDS } from '@/lib/event-workspace';
 
 jest.mock('@/lib/api/identity', () => ({
-  identityApi: { listUsers: jest.fn(), getUser: jest.fn() },
+  identityApi: { searchPeople: jest.fn(), getUser: jest.fn() },
 }));
 jest.mock('@/lib/api/door-staff', () => ({ doorStaffApi: { list: jest.fn() } }));
 jest.mock('@/lib/api/tickets', () => ({
@@ -52,7 +52,7 @@ describe('EventEditor door staff', () => {
     jest.clearAllMocks();
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.read': false } });
     (identityApi.getUser as jest.Mock).mockImplementation(forbidden);
-    (identityApi.listUsers as jest.Mock).mockImplementation(forbidden);
+    (identityApi.searchPeople as jest.Mock).mockImplementation(forbidden);
     (ticketsApi.listAssignableUsers as jest.Mock).mockResolvedValue([ADA]);
     (doorStaffApi.list as jest.Mock).mockResolvedValue({
       items: [{ id: 'u-staff', name: 'Kapı Görevlisi', status: 'active' }],
@@ -79,7 +79,7 @@ describe('EventEditor door staff', () => {
     await user.click(await screen.findByText('Ada L'));
 
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument();
-    expect(identityApi.listUsers).not.toHaveBeenCalled();
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
     expect(identityApi.getUser).not.toHaveBeenCalled();
     // The one just picked is named already
     expect(doorStaffApi.list).toHaveBeenCalledTimes(1);
@@ -88,12 +88,12 @@ describe('EventEditor door staff', () => {
   it('keeps the whole club to search for who reads its users (YK)', async () => {
     const user = userEvent.setup();
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.read': true } });
-    (identityApi.listUsers as jest.Mock).mockResolvedValue([ADA]);
+    (identityApi.searchPeople as jest.Mock).mockResolvedValue([ADA]);
     render(<Editor doorStaffIds={[]} />);
     await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
     await user.type(search(), 'Ada');
     expect(await screen.findByText('Ada L')).toBeInTheDocument();
-    expect(identityApi.listUsers).toHaveBeenCalledWith('Ada');
+    expect(identityApi.searchPeople).toHaveBeenCalledWith('Ada');
     expect(ticketsApi.listAssignableUsers).not.toHaveBeenCalled();
     expect(doorStaffApi.list).not.toHaveBeenCalled();
   });
@@ -148,6 +148,28 @@ describe('EventEditor door staff', () => {
     expect(await screen.findByText('Adsız hesap')).toBeInTheDocument();
     expect(screen.queryByText('Görevlilerin adları yüklenemedi')).not.toBeInTheDocument();
     expect(screen.queryByText('u-staff')).not.toBeInTheDocument();
+  });
+});
+
+describe('EventEditor door staff search', () => {
+  afterAll(() => {
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new Error('unread'));
+  });
+
+  it.each([
+    ['a reader of the club’s users', true, () => identityApi.searchPeople],
+    ['a Leader', false, () => ticketsApi.listAssignableUsers],
+  ])('shows %s whom core found, whatever was typed', async (_who, reads, search) => {
+    const user = userEvent.setup();
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.read': reads } });
+    (search() as jest.Mock).mockResolvedValue([
+      { id: 'u-ayse', email: 'ay@example.com', firstName: 'Ayşe', lastName: 'Yılmaz' },
+    ]);
+    render(<Editor doorStaffIds={[]} />);
+    await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
+    await user.click(screen.getByPlaceholderText('Ad, e-posta'));
+    await user.paste('ayse yilmaz');
+    expect(await screen.findByText('Ayşe Yılmaz')).toBeInTheDocument();
   });
 });
 

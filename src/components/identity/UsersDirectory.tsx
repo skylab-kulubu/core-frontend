@@ -45,7 +45,7 @@ import {
 } from '@/lib/api/identity';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { groupCalled, groupTitle, isEveryone, personName } from '@/lib/group-page';
-import { paginateRows } from '@/lib/list-query';
+import { paginateRows, personFields } from '@/lib/list-query';
 import { mapLimit } from '@/lib/map-limit';
 import { pickerMatch } from '@/lib/picker';
 import { profilePictureSrc } from '@/lib/profile-picture';
@@ -156,9 +156,7 @@ export function UsersDirectory({
       if (teamId) {
         const members = await identityApi.members(teamId);
         if (run !== latest.current) return;
-        const matching = members.filter((m) =>
-          pickerMatch(query, m.firstName, m.lastName, m.email),
-        );
+        const matching = members.filter((m) => pickerMatch(query, ...personFields(m)));
         setRows(matching);
         setTotal(matching.length);
         setFailed(null);

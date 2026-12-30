@@ -17,7 +17,7 @@ jest.mock('@/lib/api/event-organizers', () => ({
   eventOrganizersApi: { get: jest.fn(), put: jest.fn() },
 }));
 jest.mock('@/lib/api/teams', () => ({ teamsApi: { ownerTeams: jest.fn() } }));
-jest.mock('@/lib/api/identity', () => ({ identityApi: { listUsers: jest.fn() } }));
+jest.mock('@/lib/api/identity', () => ({ identityApi: { searchPeople: jest.fn() } }));
 jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listAssignableUsers: jest.fn() } }));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 
@@ -150,7 +150,7 @@ describe('EventOrganizers', () => {
   it('removes a person and adds another from the person search', async () => {
     const user = userEvent.setup();
     api.get.mockResolvedValue(organizers());
-    (identityApi.listUsers as jest.Mock).mockResolvedValue([
+    (identityApi.searchPeople as jest.Mock).mockResolvedValue([
       { id: 'u2', firstName: 'Grace', lastName: 'Hopper', email: 'grace@example.com' },
     ]);
     api.put.mockResolvedValue(organizers());
@@ -160,7 +160,7 @@ describe('EventOrganizers', () => {
     await user.click(screen.getByRole('button', { name: 'Ada Lovelace kişisini çıkar' }));
     await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
     const drawer = await screen.findByRole('dialog', { name: 'Ortak kişi ekle' });
-    await user.type(within(drawer).getByRole('searchbox'), 'grace');
+    await user.type(within(drawer).getByRole('searchbox'), 'grace hopper');
     await user.click(await within(drawer).findByRole('button', { name: 'Grace Hopper' }));
 
     expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
@@ -172,7 +172,7 @@ describe('EventOrganizers', () => {
   it('lets a Leader add a person, whom core refuses the club’s users', async () => {
     const user = userEvent.setup();
     (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.read': false } });
-    (identityApi.listUsers as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    (identityApi.searchPeople as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
     (ticketsApi.listAssignableUsers as jest.Mock).mockResolvedValue([
       { id: 'u2', firstName: 'Grace', lastName: 'Hopper', email: 'grace@example.com' },
     ]);
@@ -186,7 +186,7 @@ describe('EventOrganizers', () => {
     await user.type(within(drawer).getByRole('searchbox'), 'grace');
     await user.click(await within(drawer).findByRole('button', { name: 'Grace Hopper' }));
     expect(ticketsApi.listAssignableUsers).toHaveBeenCalledWith('e1', 'grace');
-    expect(identityApi.listUsers).not.toHaveBeenCalled();
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(api.put).toHaveBeenCalledWith('e1', expect.objectContaining({ people: ['u1', 'u2'] }));

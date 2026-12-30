@@ -28,6 +28,7 @@ import {
   groupSearchItems,
   PERSON_SEARCH_MIN,
   personSearchItems,
+  SEARCH_LIMIT,
   type SearchItem,
 } from '@/lib/navigation/search-items';
 import { searchPages, type SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
@@ -102,7 +103,7 @@ function useRecordSearch(
     let cancelled = false;
     const handle = window.setTimeout(() => {
       identityApi
-        .listUsers(personQuery)
+        .searchPeople(personQuery, SEARCH_LIMIT)
         .then((rows) => !cancelled && setPeople({ query: personQuery, rows }))
         .catch(() => undefined);
     }, 250);

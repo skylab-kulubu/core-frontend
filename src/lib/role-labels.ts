@@ -1,4 +1,5 @@
 import { groupTitle } from '@/lib/group-page';
+import { matchesQuery } from '@/lib/list-query';
 
 /** Applications by their Keycloak client id, in the reader's words. */
 const APPS: Record<string, string> = {
@@ -114,11 +115,7 @@ export function roleName(role: string, clientId?: string): string {
 
 /** Whether a search finds a role by its key, its name or its application's id or name. */
 export function roleMatches(query: string, clientId: string, role: string): boolean {
-  const q = query.trim().toLocaleLowerCase('tr');
-  if (!q) return true;
-  return [role, roleName(role, clientId), clientId, appName(clientId)].some((field) =>
-    field.toLocaleLowerCase('tr').includes(q),
-  );
+  return matchesQuery(query, role, roleName(role, clientId), clientId, appName(clientId));
 }
 
 /** "Notify: Onaylama": a role with the application it belongs to ("Forms erişimi" names it already). */
