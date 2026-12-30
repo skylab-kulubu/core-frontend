@@ -85,6 +85,10 @@ describe('who judges a Competition', () => {
     within(await screen.findByRole('list', { name: 'Jüri üyeleri' }))
       .getAllByRole('listitem')
       .map((one) => one.textContent);
+  const listed = async (name: string) =>
+    within(await screen.findByRole('list', { name: 'Jüri üyeleri' }))
+      .getByText(name)
+      .closest('li');
   const rowMenu = async (user: User, name: string, item: string) => {
     await user.click(await screen.findByRole('button', { name: `${name}: eylemler` }));
     await user.click(await screen.findByRole('menuitem', { name: item }));
@@ -491,6 +495,31 @@ describe('who judges a Competition', () => {
         .map((one) => one.textContent),
       // Can saw it and picked others
     ).toEqual(['Can SınamaPuanladıİlk sıralara koymadı', `Nil Temsil${says}`]);
+  });
+
+  it('says in one look, in the list and for each submission, that scores are left out', async () => {
+    const user = await show({
+      judges: [JUDGES[0], { ...JUDGES[1], scoresExcludedAt: '2026-12-26T10:00:00Z' }],
+      given: [{ judgeId: 'j2', submissionId: 'n2-v1', points: { k1: 6, k2: 6 } }],
+      apart: [],
+    });
+    const chips = [within((await listed('Can Sınama'))!).getByText(LEFT_OUT)];
+    await user.click(screen.getByRole('button', { name: /^Teslimler/ }));
+    // Scored, and not scored yet
+    for (const [name, says] of [
+      ['Efe Deneme', `Can SınamaPuanladı${LEFT_OUT}`],
+      ['Ada Örnek', `Can Sınama${LEFT_OUT}`],
+    ]) {
+      await user.click(screen.getByRole('button', { name: new RegExp(`^${name}: .*jüriden`) }));
+      const drawer = within(await screen.findByRole('dialog', { name }));
+      const can = drawer.getByText('Can Sınama').closest('li')!;
+      expect(can.textContent).toContain(says);
+      chips.push(within(can).getByText(LEFT_OUT));
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+    expect(new Set(chips.map((one) => one.className)).size).toBe(1);
+    expect(chips[0].className).toContain('danger');
   });
 
   it('says half of one who still puts the best in order', async () => {
