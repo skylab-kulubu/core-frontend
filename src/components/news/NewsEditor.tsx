@@ -306,7 +306,8 @@ function ApprovalFields({
     setTerms(next);
     onChange(next);
   };
-  const at = terms.publishAt ? new Date(terms.publishAt) : null;
+  const publishAt = toRfc3339(terms.publishAt);
+  const at = publishAt ? new Date(publishAt) : null;
   const nameOf = surfaceName;
   return (
     <div className="space-y-3">

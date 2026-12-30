@@ -406,9 +406,17 @@ it('shows core’s problem when the summary cannot be read', async () => {
 
 it('reads the summary again on Yeniden dene', async () => {
   signIn(['/YK']);
-  (dashboardApi.summary as jest.Mock).mockRejectedValueOnce(
-    new ProblemError(500, 'Internal Server Error'),
-  );
+  (dashboardApi.summary as jest.Mock)
+    .mockResolvedValue({
+      ...base,
+      home: {
+        ...charts,
+        todo: { drafts: [], incomplete: [], failedCertificates: [], subjectRequests: null },
+        week: { from: '', to: '', events: [], sessions: [] },
+        compare: null,
+      },
+    } satisfies DashboardSummary)
+    .mockRejectedValueOnce(new ProblemError(500, 'Internal Server Error'));
   render(<DashboardPage />);
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Yeniden dene' }));
   expect(await screen.findByRole('region', { name: /^Bu hafta/ })).toBeInTheDocument();
