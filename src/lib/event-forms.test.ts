@@ -12,6 +12,7 @@ import {
   existingShortFor,
   eventFormTitle,
   formHandoffFromSearch,
+  formReturnRefused,
   formsAdminOrigin,
   humanFormAlias,
   persistableFormFields,
@@ -24,6 +25,8 @@ import {
   withFormSlot,
 } from './event-forms';
 import { ProblemError } from './api/core';
+
+const FORM_ID = '11111111-1111-4111-8111-111111111111';
 
 describe('event form slots', () => {
   it('keeps başvuru as the first slot', () => {
@@ -124,13 +127,12 @@ describe('event form slots', () => {
 
   it('applies a returned skyforms url onto the named slot', () => {
     const search = new URLSearchParams(
-      'formUrl=https://forms.yildizskylab.com/form-1&formSlot=extra-ctf',
+      `formUrl=https://forms.yildizskylab.com/${FORM_ID}&formSlot=extra-ctf`,
     );
     expect(formHandoffFromSearch(search)).toEqual({
-      formUrl: 'https://forms.yildizskylab.com/form-1',
+      formUrl: `https://forms.yildizskylab.com/${FORM_ID}`,
       formSlot: 'extra-ctf',
     });
-    expect(formHandoffFromSearch(new URLSearchParams('formUrl=not-a-url'))).toBeNull();
     const slots = applyFormHandoff([emptyApplySlot(), extraFormSlot('CTF', 'extra-ctf')], {
       formUrl: 'https://forms.yildizskylab.com/form-1',
       formSlot: 'extra-ctf',
@@ -141,6 +143,35 @@ describe('event form slots', () => {
       url: 'https://forms.yildizskylab.com/form-1',
       mode: 'skyforms',
     });
+  });
+
+  it.each([
+    ['another site', `https://evil.example/${FORM_ID}`],
+    ['a look-alike host', `https://forms.yildizskylab.com.evil.example/${FORM_ID}`],
+    ['the club host as a user name', `https://forms.yildizskylab.com@evil.example/${FORM_ID}`],
+    ['another club site', `https://skyl.app/${FORM_ID}`],
+    ['the other environment', `https://sandbox-forms.yildizskylab.com/${FORM_ID}`],
+    ['plain http', `http://forms.yildizskylab.com/${FORM_ID}`],
+    ['another port', `https://forms.yildizskylab.com:8443/${FORM_ID}`],
+    ['no form', 'https://forms.yildizskylab.com/admin'],
+    ['a form id further on', `https://forms.yildizskylab.com/go/${FORM_ID}`],
+    ['an empty form id', 'https://forms.yildizskylab.com/00000000-0000-0000-0000-000000000000'],
+    ['a script', 'javascript:alert(1)'],
+    ['no address', 'not-a-url'],
+  ])('refuses a returned address of %s', (_name, formUrl) => {
+    const search = new URLSearchParams({ formUrl });
+    expect(formHandoffFromSearch(search)).toBeNull();
+    expect(formReturnRefused(search)).toBe(true);
+  });
+
+  it('takes the form alone from the returned address, on the host of its own environment', () => {
+    const search = new URLSearchParams({
+      formUrl: `https://x@sandbox-forms.yildizskylab.com/${FORM_ID}?next=//evil.example#a`,
+    });
+    expect(
+      formHandoffFromSearch(search, 'https://sandbox-forms.yildizskylab.com/admin')?.formUrl,
+    ).toBe(`https://sandbox-forms.yildizskylab.com/${FORM_ID}`);
+    expect(formReturnRefused(new URLSearchParams())).toBe(false);
   });
 
   it('matches an existing short row by alias or destination', () => {

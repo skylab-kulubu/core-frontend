@@ -16,11 +16,17 @@ import { teamsApi } from '@/lib/api/teams';
 import { teamOptionLabels } from '@/lib/team-options';
 import { useEventCreate } from '@/lib/use-event-create';
 import { LoadError } from '@/components/chrome/LoadError';
+import { dropFormReturn, formPlace, useFormReturn } from '@/components/scheduling/use-form-return';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 import { useNotify } from '@/lib/ui/use-notify';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { eventFormIssue } from '@/lib/events-view';
-import { formHandoffFromSearch } from '@/lib/event-forms';
+import {
+  FEEDBACK_SLOT_KEY,
+  FORM_RETURN_REFUSED,
+  formHandoffFromSearch,
+  formReturnRefused,
+} from '@/lib/event-forms';
 import {
   clearEventDraft,
   eventDraftStorage,
@@ -59,6 +65,7 @@ function NewEventPageContent() {
   const [form, setForm] = useState<EventFormState>(() =>
     emptyEventForm(privileged ? '' : (leaderTeams[0] ?? '')),
   );
+  const [takeForm, formDialog] = useFormReturn();
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   // What an untouched form holds, to tell typed work from none
@@ -117,16 +124,40 @@ function NewEventPageContent() {
     // reads as a leader, and the draft would start with that team as owner
     if (typeof window === 'undefined' || !capabilitiesReady) return;
     const handoff = formHandoffFromSearch(searchParams);
+    if (formReturnRefused(searchParams)) {
+      dropFormReturn();
+      setError(FORM_RETURN_REFUSED);
+    }
     const empty = emptyEventForm(privileged ? '' : (leaderTeams[0] ?? ''));
     blank.current = empty;
-    const restored = ensureReservedEventId(
-      newEventForm(
-        restoreEventEditor(eventDraftStorage(user?.id), window.location.href, empty, handoff),
-        empty,
-      ),
-    );
-    setForm(restored);
-    persist(restored);
+    const restore = (back: typeof handoff) => {
+      const restored = ensureReservedEventId(
+        newEventForm(
+          restoreEventEditor(eventDraftStorage(user?.id), window.location.href, empty, back),
+          empty,
+        ),
+      );
+      setForm(restored);
+      persist(restored);
+      return restored;
+    };
+    const kept = restore(null);
+    if (handoff) {
+      const slot =
+        handoff.formSlot === FEEDBACK_SLOT_KEY
+          ? kept.feedbackSlot
+          : kept.formSlots?.find((row) => row.key === handoff.formSlot);
+      void takeForm({
+        formUrl: handoff.formUrl,
+        place: formPlace(handoff.formSlot, slot?.label),
+        current: slot?.url,
+        others: linkedForms(kept),
+        // No button here leaves for Skyforms
+        expected: false,
+        link: () => void restore(handoff),
+        onLinked: () => undefined,
+      });
+    }
     setReady(true);
   }, [searchParams, privileged, capabilitiesReady, user?.id]);
 
@@ -230,6 +261,7 @@ function NewEventPageContent() {
         </form>
       )}
       {guard.dialog}
+      {formDialog}
     </div>
   );
 }

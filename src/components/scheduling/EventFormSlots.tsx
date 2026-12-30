@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Field } from '@/components/chrome/Field';
@@ -33,6 +33,7 @@ import {
 } from '@/lib/event-forms';
 import { FormMappingPanel } from './FormMappingPanel';
 import { SkyformsFormPicker } from './SkyformsFormPicker';
+import { startFormTrip } from './use-form-return';
 
 type EventFormSlotsProps = {
   slots: EventFormSlot[];
@@ -148,6 +149,11 @@ export function EventFormSlots({
       fromForm,
     });
   };
+
+  function leaveToSkyforms(slot: EventFormSlot, click: MouseEvent) {
+    startFormTrip(slot.key, click);
+    onLeaveToSkyforms?.();
+  }
 
   function patchSlot(key: string, partial: Partial<EventFormSlot>) {
     onChange(slots.map((slot) => (slot.key === key ? { ...slot, ...partial } : slot)));
@@ -297,7 +303,7 @@ export function EventFormSlots({
               {bounceFor(slot) ? (
                 <a
                   href={bounceFor(slot) ?? undefined}
-                  onClick={() => onLeaveToSkyforms?.()}
+                  onClick={(click) => leaveToSkyforms(slot, click)}
                   className="border-skylab-400/40 bg-skylab-500/10 text-skylab-300 hover:border-skylab-300/60 hover:bg-skylab-400/20 inline-flex h-8 items-center rounded-md border px-3 text-[13px] font-medium"
                 >
                   {skyformsFormId(slot.url, origin) ? 'Taslağa git' : 'Form oluştur'}
@@ -343,7 +349,7 @@ export function EventFormSlots({
               newFormHref={
                 skyformsFormId(slot.url, origin) ? newFormFrom(slot, inUse.formId) : null
               }
-              onLeaveToSkyforms={onLeaveToSkyforms}
+              onLeaveToSkyforms={(click) => leaveToSkyforms(slot, click)}
             />
           ) : null}
           {slot.mode === 'skyforms' &&
@@ -416,7 +422,7 @@ function FormInUseNotice({
 }: {
   inUse: FormInUse;
   newFormHref: string | null;
-  onLeaveToSkyforms?: () => void;
+  onLeaveToSkyforms: (click: MouseEvent) => void;
 }) {
   return (
     <div className="space-y-2">
@@ -441,7 +447,7 @@ function FormInUseNotice({
       {newFormHref ? (
         <a
           href={newFormHref}
-          onClick={() => onLeaveToSkyforms?.()}
+          onClick={onLeaveToSkyforms}
           className="border-skylab-400/40 bg-skylab-500/10 text-skylab-300 hover:border-skylab-300/60 hover:bg-skylab-400/20 inline-flex h-8 items-center rounded-md border px-3 text-[13px] font-medium"
         >
           Bu formdan yeni form aç

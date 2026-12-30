@@ -17,11 +17,13 @@ import EventProgramPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { eventDaysApi } from '@/lib/api/eventDays';
-import { eventsApi } from '@/lib/api/events';
+import { eventsApi, type CoreEvent } from '@/lib/api/events';
 import { eventOrganizersApi } from '@/lib/api/event-organizers';
 import { rafflesApi } from '@/lib/api/raffles';
 import { ticketsApi } from '@/lib/api/tickets';
 import { teamsApi } from '@/lib/api/teams';
+import { endFormTrip, startFormTrip } from '@/components/scheduling/use-form-return';
+import { readFormTitle } from '@/lib/api/skyforms';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 import {
   guestTicket,
@@ -52,6 +54,10 @@ jest.mock(
 jest.mock('@/lib/api/competitions', () => ({
   ...jest.requireActual('@/lib/api/competitions'),
   competitionsApi: { listByEvent: jest.fn().mockResolvedValue([]), leaderboard: jest.fn() },
+}));
+jest.mock('@/lib/api/skyforms', () => ({
+  ...jest.requireActual('@/lib/api/skyforms'),
+  readFormTitle: jest.fn(() => Promise.reject(new Error('not found'))),
 }));
 jest.mock('@/lib/api/teams', () => jest.requireActual('@/test/event-workspace').teamsModule);
 jest.mock('@/lib/api/seasons', () => jest.requireActual('@/test/event-workspace').seasonsModule);
@@ -322,14 +328,17 @@ describe('Event workspace layout', () => {
     window.history.replaceState(
       null,
       '',
-      '/events/e1?formSlot=apply&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2Fforms%2Ff1',
+      '/events/e1?formSlot=apply&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2F11111111-1111-4111-8111-111111111111',
     );
+    startFormTrip('apply');
 
     await renderEventTab(<EventOverviewPage />);
 
     await waitFor(() =>
       expect(saveEventWithSeason).toHaveBeenCalledWith(
-        expect.objectContaining({ formUrl: 'https://forms.yildizskylab.com/forms/f1' }),
+        expect.objectContaining({
+          formUrl: 'https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111',
+        }),
         'e1',
         // the Event as read: only what Skyforms changed is sent
         expect.objectContaining({ formUrl: '' }),
@@ -349,12 +358,144 @@ describe('Event workspace layout', () => {
     window.history.replaceState(
       null,
       '',
-      '/events/e1?formSlot=feedback&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2Fforms%2Ff2',
+      '/events/e1?formSlot=feedback&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2F22222222-2222-4222-8222-222222222222',
     );
+    startFormTrip('feedback');
     await renderEventTab(<EventOverviewPage />);
     await waitFor(() =>
       expect(workspaceRouter.replace).toHaveBeenCalledWith('/events/e1/emails#geri-bildirim'),
     );
+  });
+
+  describe('a link that brings a form to an event', () => {
+    const LINKED = 'https://forms.yildizskylab.com/33333333-3333-4333-8333-333333333333';
+    const BROUGHT = 'https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111';
+
+    async function open(linked: Partial<CoreEvent>, formUrl: string, slot = 'apply', trip = false) {
+      signInAs(['/UYELER/YK']);
+      (saveEventWithSeason as jest.Mock).mockReset().mockResolvedValue(undefined);
+      (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, ...linked });
+      window.history.replaceState(
+        null,
+        '',
+        `/events/e1?formSlot=${slot}&formUrl=${encodeURIComponent(formUrl)}`,
+      );
+      if (trip) startFormTrip(slot);
+      await renderEventTab(<EventOverviewPage />);
+    }
+
+    it('asks before another application form takes its place', async () => {
+      const user = userEvent.setup();
+      await open({ formUrl: LINKED }, BROUGHT);
+
+      const question = await screen.findByRole('alertdialog', {
+        name: 'Başvuru formu değişsin mi?',
+      });
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+      await user.click(within(question).getByRole('button', { name: 'Formu değiştir' }));
+
+      await waitFor(() =>
+        expect(saveEventWithSeason).toHaveBeenCalledWith(
+          expect.objectContaining({ formUrl: BROUGHT }),
+          'e1',
+          expect.objectContaining({ formUrl: LINKED }),
+          { notifyTicketHolders: false },
+        ),
+      );
+    });
+
+    it('keeps the form there after Vazgeç, and a reload does not ask again', async () => {
+      const user = userEvent.setup();
+      await open({ formUrl: 'https://basvuru.example.test/gecekodu' }, BROUGHT);
+
+      const question = await screen.findByRole('alertdialog');
+      await user.click(within(question).getByRole('button', { name: 'Vazgeç' }));
+
+      await waitFor(() => expect(window.location.search).toBe(''));
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+    });
+
+    it('asks for the feedback form too', async () => {
+      await open({ feedbackFormUrl: LINKED }, BROUGHT, 'feedback');
+      expect(
+        await screen.findByRole('alertdialog', { name: 'Geri bildirim formu değişsin mi?' }),
+      ).toBeInTheDocument();
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+    });
+
+    it('asks for an extra form too, by the name of its place', async () => {
+      await open(
+        { extraFormUrls: [{ label: 'CTF', url: LINKED }] },
+        BROUGHT,
+        encodeURIComponent('extra-0-CTF'),
+      );
+      expect(
+        await screen.findByRole('alertdialog', { name: '"CTF" formu değişsin mi?' }),
+      ).toBeInTheDocument();
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['apply', 'Başvuru formu bağlansın mı?'],
+      ['feedback', 'Geri bildirim formu bağlansın mı?'],
+      ['bilinmeyen', 'Ek form bağlansın mı?'],
+    ])('asks before it fills the empty %s place, naming the form', async (slot, name) => {
+      (readFormTitle as jest.Mock).mockResolvedValueOnce('GeceKodu başvuru');
+      const user = userEvent.setup();
+      await open({}, BROUGHT, slot);
+
+      const question = await screen.findByRole('alertdialog', { name });
+      expect(within(question).getByText('Gelen form: GeceKodu başvuru')).toBeInTheDocument();
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+      await user.click(within(question).getByRole('button', { name: 'Formu bağla' }));
+      await waitFor(() => expect(saveEventWithSeason).toHaveBeenCalledTimes(1));
+    });
+
+    it('names the form by its address when its title cannot be read', async () => {
+      await open({}, BROUGHT);
+      const question = await screen.findByRole('alertdialog');
+      expect(within(question).getByText(`Gelen form: ${BROUGHT}`)).toBeInTheDocument();
+    });
+
+    it('asks before it takes another form’s place even after a trip from there', async () => {
+      await open({ formUrl: LINKED }, BROUGHT, 'apply', true);
+      expect(
+        await screen.findByRole('alertdialog', { name: 'Başvuru formu değişsin mi?' }),
+      ).toBeInTheDocument();
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+      // The trip is over
+      expect(endFormTrip('apply')).toBe(false);
+    });
+
+    it('asks after a trip from another place', async () => {
+      startFormTrip('feedback', undefined, '/events/e1');
+      await open({}, BROUGHT);
+      expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['in the same place', { formUrl: BROUGHT }, 'apply'],
+      ['as an extra form', { extraFormUrls: [{ label: 'CTF', url: BROUGHT }] }, 'apply'],
+      ['and the place is unknown', { extraFormUrls: [{ label: 'CTF', url: BROUGHT }] }, 'x'],
+    ])('writes nothing when the form is there %s', async (_name, linked, slot) => {
+      await open(linked, BROUGHT, slot);
+      expect(await screen.findByText('Bu form etkinliğe zaten bağlı.')).toBeInTheDocument();
+      expect(workspaceRouter.replace).toHaveBeenCalledWith(
+        '/events/e1/participants/settings#kayit-formu',
+      );
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+    });
+
+    it("links nothing from another site's address, and says so", async () => {
+      await open({}, 'https://forms.evil.example/11111111-1111-4111-8111-111111111111');
+      expect(
+        await screen.findByText('Bağlantıdaki adres bir Skyforms formu değil; form bağlanmadı.'),
+      ).toBeInTheDocument();
+      expect(window.location.search).toBe('');
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+    });
   });
 
   it('opens no editor for a DK member coming back from Skyforms', async () => {
@@ -368,7 +509,7 @@ describe('Event workspace layout', () => {
     window.history.replaceState(
       null,
       '',
-      '/events/e1?formSlot=apply&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2Fforms%2Ff1',
+      '/events/e1?formSlot=apply&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2F11111111-1111-4111-8111-111111111111',
     );
 
     await renderEventTab(<EventOverviewPage />);
