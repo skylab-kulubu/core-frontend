@@ -1017,6 +1017,9 @@ export function CompetitionBoard({
     tasksRead.error instanceof ProblemError && tasksRead.error.code === 'competes_here'
       ? { ...tasksRead, found: null }
       : tasksRead;
+  // What core no longer tells is closed for good: it does not open by itself once core does again
+  if (trying && !tasks.found) setTrying(null);
+  if (predicting && boardClosed) setPredicting(null);
   // From a first prediction on it stays: known once the ranking is read again
   const loadKey = useCallback(
     () => predictionsApi.key(openId ?? '', stageId ?? ''),
@@ -2282,7 +2285,7 @@ export function CompetitionBoard({
               key={`denemeler-${here}`}
               competitionId={current.id}
               stageId={stage.id}
-              row={tasks.found ? trying : null}
+              row={trying}
               questions={questions.found ?? []}
               onClose={() => setTrying(null)}
             />
@@ -2292,7 +2295,7 @@ export function CompetitionBoard({
               key={`tahminler-${here}`}
               competition={current}
               stage={stage}
-              row={boardClosed ? null : predicting}
+              row={predicting}
               onClose={() => setPredicting(null)}
             />
           ) : null}

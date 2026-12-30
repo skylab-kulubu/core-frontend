@@ -99,6 +99,7 @@ export function AnswerKeyCard({
   onChanged: () => Promise<unknown>;
 }) {
   const [open, setOpen] = useState(false);
+  if (open && competes) setOpen(false);
   const { found, error, retry, place } = answerKey;
   if (!found && !error) return null;
   const key = found?.key ?? null;
@@ -151,7 +152,7 @@ export function AnswerKeyCard({
           competition={competition}
           stage={stage}
           replaces={key !== null}
-          open={open && !competes}
+          open={open}
           onClose={() => setOpen(false)}
           onChanged={() => Promise.all([answerKey.read(), onChanged()])}
         />
