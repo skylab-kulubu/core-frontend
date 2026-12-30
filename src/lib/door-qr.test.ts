@@ -24,6 +24,24 @@ describe('doorQrFailure', () => {
     );
   });
 
+  it('says the event is over and stops, and that a draft is not out yet', () => {
+    const closed = (reason: string) =>
+      doorQrFailure(
+        new ProblemError(403, 'Forbidden', { code: 'session_closed', fields: { reason } }),
+        15,
+      );
+    expect(closed('event_ended')).toEqual({
+      message: 'Etkinlik bitti.',
+      retryAfterSeconds: null,
+      hideQr: true,
+    });
+    expect(closed('event_not_published')).toMatchObject({
+      message: 'Etkinlik henüz yayımlanmadı.',
+      retryAfterSeconds: 30,
+    });
+    expect(closed('event_cancelled').message).toMatch(/^Oturum şu an açık değil;/);
+  });
+
   it('stops for good when the person is not door staff', () => {
     const failure = doorQrFailure(new ProblemError(403, 'Forbidden'), 15);
     expect(failure).toEqual({
@@ -70,6 +88,13 @@ describe('staticQrFailure', () => {
     expect(staticQrFailure(new ProblemError(403, 'Forbidden', { code: 'session_closed' }))).toBe(
       'Oturum iptal edilmiş.',
     );
+    const closed = (reason: string) =>
+      staticQrFailure(
+        new ProblemError(403, 'Forbidden', { code: 'session_closed', fields: { reason } }),
+      );
+    expect(closed('event_ended')).toBe('Etkinlik bitti.');
+    expect(closed('event_not_published')).toBe('Etkinlik henüz yayımlanmadı.');
+    expect(closed('event_cancelled')).toBe('Oturum iptal edilmiş.');
     expect(staticQrFailure(new ProblemError(403, 'Forbidden'))).toBe(
       'Bu etkinlikte görevli değilsin.',
     );
