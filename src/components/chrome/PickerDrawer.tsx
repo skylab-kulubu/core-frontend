@@ -30,6 +30,7 @@ export function PickerDrawer({
   emptyMessage,
   onPick,
   error,
+  note,
   selection,
   children,
 }: {
@@ -54,6 +55,8 @@ export function PickerDrawer({
   };
   /** Why the last pick failed, shown inside the drawer above the list. */
   error?: string | null;
+  /** A line above the list about the answer itself, such as that it was cut short. */
+  note?: string;
   /** A question asked about a pick (useConfirm's dialog), so it opens over the drawer. */
   children?: ReactNode;
 }) {
@@ -105,6 +108,11 @@ export function PickerDrawer({
             {selection.busy ? 'Ekleniyor…' : selection.submitLabel}
           </SaveButton>
         </div>
+      ) : null}
+      {note ? (
+        <p role="status" className="text-muted-foreground text-sm">
+          {note}
+        </p>
       ) : null}
       <ListPanel
         status={listStatus({
