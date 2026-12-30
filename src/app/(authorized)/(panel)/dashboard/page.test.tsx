@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import DashboardPage from '@/app/(authorized)/(panel)/dashboard/page';
 import {

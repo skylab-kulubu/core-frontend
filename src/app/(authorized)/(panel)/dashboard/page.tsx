@@ -1,10 +1,9 @@
 'use client';
 
-import { Skeleton } from '@skylab-kulubu/skylcn-ui';
+import { Button, Notice, Skeleton } from '@skylab-kulubu/skylcn-ui';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { LoadError } from '@/components/chrome/LoadError';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { EmptyState } from '@/components/chrome/PageState';
 import { TodoCard, TodoLine, WeekCard } from '@/components/dashboard/HomeSections';
@@ -28,6 +27,7 @@ import {
   todoViewsFor,
   type NewsTodoRow,
 } from '@/lib/news-ui';
+import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
 // The charts and their library load on their own, after the strip
 const HomeCharts = dynamic(() => import('@/components/dashboard/HomeCharts'), {
@@ -210,13 +210,24 @@ export default function DashboardPage() {
       />
 
       {state.kind === 'error' ? (
-        <LoadError
-          title={state.message}
-          onRetry={() => {
-            setState({ kind: 'loading' });
-            setTry((n) => n + 1);
-          }}
-        />
+        <Notice
+          tone="danger"
+          title="Özet yüklenemedi"
+          action={
+            <Button
+              className={BUTTON_TEXT}
+              size="sm"
+              onClick={() => {
+                setState({ kind: 'loading' });
+                setTry((n) => n + 1);
+              }}
+            >
+              Yeniden dene
+            </Button>
+          }
+        >
+          {state.message}
+        </Notice>
       ) : (
         <div className="flex min-w-0 flex-col gap-4">
           {!loading && todo && todo.length === 0 ? <TodoLine /> : null}

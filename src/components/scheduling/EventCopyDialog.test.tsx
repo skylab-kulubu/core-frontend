@@ -322,7 +322,7 @@ describe('Kopya diyaloğu', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Kopyala' }));
     const body = (eventsApi.copy as jest.Mock).mock.calls[0][1];
     expect(body).not.toHaveProperty('ownerTeam');
-    expect(body.startDate).toBe(new Date(2100, 2, 14, 19, 0).toISOString());
+    expect(body.startDate).toBe('2100-03-14T16:00:00.000Z');
   });
 
   it('sends the same id again after a failure, and a new one for the next dialog', async () => {

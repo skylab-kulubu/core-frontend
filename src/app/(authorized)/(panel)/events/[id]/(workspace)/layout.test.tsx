@@ -133,7 +133,7 @@ describe('Event workspace layout', () => {
 
   it('reads an event that did not load again on Yeniden dene', async () => {
     signInAs(['/UYELER/YK']);
-    (eventsApi.get as jest.Mock).mockRejectedValueOnce(new ProblemError(500, 'Internal'));
+    (eventsApi.get as jest.Mock).mockRejectedValueOnce(new Error('down'));
     await renderEventTab(<EventProgramPage />, '/events/e1/program');
     expect(await screen.findByText('Etkinlik yüklenemedi')).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Yeniden dene' }));

@@ -234,7 +234,7 @@ describe('CertificateTemplateEditor', () => {
     });
 
     it('keeps asking after a save that failed', async () => {
-      (certificatesApi.updateTemplate as jest.Mock).mockRejectedValue(new ProblemError(500, 'x'));
+      (certificatesApi.updateTemplate as jest.Mock).mockRejectedValue(new Error('down'));
       const user = userEvent.setup();
       render(<CertificateTemplateEditor templateId="system-default" />);
       const name = await screen.findByLabelText('Şablon adı');
