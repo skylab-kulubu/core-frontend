@@ -17,7 +17,7 @@ import EventProgramPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { eventDaysApi } from '@/lib/api/eventDays';
-import { eventsApi } from '@/lib/api/events';
+import { eventsApi, type CoreEvent } from '@/lib/api/events';
 import { eventOrganizersApi } from '@/lib/api/event-organizers';
 import { rafflesApi } from '@/lib/api/raffles';
 import { ticketsApi } from '@/lib/api/tickets';
@@ -322,14 +322,16 @@ describe('Event workspace layout', () => {
     window.history.replaceState(
       null,
       '',
-      '/events/e1?formSlot=apply&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2Fforms%2Ff1',
+      '/events/e1?formSlot=apply&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2F11111111-1111-4111-8111-111111111111',
     );
 
     await renderEventTab(<EventOverviewPage />);
 
     await waitFor(() =>
       expect(saveEventWithSeason).toHaveBeenCalledWith(
-        expect.objectContaining({ formUrl: 'https://forms.yildizskylab.com/forms/f1' }),
+        expect.objectContaining({
+          formUrl: 'https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111',
+        }),
         'e1',
         // the Event as read: only what Skyforms changed is sent
         expect.objectContaining({ formUrl: '' }),
@@ -349,12 +351,83 @@ describe('Event workspace layout', () => {
     window.history.replaceState(
       null,
       '',
-      '/events/e1?formSlot=feedback&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2Fforms%2Ff2',
+      '/events/e1?formSlot=feedback&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2F22222222-2222-4222-8222-222222222222',
     );
     await renderEventTab(<EventOverviewPage />);
     await waitFor(() =>
       expect(workspaceRouter.replace).toHaveBeenCalledWith('/events/e1/emails#geri-bildirim'),
     );
+  });
+
+  describe('a link that brings a form to an event that has one', () => {
+    const LINKED = 'https://forms.yildizskylab.com/33333333-3333-4333-8333-333333333333';
+    const BROUGHT = 'https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111';
+
+    async function open(linked: Partial<CoreEvent>, formUrl: string, slot = 'apply') {
+      signInAs(['/UYELER/YK']);
+      (saveEventWithSeason as jest.Mock).mockReset().mockResolvedValue(undefined);
+      (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, ...linked });
+      window.history.replaceState(
+        null,
+        '',
+        `/events/e1?formSlot=${slot}&formUrl=${encodeURIComponent(formUrl)}`,
+      );
+      await renderEventTab(<EventOverviewPage />);
+    }
+
+    it('asks before another application form takes its place', async () => {
+      const user = userEvent.setup();
+      await open({ formUrl: LINKED }, BROUGHT);
+
+      const question = await screen.findByRole('alertdialog', {
+        name: 'Başvuru formu değişsin mi?',
+      });
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+      await user.click(within(question).getByRole('button', { name: 'Formu değiştir' }));
+
+      await waitFor(() =>
+        expect(saveEventWithSeason).toHaveBeenCalledWith(
+          expect.objectContaining({ formUrl: BROUGHT }),
+          'e1',
+          expect.objectContaining({ formUrl: LINKED }),
+          { notifyTicketHolders: false },
+        ),
+      );
+    });
+
+    it('keeps the form there after Vazgeç, and a reload does not ask again', async () => {
+      const user = userEvent.setup();
+      await open({ formUrl: 'https://basvuru.example.test/gecekodu' }, BROUGHT);
+
+      const question = await screen.findByRole('alertdialog');
+      await user.click(within(question).getByRole('button', { name: 'Vazgeç' }));
+
+      await waitFor(() => expect(window.location.search).toBe(''));
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+    });
+
+    it('asks for the feedback form too', async () => {
+      await open({ feedbackFormUrl: LINKED }, BROUGHT, 'feedback');
+      expect(
+        await screen.findByRole('alertdialog', { name: 'Geri bildirim formu değişsin mi?' }),
+      ).toBeInTheDocument();
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing when the same form comes back from its editor', async () => {
+      await open({ formUrl: BROUGHT }, BROUGHT);
+      expect(await screen.findByText('Form bağlandı.')).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    it("links nothing from another site's address, and says so", async () => {
+      await open({}, 'https://forms.evil.example/11111111-1111-4111-8111-111111111111');
+      expect(
+        await screen.findByText('Bağlantıdaki adres bir Skyforms formu değil; form bağlanmadı.'),
+      ).toBeInTheDocument();
+      expect(window.location.search).toBe('');
+      expect(saveEventWithSeason).not.toHaveBeenCalled();
+    });
   });
 
   it('opens no editor for a DK member coming back from Skyforms', async () => {
@@ -368,7 +441,7 @@ describe('Event workspace layout', () => {
     window.history.replaceState(
       null,
       '',
-      '/events/e1?formSlot=apply&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2Fforms%2Ff1',
+      '/events/e1?formSlot=apply&formUrl=https%3A%2F%2Fforms.yildizskylab.com%2F11111111-1111-4111-8111-111111111111',
     );
 
     await renderEventTab(<EventOverviewPage />);

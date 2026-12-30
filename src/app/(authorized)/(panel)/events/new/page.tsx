@@ -20,7 +20,7 @@ import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 import { useNotify } from '@/lib/ui/use-notify';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { eventFormIssue } from '@/lib/events-view';
-import { formHandoffFromSearch } from '@/lib/event-forms';
+import { FORM_RETURN_REFUSED, formHandoffFromSearch, formReturnRefused } from '@/lib/event-forms';
 import {
   clearEventDraft,
   eventDraftStorage,
@@ -117,6 +117,7 @@ function NewEventPageContent() {
     // reads as a leader, and the draft would start with that team as owner
     if (typeof window === 'undefined' || !capabilitiesReady) return;
     const handoff = formHandoffFromSearch(searchParams);
+    if (formReturnRefused(searchParams)) setError(FORM_RETURN_REFUSED);
     const empty = emptyEventForm(privileged ? '' : (leaderTeams[0] ?? ''));
     blank.current = empty;
     const restored = ensureReservedEventId(

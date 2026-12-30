@@ -249,6 +249,32 @@ describe('Back from Skyforms with a Session feedback form', () => {
     );
   });
 
+  it('asks before it takes the place of the form the Session has', async () => {
+    signInAs(['/UYELER/YK']);
+    inMode('per_session', {
+      feedbackFormUrl: 'https://forms.yildizskylab.com/66666666-6666-4666-8666-666666666666',
+    });
+    window.history.replaceState(
+      null,
+      '',
+      `/events/e1?formSlot=feedback-session%3As1&formUrl=${encodeURIComponent(FORM)}`,
+    );
+
+    await renderEventTab(<EventOverviewPage />);
+
+    const question = await screen.findByRole('alertdialog', {
+      name: '"Açılış" oturumunun geri bildirim formu değişsin mi?',
+    });
+    expect(sessionsApi.update).not.toHaveBeenCalled();
+    await userEvent.setup().click(within(question).getByRole('button', { name: 'Formu değiştir' }));
+    await waitFor(() =>
+      expect(sessionsApi.update).toHaveBeenCalledWith(
+        's1',
+        expect.objectContaining({ feedbackFormUrl: FORM }),
+      ),
+    );
+  });
+
   it('says so and clears the address when the Session is gone', async () => {
     signInAs(['/UYELER/YK']);
     inMode('per_session');

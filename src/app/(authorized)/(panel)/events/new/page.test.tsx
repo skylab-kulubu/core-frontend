@@ -242,7 +242,9 @@ describe('Yeni etkinlik', () => {
   });
 
   it('keeps a form made in Skyforms for this Event (the formUrl return)', async () => {
-    mockSearchParams = new URLSearchParams({ formUrl: 'https://forms.example.com/f/gecekodu' });
+    mockSearchParams = new URLSearchParams({
+      formUrl: 'https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111',
+    });
     save.mockResolvedValueOnce('e-new');
     const user = userEvent.setup();
     render(<NewEventPage />);
@@ -251,12 +253,26 @@ describe('Yeni etkinlik', () => {
     await user.click(screen.getByRole('button', { name: 'Oluştur' }));
 
     expect(
-      screen.getByText('Bağlı form: https://forms.example.com/f/gecekodu'),
+      screen.getByText(
+        'Bağlı form: https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111',
+      ),
     ).toBeInTheDocument();
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save.mock.calls[0][0].formSlots[0]).toEqual(
-      expect.objectContaining({ url: 'https://forms.example.com/f/gecekodu', mode: 'skyforms' }),
+      expect.objectContaining({
+        url: 'https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111',
+        mode: 'skyforms',
+      }),
     );
+  });
+
+  it("takes no form from another site's address, and says so", async () => {
+    mockSearchParams = new URLSearchParams({ formUrl: 'https://evil.example/basvuru' });
+    render(<NewEventPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Bağlantıdaki adres bir Skyforms formu değil; form bağlanmadı.',
+    );
+    expect(screen.queryByText(/Bağlı form/)).not.toBeInTheDocument();
   });
 
   it('takes an older draft’s address and point off when the place is renamed', async () => {

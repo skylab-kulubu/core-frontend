@@ -62,9 +62,13 @@ import { coreProblemMessage, formInUseOf, type FormInUse } from '@/lib/core-prob
 import { copySkippedLines, takeCopySkipped } from '@/lib/event-copy';
 import { clearEventDraft, formStateFromEvent, restoreEventEditor } from '@/lib/event-draft';
 import {
+  APPLY_SLOT_KEY,
   FEEDBACK_SLOT_KEY,
+  FORM_RETURN_REFUSED,
   formHandoffFromSearch,
+  formReturnRefused,
   formsAdminOrigin,
+  replacesForm,
   skyformsEditHref,
   skyformsFormId,
 } from '@/lib/event-forms';
@@ -87,6 +91,7 @@ import { lookupPeople } from '@/lib/people-lookup';
 import { changeNoticeFor, type ChangeNotice } from '@/lib/scheduling/change-notice';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 import { linkSessionFeedbackForm, sessionIdOfFeedbackSlot } from '@/lib/session-feedback';
+import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import {
   canAssignEventTicket,
@@ -405,6 +410,7 @@ export function EventWorkspace({
   const [ownerLabels, setOwnerLabels] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
+  const [confirmForm, formDialog] = useConfirm();
   // The form a refused save was about, shown at its slot
   const [editInUse, setEditInUse] = useState<FormInUse | null>(null);
   const [mailing, setMailing] = useState(false);
@@ -539,6 +545,13 @@ export function EventWorkspace({
       setDoorAccess(doorEvents.some((doorEvent) => doorEvent.id === ev.id));
       setEditBase(handoff ? loaded : nextForm);
       setError(null);
+      if (
+        typeof window !== 'undefined' &&
+        formReturnRefused(new URLSearchParams(window.location.search))
+      ) {
+        dropFormReturn();
+        setError(FORM_RETURN_REFUSED);
+      }
       // A DK member who comes back from Skyforms gets no editor: the save would be refused
       if (
         handoff &&
@@ -549,27 +562,45 @@ export function EventWorkspace({
           handoff.formSlot === FEEDBACK_SLOT_KEY
             ? withCard(eventTabHref(ev.id, 'emails'), EVENT_CARDS.feedback)
             : withCard(eventRegistrationSettingsHref(ev.id), EVENT_CARDS.registrationForm);
-        try {
-          // The return from Skyforms changed the form fields alone
-          await saveEventWithSeason(nextForm, ev.id, loaded, { notifyTicketHolders: false });
-          router.replace(formPage);
-          const saved = await eventsApi.get(id);
-          setEvent(saved);
-          setEditBase({
-            ...formStateFromEvent(saved),
-            formUrl: saved.formUrl ?? nextForm.formUrl,
-            formAlias: saved.formAlias ?? nextForm.formAlias,
-            extraFormUrls: saved.extraFormUrls ?? nextForm.extraFormUrls,
-            coverImageId: saved.coverImageId ?? nextForm.coverImageId,
-          });
-          clearEventDraft(sessionStorage, window.location.href);
-          setHandoffNote('Form bağlandı.');
-        } catch (err) {
-          // The card starts with the form, unsaved: its Kaydet tries again
-          setPending(nextForm);
-          setError(coreProblemMessage(err, 'Form adresi kaydedilemedi'));
-          setEditInUse(formInUseOf(err));
-          router.replace(formPage);
+        const link = async () => {
+          try {
+            // The return from Skyforms changed the form fields alone
+            await saveEventWithSeason(nextForm, ev.id, loaded, { notifyTicketHolders: false });
+            router.replace(formPage);
+            const saved = await eventsApi.get(id);
+            setEvent(saved);
+            setEditBase({
+              ...formStateFromEvent(saved),
+              formUrl: saved.formUrl ?? nextForm.formUrl,
+              formAlias: saved.formAlias ?? nextForm.formAlias,
+              extraFormUrls: saved.extraFormUrls ?? nextForm.extraFormUrls,
+              coverImageId: saved.coverImageId ?? nextForm.coverImageId,
+            });
+            clearEventDraft(sessionStorage, window.location.href);
+            setHandoffNote('Form bağlandı.');
+          } catch (err) {
+            // The card starts with the form, unsaved: its Kaydet tries again
+            setPending(nextForm);
+            setError(coreProblemMessage(err, 'Form adresi kaydedilemedi'));
+            setEditInUse(formInUseOf(err));
+            router.replace(formPage);
+          }
+        };
+        const feedback = handoff.formSlot === FEEDBACK_SLOT_KEY;
+        const slot = feedback
+          ? loaded.feedbackSlot
+          : loaded.formSlots?.find((row) => row.key === handoff.formSlot);
+        if (replacesForm(slot?.url, handoff.formUrl)) {
+          askToReplaceForm(
+            feedback
+              ? 'Geri bildirim formu değişsin mi?'
+              : handoff.formSlot === APPLY_SLOT_KEY
+                ? 'Başvuru formu değişsin mi?'
+                : `"${slot?.label}" formu değişsin mi?`,
+            link,
+          );
+        } else {
+          await link();
         }
       }
       const { dayRows, sessionRows } = await programRead;
@@ -634,6 +665,25 @@ export function EventWorkspace({
     setOptionsFailed({ teams: privileged && !teamsRead, seasons: !seasonsRead });
   }
 
+  /** The form Skyforms sent back leaves the address: a reload would not try it again. */
+  function dropFormReturn() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('formUrl');
+    url.searchParams.delete('formSlot');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  /** A link may bring a form nobody here chose: another one's place is taken only after a yes. */
+  function askToReplaceForm(title: string, link: () => Promise<void>) {
+    confirmForm({
+      title,
+      description: 'Bağlı form kaldırılır, yerine bağlantıdaki form gelir.',
+      actionLabel: 'Formu değiştir',
+      onConfirm: link,
+      onCancel: dropFormReturn,
+    });
+  }
+
   /**
    * Back from Skyforms with a Session's feedback form: it is saved on the
    * Session with its short link, and the Program tab opens.
@@ -651,25 +701,28 @@ export function EventWorkspace({
         ? 'Bu oturumu düzenleme yetkin yok; form bağlanmadı.'
         : null;
     if (!session || refused) {
-      // The return is dropped from the address: a reload would not try it again
-      const url = new URL(window.location.href);
-      url.searchParams.delete('formUrl');
-      url.searchParams.delete('formSlot');
-      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      dropFormReturn();
       setError(refused);
       return;
     }
-    try {
-      await linkSessionFeedbackForm(ev, session, back.formUrl, {
-        create: (body) => urlsApi.create(body),
-        update: (sessionId, body) => sessionsApi.update(sessionId, body),
-      });
-      const fresh = await eventDaysApi.listSessions(session.eventDayId);
-      setSessions(rows.map((row) => fresh.find((next) => next.id === row.id) ?? row));
-      notify.success('Geri bildirim formu oturuma bağlandı');
-      router.replace(`/events/${encodeURIComponent(ev.id)}/program`);
-    } catch (err) {
-      setError(coreProblemMessage(err, 'Oturumun geri bildirim formu kaydedilemedi'));
+    const link = async () => {
+      try {
+        await linkSessionFeedbackForm(ev, session, back.formUrl, {
+          create: (body) => urlsApi.create(body),
+          update: (sessionId, body) => sessionsApi.update(sessionId, body),
+        });
+        const fresh = await eventDaysApi.listSessions(session.eventDayId);
+        setSessions(rows.map((row) => fresh.find((next) => next.id === row.id) ?? row));
+        notify.success('Geri bildirim formu oturuma bağlandı');
+        router.replace(`/events/${encodeURIComponent(ev.id)}/program`);
+      } catch (err) {
+        setError(coreProblemMessage(err, 'Oturumun geri bildirim formu kaydedilemedi'));
+      }
+    };
+    if (replacesForm(session.feedbackFormUrl, back.formUrl)) {
+      askToReplaceForm(`"${session.title}" oturumunun geri bildirim formu değişsin mi?`, link);
+    } else {
+      await link();
     }
   }
 
@@ -987,6 +1040,7 @@ export function EventWorkspace({
       {statusActions.dialog}
       {copy.dialog}
       {guard.dialog}
+      {formDialog}
     </EventWorkspaceContext.Provider>
   );
 }
