@@ -23,7 +23,7 @@ import {
 } from '@/lib/api/identity';
 import { userAccountApi, type UserAccount } from '@/lib/api/user-account';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { isAdminOrYk, isPrivileged } from '@/lib/auth/groups';
+import { isAdmin, isAdminOrYk, isPrivileged } from '@/lib/auth/groups';
 import { personTabFrom, personTabHref } from '@/lib/person-tabs';
 import { pickerMatch } from '@/lib/picker';
 import { useAnyTeamCan, useAppCan } from '@/lib/use-app-can';
@@ -167,13 +167,18 @@ export default function UserDetailPage() {
   ]);
   // The status, the lock and the account commands: only for whoever reads the full card
   const activeAccount = canReadAccount && account?.status === 'active' ? account : null;
-  // core lets ADMIN alone end a privileged person's sessions; what the reader may do comes with
-  // the account, so the command waits for it (an account that cannot be read hides nothing)
-  const canLogout =
+  // core lets ADMIN alone end a privileged person's sessions and take their direct role, a
+  // service account's role too. What the reader may do comes with the account, so the commands
+  // wait for it (an account that cannot be read hides nothing)
+  const accountSettled = !canReadAccount || accountError !== null || account !== null;
+  const refused = accountError === null ? activeAccount?.can.reason : undefined;
+  const canLogout = canWrite && accountSettled && refused !== 'privileged_target';
+  const canRemoveRole =
     canWrite &&
-    (!canReadAccount ||
-      accountError !== null ||
-      (account !== null && activeAccount?.can.reason !== 'privileged_target'));
+    accountSettled &&
+    refused !== 'privileged_target' &&
+    // core gives this reason to ADMIN too, whom it still lets change the role
+    (refused !== 'service_account' || isAdmin(user?.groups ?? []));
   const accountPending = (title: string) =>
     accountError ? (
       <CardSection title={title}>
@@ -198,7 +203,7 @@ export default function UserDetailPage() {
     });
   }
 
-  const removeRole = canWrite
+  const removeRole = canRemoveRole
     ? (role: ClientRole) =>
         confirm({
           title: `${appRoleName(role.clientId, role.role)} rolü ${name} kişisinden kaldırılsın mı?`,

@@ -22,12 +22,26 @@ export type DoorQrFailure = {
   hideQr: boolean;
 };
 
+/**
+ * Why core's `session_closed` shut the door, from its `reason`: undefined for a cancelled event,
+ * and for an older core that gives none (each caller has its own words for those).
+ */
+function sessionClosedReason(err: ProblemError): string | undefined {
+  if (err.fields.reason === 'event_ended') return 'Etkinlik bitti.';
+  if (err.fields.reason === 'event_not_published') return 'Etkinlik henüz yayımlanmadı.';
+  return undefined;
+}
+
 export function doorQrFailure(err: unknown, refreshAfterSeconds: number): DoorQrFailure {
   if (err instanceof ProblemError) {
     if (err.status === 403 && err.code === 'session_closed') {
       return {
-        message: `Oturum şu an açık değil; misafir QR’ı oturumdan ${DOOR_GUEST_QR_WINDOW_HOURS} saat önce açılır, bitişinden ${DOOR_GUEST_QR_WINDOW_HOURS} saat sonra kapanır.`,
-        retryAfterSeconds: DOOR_QR_CLOSED_RETRY_SECONDS,
+        message:
+          sessionClosedReason(err) ??
+          `Oturum şu an açık değil; misafir QR’ı oturumdan ${DOOR_GUEST_QR_WINDOW_HOURS} saat önce açılır, bitişinden ${DOOR_GUEST_QR_WINDOW_HOURS} saat sonra kapanır.`,
+        // An event that ended does not open again by waiting
+        retryAfterSeconds:
+          err.fields.reason === 'event_ended' ? null : DOOR_QR_CLOSED_RETRY_SECONDS,
         hideQr: true,
       };
     }
@@ -78,7 +92,9 @@ export function staticQrFailure(err: unknown): string {
     if (err.code === 'session_times_required') {
       return 'Sabit QR için oturumun başlangıç ve bitiş saati olmalı.';
     }
-    if (err.status === 403 && err.code === 'session_closed') return 'Oturum iptal edilmiş.';
+    if (err.status === 403 && err.code === 'session_closed') {
+      return sessionClosedReason(err) ?? 'Oturum iptal edilmiş.';
+    }
     if (err.status === 403) return 'Bu etkinlikte görevli değilsin.';
     if (err.status === 401) return 'Oturum süresi doldu; yeniden giriş yap.';
     if (err.status === 404) return 'Oturum bulunamadı.';
