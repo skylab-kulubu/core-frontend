@@ -601,6 +601,18 @@ describe('coreProblemMessage with what core says to fix', () => {
       'Gönderilen bilgiler geçersiz; alanları denetle.',
     ],
     ['workspace_invalid', 400, {}, 'Değişen bir şey yok.'],
+    [
+      'short_url_invalid',
+      400,
+      { reason: 'url_invalid' },
+      'Hedef adres geçersiz; https:// ile başlayan tam adresi yaz.',
+    ],
+    [
+      'short_url_invalid',
+      400,
+      { reason: 'alias_invalid' },
+      'İstek geçersiz. Girdiklerini denetleyip tekrar dene.',
+    ],
     ['field_required', 400, { field: 'newField' }, 'Zorunlu bir alan boş; alanları denetle.'],
     [
       'field_not_nullable',

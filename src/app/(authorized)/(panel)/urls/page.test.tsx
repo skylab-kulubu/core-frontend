@@ -248,6 +248,8 @@ describe('Kısa link list', () => {
     const summary = await screen.findByRole('group', { name: 'Özet' });
     expect(within(summary).getByText('4')).toBeInTheDocument();
     expect(within(summary).getByText('49')).toBeInTheDocument();
+    // core's counter is no 90-day figure once it keeps the clicks longer
+    expect(within(summary).getByText('Tıklama')).toBeInTheDocument();
     expect(within(summary).getByText('baskasi')).toBeInTheDocument();
   });
 
@@ -352,6 +354,26 @@ describe('Kısa link side panel', () => {
     );
   });
 
+  it('says in the open panel that the target is no web address', async () => {
+    const pointer = userEvent.setup();
+    (useAuth as jest.Mock).mockReturnValue({ user: creator() });
+    (urlsApi.create as jest.Mock).mockRejectedValue(
+      new ProblemError(400, 'Bad Request', {
+        code: 'short_url_invalid',
+        fields: { reason: 'url_invalid' },
+      }),
+    );
+    render(<UrlsPage />);
+    await screen.findByText('hack', { selector: 'span' });
+    await pointer.click(screen.getByRole('button', { name: 'Kısa link ekle' }));
+    const panel = await screen.findByRole('dialog', { name: 'Kısa link ekle' });
+    await pointer.type(within(panel).getByLabelText('Hedef adres'), 'etkinlik formu');
+    await pointer.click(within(panel).getByRole('button', { name: 'Kısalt' }));
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(
+      'Hedef adres geçersiz; https:// ile başlayan tam adresi yaz.',
+    );
+  });
+
   it('explains a managed refusal of an edit from a stale list and reloads it', async () => {
     (useAuth as jest.Mock).mockReturnValue({ user: creator() });
     (urlsApi.update as jest.Mock).mockRejectedValue(managed());
@@ -413,6 +435,7 @@ describe('Kısa link delete', () => {
     (urlsApi.restore as jest.Mock).mockResolvedValue(short);
     const { pointer, dialog } = await askDelete();
     expect(dialog).toHaveAccessibleName('https://skyl.app/hack silinsin mi?');
+    expect(dialog).toHaveTextContent('Link kapanır; tıklayan kapatıldığını görür.');
     expect(urlsApi.remove).not.toHaveBeenCalled();
     await pointer.click(within(dialog).getByRole('button', { name: 'Linki sil' }));
     await waitFor(() => expect(urlsApi.remove).toHaveBeenCalledWith('u1'));

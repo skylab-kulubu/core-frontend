@@ -46,8 +46,12 @@ export function publicShortUrl(alias: string): string {
   return `${SHORT_ORIGIN}/${alias}`;
 }
 
+/**
+ * The link's QR code. core writes the tag into the code and counts a click that carries it as
+ * a scan (core docs/form-short-links.md); without it a poster's scans count as untagged clicks.
+ */
 export function shortQrPath(alias: string, opts?: { size?: number }): string {
-  return `/v1/go/${encodeURIComponent(alias)}/qr${qrLogoQuery(opts)}`;
+  return `/v1/go/${encodeURIComponent(alias)}/qr${qrLogoQuery(opts)}&utm_source=qr`;
 }
 
 export function shortQrUrl(alias: string, opts?: { size?: number }): string {
