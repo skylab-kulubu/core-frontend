@@ -422,7 +422,8 @@ test.describe('Roller', () => {
     const people = page.getByRole('dialog', { name: 'Ortak kişi ekle' });
     await people.getByRole('searchbox').fill('selin');
     await people.getByRole('button', { name: 'Selin Yeni' }).click();
-    await expect(page.getByText('Selin Yeni')).toBeVisible();
+    const organizers = page.getByRole('region', { name: 'Düzenleyenler' });
+    await expect(organizers.getByText('Selin Yeni')).toBeVisible();
     expect(asked).toBe(0);
   });
 
