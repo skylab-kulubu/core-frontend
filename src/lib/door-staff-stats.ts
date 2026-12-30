@@ -1,5 +1,8 @@
 import type { DoorStaffRow, DoorStaffStats } from '@/lib/api/door-staff';
 
+/** An account core has no name of. */
+export const NAMELESS_ACCOUNT = 'Adsız hesap';
+
 const TIME_ZONE = 'Europe/Istanbul';
 
 const dayKey = new Intl.DateTimeFormat('en-CA', {
@@ -53,7 +56,7 @@ export function doorPeakHour(row: DoorStaffRow): string {
 
 /** A nameless account still needs a label; never its e-mail. */
 export function doorStaffName(row: DoorStaffRow): string {
-  return row.name.trim() || 'Adsız hesap';
+  return row.name.trim() || NAMELESS_ACCOUNT;
 }
 
 /** The event's totals over the staff rows, and the people's own and the unattributed. */

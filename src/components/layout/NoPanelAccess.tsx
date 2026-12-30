@@ -14,9 +14,9 @@ const accountUrl = accountCenterUrl();
 /**
  * Where the panel opens for someone it gives no page (K9-B): one answer in place of an
  * empty Özet, as Notify's "Erişimin yok" (the 403 scene's B, a locked door and a chat with
- * the team lead). Someone added to one event by name still opens it from its link, so the
- * words send them there before the team lead. The other consoles are in the sidebar's
- * switcher.
+ * the team lead). Someone added to an event a moment ago may not have Etkinlikler in the menu
+ * yet (lib/managed-events keeps core's answer five minutes); its link opens it, so the words send
+ * them there before the team lead. The other consoles are in the sidebar's switcher.
  */
 export function NoPanelAccess({ user }: { user: UserDto | null }) {
   // The trail and the tab say what the page is, not Özet

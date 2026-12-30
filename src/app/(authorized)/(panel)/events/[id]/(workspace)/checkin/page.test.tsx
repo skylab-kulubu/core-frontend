@@ -4,6 +4,7 @@ import React from 'react';
 import EventCheckinPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/checkin/page';
 import { attendanceDisplaysApi } from '@/lib/api/attendance-displays';
 import { ProblemError } from '@/lib/api/core';
+import { doorStaffApi } from '@/lib/api/door-staff';
 import { eventsApi } from '@/lib/api/events';
 import { identityApi } from '@/lib/api/identity';
 import { ticketsApi } from '@/lib/api/tickets';
@@ -38,6 +39,7 @@ jest.mock('@/lib/api/teams', () => jest.requireActual('@/test/event-workspace').
 jest.mock('@/lib/api/seasons', () => jest.requireActual('@/test/event-workspace').seasonsModule);
 jest.mock('@/lib/api/door-staff', () => ({
   doorStaffApi: {
+    list: jest.fn(() => Promise.resolve({ items: [] })),
     stats: jest.fn(() =>
       Promise.resolve({
         scope: 'all',
@@ -185,12 +187,17 @@ describe('Kapı', () => {
       ...workspaceEvent,
       doorStaffIds: ['u1', 'u2'],
     });
-    (identityApi.getUser as jest.Mock).mockImplementation((id: string) =>
-      Promise.resolve({ id, firstName: id, lastName: 'Kişi', email: `${id}@example.com` }),
-    );
+    (doorStaffApi.list as jest.Mock).mockResolvedValueOnce({
+      items: [
+        { id: 'u1', name: 'Ada Kişi', status: 'active' },
+        { id: 'u2', name: 'Can Kişi', status: 'active' },
+      ],
+    });
     (saveEventWithSeason as jest.Mock).mockResolvedValueOnce('e1');
     await renderEventTab(<EventCheckinPage />, '/events/e1/checkin');
     const staff = await screen.findByRole('region', { name: 'Kapı görevlileri' });
+    expect(await within(staff).findByText('Ada Kişi')).toBeInTheDocument();
+    expect(identityApi.getUser).not.toHaveBeenCalled();
     await user.click(within(staff).getAllByRole('button', { name: 'Kaldır' })[0]!);
     expect(within(staff).getByText('Kaydedilmemiş değişiklik var')).toBeInTheDocument();
     // The other card holds nothing
