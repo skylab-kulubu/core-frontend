@@ -201,6 +201,10 @@ describe('DoorDesk at the event’s own door', () => {
       await screen.findByRole('button', { name: 'Grace Hopper: girişi geri al' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/geri alınamaz/)).not.toBeInTheDocument();
+    // Over: the day listed is said by its date, not as today
+    expect(screen.getByRole('status', { name: 'Giren sayısı' })).toHaveTextContent(
+      'Alana giriş · 25 Kasım Çarşamba',
+    );
     unmount();
 
     (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([ended(25)]);

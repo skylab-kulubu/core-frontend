@@ -66,7 +66,7 @@ import {
   type DoorSignal,
 } from '@/lib/door-feedback';
 import { eventTabHref } from '@/lib/event-workspace';
-import { eventDoorOver } from '@/lib/events-view';
+import { eventDoorOver, eventEndsAt } from '@/lib/events-view';
 import { formatApplicantWhen } from '@/lib/tickets-ui';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useConfirm } from '@/lib/ui/use-confirm';
@@ -781,8 +781,16 @@ export function DoorDesk({ eventId }: { eventId: string }) {
   const earlierDays = venueDays
     .filter((row) => row.date !== today)
     .sort((a, b) => b.date.localeCompare(a.date));
-  // Core takes no entry back once the door is closed for good
-  const undoOver = !!event && eventDoorOver(event);
+  // Once the event is over the day core lists by itself may be the event's, not today: its name
+  const end = event ? eventEndsAt(event) : null;
+  const ended = end !== null && end <= Date.now();
+  const listedDay =
+    ended && today
+      ? venueDayLabel(venueDays.find((row) => row.date === today) ?? { date: today }, eventDays)
+      : null;
+  // Core takes no venue entry back once the event's door is closed for good; a session's check-in
+  // it takes back at any time
+  const undoOver = atEventDoor && !!event && eventDoorOver(event);
 
   const toVenue = () => showDoor(EVENT_DOOR);
   // Nothing is written on Oturum katılımı before a session is taken (with its question)
@@ -939,7 +947,7 @@ export function DoorDesk({ eventId }: { eventId: string }) {
             label={attendance ? 'Katılan sayısı' : 'Giren sayısı'}
             title={
               atEventDoor
-                ? 'Alana giriş · bugün'
+                ? `Alana giriş · ${listedDay ?? 'bugün'}`
                 : attendance
                   ? 'Oturum katılımı'
                   : selectedSession
@@ -1111,7 +1119,7 @@ export function DoorDesk({ eventId }: { eventId: string }) {
                 onChange={(change) => setVenueDay(change.target.value)}
                 className="h-11 w-auto max-w-full"
               >
-                <option value="">Bugün</option>
+                <option value="">{listedDay ?? 'Bugün'}</option>
                 {earlierDays.map((row) => (
                   <option key={row.date} value={row.date}>
                     {venueDayLabel(row, eventDays)} ({row.total})
@@ -1127,7 +1135,7 @@ export function DoorDesk({ eventId }: { eventId: string }) {
           ) : null}
           {undoOver && listed.length ? (
             <p className={cn('text-muted-foreground', TEXT_SECONDARY)}>
-              Etkinliğin üstünden bir gün geçti; {attendance ? 'katılım' : 'giriş'} geri alınamaz.
+              Etkinliğin üstünden bir gün geçti; giriş geri alınamaz.
             </p>
           ) : null}
           {listed.length ? (
@@ -1148,7 +1156,7 @@ export function DoorDesk({ eventId }: { eventId: string }) {
                       <span className={cn('text-subtle-foreground block', TEXT_SECONDARY)}>
                         {leaving
                           ? 'Geri alınıyor…'
-                          : venueDay
+                          : venueDay || (atEventDoor && listedDay)
                             ? timeOf(row.createdAt)
                             : formatApplicantWhen(row.createdAt)}
                       </span>
@@ -1183,7 +1191,9 @@ export function DoorDesk({ eventId }: { eventId: string }) {
             <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
               {atEventDoor
                 ? !venueDay
-                  ? 'Bugün henüz giriş yok'
+                  ? ended
+                    ? 'Giriş yok'
+                    : 'Bugün henüz giriş yok'
                   : dayEntries
                     ? 'Bu gün giriş yok'
                     : 'Yükleniyor…'

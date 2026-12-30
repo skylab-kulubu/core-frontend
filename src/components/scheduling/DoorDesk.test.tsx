@@ -246,6 +246,30 @@ describe('DoorDesk', () => {
     await waitFor(() => expect(ticketsApi.undoCheckIn).toHaveBeenLastCalledWith('s1', 'ci-new'));
   });
 
+  it('keeps Geri al at a session’s door long after the event: core has no time limit there', async () => {
+    (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([
+      { ...event, endDate: new Date(Date.now() - 72 * 3_600_000).toISOString() },
+    ]);
+    (ticketsApi.doorActivity as jest.Mock).mockResolvedValue({
+      total: 1,
+      items: [
+        {
+          id: 'ci-1',
+          sessionId: 's1',
+          eventDayId: 'd1',
+          personName: 'Grace Hopper',
+          createdAt: '2026-09-19T08:05:00.000Z',
+        },
+      ],
+    });
+    render(<DoorDesk eventId="e1" />);
+    await ready();
+    expect(
+      await screen.findByRole('button', { name: 'Grace Hopper: girişi geri al' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/geri alınamaz/)).not.toBeInTheDocument();
+  });
+
   it('keeps the entry when Vazgeç is pressed in the few seconds', async () => {
     render(<DoorDesk eventId="e1" />);
     await ready();
