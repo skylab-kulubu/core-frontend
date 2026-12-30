@@ -108,6 +108,7 @@ describe('AuthenticatedChrome', () => {
     jest.clearAllMocks();
     currentPathname = '/dashboard';
     window.localStorage.clear();
+    window.sessionStorage.clear();
     (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([]);
     (capabilitiesApi.get as jest.Mock).mockResolvedValue(WEBLAB_LEADER_CAPABILITIES);
     (competitorsApi.listByEvent as jest.Mock).mockResolvedValue([]);
@@ -261,7 +262,27 @@ describe('AuthenticatedChrome', () => {
     mine.mockRestore();
   });
 
-  it('asks nothing about it for whom the menu has Etkinlikler anyway', async () => {
+  it('gives who may edit an event no group of theirs names Etkinlikler, asked once', async () => {
+    const member: UserDto = { ...user, id: 'co-1', groups: ['/UYELER/ARGE/WEBLAB'] };
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({});
+    const mine = jest.spyOn(competitionsApi, 'mineStaff').mockResolvedValue([]);
+    (eventsApi.list as jest.Mock).mockResolvedValueOnce([{ id: 'e1', name: 'AGC Gecesi' }]);
+    const chrome = (
+      <AuthenticatedChrome sidebarUser={member}>
+        <NavigationFacts />
+      </AuthenticatedChrome>
+    );
+    const { unmount } = render(chrome);
+    expect(await screen.findByRole('link', { name: 'Etkinlikler' })).toBeInTheDocument();
+    // The next page load reads the kept answer
+    unmount();
+    render(chrome);
+    expect(await screen.findByRole('link', { name: 'Etkinlikler' })).toBeInTheDocument();
+    expect(eventsApi.list).toHaveBeenCalledTimes(1);
+    mine.mockRestore();
+  });
+
+  it('asks neither for whom the menu has Etkinlikler anyway', async () => {
     const mine = jest.spyOn(competitionsApi, 'mineStaff');
     render(
       <AuthenticatedChrome sidebarUser={user}>
@@ -270,6 +291,7 @@ describe('AuthenticatedChrome', () => {
     );
     expect(await screen.findByText('whole · none · read')).toBeInTheDocument();
     expect(mine).not.toHaveBeenCalled();
+    expect(eventsApi.list).not.toHaveBeenCalled();
     mine.mockRestore();
   });
 

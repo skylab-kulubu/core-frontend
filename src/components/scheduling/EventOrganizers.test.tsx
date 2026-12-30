@@ -2,10 +2,12 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { EventOrganizers } from '@/components/scheduling/EventOrganizers';
+import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { eventOrganizersApi, type EventOrganizers as Organizers } from '@/lib/api/event-organizers';
 import { identityApi } from '@/lib/api/identity';
 import { teamsApi } from '@/lib/api/teams';
+import { ticketsApi } from '@/lib/api/tickets';
 
 const mockSuccess = jest.fn();
 
@@ -16,6 +18,8 @@ jest.mock('@/lib/api/event-organizers', () => ({
 }));
 jest.mock('@/lib/api/teams', () => ({ teamsApi: { ownerTeams: jest.fn() } }));
 jest.mock('@/lib/api/identity', () => ({ identityApi: { searchPeople: jest.fn() } }));
+jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listAssignableUsers: jest.fn() } }));
+jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 
 const api = eventOrganizersApi as unknown as Record<'get' | 'put', jest.Mock>;
 
@@ -61,6 +65,7 @@ const teamRow = (code: string) =>
 describe('EventOrganizers', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.read': true } });
     (teamsApi.ownerTeams as jest.Mock).mockResolvedValue([
       { team: 'YK', path: '/UYELER/YK', displayName: { tr: 'Yönetim Kurulu' } },
       { team: 'DK', path: '/UYELER/DK', displayName: { tr: 'Denetim Kurulu' } },
@@ -162,6 +167,29 @@ describe('EventOrganizers', () => {
     expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(api.put).toHaveBeenCalledWith('e1', expect.objectContaining({ people: ['u2'] }));
+  });
+
+  it('lets a Leader add a person, whom core refuses the club’s users', async () => {
+    const user = userEvent.setup();
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.read': false } });
+    (identityApi.searchPeople as jest.Mock).mockRejectedValue(new ProblemError(403, 'Forbidden'));
+    (ticketsApi.listAssignableUsers as jest.Mock).mockResolvedValue([
+      { id: 'u2', firstName: 'Grace', lastName: 'Hopper', email: 'grace@example.com' },
+    ]);
+    api.get.mockResolvedValue(organizers());
+    api.put.mockResolvedValue(organizers());
+    render(<EventOrganizers event={event} />);
+    await screen.findByText('Ada Lovelace');
+
+    await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Ortak kişi ekle' });
+    await user.type(within(drawer).getByRole('searchbox'), 'grace');
+    await user.click(await within(drawer).findByRole('button', { name: 'Grace Hopper' }));
+    expect(ticketsApi.listAssignableUsers).toHaveBeenCalledWith('e1', 'grace');
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(api.put).toHaveBeenCalledWith('e1', expect.objectContaining({ people: ['u1', 'u2'] }));
   });
 
   it('stops adding at 10 teams and 10 people', async () => {

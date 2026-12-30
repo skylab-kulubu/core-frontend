@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Section } from '@skylab-kulubu/skylcn-ui';
 import { ArrowRight, Plus, X } from 'lucide-react';
 import Link from 'next/link';
@@ -9,17 +9,18 @@ import { Field } from '@/components/chrome/Field';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { ListItem } from '@/components/chrome/ListItem';
 import { ListPanel } from '@/components/chrome/ListPanel';
+import { LoadError } from '@/components/chrome/LoadError';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { Select } from '@/components/chrome/Select';
 import { Switch } from '@/components/chrome/Switch';
 import { TextArea } from '@/components/chrome/TextArea';
 import { DatePicker } from '@/components/forms/DatePicker';
-import { PERSON_SEARCH_HINT, usePersonSearch } from '@/components/identity/use-person-search';
+import { PERSON_SEARCH_HINT } from '@/components/identity/use-person-search';
 import { ProblemError } from '@/lib/api/core';
+import { doorStaffApi } from '@/lib/api/door-staff';
 import { eventsApi, type EventBody, type FeedbackMode } from '@/lib/api/events';
 import type { EntryMode } from '@/lib/api/tickets';
-import type { Person } from '@/lib/api/identity';
 import type { Season } from '@/lib/api/seasons';
 import {
   emptyApplySlot,
@@ -32,6 +33,7 @@ import type { FormInUse } from '@/lib/core-problems';
 import type { EventMediaHint } from '@/lib/event-media';
 import { capacityBelowTickets } from '@/lib/capacity';
 import { AUTO_SEND_HINT, AUTO_SEND_LABEL } from '@/lib/certificate-rule';
+import { NAMELESS_ACCOUNT } from '@/lib/door-staff-stats';
 import {
   externalRegistrationIssue,
   isExternalRegistrationIssue,
@@ -40,7 +42,6 @@ import {
   skyformsMoveTarget,
 } from '@/lib/external-registration';
 import { listStatus } from '@/lib/list-status';
-import { lookupPeople } from '@/lib/people-lookup';
 import { EVENT_CARDS } from '@/lib/event-workspace';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useAttendanceMailOn } from '@/lib/use-app-can';
@@ -49,6 +50,7 @@ import { EventLocationFields } from './EventLocationFields';
 import { EventMediaFields } from './EventMediaFields';
 import { EventThemeFields } from './EventThemeFields';
 import { EventTicketImageFields } from './EventTicketImageFields';
+import { useEventPersonSearch } from './use-event-person-search';
 
 export type EventFormState = EventBody & {
   seasonId: string;
@@ -683,32 +685,66 @@ export function AttendeeNoteField({ value, patch }: EventFieldsProps) {
   );
 }
 
+/** What the list says of a door staff: core's name, and the e-mail of one just picked. */
+type NamedStaff = { name: string; email?: string };
+
+/** What a door staff without a name reads as: while core is asked, after it, or if it failed. */
+const UNNAMED = {
+  loading: 'Yükleniyor…',
+  ready: NAMELESS_ACCOUNT,
+  failed: 'Adı yüklenemedi',
+} as const;
+
+/**
+ * The names of the event's door staff, from its own list (GET /v1/events/{id}/door-staff): a
+ * Leader who assigns them may not read the club's users. Read again when an id comes that it has
+ * no name for; `add` names one just picked, who is not on core's list before the save.
+ */
+function useDoorStaffNames(eventId: string, ids: readonly string[]) {
+  const [people, setPeople] = useState<ReadonlyMap<string, NamedStaff>>(new Map());
+  const [status, setStatus] = useState<keyof typeof UNNAMED>('loading');
+  const read = useCallback(async () => {
+    try {
+      const { items } = await doorStaffApi.list(eventId);
+      setPeople((known) => {
+        const next = new Map(known);
+        for (const { id, name } of items) {
+          if (!next.has(id)) next.set(id, { name: name.trim() || UNNAMED.ready });
+        }
+        return next;
+      });
+      setStatus('ready');
+    } catch {
+      setStatus('failed');
+    }
+  }, [eventId]);
+  const key = ids.join(',');
+
+  useEffect(() => {
+    if (key && key.split(',').some((id) => !people.has(id))) void read();
+  }, [key, read]);
+
+  const add = (id: string, person: NamedStaff) =>
+    setPeople((known) => new Map(known).set(id, person));
+  return { people, status, read, add };
+}
+
 /** Kapı görevlileri: who scans at the door, chosen from the club's people. */
 export function DoorStaffField({
   value,
   patch,
+  eventId,
   label = true,
 }: EventFieldsProps & {
+  eventId: string;
   /** Off where the card's own title names it. */
   label?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [people, setPeople] = useState<ReadonlyMap<string, Person>>(new Map());
-  const search = usePersonSearch(open, query);
+  const search = useEventPersonSearch(eventId, open, query);
   const ids = value.doorStaffIds ?? [];
-  const key = ids.join(',');
-
-  useEffect(() => {
-    if (!key) return;
-    let cancelled = false;
-    void lookupPeople(key.split(','), people).then((next) => {
-      if (!cancelled && next.size !== people.size) setPeople(next);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [key]);
+  const { people, status, read, add } = useDoorStaffNames(eventId, ids);
 
   return (
     <div className="space-y-2">
@@ -724,6 +760,9 @@ export function DoorStaffField({
           }}
         />
       </div>
+      {status === 'failed' ? (
+        <LoadError title="Görevlilerin adları yüklenemedi" onRetry={read} />
+      ) : null}
       <ListPanel
         status={listStatus({
           loading: false,
@@ -733,14 +772,11 @@ export function DoorStaffField({
       >
         {ids.map((id) => {
           const person = people.get(id);
-          const name = person
-            ? `${person.firstName} ${person.lastName}`.trim() || person.email
-            : id;
           return (
             <ListItem
               key={id}
-              title={name}
-              subtitle={person?.email ?? id}
+              title={person?.name ?? UNNAMED[status]}
+              subtitle={person?.email}
               trailing={
                 <ActionButton
                   icon={X}
@@ -771,7 +807,10 @@ export function DoorStaffField({
         emptyMessage={search.ready ? 'Kullanıcı yok' : PERSON_SEARCH_HINT}
         onPick={(picked) => {
           const person = search.people.find((row) => row.id === picked);
-          if (person) setPeople((known) => new Map(known).set(person.id, person));
+          if (person) {
+            const name = `${person.firstName} ${person.lastName}`.trim() || person.email;
+            add(person.id, { name, email: person.email });
+          }
           patch({ doorStaffIds: [...ids, picked] });
           setOpen(false);
         }}
@@ -923,7 +962,7 @@ export function EventEditor({
         <AttendeeNoteField {...fields} />
         {assignDoorStaff ? (
           <div id={EVENT_CARDS.doorStaff} className="scroll-mt-28 md:scroll-mt-16">
-            <DoorStaffField {...fields} />
+            <DoorStaffField {...fields} eventId={value.reservedId ?? ''} />
           </div>
         ) : null}
       </EditorSection>

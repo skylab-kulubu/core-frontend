@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React, { useState } from 'react';
 import {
@@ -8,11 +8,17 @@ import {
   type EventFormState,
 } from '@/components/scheduling/EventEditor';
 import { capabilitiesApi } from '@/lib/api/capabilities';
+import { ProblemError } from '@/lib/api/core';
+import { doorStaffApi } from '@/lib/api/door-staff';
 import { identityApi } from '@/lib/api/identity';
+import { ticketsApi } from '@/lib/api/tickets';
+import { EVENT_CARDS } from '@/lib/event-workspace';
 
 jest.mock('@/lib/api/identity', () => ({
   identityApi: { searchPeople: jest.fn(), getUser: jest.fn() },
 }));
+jest.mock('@/lib/api/door-staff', () => ({ doorStaffApi: { list: jest.fn() } }));
+jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listAssignableUsers: jest.fn() } }));
 jest.mock('@/lib/api/media', () => ({ mediaApi: { upload: jest.fn() } }));
 // core's capabilities: unread unless a test answers them
 jest.mock('@/lib/api/capabilities', () => ({
@@ -25,6 +31,7 @@ jest.mock('@/lib/api/events', () => ({
 function Editor({ doorStaffIds }: { doorStaffIds: string[] }) {
   const [value, setValue] = useState<EventFormState>({
     ...emptyEventForm('GECEKODU'),
+    reservedId: 'e1',
     doorStaffIds,
   });
   return (
@@ -33,45 +40,89 @@ function Editor({ doorStaffIds }: { doorStaffIds: string[] }) {
 }
 
 describe('EventEditor door staff', () => {
+  const forbidden = () => Promise.reject(new ProblemError(403, 'Forbidden'));
+  const ADA = { id: 'u-ada', email: 'ada@example.com', firstName: 'Ada', lastName: 'L' };
+  const search = () => screen.getByPlaceholderText('Ad, e-posta');
+
+  /** core for a Leader: no reading of the club's users, the event's own lists instead. */
   beforeEach(() => {
     jest.clearAllMocks();
-    (identityApi.getUser as jest.Mock).mockResolvedValue({
-      id: 'u-staff',
-      email: 'staff@example.com',
-      firstName: 'Kapı',
-      lastName: 'Görevlisi',
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.read': false } });
+    (identityApi.getUser as jest.Mock).mockImplementation(forbidden);
+    (identityApi.searchPeople as jest.Mock).mockImplementation(forbidden);
+    (ticketsApi.listAssignableUsers as jest.Mock).mockResolvedValue([ADA]);
+    (doorStaffApi.list as jest.Mock).mockResolvedValue({
+      items: [{ id: 'u-staff', name: 'Kapı Görevlisi', status: 'active' }],
     });
-    (identityApi.searchPeople as jest.Mock).mockResolvedValue([
-      { id: 'u-ada', email: 'ada@example.com', firstName: 'Ada', lastName: 'L' },
-    ]);
+  });
+  afterAll(() => {
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new Error('unread'));
   });
 
-  it('names assigned staff by id and searches only after two characters', async () => {
+  it('names the staff for a Leader and finds a new one without the club’s users', async () => {
     const user = userEvent.setup();
     render(<Editor doorStaffIds={['u-staff']} />);
 
     expect(await screen.findByText('Kapı Görevlisi')).toBeInTheDocument();
-    expect(identityApi.getUser).toHaveBeenCalledWith('u-staff');
+    expect(doorStaffApi.list).toHaveBeenCalledWith('e1');
+    expect(screen.queryByText('u-staff')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
     expect(screen.getByText('En az 2 karakter yaz')).toBeInTheDocument();
-    await user.type(screen.getByPlaceholderText('Ad, e-posta'), 'A');
-    expect(identityApi.searchPeople).not.toHaveBeenCalled();
-
-    await user.type(screen.getByPlaceholderText('Ad, e-posta'), 'd');
-    await waitFor(() => expect(identityApi.searchPeople).toHaveBeenCalledWith('Ad'));
+    await user.type(search(), 'A');
+    expect(ticketsApi.listAssignableUsers).not.toHaveBeenCalled();
+    await user.type(search(), 'd');
+    await waitFor(() => expect(ticketsApi.listAssignableUsers).toHaveBeenCalledWith('e1', 'Ad'));
     await user.click(await screen.findByText('Ada L'));
 
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument();
-    expect(identityApi.searchPeople).toHaveBeenCalledTimes(1);
-    expect(identityApi.getUser).toHaveBeenCalledTimes(1);
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
+    expect(identityApi.getUser).not.toHaveBeenCalled();
+    // The one just picked is named already
+    expect(doorStaffApi.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the whole club to search for who reads its users (YK)', async () => {
+    const user = userEvent.setup();
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.read': true } });
+    (identityApi.searchPeople as jest.Mock).mockResolvedValue([ADA]);
+    render(<Editor doorStaffIds={[]} />);
+    await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
+    await user.type(search(), 'Ada');
+    expect(await screen.findByText('Ada L')).toBeInTheDocument();
+    expect(identityApi.searchPeople).toHaveBeenCalledWith('Ada');
+    expect(ticketsApi.listAssignableUsers).not.toHaveBeenCalled();
+    expect(doorStaffApi.list).not.toHaveBeenCalled();
+  });
+
+  it('never shows an id: a nameless account has a label, unread names a retry', async () => {
+    const user = userEvent.setup();
+    (doorStaffApi.list as jest.Mock)
+      .mockRejectedValueOnce(new ProblemError(503, 'Service Unavailable'))
+      .mockResolvedValue({ items: [{ id: 'u-staff', name: '' }] });
+    render(<Editor doorStaffIds={['u-staff']} />);
+    expect(await screen.findByText('Görevlilerin adları yüklenemedi')).toBeInTheDocument();
+    expect(screen.getByText('Adı yüklenemedi')).toBeInTheDocument();
+    const card = document.getElementById(EVENT_CARDS.doorStaff)!;
+    await user.click(within(card).getByRole('button', { name: 'Yeniden dene' }));
+    expect(await screen.findByText('Adsız hesap')).toBeInTheDocument();
+    expect(screen.queryByText('Görevlilerin adları yüklenemedi')).not.toBeInTheDocument();
+    expect(screen.queryByText('u-staff')).not.toBeInTheDocument();
   });
 });
 
 describe('EventEditor door staff search', () => {
-  it('shows whom core found, whatever was typed', async () => {
+  afterAll(() => {
+    (capabilitiesApi.get as jest.Mock).mockRejectedValue(new Error('unread'));
+  });
+
+  it.each([
+    ['a reader of the club’s users', true, () => identityApi.searchPeople],
+    ['a Leader', false, () => ticketsApi.listAssignableUsers],
+  ])('shows %s whom core found, whatever was typed', async (_who, reads, search) => {
     const user = userEvent.setup();
-    (identityApi.searchPeople as jest.Mock).mockResolvedValue([
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: { 'user.read': reads } });
+    (search() as jest.Mock).mockResolvedValue([
       { id: 'u-ayse', email: 'ay@example.com', firstName: 'Ayşe', lastName: 'Yılmaz' },
     ]);
     render(<Editor doorStaffIds={[]} />);

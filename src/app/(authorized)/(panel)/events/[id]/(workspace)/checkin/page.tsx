@@ -98,7 +98,7 @@ export default function EventCheckinPage() {
           title="Kapı görevlileri"
           fields={['doorStaffIds']}
         >
-          {(fields) => <DoorStaffField {...fields} label={false} />}
+          {(fields) => <DoorStaffField {...fields} eventId={event.id} label={false} />}
         </EventSettingsCard>
       ) : null}
       {canTickets || canDesk ? (
