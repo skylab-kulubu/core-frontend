@@ -15,7 +15,7 @@ import {
   unanswered,
   useDrawerSave,
 } from '@/components/scheduling/CompetitionScoring';
-import { isJudged } from '@/lib/api/competition-questions';
+import { isJudged, isZScored } from '@/lib/api/competition-questions';
 import { stageName, stagesApi, type CompositeInput } from '@/lib/api/competition-stages';
 import {
   competitionsApi,
@@ -100,6 +100,9 @@ const sameScale = (stages: Competition['stages']) =>
     ),
   ).size === 1;
 
+/** Scores that core adds up only from the lowest to the highest. */
+const needsMinMax = (stage: Competition['stages'][number]) => isError(stage) || isZScored(stage);
+
 /** As much for each as whole percents give, the last one the rest. */
 const evenly = (count: number, at: number) => {
   const each = Math.floor(FULL / count);
@@ -118,8 +121,9 @@ function formOf({ composite, stages }: Competition): Form {
   const weighed = composite?.kind === 'weighted_sum';
   return {
     kind: composite?.kind ?? 'last_stage',
-    // The errors' best score is 0: against the highest one everybody would get nothing
-    normalization: composite?.normalization ?? (stages.some(isError) ? 'minmax' : 'max'),
+    // Against the highest one everybody would get nothing by errors, whose best is 0, and whoever
+    // is below the mean by z-scores
+    normalization: composite?.normalization ?? (stages.some(needsMinMax) ? 'minmax' : 'max'),
     rankPoints: pointListText(composite?.rankPoints ?? []),
     weights: Object.fromEntries(
       stages.map(({ id, weight }, at) => [
@@ -156,8 +160,8 @@ function compositeProblem(err: unknown, { stages }: Competition): string {
     if (err.code === 'competition_status') return 'Yarışma iptal edilmiş; kural değişmez.';
     if (err.code === 'unknown_stage' || err.fields.reason === 'stage_weights_invalid')
       return 'Aşamalar bu arada değişti; ağırlıkları denetleyip yeniden kaydet.';
-    if (err.fields.reason === 'normalization_required' && stages.some(isError))
-      return `Hata ölçütlü aşamada "${COUNTS.minmax}" seçilir.`;
+    if (err.fields.reason === 'normalization_required' && stages.some(needsMinMax))
+      return `${stages.some(isError) ? 'Hata ölçütlü' : 'Z-puanlı'} aşamada "${COUNTS.minmax}" seçilir.`;
   }
   return coreProblemMessage(err, 'Kural kaydedilemedi');
 }
@@ -182,8 +186,19 @@ export function CompositeDrawer({
   const nowId = useId();
   const { stages, status } = competition;
   const errors = stages.filter(isError);
+  const zScored = stages.filter(isZScored);
   const saved = sentOf(formOf(competition));
-  const [form, setForm] = useState(() => formOf(competition));
+  const offered = (Object.keys(COUNTS) as Form['normalization'][]).filter(
+    (one) =>
+      one === 'minmax' ||
+      one === competition.composite?.normalization ||
+      (!stages.some(needsMinMax) && (one === 'max' || sameScale(stages))),
+  );
+  const [typed, setForm] = useState(() => formOf(competition));
+  // A Stage scored otherwise since takes away what was chosen: what is seen is sent
+  const form = offered.includes(typed.normalization)
+    ? typed
+    : { ...typed, normalization: 'minmax' as const };
   // The rule the drawer opened with, and the last one the person was told of
   const [base, setBase] = useState(saved);
   const [told, setTold] = useState(saved);
@@ -361,24 +376,23 @@ export function CompositeDrawer({
                   set({ normalization: change.target.value as Form['normalization'] })
                 }
               >
-                {(Object.keys(COUNTS) as (keyof typeof COUNTS)[])
-                  .filter(
-                    (one) =>
-                      one === 'minmax' ||
-                      one === competition.composite?.normalization ||
-                      (!errors.length && (one === 'max' || sameScale(stages))),
-                  )
-                  .map((one) => (
-                    <option key={one} value={one}>
-                      {COUNTS[one]}
-                    </option>
-                  ))}
+                {offered.map((one) => (
+                  <option key={one} value={one}>
+                    {COUNTS[one]}
+                  </option>
+                ))}
               </Select>
             </label>
             {errors.length ? (
               <p className={cn('text-secondary-foreground break-words', TEXT_SECONDARY)}>
                 {errors.map((stage) => stageName(stages, stage)).join(', ')} hata ölçütüyle
                 puanlanıyor: orada en kötü tahmin de tahmini olmayan da 0 alır.
+              </p>
+            ) : null}
+            {zScored.length ? (
+              <p className={cn('text-secondary-foreground break-words', TEXT_SECONDARY)}>
+                {zScored.map((stage) => stageName(stages, stage)).join(', ')} z-puanıyla
+                puanlanıyor: orada en düşük puanlı da puanı olmayan da 0 alır.
               </p>
             ) : null}
           </>
