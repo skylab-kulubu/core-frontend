@@ -6,6 +6,7 @@ import { ProblemError } from '@/lib/api/core';
 import { publicShortUrl } from '@/lib/api/urls';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { pad2 } from '@/lib/date-picker';
+import { hasCheckIn } from '@/lib/roster-insights';
 
 export type TicketSourceEvent = {
   id?: string;
@@ -160,7 +161,7 @@ export function ticketStatus(row: Ticket): {
   label: string;
 } {
   if (row.status === 'cancelled') return { key: 'cancelled', label: 'İptal edildi' };
-  if ((row.checkIns?.length ?? 0) > 0) return { key: 'checked-in', label: 'Girdi' };
+  if (hasCheckIn(row)) return { key: 'checked-in', label: 'Girdi' };
   return { key: 'registered', label: 'Kayıtlı' };
 }
 
@@ -308,6 +309,7 @@ const KNOWN_TICKET_KEYS = new Set([
   'formUrl',
   'formAlias',
   'checkIns',
+  'venueAttended',
   'createdAt',
   'updatedAt',
   'event',
@@ -404,17 +406,18 @@ export function ticketDetailFields(
     ticket('Etkinlik', dash(event?.name || row.event?.name || row.eventId)),
   );
   const checkIns = row.checkIns ?? [];
-  if (checkIns.length === 0) {
+  if (row.venueAttended) {
+    fields.push({ label: 'Giriş', value: 'Alana giriş', group: 'Giriş' });
+  } else if (checkIns.length === 0) {
     fields.push({ label: 'Giriş', value: '—', group: 'Giriş' });
-  } else {
-    for (const checkIn of checkIns) {
-      const sessionTitle = sessions.get(checkIn.sessionId) || checkIn.sessionId;
-      fields.push({
-        label: sessionTitle,
-        value: formatApplicantWhen(checkIn.createdAt, now),
-        group: 'Giriş',
-      });
-    }
+  }
+  for (const checkIn of checkIns) {
+    const sessionTitle = sessions.get(checkIn.sessionId) || checkIn.sessionId;
+    fields.push({
+      label: sessionTitle,
+      value: formatApplicantWhen(checkIn.createdAt, now),
+      group: 'Giriş',
+    });
   }
   for (const [key, raw] of Object.entries(row)) {
     if (KNOWN_TICKET_KEYS.has(key)) continue;

@@ -463,11 +463,15 @@ export const ticketsApi = {
       `/v1/events/${encodeURIComponent(eventId)}/entries/summary`,
       { cache: 'no-store' },
     ),
-  /** Live: the venue day's entries, newest first (core picks the day the event is on now). */
-  venueEntries: (eventId: string) =>
-    coreFetch<VenueEntry[]>(`/v1/events/${encodeURIComponent(eventId)}/entries`, {
-      cache: 'no-store',
-    }),
+  /**
+   * Live: all of a venue day's entries, newest first; without `date` (YYYY-MM-DD) core picks the
+   * day the event is on now.
+   */
+  venueEntries: (eventId: string, date?: string) =>
+    coreFetch<VenueEntry[]>(
+      `/v1/events/${encodeURIComponent(eventId)}/entries${date ? `?date=${encodeURIComponent(date)}` : ''}`,
+      { cache: 'no-store' },
+    ),
   /**
    * Live: the session's attendance alone (`kind=check_in`), never the day's venue entries core
    * adds to it on an event run with one entry a day (core docs/venue-entry.md). The door page asks

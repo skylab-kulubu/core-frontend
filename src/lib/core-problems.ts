@@ -219,7 +219,7 @@ const CODE_MESSAGES: Record<string, string> = {
   mail_upstream_refused:
     'E-posta listesi oluşturulamadı. Biraz sonra tekrar dene; sürerse yöneticiye haber ver.',
   feedback_not_sendable: 'Taslak, iptal edilmiş ya da arşivlenmiş etkinliğin formu gönderilmez.',
-  feedback_no_attendees: 'Girişi olan kimse yok; form gönderilmedi.',
+  feedback_no_attendees: 'Katılan kimse yok; form gönderilmedi.',
   ytu_managed_field: 'Bu alan YTÜ hesabından geliyor; buradan değiştirilemez.',
   // A person's account from the person card (core docs/user-accounts.md)
   own_account: 'Kendi hesabını Hesap merkezinden değiştir.',

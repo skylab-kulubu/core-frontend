@@ -10,7 +10,7 @@ import {
   withCard,
 } from '@/lib/event-workspace';
 import { lacksForm } from '@/lib/events-view';
-import { hasCheckIn } from '@/lib/roster-insights';
+import { hasCheckIn, type TicketAttendance } from '@/lib/roster-insights';
 import { percentWithEnding } from '@/lib/text/turkish-number';
 
 /** One thing an event needs before people can come: done or still to do, with where to do it. */
@@ -203,7 +203,7 @@ export function capacityFill(
 }
 
 /** How many of the registrations came in. */
-export function checkedInCount(tickets: readonly Pick<Ticket, 'checkIns'>[]): number {
+export function checkedInCount(tickets: readonly TicketAttendance[]): number {
   return tickets.filter(hasCheckIn).length;
 }
 

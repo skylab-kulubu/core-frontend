@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { ProblemError } from '@/lib/api/core';
@@ -6,6 +6,7 @@ import { DoorDesk, EVENT_DOOR } from '@/components/scheduling/DoorDesk';
 import { eventDaysApi } from '@/lib/api/eventDays';
 import { ticketsApi } from '@/lib/api/tickets';
 import { scanRefusal } from '@/lib/door-check-in';
+import { UNDO_GRACE_MS } from '@/lib/ui/use-deferred-undo';
 
 jest.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'op', groups: ['/UYELER/YK'], roles: [] } }),
@@ -30,6 +31,7 @@ jest.mock('@/lib/api/tickets', () => ({
     resolveEntry: jest.fn(),
     undoEntry: jest.fn(),
     venueEntries: jest.fn(),
+    venueEntriesSummary: jest.fn(),
   },
 }));
 
@@ -89,6 +91,7 @@ describe('DoorDesk at the event’s own door', () => {
     (eventDaysApi.listSessions as jest.Mock).mockResolvedValue([]);
     (ticketsApi.searchDoorAttendees as jest.Mock).mockResolvedValue([]);
     (ticketsApi.venueEntries as jest.Mock).mockResolvedValue([entry('v0', 'Grace Hopper')]);
+    (ticketsApi.venueEntriesSummary as jest.Mock).mockResolvedValue({ days: [] });
     (ticketsApi.resolveEntry as jest.Mock).mockResolvedValue(entry('v1', 'Ada Lovelace'));
     (ticketsApi.undoEntry as jest.Mock).mockResolvedValue(undefined);
   });
@@ -124,6 +127,87 @@ describe('DoorDesk at the event’s own door', () => {
     const result = screen.getByRole('status', { name: 'Giriş sonucu' });
     await waitFor(() => expect(result).toHaveTextContent('Ada Lovelace'));
     expect(ticketsApi.resolveAndCheckIn).not.toHaveBeenCalled();
+  });
+
+  it('lists all of the day’s entries, ten at first', async () => {
+    (ticketsApi.venueEntries as jest.Mock).mockResolvedValue(
+      Array.from({ length: 12 }, (_, i) => entry(`v${i}`, `Kişi ${i + 1}`)),
+    );
+    const user = userEvent.setup();
+    render(<DoorDesk eventId="e1" />);
+    const list = await screen.findByRole('region', { name: 'Girişler' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(10));
+    expect(within(list).queryByText('Kişi 12')).not.toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: 'Tümünü göster (12)' }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(12);
+    expect(
+      within(list).getByRole('button', { name: 'Kişi 12: girişi geri al' }),
+    ).toBeInTheDocument();
+    expect(within(list).queryByRole('button', { name: /Tümünü göster/ })).toBeNull();
+    // No other day has an entry: nothing to pick
+    expect(screen.queryByLabelText('Gün')).not.toBeInTheDocument();
+  });
+
+  it('takes an entry of an earlier day back, today’s count staying', async () => {
+    const day = (date: string, total: number) => ({
+      date,
+      total,
+      bySource: { scan: total, desk: 0, attendance: 0, walk_in: 0 },
+    });
+    (ticketsApi.venueEntriesSummary as jest.Mock).mockResolvedValue({
+      days: [day('2026-11-24', 1), day('2026-11-25', 1)],
+    });
+    (ticketsApi.venueEntries as jest.Mock).mockImplementation(async (_id: string, date?: string) =>
+      date ? [entry('old', 'Alan Turing')] : [entry('v0', 'Grace Hopper')],
+    );
+    let user = userEvent.setup();
+    render(<DoorDesk eventId="e1" />);
+    const picker = await screen.findByLabelText('Gün');
+    await screen.findByText('Grace Hopper');
+    // The day the event is on now is "Bugün", not a second time
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Bugün', '24 Kasım Salı (1)']);
+    await user.selectOptions(picker, '2026-11-24');
+    const undo = await screen.findByRole('button', { name: 'Alan Turing: girişi geri al' });
+    expect(ticketsApi.venueEntries).toHaveBeenCalledWith('e1', '2026-11-24');
+    expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument();
+
+    jest.useFakeTimers();
+    try {
+      user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await user.click(undo);
+      await act(async () => {
+        jest.advanceTimersByTime(UNDO_GRACE_MS);
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+    await waitFor(() => expect(ticketsApi.undoEntry).toHaveBeenCalledWith('e1', 'old'));
+    expect(await screen.findByText('Bu gün giriş yok')).toBeVisible();
+    expect(screen.getByRole('status', { name: 'Giren sayısı' })).toHaveTextContent('1giren');
+  });
+
+  it('says why nothing is taken back once a day has passed since the end', async () => {
+    const ended = (hoursAgo: number) => ({
+      ...door,
+      endDate: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+    });
+    (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([ended(23)]);
+    const { unmount } = render(<DoorDesk eventId="e1" />);
+    expect(
+      await screen.findByRole('button', { name: 'Grace Hopper: girişi geri al' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/geri alınamaz/)).not.toBeInTheDocument();
+    unmount();
+
+    (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([ended(25)]);
+    render(<DoorDesk eventId="e1" />);
+    expect(await screen.findByText('Grace Hopper')).toBeVisible();
+    expect(screen.getByText(/giriş geri alınamaz/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /geri al/ })).not.toBeInTheDocument();
   });
 
   it('says who is already in today on a second entry', async () => {
@@ -201,9 +285,7 @@ describe('DoorDesk at the event’s own door', () => {
         'Alana giriş · bugün1giren',
       ),
     );
-    expect(screen.getByRole('region', { name: 'Son girişler' })).toHaveTextContent(
-      'Son alana girişler',
-    );
+    expect(screen.getByRole('region', { name: 'Girişler' })).toHaveTextContent('Alana girişler');
     expect(ticketsApi.doorActivity).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Girişi yaz' })).toBeVisible();
   });
