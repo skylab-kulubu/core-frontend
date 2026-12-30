@@ -4,6 +4,7 @@ import React from 'react';
 import EventOverviewPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/page';
 import EventEmailsPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/emails/page';
 import EventProgramPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/program/page';
+import { startFormTrip } from '@/components/scheduling/use-form-return';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { ProblemError } from '@/lib/api/core';
 import { eventDaysApi } from '@/lib/api/eventDays';
@@ -41,6 +42,7 @@ jest.mock('@/lib/api/urls', () => jest.requireActual('@/test/event-workspace').u
 jest.mock('@/lib/api/skyforms', () => ({
   readFormGate: jest.fn().mockResolvedValue('open'),
   setFormGate: jest.fn(),
+  readFormTitle: jest.fn().mockResolvedValue('Açılış geri bildirim'),
 }));
 jest.mock('@/lib/scheduling/save-event', () =>
   jest.requireActual('@/test/event-workspace').saveEventModule(),
@@ -231,6 +233,7 @@ describe('Back from Skyforms with a Session feedback form', () => {
       `/events/e1?formSlot=feedback-session%3As1&formUrl=${encodeURIComponent(FORM)}`,
     );
 
+    startFormTrip('feedback-session:s1');
     await renderEventTab(<EventOverviewPage />);
 
     await waitFor(() =>
@@ -247,6 +250,67 @@ describe('Back from Skyforms with a Session feedback form', () => {
     expect(workspaceRouter.replace).not.toHaveBeenCalledWith(
       expect.stringContaining('/participants/settings'),
     );
+  });
+
+  it('asks before it takes the place of the form the Session has', async () => {
+    signInAs(['/UYELER/YK']);
+    inMode('per_session', {
+      feedbackFormUrl: 'https://forms.yildizskylab.com/66666666-6666-4666-8666-666666666666',
+    });
+    window.history.replaceState(
+      null,
+      '',
+      `/events/e1?formSlot=feedback-session%3As1&formUrl=${encodeURIComponent(FORM)}`,
+    );
+
+    await renderEventTab(<EventOverviewPage />);
+
+    const question = await screen.findByRole('alertdialog', {
+      name: '"Açılış" oturumunun geri bildirim formu değişsin mi?',
+    });
+    expect(sessionsApi.update).not.toHaveBeenCalled();
+    await userEvent.setup().click(within(question).getByRole('button', { name: 'Formu değiştir' }));
+    await waitFor(() =>
+      expect(sessionsApi.update).toHaveBeenCalledWith(
+        's1',
+        expect.objectContaining({ feedbackFormUrl: FORM }),
+      ),
+    );
+  });
+
+  it('asks before it fills an empty Session from a link no trip left for', async () => {
+    signInAs(['/UYELER/YK']);
+    inMode('per_session');
+    window.history.replaceState(
+      null,
+      '',
+      `/events/e1?formSlot=feedback-session%3As1&formUrl=${encodeURIComponent(FORM)}`,
+    );
+
+    await renderEventTab(<EventOverviewPage />);
+
+    const question = await screen.findByRole('alertdialog', {
+      name: '"Açılış" oturumunun geri bildirim formu bağlansın mı?',
+    });
+    expect(within(question).getByText('Gelen form: Açılış geri bildirim')).toBeInTheDocument();
+    expect(sessionsApi.update).not.toHaveBeenCalled();
+  });
+
+  it('clears the address when the Session could not be saved', async () => {
+    signInAs(['/UYELER/YK']);
+    inMode('per_session');
+    (sessionsApi.update as jest.Mock).mockRejectedValue(new Error('down'));
+    window.history.replaceState(
+      null,
+      '',
+      `/events/e1?formSlot=feedback-session%3As1&formUrl=${encodeURIComponent(FORM)}`,
+    );
+    startFormTrip('feedback-session:s1');
+
+    await renderEventTab(<EventOverviewPage />);
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(window.location.search).toBe('');
   });
 
   it('says so and clears the address when the Session is gone', async () => {

@@ -7,6 +7,7 @@ import { capabilitiesApi } from '@/lib/api/capabilities';
 import { eventsApi, type CoreEvent } from '@/lib/api/events';
 import { teamsApi } from '@/lib/api/teams';
 import { EVENT_DRAFT_PREFIX } from '@/lib/event-draft';
+import { emptyApplySlot } from '@/lib/event-forms';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 
 const mockPush = jest.fn();
@@ -27,6 +28,10 @@ jest.mock('@/lib/api/capabilities', () => ({
   capabilitiesApi: { get: jest.fn() },
 }));
 
+jest.mock('@/lib/api/skyforms', () => ({
+  ...jest.requireActual('@/lib/api/skyforms'),
+  readFormTitle: jest.fn(async () => 'Gecekodu başvuru'),
+}));
 jest.mock('@/lib/api/teams', () => ({
   teamsApi: { ownerTeams: jest.fn().mockResolvedValue([{ team: 'GECEKODU' }, { team: 'WEBLAB' }]) },
 }));
@@ -241,22 +246,69 @@ describe('Yeni etkinlik', () => {
     );
   });
 
-  it('keeps a form made in Skyforms for this Event (the formUrl return)', async () => {
-    mockSearchParams = new URLSearchParams({ formUrl: 'https://forms.example.com/f/gecekodu' });
+  it('asks by name, then keeps a form made in Skyforms for this Event (the formUrl return)', async () => {
+    mockSearchParams = new URLSearchParams({
+      formUrl: 'https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111',
+    });
     save.mockResolvedValueOnce('e-new');
     const user = userEvent.setup();
     render(<NewEventPage />);
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Başvuru formu bağlansın mı?',
+    });
+    expect(within(question).getByText('Gelen form: Gecekodu başvuru')).toBeInTheDocument();
+    expect(screen.queryByText(/Bağlı form/)).not.toBeInTheDocument();
+    await user.click(within(question).getByRole('button', { name: 'Formu bağla' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     await user.type(await screen.findByLabelText('Ad'), 'Gece');
     await user.type(screen.getByLabelText('Konum'), 'YTÜ');
     await user.click(screen.getByRole('button', { name: 'Oluştur' }));
 
     expect(
-      screen.getByText('Bağlı form: https://forms.example.com/f/gecekodu'),
+      screen.getByText(
+        'Bağlı form: https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111',
+      ),
     ).toBeInTheDocument();
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save.mock.calls[0][0].formSlots[0]).toEqual(
-      expect.objectContaining({ url: 'https://forms.example.com/f/gecekodu', mode: 'skyforms' }),
+      expect.objectContaining({
+        url: 'https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111',
+        mode: 'skyforms',
+      }),
     );
+  });
+
+  it("takes no form from another site's address, and says so", async () => {
+    mockSearchParams = new URLSearchParams({ formUrl: 'https://evil.example/basvuru' });
+    window.history.replaceState(null, '', `/events/new?${mockSearchParams}`);
+    render(<NewEventPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Bağlantıdaki adres bir Skyforms formu değil; form bağlanmadı.',
+    );
+    expect(screen.queryByText(/Bağlı form/)).not.toBeInTheDocument();
+    expect(window.location.search).toBe('');
+  });
+
+  it('asks before a returned form takes the place of the draft’s', async () => {
+    const KEPT = 'https://forms.yildizskylab.com/22222222-2222-4222-8222-222222222222';
+    const BROUGHT = 'https://forms.yildizskylab.com/11111111-1111-4111-8111-111111111111';
+    sessionStorage.setItem(
+      `${EVENT_DRAFT_PREFIX}:@u1:new`,
+      JSON.stringify({
+        ...emptyEventForm(''),
+        name: 'Gece',
+        formSlots: [{ ...emptyApplySlot(), url: KEPT, mode: 'skyforms' }],
+      }),
+    );
+    mockSearchParams = new URLSearchParams({ formUrl: BROUGHT });
+    const user = userEvent.setup();
+    render(<NewEventPage />);
+
+    const question = await screen.findByRole('alertdialog', { name: 'Başvuru formu değişsin mi?' });
+    expect(screen.getByText(`Bağlı form: ${KEPT}`)).toBeInTheDocument();
+    await user.click(within(question).getByRole('button', { name: 'Formu değiştir' }));
+    expect(await screen.findByText(`Bağlı form: ${BROUGHT}`)).toBeInTheDocument();
+    expect(screen.getByLabelText('Ad')).toHaveValue('Gece');
   });
 
   it('takes an older draft’s address and point off when the place is renamed', async () => {

@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { EventFormSlots } from '@/components/scheduling/EventFormSlots';
+import { endFormTrip } from '@/components/scheduling/use-form-return';
 import { ProblemError } from '@/lib/api/core';
 import { urlsApi } from '@/lib/api/urls';
 import { formRespondentsApi } from '@/lib/api/form-respondents';
@@ -310,5 +311,48 @@ describe('EventFormSlots Skyforms form picker', () => {
       .parentElement!;
     expect(within(slot).queryByRole('button', { name: 'Form seç' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Form adresi')).toBeInTheDocument();
+  });
+});
+
+describe('EventFormSlots: leaving for Skyforms', () => {
+  const RETURN = '/events/e1?formSlot=apply';
+
+  function leave(click?: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean }) {
+    window.history.replaceState(null, '', '/events/e1/participants/settings');
+    const [slot] = slotsFromEvent({});
+    render(
+      <EventFormSlots
+        slots={[{ ...slot, mode: 'skyforms' }]}
+        eventName="SkyDays"
+        startLocal="2026-05-01T12:00"
+        onChange={jest.fn()}
+      />,
+    );
+    const link = screen.getByRole('link', { name: 'Form oluştur' });
+    link.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(link, click);
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('marks the Event and the slot, so the form that comes back is not asked about, once', () => {
+    leave();
+    expect(endFormTrip('apply', RETURN)).toBe(true);
+    expect(endFormTrip('apply', RETURN)).toBe(false);
+  });
+
+  it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }])(
+    'marks nothing when the click opens another tab (%j)',
+    (click) => {
+      leave(click);
+      expect(endFormTrip('apply', RETURN)).toBe(false);
+    },
+  );
+
+  it('forgets the mark after half an hour', () => {
+    leave();
+    const later = Date.now() + 31 * 60_000;
+    jest.spyOn(Date, 'now').mockReturnValue(later);
+    expect(endFormTrip('apply', RETURN)).toBe(false);
   });
 });
