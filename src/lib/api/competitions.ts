@@ -172,6 +172,11 @@ export type LeaderboardRow = {
   score: number | null;
   /** The score without them: what the score cell shows and corrects. Absent from an older core. */
   rawScore?: number | null;
+  /**
+   * Its best public score, which the table shows while the contest runs; `score` is the private one
+   * then. Only in a Stage scored by files of predictions.
+   */
+  publicScore?: number;
   /** What the live penalties and bonuses add up to; absent without any. */
   adjustments?: number;
   /**

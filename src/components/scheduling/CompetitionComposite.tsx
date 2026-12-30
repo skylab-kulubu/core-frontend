@@ -29,6 +29,7 @@ import {
   type ResultPreview,
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
+import { isError } from '@/lib/competition-predictions';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { parsePointList, pointListProblem, pointListText } from '@/lib/series-view';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -117,7 +118,8 @@ function formOf({ composite, stages }: Competition): Form {
   const weighed = composite?.kind === 'weighted_sum';
   return {
     kind: composite?.kind ?? 'last_stage',
-    normalization: composite?.normalization ?? 'max',
+    // The errors' best score is 0: against the highest one everybody would get nothing
+    normalization: composite?.normalization ?? (stages.some(isError) ? 'minmax' : 'max'),
     rankPoints: pointListText(composite?.rankPoints ?? []),
     weights: Object.fromEntries(
       stages.map(({ id, weight }, at) => [
@@ -148,12 +150,14 @@ const sentOf = ({ kind, normalization, rankPoints, weights }: Form) =>
 const RULE_CHANGED = 'Kural sen açtıktan sonra değişti. Son hâline bakıp yeniden kaydet.';
 
 /** core's reason for a refused rule; what was typed was right when it was sent. */
-function compositeProblem(err: unknown): string {
+function compositeProblem(err: unknown, { stages }: Competition): string {
   if (unanswered(err)) return 'Yanıt gelmedi; kural değişmiş olabilir. Yeniden kaydedebilirsin.';
   if (err instanceof ProblemError) {
     if (err.code === 'competition_status') return 'Yarışma iptal edilmiş; kural değişmez.';
     if (err.code === 'unknown_stage' || err.fields.reason === 'stage_weights_invalid')
       return 'Aşamalar bu arada değişti; ağırlıkları denetleyip yeniden kaydet.';
+    if (err.fields.reason === 'normalization_required' && stages.some(isError))
+      return `Hata ölçütlü aşamada "${COUNTS.minmax}" seçilir.`;
   }
   return coreProblemMessage(err, 'Kural kaydedilemedi');
 }
@@ -177,6 +181,7 @@ export function CompositeDrawer({
   const totalId = useId();
   const nowId = useId();
   const { stages, status } = competition;
+  const errors = stages.filter(isError);
   const saved = sentOf(formOf(competition));
   const [form, setForm] = useState(() => formOf(competition));
   // The rule the drawer opened with, and the last one the person was told of
@@ -290,7 +295,7 @@ export function CompositeDrawer({
       },
       {
         failed: `${competition.name}: birleşik sonuç kuralı kaydedilemedi`,
-        why: (err) => kept ?? compositeProblem(err),
+        why: (err) => kept ?? compositeProblem(err, competition),
       },
     );
     if (done) onClose();
@@ -359,9 +364,9 @@ export function CompositeDrawer({
                 {(Object.keys(COUNTS) as (keyof typeof COUNTS)[])
                   .filter(
                     (one) =>
-                      one !== 'none' ||
+                      one === 'minmax' ||
                       one === competition.composite?.normalization ||
-                      sameScale(stages),
+                      (!errors.length && (one === 'max' || sameScale(stages))),
                   )
                   .map((one) => (
                     <option key={one} value={one}>
@@ -370,6 +375,12 @@ export function CompositeDrawer({
                   ))}
               </Select>
             </label>
+            {errors.length ? (
+              <p className={cn('text-secondary-foreground break-words', TEXT_SECONDARY)}>
+                {errors.map((stage) => stageName(stages, stage)).join(', ')} hata ölçütüyle
+                puanlanıyor: orada en kötü tahmin de tahmini olmayan da 0 alır.
+              </p>
+            ) : null}
           </>
         ) : null}
         {form.kind === 'rank_points' ? (

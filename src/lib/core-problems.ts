@@ -296,7 +296,7 @@ const CODE_MESSAGES: Record<string, string> = {
   import_reverted: 'Bu aktarma zaten geri alınmış; liste yenilendi.',
   import_too_many_columns: 'Dosyada çok fazla sütun var (en çok 100). Gerekmeyenleri sil.',
   competes_here:
-    'Bu yarışmaya katıldığın için jüri puanlarını ilk ilandan önce göremezsin. Bunu başka bir yönetici yapar.',
+    'Bu yarışmaya katıldığın için gizli tutulan puanları ilk ilandan önce göremezsin. Bunu başka bir yönetici yapar.',
   judges_here: 'Jüri olarak puanlamadığın teslimler var. Önce onları puanla, sonra yeniden dene.',
   judge_assigned: 'Bu kişi zaten jüride; sayfayı yenile.',
   judge_not_found: 'Bu kişi artık jüride değil; sayfayı yenile.',

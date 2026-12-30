@@ -17,6 +17,9 @@ export type Setting = {
   type?: string;
   minimum?: number;
   maximum?: number;
+  /** Bounds it may not be itself. */
+  exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
   default?: unknown;
   oneOf?: Choice[];
   items?: { oneOf?: Choice[]; enum?: unknown[] };
@@ -196,6 +199,8 @@ const PROBLEMS = 'problems';
 const RUBRIC = 'rubric';
 /** core-backend docs/competition-flags.md: tasks solved by their flag. */
 const CTF = 'ctf';
+/** core-backend docs/competition-predictions.md: files of predictions against an answer key. */
+const METRIC = 'metric';
 
 export const presetOf = (config: StageConfig | undefined) => config?.preset;
 
@@ -210,6 +215,10 @@ export const asksQuestions = (stage: Pick<Stage, 'strategy'> | null) =>
 /** Whether the Stage's Items are tasks solved by their flag. */
 export const isFlagged = (stage: Pick<Stage, 'strategy'> | null | undefined) =>
   stage?.strategy === CTF;
+
+/** Whether the Stage is scored from the files of predictions its Entrants send. */
+export const isPredicted = (stage: Pick<Stage, 'strategy'> | null | undefined) =>
+  stage?.strategy === METRIC;
 
 /** What the Items of a Stage scored by them are called. */
 export const itemWords = (flagged: boolean) =>
@@ -231,9 +240,9 @@ export const picksOf = ({ strategy, config }: Pick<Stage, 'strategy' | 'config'>
 export const countsSeconds = (stage: Pick<Stage, 'config'> | null) =>
   presetOf(stage?.config) === 'atcoder';
 
-/** The strategies this panel can draw: scores typed in, questions, judges, and flags. */
+/** The strategies this panel can draw: scores typed in, questions, judges, flags, predictions. */
 export const drawable = (strategies: Strategy[]) =>
-  strategies.filter(({ key }) => [MANUAL, PROBLEMS, RUBRIC, CTF].includes(key));
+  strategies.filter(({ key }) => [MANUAL, PROBLEMS, RUBRIC, CTF, METRIC].includes(key));
 
 /** Whether core scores questions. */
 export const knowsQuestions = (strategies: Strategy[]) =>
