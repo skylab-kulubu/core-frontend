@@ -260,10 +260,9 @@ describe('Event workspace layout', () => {
     // The old records sit folded under the competitions
     expect(await screen.findByText('Henüz yarışma yok')).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Göster' }));
-    expect(await screen.findByRole('link', { name: /u9/ })).toHaveAttribute(
-      'href',
-      '/events/e1/competition/c1',
-    );
+    // Read only: a record has no page of its own
+    expect(await screen.findByText('u9')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /u9/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Yarışma ekle' })).not.toBeInTheDocument();
   });
 
