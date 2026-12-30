@@ -236,6 +236,8 @@ function coreFor(role: Role) {
         : {}),
     },
     [`/v1/events/${OWN.id}/door-staff`]: { items: [DOOR_STAFF] },
+    [`/v1/events/${OWN.id}/door-staff/stats`]: { scope: 'all', staff: [], others: null },
+    [`/v1/events/${OWN.id}/entries/summary`]: { days: [] },
     [`/v1/events/${OWN.id}/assignable-users`]: [FOUND],
     [`/v1/events/${OWN.id}/organizers`]: {
       ownerTeam: OWN.ownerTeam,
