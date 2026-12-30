@@ -345,13 +345,13 @@ describe('scheduling clients speak RFC 7807 resources', () => {
   });
 
   it('short QR PNG is Go /v1/go/:alias/qr with club logo, not Java /api/qr-codes', () => {
-    expect(shortQrUrl('hack')).toBe(`${CORE_API_URL}/v1/go/hack/qr?logo=1`);
+    expect(shortQrUrl('hack')).toBe(`${CORE_API_URL}/v1/go/hack/qr?logo=1&utm_source=qr`);
     expect(shortQrUrl('hack')).not.toContain('/api/qr-codes');
   });
 
   it('short QR download prefers size 1024 and names the PNG after the alias', () => {
     expect(shortQrUrl('hack', { size: 1024 })).toBe(
-      `${CORE_API_URL}/v1/go/hack/qr?logo=1&size=1024`,
+      `${CORE_API_URL}/v1/go/hack/qr?logo=1&size=1024&utm_source=qr`,
     );
     expect(shortQrFileName('hack')).toBe('skylapp-hack.png');
   });

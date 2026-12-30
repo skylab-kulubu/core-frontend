@@ -224,7 +224,7 @@ export default function UrlsPage() {
     const warning = managedDeleteWarning(row);
     confirm({
       title: `${publicShortUrl(row.alias)} silinsin mi?`,
-      description: [warning, 'Link çalışmayı bırakır; tıklayan sayfa bulunamadı görür.', UNDO_HINT]
+      description: [warning, 'Link kapanır; tıklayan kapatıldığını görür.', UNDO_HINT]
         .filter(Boolean)
         .join(' '),
       actionLabel: 'Linki sil',
@@ -413,7 +413,7 @@ export default function UrlsPage() {
               },
               {
                 key: 'clicks',
-                label: 'Tıklama, 90 gün',
+                label: 'Tıklama',
                 value: rows.reduce((sum, row) => sum + row.clickCount, 0).toLocaleString('tr-TR'),
                 active: view === 'all' && sort === 'clicks',
                 onSelect: () => setParams({ view: 'all', sort: 'clicks' }),
