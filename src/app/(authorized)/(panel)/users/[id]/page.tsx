@@ -167,6 +167,13 @@ export default function UserDetailPage() {
   ]);
   // The status, the lock and the account commands: only for whoever reads the full card
   const activeAccount = canReadAccount && account?.status === 'active' ? account : null;
+  // core lets ADMIN alone end a privileged person's sessions; what the reader may do comes with
+  // the account, so the command waits for it (an account that cannot be read hides nothing)
+  const canLogout =
+    canWrite &&
+    (!canReadAccount ||
+      accountError !== null ||
+      (account !== null && activeAccount?.can.reason !== 'privileged_target'));
   const accountPending = (title: string) =>
     accountError ? (
       <CardSection title={title}>
@@ -225,7 +232,7 @@ export default function UserDetailPage() {
         onSaveProfile={saveProfile}
         onAddGroup={canAddGroup ? () => void openGroups() : undefined}
         onRemoveRole={removeRole}
-        onLogout={canWrite ? askLogout : undefined}
+        onLogout={canLogout ? askLogout : undefined}
         tab={tab}
         onOpenTab={(next) => router.push(personTabHref(cardId, next))}
         status={

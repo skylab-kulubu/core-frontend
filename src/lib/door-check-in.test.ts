@@ -237,6 +237,12 @@ describe('scanRefusal', () => {
       text: 'Kişiden SkyApp’teki QR’ı açmasını iste.',
     });
     expect(scanRefusal(problem(403, 'session_closed')).title).toBe('Oturum girişe kapalı');
+    const sessionClosed = (reason: string) =>
+      scanRefusal(
+        new ProblemError(403, 'Forbidden', { code: 'session_closed', fields: { reason } }),
+      ).text;
+    expect(sessionClosed('event_ended')).toBe('Etkinlik bitti.');
+    expect(sessionClosed('event_cancelled')).toBe('Etkinlik taslak ya da iptal.');
     expect(scanRefusal(problem(403)).title).toBe('Yetkin yok');
     expect(scanRefusal(new Error('boom'))).toMatchObject({ kind: 'refused', title: 'Okunamadı' });
   });

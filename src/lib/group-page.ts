@@ -276,6 +276,9 @@ const AUDIT_ACTIONS: Record<string, string> = {
   'user.lockout.clear': 'Hesap kilidi açıldı',
   'user.profile': 'Profil değişti',
   'user.roles': 'Kişinin rolleri değişti',
+  // The request to erase the account; the erasure itself comes later
+  'user.delete': 'Hesap silme istendi',
+  'user.logout': 'Oturumları kapatıldı',
   'keycloak.client': 'Uygulama ayarı değişti',
   'keycloak.role': 'Rol tanımı değişti',
 };

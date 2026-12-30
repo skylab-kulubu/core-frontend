@@ -46,6 +46,8 @@
     "user.lockout.clear",
     "user.profile",
     "user.roles",
+    "user.delete",
+    "user.logout",
     "keycloak.client",
     "keycloak.role"
   ],

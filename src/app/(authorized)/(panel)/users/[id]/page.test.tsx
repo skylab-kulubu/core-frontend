@@ -252,12 +252,43 @@ describe('User detail roles and readers', () => {
     }
   });
 
+  it.each([
+    ['privileged_target', false],
+    ['own_account', true],
+  ])('ends sessions only where core lets the reader: %s', async (reason, offered) => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: ADMIN_CAN });
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: 'yk', groups: ['/UYELER/YK'] } });
+    const active = await userAccountApi.get(card.id);
+    let answer: (account: unknown) => void = () => {};
+    (userAccountApi.get as jest.Mock).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<UserDetailPage />);
+    await screen.findByRole('button', { name: 'Grup ekle' });
+    // Not shown and then taken away
+    expect(screen.queryByRole('button', { name: /Oturumları kapat/ })).not.toBeInTheDocument();
+    await act(async () => answer({ ...active, can: { manage: false, reason } }));
+    expect(screen.queryAllByRole('button', { name: /Oturumları kapat/ })).toHaveLength(
+      offered ? 1 : 0,
+    );
+  });
+
+  it('keeps ending sessions when the account cannot be read', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: ADMIN_CAN });
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: 'yk', groups: ['/UYELER/YK'] } });
+    (userAccountApi.get as jest.Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<UserDetailPage />);
+    expect(await screen.findByRole('button', { name: /Oturumları kapat/ })).toBeInTheDocument();
+  });
+
   it('falls back to the group rule when the capabilities cannot be read', async () => {
     (capabilitiesApi.get as jest.Mock).mockRejectedValue(new TypeError('Failed to fetch'));
     (useAuth as jest.Mock).mockReturnValue({ user: { id: 'yk', groups: ['/UYELER/YK'] } });
     render(<UserDetailPage />);
     expect(await screen.findByRole('button', { name: 'Kaldır' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Oturumları kapat/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Oturumları kapat/ })).toBeInTheDocument();
   });
 });
 
