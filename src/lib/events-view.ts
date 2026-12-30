@@ -44,7 +44,7 @@ export function eventFormIssue(form: {
 }
 
 /** A moment as a Date that reads the club's day and hour, whatever zone the browser is in. */
-const clubClock = (iso?: string) => parseDatetimeLocal(toDatetimeLocal(iso));
+export const clubClock = (iso?: string) => parseDatetimeLocal(toDatetimeLocal(iso));
 
 export function formatEventWhen(event: DatedEvent): string {
   const start = clubClock(event.startDate);

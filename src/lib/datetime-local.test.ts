@@ -2,6 +2,7 @@
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { copyEnd, defaultCopyStart } from '@/lib/event-copy';
 import { formatEventWhen, formatEventWhenShort } from '@/lib/events-view';
+import { formatApplicantWhen } from '@/lib/tickets-ui';
 import { getInclusiveLocalCalendarDates } from '@/lib/utils/eventCalendar';
 
 describe('the panel’s times in a browser abroad', () => {
@@ -34,6 +35,13 @@ describe('the panel’s times in a browser abroad', () => {
     expect(
       getInclusiveLocalCalendarDates(event.startDate, event.endDate).map((day) => day.getDate()),
     ).toEqual([4, 5]);
+  });
+
+  it('says today and yesterday by Istanbul’s day', () => {
+    const now = new Date('2026-12-31T22:30:00Z');
+    expect(formatApplicantWhen('2026-12-31T21:15:00Z', now)).toBe('Bugün, 00:15');
+    expect(formatApplicantWhen('2026-12-31T20:15:00Z', now)).toBe('Dün, 23:15');
+    expect(formatApplicantWhen('2026-12-29T21:30:00Z', now)).toBe('30 Ara 2026');
   });
 
   it('copies an event at its own hour, over a clock change too', () => {

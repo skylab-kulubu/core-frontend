@@ -203,7 +203,12 @@ export default function DashboardPage() {
         meta={
           now ? (
             <span className="text-muted-foreground text-sm">
-              {now.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}
+              {now.toLocaleDateString('tr-TR', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                timeZone: 'Europe/Istanbul',
+              })}
             </span>
           ) : null
         }
