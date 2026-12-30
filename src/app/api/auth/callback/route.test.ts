@@ -79,6 +79,53 @@ describe('GET /api/auth/callback', () => {
     );
   });
 
+  it.each([
+    ['/events/e-1/door', '/events/e-1/door'],
+    ['/events?view=week&page=2', '/events?view=week&page=2'],
+    ['//evil.example', '/dashboard'],
+    ['/\\evil.example', '/dashboard'],
+    ['https://evil.example/', '/dashboard'],
+    ['/api/auth/login', '/dashboard'],
+    ['/login', '/dashboard'],
+  ])(
+    'opens the page the login was started from, checked again: a cookie of %s opens %s',
+    async (kept, opened) => {
+      const jar = fakeCookieStore({
+        ...SIGNING_IN,
+        '__Host-oauth_return_to': encodeURIComponent(kept),
+      });
+      (cookies as jest.Mock).mockResolvedValue(jar.store);
+
+      const response = await callback('code=code-1&state=state-1');
+
+      expect(response.headers.get('location')).toBe(`https://admin.yildizskylab.com${opened}`);
+      expect(jar.sent('__Host-oauth_return_to')).toEqual(expiredCookie());
+    },
+  );
+
+  it('ignores a page to come back to that the callback address or an unprefixed cookie names', async () => {
+    const jar = fakeCookieStore({ ...SIGNING_IN, oauth_return_to: '/users' });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+
+    const response = await callback('code=code-1&state=state-1&returnTo=/events');
+
+    expect(response.headers.get('location')).toBe('https://admin.yildizskylab.com/dashboard');
+  });
+
+  it('keeps the way back when the login fails, so signing in again still opens the page', async () => {
+    const jar = fakeCookieStore({
+      ...SIGNING_IN,
+      '__Host-oauth_return_to': encodeURIComponent('/events/e-1'),
+    });
+    (cookies as jest.Mock).mockResolvedValue(jar.store);
+
+    const response = await callback('error=temporarily_unavailable&state=state-1');
+
+    expect(response.headers.get('location')).toBe(
+      'https://admin.yildizskylab.com/login?error=temporarily_unavailable&returnTo=%2Fevents%2Fe-1',
+    );
+  });
+
   it("keeps the ID token's sign-in time, so the session ends 12 hours after the sign-in at Keycloak", async () => {
     const jar = fakeCookieStore(SIGNING_IN);
     (cookies as jest.Mock).mockResolvedValue(jar.store);

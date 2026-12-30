@@ -74,7 +74,7 @@ describe('GET /api/auth/me', () => {
     ['is unreachable', () => Promise.reject(new TypeError('fetch failed'))],
     ['answers 502', () => new Response('<html>Bad gateway</html>', { status: 502 })],
   ])(
-    'keeps the session cookies when Keycloak %s, since the refresh token may still be valid',
+    'answers 503 and keeps the session cookies when Keycloak %s, since the refresh token may still be valid',
     async (_name, keycloakAnswer) => {
       const jar = fakeCookieStore({
         '__Host-session_auth_time': signedInAgo(3600),
@@ -86,7 +86,7 @@ describe('GET /api/auth/me', () => {
 
       const response = await GET();
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(503);
       expect(jar.sentNames()).toEqual([]);
     },
   );
