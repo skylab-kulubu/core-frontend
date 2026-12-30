@@ -10,11 +10,13 @@ import { DatePicker } from '@/components/forms/DatePicker';
 import { seasonsApi, type Season } from '@/lib/api/seasons';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { toRfc3339 } from '@/lib/datetime-local';
+import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useDirtySince } from '@/lib/ui/use-unsaved-changes';
+import { oneActiveQuestion } from './one-active';
 import { SeasonEndHint } from './SeasonEndHint';
 
-const EMPTY = { name: '', active: true, startLocal: '', endLocal: '' };
+const EMPTY = { name: '', active: false, startLocal: '', endLocal: '' };
 
 /** "Yıl ekle": a name, its dates and whether it is the active one; the season's page opens next. */
 export function NewSeasonDrawer({
@@ -32,6 +34,7 @@ export function NewSeasonDrawer({
   const [saving, setSaving] = useState(false);
   const dirty = useDirtySince(open, form);
   const notify = useNotify();
+  const [confirm, confirmDialog] = useConfirm();
 
   function close() {
     setForm(EMPTY);
@@ -48,15 +51,22 @@ export function NewSeasonDrawer({
           setError(null);
           setSaving(true);
           try {
-            const season = await seasonsApi.create({
-              name: form.name.trim(),
-              active: form.active,
-              startDate: toRfc3339(form.startLocal),
-              endDate: toRfc3339(form.endLocal),
-            });
-            notify.success('Yıl eklendi');
-            setForm(EMPTY);
-            onCreated(season);
+            const create = () =>
+              seasonsApi.create({
+                name: form.name.trim(),
+                active: form.active,
+                startDate: toRfc3339(form.startLocal),
+                endDate: toRfc3339(form.endLocal),
+              });
+            const created = (season: Season) => {
+              notify.success('Yıl eklendi');
+              setForm(EMPTY);
+              onCreated(season);
+            };
+            const others = form.active ? await seasonsApi.list(true) : [];
+            if (others.length)
+              confirm({ ...oneActiveQuestion(others, create, created), closesDrawer: true });
+            else created(await create());
           } catch (cause) {
             setError(coreProblemMessage(cause, 'Kaydedilemedi'));
           } finally {
@@ -98,6 +108,7 @@ export function NewSeasonDrawer({
         ) : null}
         <SaveButton pending={saving}>Kaydet</SaveButton>
       </form>
+      {confirmDialog}
     </Drawer>
   );
 }
