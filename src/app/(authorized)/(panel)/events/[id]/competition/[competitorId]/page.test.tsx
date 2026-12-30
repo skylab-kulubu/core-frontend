@@ -16,7 +16,7 @@ jest.mock('@/lib/api/competitors', () => ({
   competitorsApi: { get: jest.fn(), update: jest.fn(), delete: jest.fn(), reinstate: jest.fn() },
 }));
 jest.mock('@/lib/api/identity', () => ({
-  identityApi: { listUsers: jest.fn(), getUser: jest.fn().mockResolvedValue(undefined) },
+  identityApi: { searchPeople: jest.fn(), getUser: jest.fn().mockResolvedValue(undefined) },
 }));
 
 const competitor = {

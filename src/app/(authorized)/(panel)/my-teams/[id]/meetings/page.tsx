@@ -21,6 +21,7 @@ import {
 import { seasonsApi, type Season } from '@/lib/api/seasons';
 import { workspacesApi, type Meeting, type MeetingSeries } from '@/lib/api/workspaces';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { matchesQuery } from '@/lib/list-query';
 import {
   attendanceChipKind,
   attendanceLabel,
@@ -160,13 +161,11 @@ export default function MeetingsPage() {
     });
   }
 
-  const q = query.trim().toLocaleLowerCase('tr-TR');
-  const shownMeetings = (view === 'past' ? split.past : split.upcoming).filter(
-    (m) => !q || m.title.toLocaleLowerCase('tr-TR').includes(q),
+  const q = query.trim();
+  const shownMeetings = (view === 'past' ? split.past : split.upcoming).filter((m) =>
+    matchesQuery(q, m.title),
   );
-  const shownSeries = split.series.filter(
-    (s) => !q || s.title.toLocaleLowerCase('tr-TR').includes(q),
-  );
+  const shownSeries = split.series.filter((s) => matchesQuery(q, s.title));
   const date = new Date(now);
 
   const meetingColumns = [

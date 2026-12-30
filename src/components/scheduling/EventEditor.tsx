@@ -41,7 +41,6 @@ import {
 } from '@/lib/external-registration';
 import { listStatus } from '@/lib/list-status';
 import { lookupPeople } from '@/lib/people-lookup';
-import { pickerMatch } from '@/lib/picker';
 import { EVENT_CARDS } from '@/lib/event-workspace';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useAttendanceMailOn } from '@/lib/use-app-can';
@@ -763,11 +762,7 @@ export function DoorStaffField({
         loading={search.loading}
         failed={search.failed}
         options={search.people
-          .filter(
-            (person) =>
-              !ids.includes(person.id) &&
-              pickerMatch(query, person.email, person.firstName, person.lastName),
-          )
+          .filter((person) => !ids.includes(person.id))
           .map((person) => ({
             id: person.id,
             title: `${person.firstName} ${person.lastName}`.trim() || person.email,

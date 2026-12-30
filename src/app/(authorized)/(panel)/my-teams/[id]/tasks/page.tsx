@@ -19,6 +19,7 @@ import {
 } from '@/components/workspace/TeamWorkspace';
 import { useTeamRoster } from '@/components/workspace/team-roster';
 import { workspacesApi, type Task } from '@/lib/api/workspaces';
+import { matchesQuery } from '@/lib/list-query';
 import {
   SUBMISSION_TYPE_LABELS,
   TASK_PHASE_LABELS,
@@ -128,10 +129,8 @@ export default function TasksPage() {
   if (!workspace) return <LeaveForTeamPage />;
 
   const shownView: View = view ?? (overseer ? 'open' : 'mine');
-  const q = query.trim().toLocaleLowerCase('tr-TR');
-  const shown = groups[shownView].filter(
-    (task) => !q || task.title.toLocaleLowerCase('tr-TR').includes(q),
-  );
+  const q = query.trim();
+  const shown = groups[shownView].filter((task) => matchesQuery(q, task.title));
   const views = overseer
     ? [
         { value: 'open' as const, label: 'Açık', count: groups.open.length },

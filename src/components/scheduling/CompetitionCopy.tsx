@@ -21,6 +21,7 @@ import { canManageCompetitors } from '@/lib/auth/groups';
 import { useCapabilities } from '@/lib/capabilities-context';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { formatEventWhenShort, sortEvents } from '@/lib/events-view';
+import { matchesQuery } from '@/lib/list-query';
 import { listStatus } from '@/lib/list-status';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -31,8 +32,6 @@ const PAGE = 24;
 const TOGETHER = 6;
 /** How long one Event may keep the others waiting, in milliseconds. */
 const PATIENCE = 8_000;
-
-const folded = (text: string) => text.trim().toLocaleLowerCase('tr-TR');
 
 /** Why core refused the copy, with the codes the panel can say better. */
 function copyProblem(err: unknown): string {
@@ -75,19 +74,20 @@ function useSourceEvents(query: string) {
   }, [read]);
   useEffect(() => setReach(PAGE), [query]);
 
-  const matches = useMemo(() => {
-    const wanted = folded(query);
-    return sortEvents(events ?? [], 'newest').filter(
-      (event) =>
-        folded(event.name).includes(wanted) &&
-        eventDecision(
-          capabilities,
-          event,
-          'competition.manage',
-          canManageCompetitors(user?.groups ?? [], event.ownerTeam),
-        ),
-    );
-  }, [events, query, capabilities, user]);
+  const matches = useMemo(
+    () =>
+      sortEvents(events ?? [], 'newest').filter(
+        (event) =>
+          matchesQuery(query, event.name) &&
+          eventDecision(
+            capabilities,
+            event,
+            'competition.manage',
+            canManageCompetitors(user?.groups ?? [], event.ownerTeam),
+          ),
+      ),
+    [events, query, capabilities, user],
+  );
   const near = useMemo(() => matches.slice(0, reach), [matches, reach]);
 
   useEffect(() => {

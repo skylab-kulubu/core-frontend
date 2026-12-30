@@ -33,6 +33,7 @@ import {
   type SubmissionFilter,
   type SubmissionRow,
 } from '@/lib/competition-submissions';
+import { matchesQuery } from '@/lib/list-query';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /** A list this long is searched by name. */
@@ -280,13 +281,11 @@ function Desk({
   // What there is to do first; the reader's own choice stays, while it is there to make
   const start = rows.some((row) => groupOf(row) === 'pending') ? 'pending' : 'all';
   const filter = picked && has(picked) ? picked : start;
-  const wanted = name.trim().toLocaleLowerCase('tr-TR');
+  const wanted = name.trim();
   const found = rows.filter(
     (row) =>
       (filter === 'all' || groupOf(row) === filter) &&
-      [row.name, ...row.members.map((one) => one.displayName)].some((text) =>
-        text.toLocaleLowerCase('tr-TR').includes(wanted),
-      ),
+      matchesQuery(wanted, row.name, ...row.members.map((one) => one.displayName)),
   );
   return (
     <div className="space-y-3">

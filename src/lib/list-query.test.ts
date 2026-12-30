@@ -1,4 +1,4 @@
-import { emptyListCopy, matchesQuery, paginateRows } from './list-query';
+import { emptyListCopy, matchesQuery, paginateRows, personFields } from './list-query';
 
 describe('matchesQuery', () => {
   it('matches any haystack case-insensitively and ignores blank queries', () => {
@@ -6,6 +6,28 @@ describe('matchesQuery', () => {
     expect(matchesQuery('  ada  ', 'Ada Lovelace', 'ytü')).toBe(true);
     expect(matchesQuery('grace', 'Ada Lovelace')).toBe(false);
     expect(matchesQuery('42', undefined, 42)).toBe(true);
+  });
+
+  it.each([
+    ['irem', 'İrem'],
+    ['İREM', 'irem'],
+    ['ışık', 'Işık'],
+    ['ışık', 'IŞIK'],
+    ['isik', 'Işık'],
+    ['istanbul', 'İstanbul'],
+    ['CAGRI', 'Çağrı'],
+    ['INFO', 'info@example.com'],
+  ])('reads the Turkish letters as one, any case: %s finds %s', (query, text) => {
+    expect(matchesQuery(query, text)).toBe(true);
+  });
+
+  it('finds a person by the full name', () => {
+    const person = { firstName: 'Ayşe', lastName: 'Yılmaz', email: 'ay@example.com' };
+    for (const query of ['Ayşe Yılmaz', 'ayse yil', 'yılmaz', 'ay@']) {
+      expect(matchesQuery(query, ...personFields(person))).toBe(true);
+    }
+    expect(matchesQuery('Yılmaz Ayşe', ...personFields(person))).toBe(false);
+    expect(matchesQuery('undefined', ...personFields({}))).toBe(false);
   });
 });
 

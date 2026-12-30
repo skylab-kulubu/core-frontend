@@ -11,7 +11,7 @@ import { capabilitiesApi } from '@/lib/api/capabilities';
 import { identityApi } from '@/lib/api/identity';
 
 jest.mock('@/lib/api/identity', () => ({
-  identityApi: { listUsers: jest.fn(), getUser: jest.fn() },
+  identityApi: { searchPeople: jest.fn(), getUser: jest.fn() },
 }));
 jest.mock('@/lib/api/media', () => ({ mediaApi: { upload: jest.fn() } }));
 // core's capabilities: unread unless a test answers them
@@ -41,7 +41,7 @@ describe('EventEditor door staff', () => {
       firstName: 'Kapı',
       lastName: 'Görevlisi',
     });
-    (identityApi.listUsers as jest.Mock).mockResolvedValue([
+    (identityApi.searchPeople as jest.Mock).mockResolvedValue([
       { id: 'u-ada', email: 'ada@example.com', firstName: 'Ada', lastName: 'L' },
     ]);
   });
@@ -56,15 +56,28 @@ describe('EventEditor door staff', () => {
     await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
     expect(screen.getByText('En az 2 karakter yaz')).toBeInTheDocument();
     await user.type(screen.getByPlaceholderText('Ad, e-posta'), 'A');
-    expect(identityApi.listUsers).not.toHaveBeenCalled();
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
 
     await user.type(screen.getByPlaceholderText('Ad, e-posta'), 'd');
-    await waitFor(() => expect(identityApi.listUsers).toHaveBeenCalledWith('Ad'));
+    await waitFor(() => expect(identityApi.searchPeople).toHaveBeenCalledWith('Ad'));
     await user.click(await screen.findByText('Ada L'));
 
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument();
-    expect(identityApi.listUsers).toHaveBeenCalledTimes(1);
+    expect(identityApi.searchPeople).toHaveBeenCalledTimes(1);
     expect(identityApi.getUser).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EventEditor door staff search', () => {
+  it('shows whom core found, whatever was typed', async () => {
+    const user = userEvent.setup();
+    (identityApi.searchPeople as jest.Mock).mockResolvedValue([
+      { id: 'u-ayse', email: 'ay@example.com', firstName: 'Ayşe', lastName: 'Yılmaz' },
+    ]);
+    render(<Editor doorStaffIds={[]} />);
+    await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
+    await user.type(screen.getByPlaceholderText('Ad, e-posta'), 'ayse yilmaz');
+    expect(await screen.findByText('Ayşe Yılmaz')).toBeInTheDocument();
   });
 });
 

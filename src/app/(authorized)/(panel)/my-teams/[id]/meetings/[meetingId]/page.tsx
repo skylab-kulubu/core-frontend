@@ -36,6 +36,7 @@ import {
   type Meeting,
 } from '@/lib/api/workspaces';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { matchesQuery } from '@/lib/list-query';
 import {
   ATTENDANCE_LABELS,
   OPEN_BEFORE_MS,
@@ -191,14 +192,13 @@ export default function MeetingPage() {
       })),
     [list],
   );
-  const shown = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('tr-TR');
-    return rows.filter(
-      (line) =>
-        (view === 'all' || line.status === view) &&
-        (!q || lineName(line).toLocaleLowerCase('tr-TR').includes(q)),
-    );
-  }, [rows, view, query]);
+  const shown = useMemo(
+    () =>
+      rows.filter(
+        (line) => (view === 'all' || line.status === view) && matchesQuery(query, lineName(line)),
+      ),
+    [rows, view, query],
+  );
 
   if (!workspace) return <LeaveForTeamPage />;
   if (error && !meeting) {

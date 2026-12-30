@@ -1,6 +1,7 @@
 import type { CoreEvent } from '@/lib/api/events';
 import type { Group, Person } from '@/lib/api/identity';
 import { displayPersonName } from '@/lib/chrome-role';
+import { fold } from '@/lib/fold';
 import { groupCalled } from '@/lib/group-page';
 
 /** One result of Ctrl+K: a page or a record, opened by its address. */
@@ -21,11 +22,6 @@ export const SEARCH_LIMIT = 7;
 const EVENTS_WITHOUT_QUERY = 5;
 /** A person is searched from this many characters, as in every person picker. */
 export const PERSON_SEARCH_MIN = 2;
-
-/** Lowercase without accents and with ı as i, as skylcn-ui's palette compares. */
-export function fold(text: string): string {
-  return text.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
-}
 
 function matches(query: string, ...fields: Array<string | undefined>): boolean {
   const q = fold(query.trim());

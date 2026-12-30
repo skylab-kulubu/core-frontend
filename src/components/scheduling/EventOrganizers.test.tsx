@@ -15,7 +15,7 @@ jest.mock('@/lib/api/event-organizers', () => ({
   eventOrganizersApi: { get: jest.fn(), put: jest.fn() },
 }));
 jest.mock('@/lib/api/teams', () => ({ teamsApi: { ownerTeams: jest.fn() } }));
-jest.mock('@/lib/api/identity', () => ({ identityApi: { listUsers: jest.fn() } }));
+jest.mock('@/lib/api/identity', () => ({ identityApi: { searchPeople: jest.fn() } }));
 
 const api = eventOrganizersApi as unknown as Record<'get' | 'put', jest.Mock>;
 
@@ -145,7 +145,7 @@ describe('EventOrganizers', () => {
   it('removes a person and adds another from the person search', async () => {
     const user = userEvent.setup();
     api.get.mockResolvedValue(organizers());
-    (identityApi.listUsers as jest.Mock).mockResolvedValue([
+    (identityApi.searchPeople as jest.Mock).mockResolvedValue([
       { id: 'u2', firstName: 'Grace', lastName: 'Hopper', email: 'grace@example.com' },
     ]);
     api.put.mockResolvedValue(organizers());
@@ -155,7 +155,7 @@ describe('EventOrganizers', () => {
     await user.click(screen.getByRole('button', { name: 'Ada Lovelace kişisini çıkar' }));
     await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
     const drawer = await screen.findByRole('dialog', { name: 'Ortak kişi ekle' });
-    await user.type(within(drawer).getByRole('searchbox'), 'grace');
+    await user.type(within(drawer).getByRole('searchbox'), 'grace hopper');
     await user.click(await within(drawer).findByRole('button', { name: 'Grace Hopper' }));
 
     expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();

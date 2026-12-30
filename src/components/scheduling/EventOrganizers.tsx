@@ -447,11 +447,7 @@ export function EventOrganizers({
         loading={personSearch.loading}
         failed={personSearch.failed}
         options={personSearch.people
-          .filter(
-            (person) =>
-              !draft.people.some((row) => row.id === person.id) &&
-              pickerMatch(personQuery, person.email, person.firstName, person.lastName),
-          )
+          .filter((person) => !draft.people.some((row) => row.id === person.id))
           .map((person) => ({
             id: person.id,
             title: `${person.firstName} ${person.lastName}`.trim() || person.email,

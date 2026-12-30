@@ -61,7 +61,7 @@ import {
   termsByPerson,
   type MemberRole,
 } from '@/lib/group-page';
-import { matchesQuery, paginateRows } from '@/lib/list-query';
+import { matchesQuery, paginateRows, personFields } from '@/lib/list-query';
 import { endLabel, statusKind, statusLabel } from '@/lib/management-terms';
 import { mapLimit } from '@/lib/map-limit';
 import {
@@ -273,7 +273,7 @@ export function GroupMembers() {
             ? roleOf(m) !== 'member'
             : roleOf(m) === 'member',
     );
-  const rows = inView(view).filter((m) => matchesQuery(params.q, m.firstName, m.lastName, m.email));
+  const rows = inView(view).filter((m) => matchesQuery(params.q, ...personFields(m)));
   const paged = paginateRows(rows, params.page, params.size);
   const selection = useRowSelection(`${params.q}|${view}|${paged.page}|${params.size}`);
   // A reason belongs to the choice it was given for: chosen again later, the row starts clean

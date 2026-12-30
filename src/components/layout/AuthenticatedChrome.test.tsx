@@ -42,7 +42,7 @@ jest.mock('@/lib/api/problem-reports', () => ({
 jest.mock('@/lib/api/identity', () => ({
   identityApi: {
     listGroups: jest.fn().mockResolvedValue([]),
-    listUsers: jest.fn().mockResolvedValue([]),
+    searchPeople: jest.fn().mockResolvedValue([]),
   },
 }));
 

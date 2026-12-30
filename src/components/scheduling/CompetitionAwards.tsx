@@ -37,6 +37,7 @@ import {
 } from '@/lib/api/competitions';
 import { ProblemError } from '@/lib/api/core';
 import { coreProblemMessage } from '@/lib/core-problems';
+import { matchesQuery } from '@/lib/list-query';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
@@ -722,11 +723,8 @@ function GiveDrawer({
 
   const given = shown?.recipients ?? [];
   const free = rows.filter((row) => !given.includes(row.entrantId));
-  const typed = query.trim().toLocaleLowerCase('tr-TR');
   const found = free.filter((row) =>
-    [row.displayName, ...(row.members ?? []).map((one) => one.displayName)].some((name) =>
-      name.toLocaleLowerCase('tr-TR').includes(typed),
-    ),
+    matchesQuery(query, row.displayName, ...(row.members ?? []).map((one) => one.displayName)),
   );
 
   async function give(row: LeaderboardRow) {
