@@ -209,7 +209,7 @@ it('names what the switch does', () => {
   const { sheet } = renderSheet(rule({ autoFinalize: false }));
   expect(within(sheet).getByText('Sertifikaları otomatik gönder')).toBeInTheDocument();
   expect(
-    within(sheet).getByText('Son oturumdan 1 saat sonra üretilir ve postalanır'),
+    within(sheet).getByText('Etkinlik bittikten 1 saat sonra üretilir ve postalanır'),
   ).toBeInTheDocument();
 });
 

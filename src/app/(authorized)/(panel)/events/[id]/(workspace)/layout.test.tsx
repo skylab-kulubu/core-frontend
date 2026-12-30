@@ -619,6 +619,30 @@ describe('Event workspace layout', () => {
     expect(workspaceRouter.push).not.toHaveBeenCalled();
   });
 
+  it('keeps what was typed when the event changed meanwhile, and saves it on the next try', async () => {
+    const user = userEvent.setup();
+    signInAs(['/UYELER/YK']);
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, status: 'draft' });
+    (saveEventWithSeason as jest.Mock)
+      .mockRejectedValueOnce(new ProblemError(409, 'Conflict', { code: 'event_changed' }))
+      .mockResolvedValueOnce('e1');
+    await renderEventTab(<EventGeneralSettingsPage />, '/events/e1/settings/general');
+    await user.type(await screen.findByDisplayValue('GeceKodu'), ' 2026');
+    const card = within(screen.getByRole('region', { name: 'Temel bilgiler' }));
+
+    await user.click(card.getByRole('button', { name: 'Kaydet' }));
+    expect(
+      await card.findByText('Etkinlik bu sırada değişti. Yeniden kaydet.'),
+    ).toBeInTheDocument();
+    expect(card.getByDisplayValue('GeceKodu 2026')).toBeInTheDocument();
+
+    await user.click(card.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(saveEventWithSeason).toHaveBeenCalledTimes(2));
+    const sent = (saveEventWithSeason as jest.Mock).mock.calls.map((call) => JSON.stringify(call));
+    expect(sent[0]).toContain('GeceKodu 2026');
+    expect(sent[1]).toContain('GeceKodu 2026');
+  });
+
   it('asks before a link to another page leaves a card’s change, and warns on closing the tab', async () => {
     const user = userEvent.setup();
     signInAs(['/UYELER/YK']);
