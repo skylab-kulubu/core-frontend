@@ -519,7 +519,7 @@ describe('who judges a Competition', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     }
     expect(new Set(chips.map((one) => one.className)).size).toBe(1);
-    expect(chips[0].className).toContain('danger');
+    expect(chips[0].className).toContain('destructive');
   });
 
   it('says half of one who still puts the best in order', async () => {
