@@ -170,7 +170,8 @@ export function formHandoffFromSearch(
 ): { formUrl: string; formSlot: string } | null {
   const given = (search.get('formUrl') ?? '').trim();
   const formId = skyformsFormId(given, origin);
-  if (!formId || new URL(given).origin !== new URL(origin).origin) return null;
+  if (!formId || /^[0-]+$/.test(formId)) return null;
+  if (new URL(given).origin !== new URL(origin).origin) return null;
   const formUrl = skyformsPublicUrl(formId, origin);
   const formSlot = (search.get('formSlot') ?? '').trim() || APPLY_SLOT_KEY;
   return { formUrl, formSlot };
@@ -179,13 +180,6 @@ export function formHandoffFromSearch(
 /** Whether the address brings a form that `formHandoffFromSearch` refuses. */
 export function formReturnRefused(search: { get(name: string): string | null }): boolean {
   return Boolean(search.get('formUrl')?.trim()) && !formHandoffFromSearch(search);
-}
-
-/** Whether linking `formUrl` takes the place of another form or address; the same form does not. */
-export function replacesForm(current: string | undefined, formUrl: string): boolean {
-  const kept = (current ?? '').trim();
-  if (!kept || kept === formUrl) return false;
-  return skyformsFormId(kept)?.toLowerCase() !== skyformsFormId(formUrl)?.toLowerCase();
 }
 
 export function applyFormHandoff(

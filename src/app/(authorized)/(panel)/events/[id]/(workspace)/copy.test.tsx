@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
+import { endFormTrip } from '@/components/scheduling/use-form-return';
 import EventOverviewPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/page';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { eventDaysApi } from '@/lib/api/eventDays';
@@ -109,6 +110,7 @@ describe('Etkinlik sayfası: kopya', () => {
 
   it('offers a new form from each of the source’s Skyforms forms', async () => {
     opensCopy();
+    window.history.replaceState(null, '', '/events/e1');
     await renderEventTab(<EventOverviewPage />);
     const apply = await screen.findByRole('link', {
       name: 'Geçen seferin formundan yeni form oluştur',
@@ -117,6 +119,10 @@ describe('Etkinlik sayfası: kopya', () => {
     expect(applyUrl.pathname).toBe('/admin/forms/new-form');
     expect(applyUrl.searchParams.get('fromForm')).toBe(FORM_A);
     expect(applyUrl.searchParams.get('eventId')).toBe('e1');
+    // The form that comes back from here is expected: it is linked without asking
+    apply.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(apply);
+    expect(endFormTrip('apply', '/events/e1')).toBe(true);
     expect(new URL(applyUrl.searchParams.get('returnTo') ?? '').searchParams.get('formSlot')).toBe(
       'apply',
     );

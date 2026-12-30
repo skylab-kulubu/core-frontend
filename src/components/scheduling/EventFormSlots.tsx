@@ -33,6 +33,7 @@ import {
 } from '@/lib/event-forms';
 import { FormMappingPanel } from './FormMappingPanel';
 import { SkyformsFormPicker } from './SkyformsFormPicker';
+import { startFormTrip } from './use-form-return';
 
 type EventFormSlotsProps = {
   slots: EventFormSlot[];
@@ -148,6 +149,11 @@ export function EventFormSlots({
       fromForm,
     });
   };
+
+  function leaveToSkyforms(slot: EventFormSlot) {
+    startFormTrip(slot.key);
+    onLeaveToSkyforms?.();
+  }
 
   function patchSlot(key: string, partial: Partial<EventFormSlot>) {
     onChange(slots.map((slot) => (slot.key === key ? { ...slot, ...partial } : slot)));
@@ -297,7 +303,7 @@ export function EventFormSlots({
               {bounceFor(slot) ? (
                 <a
                   href={bounceFor(slot) ?? undefined}
-                  onClick={() => onLeaveToSkyforms?.()}
+                  onClick={() => leaveToSkyforms(slot)}
                   className="border-skylab-400/40 bg-skylab-500/10 text-skylab-300 hover:border-skylab-300/60 hover:bg-skylab-400/20 inline-flex h-8 items-center rounded-md border px-3 text-[13px] font-medium"
                 >
                   {skyformsFormId(slot.url, origin) ? 'Taslağa git' : 'Form oluştur'}
@@ -343,7 +349,7 @@ export function EventFormSlots({
               newFormHref={
                 skyformsFormId(slot.url, origin) ? newFormFrom(slot, inUse.formId) : null
               }
-              onLeaveToSkyforms={onLeaveToSkyforms}
+              onLeaveToSkyforms={() => leaveToSkyforms(slot)}
             />
           ) : null}
           {slot.mode === 'skyforms' &&

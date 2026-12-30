@@ -22,7 +22,6 @@ import {
   skyformsFormId,
   slugYearAlias,
   slotsFromEvent,
-  replacesForm,
   withFormSlot,
 } from './event-forms';
 import { ProblemError } from './api/core';
@@ -156,6 +155,7 @@ describe('event form slots', () => {
     ['another port', `https://forms.yildizskylab.com:8443/${FORM_ID}`],
     ['no form', 'https://forms.yildizskylab.com/admin'],
     ['a form id further on', `https://forms.yildizskylab.com/go/${FORM_ID}`],
+    ['an empty form id', 'https://forms.yildizskylab.com/00000000-0000-0000-0000-000000000000'],
     ['a script', 'javascript:alert(1)'],
     ['no address', 'not-a-url'],
   ])('refuses a returned address of %s', (_name, formUrl) => {
@@ -172,15 +172,6 @@ describe('event form slots', () => {
       formHandoffFromSearch(search, 'https://sandbox-forms.yildizskylab.com/admin')?.formUrl,
     ).toBe(`https://sandbox-forms.yildizskylab.com/${FORM_ID}`);
     expect(formReturnRefused(new URLSearchParams())).toBe(false);
-  });
-
-  it('knows when a returned form would take the place of another', () => {
-    const form = `https://forms.yildizskylab.com/${FORM_ID}`;
-    expect(replacesForm('', form)).toBe(false);
-    expect(replacesForm(undefined, form)).toBe(false);
-    expect(replacesForm(`${form}?utm_source=x`, form)).toBe(false);
-    expect(replacesForm('https://apply.example.test', form)).toBe(true);
-    expect(replacesForm(form.replace('1111', '2222'), form)).toBe(true);
   });
 
   it('matches an existing short row by alias or destination', () => {

@@ -28,6 +28,12 @@ import { StateCard } from '@/components/chrome/StateCard';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import type { EventFormState } from '@/components/scheduling/EventEditor';
 import { useEventCopy } from '@/components/scheduling/EventCopyDialog';
+import {
+  dropFormReturn,
+  endFormTrip,
+  formPlace,
+  useFormReturn,
+} from '@/components/scheduling/use-form-return';
 import { EventShell } from '@/components/scheduling/overview/EventShell';
 import {
   eventStatusActions,
@@ -62,13 +68,11 @@ import { coreProblemMessage, formInUseOf, type FormInUse } from '@/lib/core-prob
 import { copySkippedLines, takeCopySkipped } from '@/lib/event-copy';
 import { clearEventDraft, formStateFromEvent, restoreEventEditor } from '@/lib/event-draft';
 import {
-  APPLY_SLOT_KEY,
   FEEDBACK_SLOT_KEY,
   FORM_RETURN_REFUSED,
   formHandoffFromSearch,
   formReturnRefused,
   formsAdminOrigin,
-  replacesForm,
   skyformsEditHref,
   skyformsFormId,
 } from '@/lib/event-forms';
@@ -91,7 +95,6 @@ import { lookupPeople } from '@/lib/people-lookup';
 import { changeNoticeFor, type ChangeNotice } from '@/lib/scheduling/change-notice';
 import { saveEventWithSeason } from '@/lib/scheduling/save-event';
 import { linkSessionFeedbackForm, sessionIdOfFeedbackSlot } from '@/lib/session-feedback';
-import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import {
   canAssignEventTicket,
@@ -210,6 +213,11 @@ export function withEventStatus(can: EventPermissions, event: CoreEvent): EventP
   if (eventStatusOf(event) !== 'cancelled') return can;
   return { ...can, canAssign: false, canDesk: false, canIssueCertificate: false };
 }
+
+const FORM_ALREADY_LINKED = 'Bu form etkinliğe zaten bağlı.';
+
+/** The registration forms the Event has: the application form and the extra ones. */
+const formUrlsOf = (form: EventFormState) => (form.formSlots ?? []).map((slot) => slot.url);
 
 /** "12 Ekim 2026" for the cancellation band. */
 function cancelledOn(at: string | undefined): string {
@@ -410,7 +418,7 @@ export function EventWorkspace({
   const [ownerLabels, setOwnerLabels] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
-  const [confirmForm, formDialog] = useConfirm();
+  const [takeForm, formDialog] = useFormReturn();
   // The form a refused save was about, shown at its slot
   const [editInUse, setEditInUse] = useState<FormInUse | null>(null);
   const [mailing, setMailing] = useState(false);
@@ -490,6 +498,7 @@ export function EventWorkspace({
         typeof window === 'undefined'
           ? null
           : formHandoffFromSearch(new URLSearchParams(window.location.search));
+      const expected = typeof window !== 'undefined' && endFormTrip(returned?.formSlot);
       // A Session's feedback form comes back to its Session, not to the Event's editor
       const sessionReturn =
         returned && sessionIdOfFeedbackSlot(returned.formSlot) ? returned : null;
@@ -590,23 +599,25 @@ export function EventWorkspace({
         const slot = feedback
           ? loaded.feedbackSlot
           : loaded.formSlots?.find((row) => row.key === handoff.formSlot);
-        if (replacesForm(slot?.url, handoff.formUrl)) {
-          askToReplaceForm(
-            feedback
-              ? 'Geri bildirim formu değişsin mi?'
-              : handoff.formSlot === APPLY_SLOT_KEY
-                ? 'Başvuru formu değişsin mi?'
-                : `"${slot?.label}" formu değişsin mi?`,
-            link,
-          );
-        } else {
-          await link();
-        }
+        await takeForm({
+          formUrl: handoff.formUrl,
+          place: formPlace(handoff.formSlot, slot?.label),
+          current: slot?.url,
+          others: formUrlsOf(loaded),
+          expected,
+          link,
+          onLinked: () => {
+            setHandoffNote(FORM_ALREADY_LINKED);
+            router.replace(formPage);
+          },
+        });
       }
       const { dayRows, sessionRows } = await programRead;
       setDays(dayRows);
       setSessions(sessionRows);
-      if (sessionReturn) await linkReturnedSessionForm(ev, sessionRows, sessionReturn);
+      if (sessionReturn) {
+        await linkReturnedSessionForm(ev, sessionRows, { ...sessionReturn, expected });
+      }
       const competitors = await competitorsRead;
       const competitorRows = competitors.rows;
       setCompetitors(competitorRows);
@@ -665,25 +676,6 @@ export function EventWorkspace({
     setOptionsFailed({ teams: privileged && !teamsRead, seasons: !seasonsRead });
   }
 
-  /** The form Skyforms sent back leaves the address: a reload would not try it again. */
-  function dropFormReturn() {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('formUrl');
-    url.searchParams.delete('formSlot');
-    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-  }
-
-  /** A link may bring a form nobody here chose: another one's place is taken only after a yes. */
-  function askToReplaceForm(title: string, link: () => Promise<void>) {
-    confirmForm({
-      title,
-      description: 'Bağlı form kaldırılır, yerine bağlantıdaki form gelir.',
-      actionLabel: 'Formu değiştir',
-      onConfirm: link,
-      onCancel: dropFormReturn,
-    });
-  }
-
   /**
    * Back from Skyforms with a Session's feedback form: it is saved on the
    * Session with its short link, and the Program tab opens.
@@ -691,7 +683,7 @@ export function EventWorkspace({
   async function linkReturnedSessionForm(
     ev: CoreEvent,
     rows: EventSession[],
-    back: { formUrl: string; formSlot: string },
+    back: { formUrl: string; formSlot: string; expected: boolean },
   ) {
     const sessionId = sessionIdOfFeedbackSlot(back.formSlot);
     const session = rows.find((row) => row.id === sessionId);
@@ -716,14 +708,22 @@ export function EventWorkspace({
         notify.success('Geri bildirim formu oturuma bağlandı');
         router.replace(`/events/${encodeURIComponent(ev.id)}/program`);
       } catch (err) {
+        dropFormReturn();
         setError(coreProblemMessage(err, 'Oturumun geri bildirim formu kaydedilemedi'));
       }
     };
-    if (replacesForm(session.feedbackFormUrl, back.formUrl)) {
-      askToReplaceForm(`"${session.title}" oturumunun geri bildirim formu değişsin mi?`, link);
-    } else {
-      await link();
-    }
+    await takeForm({
+      formUrl: back.formUrl,
+      place: `"${session.title}" oturumunun geri bildirim formu`,
+      current: session.feedbackFormUrl,
+      others: formUrlsOf(formStateFromEvent(ev)),
+      expected: back.expected,
+      link,
+      onLinked: () => {
+        setHandoffNote(FORM_ALREADY_LINKED);
+        router.replace(`/events/${encodeURIComponent(ev.id)}/program`);
+      },
+    });
   }
 
   useEffect(() => {
