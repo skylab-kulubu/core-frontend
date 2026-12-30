@@ -283,6 +283,9 @@ export type ImportBody = {
   pastCapacity?: boolean;
 };
 
+/** core answers a search of `assignable-users` with this many people at most. */
+export const ASSIGNABLE_USERS_LIMIT = 20;
+
 export const ticketsApi = {
   listDoorEvents: () => coreFetch<DoorEvent[]>('/v1/door/events'),
   /** Live: a guest who just applied must show in the next search, never from the kept reads. */

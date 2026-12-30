@@ -74,6 +74,10 @@ jest.mock('@/lib/scheduling/save-event', () =>
 describe('Kapı', () => {
   beforeEach(() => {
     primeEventWorkspace();
+    // core's capabilities: unread unless a test answers them
+    (jest.requireMock('@/lib/api/capabilities').capabilitiesApi.get as jest.Mock).mockRejectedValue(
+      new TypeError('Failed to fetch'),
+    );
     // A core without Yoklama ekranı; a test sets one that has it
     (attendanceDisplaysApi.list as jest.Mock).mockRejectedValue(new ProblemError(404, 'Not Found'));
   });
@@ -215,6 +219,66 @@ describe('Kapı', () => {
         { notifyTicketHolders: false },
       ),
     );
+  });
+
+  it('saves the person a Leader picked, and marks the one core refuses', async () => {
+    const user = userEvent.setup();
+    signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
+    // Who assigns the door staff is core's answer; only the YK's group rule stands in for it
+    const { capabilitiesApi } = jest.requireMock('@/lib/api/capabilities');
+    const leads = { can: { 'event.update': true, 'event.assignDoorStaff': true } };
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({
+      can: { 'user.read': false },
+      teams: [{ team: 'GECEKODU', ...leads }],
+      otherTeams: { can: {} },
+      noOwnerTeam: { can: {} },
+    });
+    (eventsApi.get as jest.Mock).mockResolvedValue({
+      ...workspaceEvent,
+      doorStaffIds: ['u1'],
+    });
+    (doorStaffApi.list as jest.Mock).mockResolvedValueOnce({
+      items: [{ id: 'u1', name: 'Ada Kişi', email: 'ada@example.com', status: 'active' }],
+    });
+    (ticketsApi.listAssignableUsers as jest.Mock).mockResolvedValue([
+      { id: 'u2', firstName: 'Ada', lastName: 'Kişi', email: 'ada2@example.com' },
+    ]);
+    (saveEventWithSeason as jest.Mock)
+      .mockRejectedValueOnce(
+        new ProblemError(400, 'Bad Request', {
+          code: 'door_staff_invalid',
+          fields: { reason: 'inactive_person', userId: 'u2' },
+        }),
+      )
+      .mockResolvedValueOnce('e1');
+    await renderEventTab(<EventCheckinPage />, '/events/e1/checkin');
+    const staff = await screen.findByRole('region', { name: 'Kapı görevlileri' });
+    expect(await within(staff).findByText('ada@example.com')).toBeInTheDocument();
+    await user.click(within(staff).getByRole('button', { name: 'Kişi ekle' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Kapı görevlisi ekle' });
+    await user.type(within(drawer).getByRole('searchbox'), 'Ada');
+    await user.click(await within(drawer).findByRole('button', { name: 'Ada Kişi' }));
+
+    await user.click(within(staff).getByRole('button', { name: 'Kaydet' }));
+    expect(
+      await within(staff).findByText(
+        'Bir kapı görevlisinin etkin hesabı yok; onu kaldırıp yeniden kaydet.',
+      ),
+    ).toBeInTheDocument();
+    // Two people of one name: the mark is on the one refused
+    expect(within(staff).getByText('ada2@example.com · Etkin hesabı yok')).toBeInTheDocument();
+    expect(within(staff).getByText('ada@example.com')).toBeInTheDocument();
+
+    await user.click(within(staff).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(saveEventWithSeason).toHaveBeenLastCalledWith(
+        expect.objectContaining({ doorStaffIds: ['u1', 'u2'] }),
+        'e1',
+        expect.objectContaining({ doorStaffIds: ['u1'] }),
+        { notifyTicketHolders: false },
+      ),
+    );
+    expect(identityApi.listUsers).not.toHaveBeenCalled();
   });
 
   it('shows door staff the scanning alone, without the settings', async () => {

@@ -53,6 +53,8 @@ export type DoorStaffStats = {
 export type DoorStaffMember = {
   id: string;
   name: string;
+  /** An active account's e-mail, which tells two people of one name apart; an older core sends none. */
+  email?: string;
   status?: 'active' | 'deletion_pending' | 'deleted';
   profilePictureUrl?: string;
 };

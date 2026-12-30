@@ -8,6 +8,11 @@ export const PERSON_SEARCH_HINT = 'En az 2 karakter yaz';
 export const MEMBER_CANDIDATE_MIN = 3;
 export const MEMBER_CANDIDATE_HINT = `En az ${MEMBER_CANDIDATE_MIN} karakter yaz`;
 
+/** What a picker says over an answer cut at `limit` people: the rest needs a narrower search. */
+export function cappedNote(found: number, limit: number): string | undefined {
+  return found >= limit ? `İlk ${limit} kişi, aramayı daralt` : undefined;
+}
+
 export function personSearchReady(query: string, min = PERSON_SEARCH_MIN): boolean {
   return query.trim().length >= min;
 }
