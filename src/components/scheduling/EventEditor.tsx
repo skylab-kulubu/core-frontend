@@ -392,8 +392,12 @@ export function EventCoverFields({
   );
 }
 
-/** Başlangıç, Bitiş and the place. */
-export function EventScheduleFields({ value, patch }: EventFieldsProps) {
+/** Başlangıç, Bitiş and the place; `notice` is said under the dates. */
+export function EventScheduleFields({
+  value,
+  patch,
+  notice,
+}: EventFieldsProps & { notice?: ReactNode }) {
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -408,6 +412,7 @@ export function EventScheduleFields({ value, patch }: EventFieldsProps) {
           onChange={(endDate) => patch({ endDate })}
         />
       </div>
+      {notice}
       <EventLocationFields value={value} ownerTeam={value.ownerTeam} onChange={patch} />
     </>
   );
