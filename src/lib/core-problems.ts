@@ -681,6 +681,12 @@ const CERTIFICATE_FLAGS_REASONS: Record<string, string> = {
   required_not_counted: 'Zorunlu oturum sayılmalı.',
 };
 
+/** Why core refused a Short link (short_url_invalid: reason); the alias has its own hint. */
+const SHORT_URL_REASONS: Record<string, string> = {
+  url_required: 'Hedef adresi yaz.',
+  url_invalid: 'Hedef adres geçersiz; https:// ile başlayan tam adresi yaz.',
+};
+
 /** Why core refused the rule's Session list (session_list_invalid: reason). */
 const SESSION_LIST_REASONS: Record<string, string> = {
   duplicate_id: `Bir oturum listede iki kez var; ${RELOAD_AND_SAVE}`,
@@ -953,6 +959,8 @@ export function coreProblemMessage(
       return (
         SESSION_LIST_REASONS[text(fields.reason)] ?? `Oturum listesi geçersiz; ${RELOAD_AND_SAVE}`
       );
+    case 'short_url_invalid':
+      return SHORT_URL_REASONS[text(fields.reason)] ?? statusText[400] ?? STATUS_MESSAGES[400];
     case 'competition_invalid':
       return (
         COMPETITION_REASONS[text(fields.reason)] ??
