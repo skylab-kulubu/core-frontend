@@ -18,6 +18,7 @@ import { SessionQrDrawer, sessionForQr } from '@/components/scheduling/SessionQr
 import { VenueEntrySummaryCard } from '@/components/scheduling/VenueEntrySummaryCard';
 import type { EventSession } from '@/lib/api/sessions';
 import { displayCreateBlock } from '@/lib/attendance-displays';
+import { refusedDoorStaff } from '@/lib/core-problems';
 import { EVENT_CARDS, eventDoorHref } from '@/lib/event-workspace';
 import { BUTTON_TEXT, TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
@@ -98,7 +99,14 @@ export default function EventCheckinPage() {
           title="Kapı görevlileri"
           fields={['doorStaffIds']}
         >
-          {(fields) => <DoorStaffField {...fields} eventId={event.id} label={false} />}
+          {(fields, refusal) => (
+            <DoorStaffField
+              {...fields}
+              eventId={event.id}
+              refusedId={refusedDoorStaff(refusal)}
+              label={false}
+            />
+          )}
         </EventSettingsCard>
       ) : null}
       {canTickets || canDesk ? (

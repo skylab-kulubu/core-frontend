@@ -11,7 +11,12 @@ import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { SaveButton } from '@/components/chrome/SaveButton';
 import { PersonPick } from '@/components/identity/PersonPick';
 import { coreProblemMessage } from '@/lib/core-problems';
-import { ticketsApi, type GuestApplyBody, type Ticket } from '@/lib/api/tickets';
+import {
+  ASSIGNABLE_USERS_LIMIT,
+  ticketsApi,
+  type GuestApplyBody,
+  type Ticket,
+} from '@/lib/api/tickets';
 import { capacityFigure, capacityFull, overCapacityLine } from '@/lib/capacity';
 import { useNotify } from '@/lib/ui/use-notify';
 
@@ -113,6 +118,7 @@ export function AddParticipantDrawer({
             valueId={personId}
             onChange={(value) => memberForm.setValue('personId', value, { shouldValidate: true })}
             searchPeople={(query) => ticketsApi.listAssignableUsers(eventId, query)}
+            limit={ASSIGNABLE_USERS_LIMIT}
           />
           {memberForm.formState.errors.personId ? (
             <p className="text-destructive text-[13px]/5">

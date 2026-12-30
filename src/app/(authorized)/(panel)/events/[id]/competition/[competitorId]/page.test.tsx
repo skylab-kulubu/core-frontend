@@ -5,8 +5,11 @@ import EditCompetitorPage from '@/app/(authorized)/(panel)/events/[id]/competiti
 import { ProblemError } from '@/lib/api/core';
 import { competitorsApi } from '@/lib/api/competitors';
 import { eventsApi } from '@/lib/api/events';
+import { identityApi } from '@/lib/api/identity';
+import { ticketsApi } from '@/lib/api/tickets';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn() };
+const mockCapabilities: { state: unknown } = { state: { status: 'failed' } };
 const mockAuth = { user: { id: 'yk', groups: ['/UYELER/YK'], roles: [] } };
 
 jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
@@ -15,6 +18,11 @@ jest.mock('@/lib/api/events', () => ({ eventsApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/competitors', () => ({
   competitorsApi: { get: jest.fn(), update: jest.fn(), delete: jest.fn(), reinstate: jest.fn() },
 }));
+jest.mock('@/lib/api/tickets', () => ({
+  ASSIGNABLE_USERS_LIMIT: 20,
+  ticketsApi: { listAssignableUsers: jest.fn() },
+}));
+jest.mock('@/lib/capabilities-context', () => ({ useCapabilities: () => mockCapabilities.state }));
 jest.mock('@/lib/api/identity', () => ({
   identityApi: { listUsers: jest.fn(), getUser: jest.fn().mockResolvedValue(undefined) },
 }));
@@ -64,6 +72,41 @@ describe('Event Yarışma: edit competitor', () => {
     await renderEdit('e2');
     expect(await screen.findByText('Hackathon')).toBeInTheDocument();
     expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it('lets a Leader choose from the event’s people and shows no id', async () => {
+    const user = userEvent.setup();
+    const team = { team: 'GECEKODU', can: { 'competitor.update': true } };
+    mockCapabilities.state = { status: 'ready', data: { can: {}, teams: [team] } };
+    mockAuth.user.groups = ['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER'];
+    (ticketsApi.listAssignableUsers as jest.Mock).mockResolvedValue([
+      { id: 'u2', firstName: 'Ada', lastName: 'Kişi', email: 'ada@example.com' },
+    ]);
+    (competitorsApi.update as jest.Mock).mockResolvedValue(competitor);
+    try {
+      await renderEdit('e2');
+      const box = await screen.findByRole('button', { name: 'Kişi seç' });
+      expect(box).toHaveTextContent('Adı yüklenemedi');
+      expect(screen.queryByText('u1')).not.toBeInTheDocument();
+      await user.click(box);
+      await user.type(await screen.findByRole('searchbox'), 'Ada');
+      await user.click(await screen.findByRole('button', { name: 'Ada Kişi' }));
+      expect(ticketsApi.listAssignableUsers).toHaveBeenLastCalledWith('e2', 'Ada');
+      expect(identityApi.getUser).not.toHaveBeenCalled();
+      expect(identityApi.listUsers).not.toHaveBeenCalled();
+      await waitFor(() => expect(box).toHaveTextContent('Ada Kişi'));
+      await waitFor(() => expect(screen.queryByRole('searchbox')).not.toBeInTheDocument());
+      await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() =>
+        expect(competitorsApi.update).toHaveBeenCalledWith(
+          'c1',
+          expect.objectContaining({ userId: 'u2' }),
+        ),
+      );
+    } finally {
+      mockCapabilities.state = { status: 'failed' };
+      mockAuth.user.groups = ['/UYELER/YK'];
+    }
   });
 
   it('keeps the form when saving fails, with the error beside it', async () => {
