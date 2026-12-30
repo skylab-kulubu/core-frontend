@@ -127,7 +127,8 @@ describe('EventEditor door staff search', () => {
     ]);
     render(<Editor doorStaffIds={[]} />);
     await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
-    await user.type(screen.getByPlaceholderText('Ad, e-posta'), 'ayse yilmaz');
+    await user.click(screen.getByPlaceholderText('Ad, e-posta'));
+    await user.paste('ayse yilmaz');
     expect(await screen.findByText('Ayşe Yılmaz')).toBeInTheDocument();
   });
 });
