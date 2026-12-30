@@ -171,7 +171,7 @@ describe('Event Program tab days and sessions', () => {
         id: 'd1',
         eventId: 'e1',
         name: 'Gün 1',
-        startDate: new Date(2026, 11, 12, 10, 0).toISOString(),
+        startDate: '2026-12-12T07:00:00.000Z',
       },
     ]);
     (eventDaysApi.update as jest.Mock).mockResolvedValue({ id: 'd1' });
@@ -187,7 +187,7 @@ describe('Event Program tab days and sessions', () => {
     await waitFor(() =>
       expect(eventDaysApi.update).toHaveBeenCalledWith('d1', {
         name: 'Açılış günü',
-        startDate: new Date(2026, 11, 12, 10, 0).toISOString(),
+        startDate: '2026-12-12T07:00:00.000Z',
         endDate: undefined,
       }),
     );

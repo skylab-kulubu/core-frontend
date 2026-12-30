@@ -5,6 +5,7 @@ import { AdminSearch } from '@/components/layout/AdminSearch';
 import { eventsApi } from '@/lib/api/events';
 import { identityApi } from '@/lib/api/identity';
 import type { SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
+import { useUnsavedChanges } from '@/lib/ui/use-unsaved-changes';
 import type { UserDto } from '@/types/api';
 
 const push = jest.fn();
@@ -81,6 +82,51 @@ describe('AdminSearch', () => {
     expect(
       screen.queryByRole('combobox', { name: 'Sayfa, etkinlik ya da kişi ara' }),
     ).not.toBeInTheDocument();
+  });
+
+  describe('from a page with unsaved work', () => {
+    function Editor({ dirty }: { dirty: boolean }) {
+      return <>{useUnsavedChanges(dirty).dialog}</>;
+    }
+
+    async function goToDoor(dirty: boolean) {
+      const keyboard = userEvent.setup();
+      render(
+        <>
+          <AdminSearch user={user} navigationContext={{ hasDoorAssignment: true }} />
+          <Editor dirty={dirty} />
+        </>,
+      );
+      await keyboard.keyboard('{Meta>}k{/Meta}');
+      await keyboard.type(await screen.findByRole('combobox'), 'kapı');
+      await keyboard.keyboard('{Enter}');
+      return keyboard;
+    }
+
+    it('asks first, and goes once the work may be dropped', async () => {
+      const keyboard = await goToDoor(true);
+      const ask = await screen.findByRole('alertdialog', {
+        name: 'Kaydedilmemiş değişiklikler silinsin mi?',
+      });
+      expect(push).not.toHaveBeenCalled();
+      await keyboard.click(within(ask).getByRole('button', { name: 'Değişiklikleri sil' }));
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(push).toHaveBeenCalledWith('/qr');
+    });
+
+    it('stays on Vazgeç', async () => {
+      const keyboard = await goToDoor(true);
+      const ask = await screen.findByRole('alertdialog');
+      await keyboard.click(within(ask).getByRole('button', { name: 'Vazgeç' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it('goes at once when nothing changed', async () => {
+      await goToDoor(false);
+      expect(push).toHaveBeenCalledWith('/qr');
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
   });
 
   it('finds Kısa link by its old name, url', async () => {

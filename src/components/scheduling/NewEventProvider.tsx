@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { leaveFor } from '@/lib/ui/use-unsaved-changes';
 import { useEventCreate } from '@/lib/use-event-create';
 
 /** The one page where an Event is created, whichever button leads there. */
@@ -29,7 +30,7 @@ export function NewEventProvider({ children }: { children: ReactNode }) {
   // core's event.create (the group rule only when unreadable): a DK member creates nothing,
   // a Leader of a Team above creates for its Sub-teams too
   const { canCreate } = useEventCreate(groups);
-  const open = useCallback(() => router.push(NEW_EVENT_HREF), [router]);
+  const open = useCallback(() => leaveFor(NEW_EVENT_HREF, router.push), [router]);
   const value = useMemo(() => ({ open, canCreate }), [open, canCreate]);
   return <NewEventContext.Provider value={value}>{children}</NewEventContext.Provider>;
 }

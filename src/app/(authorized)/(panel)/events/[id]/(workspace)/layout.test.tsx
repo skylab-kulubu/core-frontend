@@ -131,6 +131,16 @@ describe('Event workspace layout', () => {
     expect(screen.getByRole('heading', { name: 'Günler ve oturumlar' })).toBeInTheDocument();
   });
 
+  it('reads an event that did not load again on Yeniden dene', async () => {
+    signInAs(['/UYELER/YK']);
+    (eventsApi.get as jest.Mock).mockRejectedValueOnce(new ProblemError(500, 'Internal'));
+    await renderEventTab(<EventProgramPage />, '/events/e1/program');
+    expect(await screen.findByText('Etkinlik yüklenemedi')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    expect(await screen.findByRole('heading', { name: 'GeceKodu' })).toBeInTheDocument();
+    expect(screen.queryByText('Etkinlik yüklenemedi')).not.toBeInTheDocument();
+  });
+
   it('moves between tabs without loading the event again', async () => {
     signInAs(['/UYELER/ORGANIZASYON/GECEKODU/LIDERLER']);
     const workspace = await renderEventTab(<EventProgramPage />, '/events/e1/program');

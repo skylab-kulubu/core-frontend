@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import Link from 'next/link';
 import React from 'react';
 import {
   CertificateTemplateEditor,
@@ -198,6 +199,53 @@ describe('CertificateTemplateEditor', () => {
     expect(screen.queryByText(/Bu şablon salt okunur/)).not.toBeInTheDocument();
   });
 
+  describe('unsaved work', () => {
+    /** Whether the browser would ask before the tab closes. */
+    const asksOnClose = () => {
+      const unload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(unload);
+      return unload.defaultPrevented;
+    };
+
+    it('asks before a link or closing the tab drops it, and no longer once it is saved', async () => {
+      (certificatesApi.updateTemplate as jest.Mock).mockResolvedValue({ id: 'system-default' });
+      const user = userEvent.setup();
+      render(
+        <>
+          <Link href="/events">Etkinlikler</Link>
+          <CertificateTemplateEditor templateId="system-default" />
+        </>,
+      );
+      const name = await screen.findByLabelText('Şablon adı');
+      await waitFor(() => expect(name).toHaveValue('SKY LAB Varsayılan Sertifika'));
+      expect(asksOnClose()).toBe(false);
+
+      await user.type(name, '!');
+      expect(asksOnClose()).toBe(true);
+      await user.click(screen.getByRole('link', { name: 'Etkinlikler' }));
+      const ask = await screen.findByRole('alertdialog', {
+        name: 'Kaydedilmemiş değişiklikler silinsin mi?',
+      });
+      await user.click(within(ask).getByRole('button', { name: 'Vazgeç' }));
+
+      await user.click(await screen.findByRole('button', { name: /Taslağı kaydet/ }));
+      await screen.findByText(/Taslak kaydedildi/);
+      expect(asksOnClose()).toBe(false);
+    });
+
+    it('keeps asking after a save that failed', async () => {
+      (certificatesApi.updateTemplate as jest.Mock).mockRejectedValue(new ProblemError(500, 'x'));
+      const user = userEvent.setup();
+      render(<CertificateTemplateEditor templateId="system-default" />);
+      const name = await screen.findByLabelText('Şablon adı');
+      await waitFor(() => expect(name).toHaveValue('SKY LAB Varsayılan Sertifika'));
+      await user.type(name, '!');
+      await user.click(screen.getByRole('button', { name: /Taslağı kaydet/ }));
+      await screen.findByText('Şablon kaydedilemedi');
+      expect(asksOnClose()).toBe(true);
+    });
+  });
+
   it('picks the Owner team from the Teams core lists, by Turkish name, the club as Kulüp geneli', async () => {
     render(<CertificateTemplateEditor templateId="system-default" />);
     const owner = (await screen.findByLabelText('Sahip ekip')) as HTMLSelectElement;
@@ -226,6 +274,10 @@ describe('CertificateTemplateEditor', () => {
     const owner = (await screen.findByLabelText('Sahip ekip')) as HTMLSelectElement;
     await waitFor(() => expect(owner.value).toBe('WEBLAB'));
     expect([...owner.options].map((option) => option.value)).toEqual(['WEBLAB']);
+    // The Team was not the reader's change: leaving asks nothing
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
   });
 
   it('starts a Leader’s new template in their own Team when the Teams cannot be read', async () => {

@@ -20,6 +20,7 @@ export const when = (iso: string, seconds = false) =>
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Europe/Istanbul',
     ...(seconds ? { second: '2-digit' } : {}),
   });
 

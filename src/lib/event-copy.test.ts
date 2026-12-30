@@ -25,9 +25,9 @@ function ready(data: Extract<CapabilitiesState, { status: 'ready' }>['data']): C
   return { status: 'ready', data };
 }
 
-/** A local wall-clock time as core sends it (ISO with the offset). */
+/** A time on Istanbul's clock as core sends it. */
 function iso(y: number, m: number, d: number, h = 19, min = 0): string {
-  return new Date(y, m - 1, d, h, min).toISOString();
+  return new Date(Date.UTC(y, m - 1, d, h - 3, min)).toISOString();
 }
 
 describe('copy dialog defaults', () => {

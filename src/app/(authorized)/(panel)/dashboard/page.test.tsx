@@ -403,6 +403,17 @@ it('shows core’s problem when the summary cannot be read', async () => {
   expect(screen.queryByRole('region', { name: /^Bu hafta/ })).not.toBeInTheDocument();
 });
 
+it('reads the summary again on Yeniden dene', async () => {
+  signIn(['/YK']);
+  (dashboardApi.summary as jest.Mock).mockRejectedValueOnce(
+    new ProblemError(500, 'Internal Server Error'),
+  );
+  render(<DashboardPage />);
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Yeniden dene' }));
+  expect(await screen.findByRole('region', { name: /^Bu hafta/ })).toBeInTheDocument();
+  expect(screen.queryByText('Özet yüklenemedi')).not.toBeInTheDocument();
+});
+
 it('puts the News waiting on YK first in the strip, each to its view of the queue', async () => {
   signIn(['/YK']);
   (capabilitiesApi.get as jest.Mock).mockResolvedValue({

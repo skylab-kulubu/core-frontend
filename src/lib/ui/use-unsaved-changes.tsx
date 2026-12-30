@@ -33,10 +33,25 @@ export function guardedHref(event: MouseEvent, location: Location): string | nul
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
+/** The open pages that hold unsaved work: each takes an address and asks before leaving for it. */
+const guards = new Set<(href: string) => void>();
+
+/**
+ * Goes to `href` when no link was clicked, such as from Ctrl+K: `useUnsavedChanges` sees only
+ * links, so a page with unsaved work is asked here, with the same question. Without one, `push`.
+ */
+export function leaveFor(href: string, push: (href: string) => void): void {
+  const { pathname, search } = new URL(href, window.location.href);
+  const samePage = pathname === window.location.pathname && search === window.location.search;
+  const [guard] = guards;
+  if (guard && !samePage) guard(href);
+  else push(href);
+}
+
 /**
  * Keeps typed work from going away unasked while `dirty`: closing or reloading
  * the tab gets the browser's question, and a link to another page of the panel
- * asks first. `allowLeave` lets one deliberate departure through, such as a
+ * (or Ctrl+K, by `leaveFor`) asks first. `allowLeave` lets one deliberate departure through, such as a
  * save that goes on to the event or a trip to the form editor with the draft
  * kept. Render `dialog` once.
  */
@@ -109,9 +124,12 @@ export function useUnsavedChanges(
       event.stopPropagation();
       leaveRef.current(href);
     };
+    const guard = (href: string) => leaveRef.current(href);
+    guards.add(guard);
     window.addEventListener('beforeunload', onBeforeUnload);
     document.addEventListener('click', onClick, true);
     return () => {
+      guards.delete(guard);
       window.removeEventListener('beforeunload', onBeforeUnload);
       document.removeEventListener('click', onClick, true);
     };

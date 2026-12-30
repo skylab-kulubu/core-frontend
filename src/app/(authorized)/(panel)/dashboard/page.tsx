@@ -1,9 +1,10 @@
 'use client';
 
-import { Notice, Skeleton } from '@skylab-kulubu/skylcn-ui';
+import { Skeleton } from '@skylab-kulubu/skylcn-ui';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { LoadError } from '@/components/chrome/LoadError';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { EmptyState } from '@/components/chrome/PageState';
 import { TodoCard, TodoLine, WeekCard } from '@/components/dashboard/HomeSections';
@@ -145,6 +146,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const router = useRouter();
   const [state, setState] = useState<SummaryState>({ kind: 'loading' });
+  const [summaryTry, setTry] = useState(0);
   const home = useHome();
   const ownHome = home.kind === 'page' && home.href === '/dashboard';
   const elsewhere = home.kind === 'page' && !ownHome ? home.href : null;
@@ -171,7 +173,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [ownHome, user?.id]);
+  }, [ownHome, user?.id, summaryTry]);
 
   const groups = user?.groups;
   const view = useMemo(
@@ -208,9 +210,13 @@ export default function DashboardPage() {
       />
 
       {state.kind === 'error' ? (
-        <Notice tone="danger" title="Özet yüklenemedi">
-          {state.message}
-        </Notice>
+        <LoadError
+          title={state.message}
+          onRetry={() => {
+            setState({ kind: 'loading' });
+            setTry((n) => n + 1);
+          }}
+        />
       ) : (
         <div className="flex min-w-0 flex-col gap-4">
           {!loading && todo && todo.length === 0 ? <TodoLine /> : null}
