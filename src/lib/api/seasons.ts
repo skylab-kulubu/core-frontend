@@ -25,7 +25,7 @@ export const seasonsApi = {
   get: (id: string) => coreFetch<Season>(`/v1/seasons/${encodeURIComponent(id)}`),
   create: (body: SeasonBody) =>
     coreFetch<Season>('/v1/seasons', { method: 'POST', body: JSON.stringify(body) }),
-  update: (id: string, body: SeasonBody) =>
+  update: (id: string, body: Partial<SeasonBody>) =>
     coreFetch<Season>(`/v1/seasons/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(body),
