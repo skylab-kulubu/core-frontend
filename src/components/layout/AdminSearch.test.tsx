@@ -23,7 +23,7 @@ jest.mock('@/lib/api/events', () => ({
 }));
 
 jest.mock('@/lib/api/identity', () => ({
-  identityApi: { listUsers: jest.fn(), listGroups: jest.fn() },
+  identityApi: { searchPeople: jest.fn(), listGroups: jest.fn() },
 }));
 
 const hackathon = {
@@ -63,7 +63,7 @@ describe('AdminSearch', () => {
     jest.clearAllMocks();
     mockNewEvent.canCreate = false;
     (eventsApi.list as jest.Mock).mockResolvedValue([hackathon, workshop]);
-    (identityApi.listUsers as jest.Mock).mockResolvedValue([]);
+    (identityApi.searchPeople as jest.Mock).mockResolvedValue([]);
     (identityApi.listGroups as jest.Mock).mockResolvedValue([
       { id: 'g-gk', name: 'GECEKODU', path: '/UYELER/ORGANIZASYON/GECEKODU' },
     ]);
@@ -169,7 +169,7 @@ describe('AdminSearch', () => {
   });
 
   it('searches people in core from two characters and opens their card', async () => {
-    (identityApi.listUsers as jest.Mock).mockResolvedValue([
+    (identityApi.searchPeople as jest.Mock).mockResolvedValue([
       { id: 'u-kutay', firstName: 'kutay', lastName: 'yılmaz', email: 'k@example.com' },
     ]);
     const keyboard = userEvent.setup();
@@ -178,10 +178,10 @@ describe('AdminSearch', () => {
     const search = await screen.findByRole('combobox', { name: 'Sayfa, etkinlik ya da kişi ara' });
     await keyboard.type(search, 'k');
     await act(async () => undefined);
-    expect(identityApi.listUsers).not.toHaveBeenCalled();
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
     await keyboard.type(search, 'ut');
     const option = await screen.findByRole('option', { name: /Kutay Yılmaz/ });
-    expect(identityApi.listUsers).toHaveBeenLastCalledWith('kut');
+    expect(identityApi.searchPeople).toHaveBeenLastCalledWith('kut', 7);
     await keyboard.click(option);
     expect(push).toHaveBeenCalledWith('/users/u-kutay');
   });
@@ -206,7 +206,7 @@ describe('AdminSearch', () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
     });
     expect(eventsApi.list).not.toHaveBeenCalled();
-    expect(identityApi.listUsers).not.toHaveBeenCalled();
+    expect(identityApi.searchPeople).not.toHaveBeenCalled();
     expect(identityApi.listGroups).not.toHaveBeenCalled();
   });
 
@@ -230,7 +230,7 @@ describe('AdminSearch', () => {
   });
 
   it('opens empty after a result was picked, and searches people again', async () => {
-    (identityApi.listUsers as jest.Mock).mockResolvedValue([
+    (identityApi.searchPeople as jest.Mock).mockResolvedValue([
       { id: 'u-kutay', firstName: 'kutay', lastName: 'yılmaz', email: 'k@example.com' },
     ]);
     const keyboard = userEvent.setup();
@@ -240,15 +240,15 @@ describe('AdminSearch', () => {
     await keyboard.type(search, 'kut');
     await keyboard.click(await screen.findByRole('option', { name: /Kutay Yılmaz/ }));
     expect(push).toHaveBeenCalledWith('/users/u-kutay');
-    expect(identityApi.listUsers).toHaveBeenCalledTimes(1);
+    expect(identityApi.searchPeople).toHaveBeenCalledTimes(1);
 
     await keyboard.click(screen.getByRole('button', { name: 'Ara' }));
     search = await screen.findByRole('combobox', { name: 'Sayfa, etkinlik ya da kişi ara' });
     expect(search).toHaveValue('');
     await keyboard.type(search, 'kut');
     expect(await screen.findByRole('option', { name: /Kutay Yılmaz/ })).toBeInTheDocument();
-    await waitFor(() => expect(identityApi.listUsers).toHaveBeenCalledTimes(2));
-    expect(identityApi.listUsers).toHaveBeenLastCalledWith('kut');
+    await waitFor(() => expect(identityApi.searchPeople).toHaveBeenCalledTimes(2));
+    expect(identityApi.searchPeople).toHaveBeenLastCalledWith('kut', 7);
   });
 
   it('offers the door only to whoever has a door to staff (not DK)', async () => {

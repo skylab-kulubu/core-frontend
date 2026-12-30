@@ -6,6 +6,7 @@ import { ProblemError } from '@/lib/api/core';
 import { publicShortUrl } from '@/lib/api/urls';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { pad2 } from '@/lib/date-picker';
+import { fold } from '@/lib/fold';
 
 export type TicketSourceEvent = {
   id?: string;
@@ -230,7 +231,7 @@ export function filterApplicantRoster(
   event?: TicketSourceEvent | null,
   now = new Date(),
 ): Ticket[] {
-  const q = filter.query.trim().toLowerCase();
+  const q = fold(filter.query.trim());
   const code = normalizeTicketCode(filter.query);
   return rows.filter((row) => {
     if (filter.ticketType !== 'all' && row.ticketType !== filter.ticketType) return false;
@@ -238,16 +239,15 @@ export function filterApplicantRoster(
     if (filter.status !== 'all' && projected.status !== filter.status) return false;
     if (!q) return true;
     if (code.length >= 4 && normalizeTicketCode(row.code ?? '').includes(code)) return true;
-    return [
-      projected.name,
-      projected.email,
-      projected.ticketTypeLabel,
-      projected.sourceFormLabel,
-      row.id,
-    ]
-      .join('\n')
-      .toLowerCase()
-      .includes(q);
+    return fold(
+      [
+        projected.name,
+        projected.email,
+        projected.ticketTypeLabel,
+        projected.sourceFormLabel,
+        row.id,
+      ].join('\n'),
+    ).includes(q);
   });
 }
 

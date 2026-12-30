@@ -13,7 +13,7 @@ jest.mock('@/lib/api/tickets', () => ({
 }));
 
 jest.mock('@/lib/api/identity', () => ({
-  identityApi: { listUsers: jest.fn(), getUser: jest.fn() },
+  identityApi: { searchPeople: jest.fn(), getUser: jest.fn() },
 }));
 
 describe('AddParticipantDrawer guest apply', () => {
@@ -36,7 +36,18 @@ describe('AddParticipantDrawer guest apply', () => {
     const search = screen.getByPlaceholderText('Ad, e-posta');
     await user.type(search, 'Ada');
     await waitFor(() => expect(ticketsApi.listAssignableUsers).toHaveBeenCalledWith('e1', 'Ada'));
-    expect((await import('@/lib/api/identity')).identityApi.listUsers).not.toHaveBeenCalled();
+    expect((await import('@/lib/api/identity')).identityApi.searchPeople).not.toHaveBeenCalled();
+  });
+
+  it('finds a person by the full name, as core found them', async () => {
+    const user = userEvent.setup();
+    (ticketsApi.listAssignableUsers as jest.Mock).mockResolvedValue([
+      { id: 'u-irem', email: 'ir@example.com', firstName: 'İrem', lastName: 'Işık' },
+    ]);
+    render(<AddParticipantDrawer open onClose={jest.fn()} eventId="e1" onCreated={jest.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Kişi seç' }));
+    await user.type(screen.getByPlaceholderText('Ad, e-posta'), 'irem ışık');
+    expect(await screen.findByText('İrem Işık')).toBeInTheDocument();
   });
 
   it('submits guest apply without a phone', async () => {

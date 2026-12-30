@@ -24,7 +24,7 @@ jest.mock('@/lib/api/tickets', () => ({
 }));
 jest.mock('@/lib/capabilities-context', () => ({ useCapabilities: () => mockCapabilities.state }));
 jest.mock('@/lib/api/identity', () => ({
-  identityApi: { listUsers: jest.fn(), getUser: jest.fn().mockResolvedValue(undefined) },
+  identityApi: { searchPeople: jest.fn(), getUser: jest.fn().mockResolvedValue(undefined) },
 }));
 
 const competitor = {
@@ -93,7 +93,7 @@ describe('Event Yarışma: edit competitor', () => {
       await user.click(await screen.findByRole('button', { name: 'Ada Kişi' }));
       expect(ticketsApi.listAssignableUsers).toHaveBeenLastCalledWith('e2', 'Ada');
       expect(identityApi.getUser).not.toHaveBeenCalled();
-      expect(identityApi.listUsers).not.toHaveBeenCalled();
+      expect(identityApi.searchPeople).not.toHaveBeenCalled();
       await waitFor(() => expect(box).toHaveTextContent('Ada Kişi'));
       await waitFor(() => expect(screen.queryByRole('searchbox')).not.toBeInTheDocument());
       await user.click(screen.getByRole('button', { name: 'Kaydet' }));

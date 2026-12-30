@@ -30,6 +30,7 @@ import {
   type AssignmentState,
   type Task,
 } from '@/lib/api/workspaces';
+import { matchesQuery } from '@/lib/list-query';
 import {
   SUBMISSION_TYPE_LABELS,
   TASK_STATE_LABELS,
@@ -137,12 +138,10 @@ export default function TaskPage() {
       (lines ?? []).map((line, index) => ({ ...line, key: line.userId ?? `silinmis-${index}` })),
     [lines],
   );
-  const shown = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('tr-TR');
-    return rows.filter(
-      (line) => inView(line, view) && (!q || lineName(line).toLocaleLowerCase('tr-TR').includes(q)),
-    );
-  }, [rows, view, query]);
+  const shown = useMemo(
+    () => rows.filter((line) => inView(line, view) && matchesQuery(query, lineName(line))),
+    [rows, view, query],
+  );
 
   if (!workspace) return <LeaveForTeamPage />;
   if (error && !task) {

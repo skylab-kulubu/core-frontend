@@ -351,6 +351,19 @@ describe('Ticket code', () => {
     expect(search('X9F')).toEqual([]);
   });
 
+  it('finds a guest by the full name, with or without the Turkish letters', () => {
+    const guest = { ...coded('c', 'AAAA-BBBB'), guestFirstName: 'İrem', guestLastName: 'Işık' };
+    for (const query of ['İrem Işık', 'irem isik', 'ışık', 'IŞIK']) {
+      expect(
+        filterApplicantRoster([...rows, guest], new Map(), {
+          query,
+          ticketType: 'all',
+          status: 'all',
+        }).map((row) => row.id),
+      ).toEqual(['c']);
+    }
+  });
+
   it("says core's refusals of a resend in Turkish", () => {
     expect(
       ticketSendProblem(

@@ -1,5 +1,6 @@
 import type { EventPlace } from '@/lib/api/events';
 import type { MapRegion } from '@/lib/api/map-regions';
+import { fold } from '@/lib/fold';
 
 /** A point on the map, WGS 84 degrees. */
 export type LatLng = { lat: number; lng: number };
@@ -49,10 +50,6 @@ export function pointPatch(
 /** `41.025376, 28.889648` */
 export function formatPoint(point: LatLng): string {
   return `${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}`;
-}
-
-function fold(text: string): string {
-  return text.toLocaleLowerCase('tr').normalize('NFC');
 }
 
 /**

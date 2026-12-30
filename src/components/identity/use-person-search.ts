@@ -19,12 +19,13 @@ export function personSearchReady(query: string, min = PERSON_SEARCH_MIN): boole
 
 /**
  * Debounced people search for pickers. Nothing is fetched while the picker is
- * closed or the query is shorter than PERSON_SEARCH_MIN.
+ * closed or the query is shorter than PERSON_SEARCH_MIN. core did the matching:
+ * a picker shows whom it is given and does not match them against the query again.
  */
 export function usePersonSearch(
   open: boolean,
   query: string,
-  search: (query: string) => Promise<Person[]> = identityApi.listUsers,
+  search: (query: string) => Promise<Person[]> = (q) => identityApi.searchPeople(q),
 ) {
   return usePickerSearch(open, query, search, PERSON_SEARCH_MIN);
 }

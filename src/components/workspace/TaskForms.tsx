@@ -24,6 +24,7 @@ import {
   type Task,
   type WorkspaceSummary,
 } from '@/lib/api/workspaces';
+import { matchesQuery } from '@/lib/list-query';
 import {
   SUBMISSION_TYPE_LABELS,
   TASK_DESCRIPTION_MAX,
@@ -122,8 +123,7 @@ function PeoplePicker({
       listed.push({ id, name: 'Üye listesinde olmayan kişi', subTeams: [] });
     }
   }
-  const q = query.trim().toLocaleLowerCase('tr-TR');
-  const shown = listed.filter((p) => !q || p.name.toLocaleLowerCase('tr-TR').includes(q));
+  const shown = listed.filter((p) => matchesQuery(query, p.name));
   if (!roster.length) {
     return <Hint>Ekibin üye listesi okunamadı; kişi seçilemiyor.</Hint>;
   }

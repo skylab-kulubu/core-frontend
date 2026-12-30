@@ -8,7 +8,7 @@ import {
 } from '@/components/scheduling/EventEditor';
 
 jest.mock('@/lib/api/identity', () => ({
-  identityApi: { listUsers: jest.fn(), getUser: jest.fn() },
+  identityApi: { searchPeople: jest.fn(), getUser: jest.fn() },
 }));
 jest.mock('@/lib/api/media', () => ({ mediaApi: { upload: jest.fn() } }));
 jest.mock('@/lib/api/events', () => ({

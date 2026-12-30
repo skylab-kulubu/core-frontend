@@ -12,7 +12,7 @@ import { useAppCan } from '@/lib/use-app-can';
 export function useEventPersonSearch(eventId: string, open: boolean, query: string) {
   const readsUsers = useAppCan(false)('user.read');
   const search = usePersonSearch(open, query, (q) =>
-    readsUsers ? identityApi.listUsers(q) : ticketsApi.listAssignableUsers(eventId, q),
+    readsUsers ? identityApi.searchPeople(q) : ticketsApi.listAssignableUsers(eventId, q),
   );
   const note = readsUsers ? undefined : cappedNote(search.people.length, ASSIGNABLE_USERS_LIMIT);
   return { ...search, note };
