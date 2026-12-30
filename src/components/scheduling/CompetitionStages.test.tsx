@@ -883,6 +883,38 @@ describe('several Stages', () => {
       expect(calls('PUT /composite')[1].body).toMatchObject({ normalization: 'minmax' });
     });
 
+    it('sends what it shows once a Stage is scored by z-scores under it', async () => {
+      const judged = (normalization: string) =>
+        stageCore(
+          competitionOf({
+            stages: [
+              { ...FIRST, strategy: 'rubric', config: { preset: 'devpost', normalization } },
+              FINAL,
+            ],
+          }),
+          PEOPLE,
+        );
+      core = judged('none');
+      const user = await show();
+      const drawer = await compose(user);
+      await user.click(drawer.getByRole('button', { name: 'Ağırlıklı' }));
+      expect(drawer.getByLabelText('Puanlar')).toHaveValue('max');
+      await user.type(drawer.getByLabelText('Neden'), 'Kural');
+      core = judged('zscore');
+      jest
+        .spyOn(core, 'compose')
+        .mockImplementationOnce(() => refuse(400, 'competition_invalid', 'normalization_required'));
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      expect(await drawer.findByRole('alert')).toBeInTheDocument();
+      expect(drawer.getByLabelText('Puanlar')).toHaveValue('minmax');
+      await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(calls('PUT /composite')).toHaveLength(2));
+      expect(calls('PUT /composite').map(({ body }) => body)).toMatchObject([
+        { normalization: 'max' },
+        { normalization: 'minmax' },
+      ]);
+    });
+
     it('keeps the old rule of a Stage of z-scores to be seen, and offers the right one', async () => {
       const config = { preset: 'devpost', normalization: 'zscore' };
       core = stageCore(

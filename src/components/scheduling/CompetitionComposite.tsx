@@ -188,7 +188,17 @@ export function CompositeDrawer({
   const errors = stages.filter(isError);
   const zScored = stages.filter(isZScored);
   const saved = sentOf(formOf(competition));
-  const [form, setForm] = useState(() => formOf(competition));
+  const offered = (Object.keys(COUNTS) as Form['normalization'][]).filter(
+    (one) =>
+      one === 'minmax' ||
+      one === competition.composite?.normalization ||
+      (!stages.some(needsMinMax) && (one === 'max' || sameScale(stages))),
+  );
+  const [typed, setForm] = useState(() => formOf(competition));
+  // A Stage scored otherwise since takes away what was chosen: what is seen is sent
+  const form = offered.includes(typed.normalization)
+    ? typed
+    : { ...typed, normalization: 'minmax' as const };
   // The rule the drawer opened with, and the last one the person was told of
   const [base, setBase] = useState(saved);
   const [told, setTold] = useState(saved);
@@ -366,18 +376,11 @@ export function CompositeDrawer({
                   set({ normalization: change.target.value as Form['normalization'] })
                 }
               >
-                {(Object.keys(COUNTS) as (keyof typeof COUNTS)[])
-                  .filter(
-                    (one) =>
-                      one === 'minmax' ||
-                      one === competition.composite?.normalization ||
-                      (!stages.some(needsMinMax) && (one === 'max' || sameScale(stages))),
-                  )
-                  .map((one) => (
-                    <option key={one} value={one}>
-                      {COUNTS[one]}
-                    </option>
-                  ))}
+                {offered.map((one) => (
+                  <option key={one} value={one}>
+                    {COUNTS[one]}
+                  </option>
+                ))}
               </Select>
             </label>
             {errors.length ? (
