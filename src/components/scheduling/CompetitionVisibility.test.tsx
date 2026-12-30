@@ -53,8 +53,8 @@ const STAGE = {
   position: 1,
   strategy: 'manual',
   config: {},
-  startsAt: '2026-12-23T14:00:00',
-  endsAt: '2026-12-23T17:00:00',
+  startsAt: '2026-12-23T14:00:00+03:00',
+  endsAt: '2026-12-23T17:00:00+03:00',
   visibility: 'hidden',
   updatedAt: READ_AT,
 } as const;
@@ -83,7 +83,7 @@ const board = (view?: Partial<TableView>, aheadOfPublic = true): Leaderboard => 
   rows: [{ rank: 1, entrantId: 'n1', displayName: 'Ada Lovelace', score: 50, entryId: 'x1' }],
 });
 const HREF = 'https://yildizskylab.com/yarisma/kod-yarisi-1f9c2e';
-const FROZEN = { visibility: 'frozen', freezeAt: '2026-12-23T16:00:00' };
+const FROZEN = { visibility: 'frozen', freezeAt: '2026-12-23T16:00:00+03:00' };
 const refused = (status: number, code: string, fields = {}) =>
   new ProblemError(status, 'x', { code, fields });
 
@@ -112,7 +112,7 @@ beforeAll(() => {
 describe('who sees the table', () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-23T16:30:00'));
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-23T16:30:00+03:00'));
     window.history.replaceState(null, '', '/events/e1/competition');
     api.entrants.mockResolvedValue([]);
     api.entries.mockResolvedValue([]);
@@ -165,7 +165,7 @@ describe('who sees the table', () => {
     [
       'live until it freezes',
       {},
-      { ...FROZEN, freezeAt: '2026-12-23T16:45:00' },
+      { ...FROZEN, freezeAt: '2026-12-23T16:45:00+03:00' },
       { state: 'live', audience: 'everyone' },
       'CanlıHerkes görüyor. 23 Ara 16:45 anında donar.',
     ],
@@ -180,14 +180,14 @@ describe('who sees the table', () => {
       'frozen',
       {},
       FROZEN,
-      { state: 'frozen', audience: 'everyone', asOf: '2026-12-23T16:00:00' },
+      { state: 'frozen', audience: 'everyone', asOf: '2026-12-23T16:00:00+03:00' },
       'DonmuşHerkes 23 Ara 16:00 anındaki hâlini görüyor.',
     ],
     [
       'over',
       { status: 'closed' },
       { visibility: 'live' },
-      { state: 'ended', audience: 'everyone', asOf: '2026-12-23T17:01:00' },
+      { state: 'ended', audience: 'everyone', asOf: '2026-12-23T17:01:00+03:00' },
       'KapandıHerkes 23 Ara 17:01 anındaki hâlini görüyor; sonuç ilan edilmedi.',
     ],
     [
@@ -207,7 +207,7 @@ describe('who sees the table', () => {
   it('marks what others do not see, and sends to the public page to project', async () => {
     const user = await show(
       competition({}, FROZEN),
-      board({ state: 'frozen', audience: 'everyone', asOf: '2026-12-23T16:00:00' }),
+      board({ state: 'frozen', audience: 'everyone', asOf: '2026-12-23T16:00:00+03:00' }),
     );
     const mark = within(bar()).getByRole('status');
     expect(mark).toHaveTextContent('Bu tabloyu başkalarına gösterme');
@@ -300,7 +300,7 @@ describe('who sees the table', () => {
     expect(updateStage).not.toHaveBeenCalled();
 
     updateStage.mockResolvedValue(
-      competition({}, { visibility: 'frozen', freezeAt: '2026-12-23T16:45:00' }),
+      competition({}, { visibility: 'frozen', freezeAt: '2026-12-23T16:45:00+03:00' }),
     );
     await user.type(drawer.getByLabelText('Neden'), 'Son dakikalar sürpriz');
     await user.click(keep);
@@ -313,7 +313,7 @@ describe('who sees the table', () => {
         'st1',
         {
           visibility: 'frozen',
-          freezeAt: new Date('2026-12-23T16:45:00').toISOString(),
+          freezeAt: new Date('2026-12-23T16:45:00+03:00').toISOString(),
           basedOn: READ_AT,
           reason: 'Son dakikalar sürpriz',
         },
@@ -336,7 +336,11 @@ describe('who sees the table', () => {
   });
 
   describe('once a freeze has passed', () => {
-    const view = { state: 'frozen', audience: 'everyone', asOf: '2026-12-23T16:00:00' } as const;
+    const view = {
+      state: 'frozen',
+      audience: 'everyone',
+      asOf: '2026-12-23T16:00:00+03:00',
+    } as const;
     const ask = () =>
       screen.queryByRole('alertdialog', { name: 'Saklanan puanlar gösterilsin mi?' });
     const start = async () => {
@@ -561,17 +565,19 @@ describe('who sees the table', () => {
       await user.type(drawer.getByLabelText('Neden'), 'Sürpriz');
       await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
       await says('DonmuşHerkes 23 Ara 16:15 anındaki hâlini görüyor.');
-      expect(() => core.updateStage({ freezeAt: '2026-12-23T18:00:00', reason: 'x' })).toThrow();
+      expect(() =>
+        core.updateStage({ freezeAt: '2026-12-23T18:00:00+03:00', reason: 'x' }),
+      ).toThrow();
     });
 
     describe('that freezes on screen', () => {
       const FROZE = 'DonmuşHerkes 23 Ara 16:45 anındaki hâlini görüyor.';
-      const after = (ms: number) => Date.parse('2026-12-23T16:45:00') + ms;
+      const after = (ms: number) => Date.parse('2026-12-23T16:45:00+03:00') + ms;
       /** What is read again `ms` after it froze; jest's own clock would stop the menus. */
       let read: (ms: number) => () => Promise<void>;
       beforeEach(async () => {
         const timers = jest.spyOn(window, 'setTimeout');
-        await showCore({}, { ...FROZEN, freezeAt: '2026-12-23T16:45:00' });
+        await showCore({}, { ...FROZEN, freezeAt: '2026-12-23T16:45:00+03:00' });
         expect(bar()).toHaveTextContent('CanlıHerkes görüyor. 23 Ara 16:45 anında donar.');
         read = (ms) => {
           const [fire] = timers.mock.calls.find(([, wait]) => wait === 15 * 60_000 + ms)!;
@@ -618,13 +624,13 @@ describe('who sees the table', () => {
       {
         id: 'h1',
         kind: 'updated',
-        at: '2026-12-23T15:00:00',
+        at: '2026-12-23T15:00:00+03:00',
         actorName: 'Yasemin Kurul',
         data: {
           fields: ['visibility', 'freezeAt'],
           changes: [
             { field: 'visibility', from: 'hidden', to: 'frozen' },
-            { field: 'freezeAt', from: null, to: '2026-12-23T16:00:00' },
+            { field: 'freezeAt', from: null, to: '2026-12-23T16:00:00+03:00' },
           ],
           stageId: 'st1',
           reason: 'Son saat gizli',

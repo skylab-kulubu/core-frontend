@@ -1,4 +1,5 @@
-import { pad2 } from '@/lib/date-picker';
+import { pad2, parseDatetimeLocal } from '@/lib/date-picker';
+import { toDatetimeLocal } from '@/lib/datetime-local';
 import { getInclusiveLocalCalendarDates } from '@/lib/utils/eventCalendar';
 import { HEX_COLOR } from '@/lib/api/event-themes';
 import { externalRegistrationIssue } from '@/lib/external-registration';
@@ -42,12 +43,13 @@ export function eventFormIssue(form: {
   return null;
 }
 
+/** A moment as a Date that reads the club's day and hour, whatever zone the browser is in. */
+export const clubClock = (iso?: string) => parseDatetimeLocal(toDatetimeLocal(iso));
+
 export function formatEventWhen(event: DatedEvent): string {
-  if (!event.startDate) return '';
-  const start = new Date(event.startDate);
-  if (Number.isNaN(start.getTime())) return '';
-  const end = event.endDate ? new Date(event.endDate) : start;
-  const endSafe = Number.isNaN(end.getTime()) ? start : end;
+  const start = clubClock(event.startDate);
+  if (!start) return '';
+  const endSafe = clubClock(event.endDate) ?? start;
   const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
   const endDay = new Date(endSafe.getFullYear(), endSafe.getMonth(), endSafe.getDate());
   const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
@@ -330,11 +332,9 @@ export function sortEvents<T extends DatedEvent>(
 
 /** A list cell's dates, short: "22–23 Kas 2026", "30 Kas – 2 Ara 2026", "3 Ara 2026"; '' undated. */
 export function formatEventWhenShort(event: Pick<DatedEvent, 'startDate' | 'endDate'>): string {
-  if (!event.startDate) return '';
-  const start = new Date(event.startDate);
-  if (Number.isNaN(start.getTime())) return '';
-  const rawEnd = event.endDate ? new Date(event.endDate) : start;
-  const end = Number.isNaN(rawEnd.getTime()) ? start : rawEnd;
+  const start = clubClock(event.startDate);
+  if (!start) return '';
+  const end = clubClock(event.endDate) ?? start;
   const day = (d: Date) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric' }).format(d);
   const dayMonth = (d: Date) =>
     new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' }).format(d);

@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { PageSkeleton } from '@/components/chrome/PageSkeleton';
 import { SaveButton } from '@/components/chrome/SaveButton';
-import { StateCard } from '@/components/chrome/StateCard';
+import { LoadError } from '@/components/chrome/LoadError';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import type { EventFormState } from '@/components/scheduling/EventEditor';
 import { useEventCopy } from '@/components/scheduling/EventCopyDialog';
@@ -214,6 +214,7 @@ function cancelledOn(at: string | undefined): string {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    timeZone: 'Europe/Istanbul',
   }).format(date);
 }
 
@@ -688,7 +689,7 @@ export function EventWorkspace({
   useChromeCrumbName(`/events/${id}`, event?.name);
 
   if (error && !event) {
-    return <StateCard title={error} tone="danger" />;
+    return <LoadError title={error} onRetry={load} />;
   }
   if (!event) return <PageSkeleton variant="workspace" />;
 

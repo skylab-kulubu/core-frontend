@@ -126,7 +126,7 @@ describe('form and core’s fields', () => {
 
   it('writes the times in UTC and the search texts only when there are some', () => {
     const form: NewsForm = { ...EMPTY_NEWS_FORM, title: 'T', publishAt: '2026-12-10T09:30' };
-    expect(payload(form).publishAt).toBe(new Date('2026-12-10T09:30').toISOString());
+    expect(payload(form).publishAt).toBe(new Date('2026-12-10T09:30+03:00').toISOString());
     expect(payload(form).seo).toBeNull();
     expect(payload({ ...form, metaTitle: ' Arama ' }).seo).toEqual({
       metaTitle: 'Arama',
@@ -273,7 +273,7 @@ describe('YK’s terms', () => {
       approvalBody(asked, { ...asked, surfaces: ['uygulama'], featuredUntil: '2026-12-10T18:00' }),
     ).toEqual({
       surfaces: ['uygulama'],
-      featuredUntil: new Date('2026-12-10T18:00').toISOString(),
+      featuredUntil: new Date('2026-12-10T18:00+03:00').toISOString(),
     });
     // Never a surface it did not ask for; a time cleared is null (at once)
     const timed = approvalTermsOf(version({ publishAt: '2026-12-08T09:00:00Z' }));
@@ -310,7 +310,7 @@ describe('narrowing the live record (ticket 15)', () => {
       note: 'yanlış site',
     });
     expect(restrictBody(current, { ...current, expiresAt: '2026-12-10T10:00' })).toEqual({
-      expiresAt: new Date('2026-12-10T10:00').toISOString(),
+      expiresAt: new Date('2026-12-10T10:00+03:00').toISOString(),
     });
     expect(restrictBody(current, { ...current, endFeatured: true })).toEqual({ endFeatured: true });
   });

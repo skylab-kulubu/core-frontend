@@ -1,6 +1,6 @@
 import type { CapabilitiesState } from '@/lib/capabilities-context';
 import { parseDatetimeLocal, toDatetimeLocalValue } from '@/lib/date-picker';
-import { toDatetimeLocal } from '@/lib/datetime-local';
+import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
 import { editorReturnTo } from '@/lib/event-draft';
 import {
   aliasYear,
@@ -62,11 +62,13 @@ export function defaultCopyStart(startDate: string | undefined, now = new Date()
   if (!start) return '';
   const nextYear = new Date(start);
   nextYear.setFullYear(start.getFullYear() + 1);
-  if (nextYear.getTime() > now.getTime()) return toDatetimeLocalValue(nextYear);
+  // Now on the same clock as the start: the club's
+  const today = parseDatetimeLocal(toDatetimeLocal(now.toISOString())) ?? now;
+  if (nextYear.getTime() > today.getTime()) return toDatetimeLocalValue(nextYear);
   const day = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() + 1,
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() + 1,
     start.getHours(),
     start.getMinutes(),
   );
@@ -85,11 +87,12 @@ export function copyEnd(
 ): string {
   const from = source.startDate ? new Date(source.startDate) : null;
   const end = source.endDate ? new Date(source.endDate) : null;
-  const next = parseDatetimeLocal(startLocal);
+  const next = toRfc3339(startLocal);
   if (!from || !end || !next || Number.isNaN(from.getTime()) || Number.isNaN(end.getTime())) {
     return '';
   }
-  return toDatetimeLocalValue(new Date(next.getTime() + (end.getTime() - from.getTime())));
+  const moved = Date.parse(next) + (end.getTime() - from.getTime());
+  return toDatetimeLocal(new Date(moved).toISOString());
 }
 
 /**

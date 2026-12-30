@@ -445,7 +445,7 @@ describe('YK’s decision', () => {
       expect(newsApi.approve).toHaveBeenCalledWith(ID, {
         versionId: 'v2',
         surfaces: ['ana-site'],
-        featuredUntil: new Date('2026-12-10T18:00').toISOString(),
+        featuredUntil: new Date('2026-12-10T18:00+03:00').toISOString(),
       }),
     );
   });

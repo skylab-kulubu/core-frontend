@@ -534,7 +534,7 @@ export function ScoringDrawer({
   const theirs = (name: 'methodId' | 'startsAt' | 'endsAt') => {
     if (!clashes.includes(name) || draft[name] === saved[name]) return undefined;
     if (name === 'methodId') return now && titleOf(now, saved.values);
-    return saved[name] ? when(saved[name]) : 'yok';
+    return saved[name] ? when(toRfc3339(saved[name])!) : 'yok';
   };
   const theirSetting = (name: string) => {
     if (!clashes.includes(name) || draft.methodId !== saved.methodId) return undefined;

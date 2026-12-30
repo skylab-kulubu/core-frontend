@@ -1,3 +1,6 @@
+import { parseDatetimeLocal } from '@/lib/date-picker';
+import { toDatetimeLocal } from '@/lib/datetime-local';
+
 /**
  * Etkinlik başlangıç/bitiş tarihleri arasındaki yerel takvim günleri (bitiş dahil).
  */
@@ -22,8 +25,9 @@ export function getInclusiveLocalCalendarDates(startIso?: string, endIso?: strin
 }
 
 function parseIsoDateOnlyAnchor(iso: string): Date {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return d;
+  // The club's day, whatever zone the browser is in
+  const d = parseDatetimeLocal(toDatetimeLocal(iso));
+  if (!d) return new Date(NaN);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0);
 }
 

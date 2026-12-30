@@ -54,8 +54,8 @@ const STAGE = {
   position: 1,
   strategy: 'problems',
   config: ICPC as Record<string, unknown>,
-  startsAt: '2026-12-23T14:00:00',
-  endsAt: '2026-12-23T17:00:00',
+  startsAt: '2026-12-23T14:00:00+03:00',
+  endsAt: '2026-12-23T17:00:00+03:00',
 };
 const competition = (values: Partial<Competition> = {}, stage: object = {}): Competition => ({
   id: 'c1',
@@ -82,7 +82,7 @@ const question = (key: string, position: number, values: Partial<Question> = {})
 const LIST = [
   question('A', 1, { name: 'Köprüler' }),
   question('B', 2),
-  question('X', 3, { archivedAt: '2026-12-23T10:00:00' }),
+  question('X', 3, { archivedAt: '2026-12-23T10:00:00+03:00' }),
   question('C', 4),
 ];
 const result = (key: string, solved: boolean, attempts: number, minute?: number) => ({
@@ -129,8 +129,8 @@ const verdict = (id: string, values: Partial<CompetitionEntry> = {}): Competitio
   points: null,
   itemId: 'qA',
   verdict: 'accepted',
-  occurredAt: '2026-12-23T14:47:00',
-  recordedAt: '2026-12-23T14:48:00',
+  occurredAt: '2026-12-23T14:47:00+03:00',
+  recordedAt: '2026-12-23T14:48:00+03:00',
   ...values,
 });
 const refused = (status: number, code: string, fields = {}) =>
@@ -245,7 +245,7 @@ describe('a competition scored by its questions', () => {
             compileErrorPenalty: false,
             tieChain: ['penalty_time'],
           },
-          startsAt: new Date('2026-12-23T14:00:00').toISOString(),
+          startsAt: new Date('2026-12-23T14:00:00+03:00').toISOString(),
         }),
       );
       expect(await screen.findByRole('list', { name: 'Sorular' })).toBeInTheDocument();
@@ -382,9 +382,12 @@ describe('a competition scored by its questions', () => {
     };
 
     it('leaves their time as it is when only the rule is changed', async () => {
-      const { user, drawer } = await refuse({ startsAt: '2026-12-23T14:30:00' }, async (on) => {
-        await userEvent.selectOptions(within(on).getByLabelText('Yöntem'), 'Sorular: Sabit puan');
-      });
+      const { user, drawer } = await refuse(
+        { startsAt: '2026-12-23T14:30:00+03:00' },
+        async (on) => {
+          await userEvent.selectOptions(within(on).getByLabelText('Yöntem'), 'Sorular: Sabit puan');
+        },
+      );
       expect(within(drawer).getByLabelText('Başlangıç')).toHaveValue('23.12.2026 14:30');
       expect(within(drawer).getByLabelText('Yöntem')).toHaveDisplayValue('Sorular: Sabit puan');
       const body = await again(user, drawer);
@@ -422,7 +425,7 @@ describe('a competition scored by its questions', () => {
       const { user, drawer } = await refuse(
         {
           config: { ...ICPC, penaltyMinutes: 10, tieChain: ['shared'] },
-          endsAt: '2026-12-23T17:30:00',
+          endsAt: '2026-12-23T17:30:00+03:00',
         },
         async (on) => {
           const penalty = within(on).getByLabelText('Reddedilen deneme başına ceza (dakika)');
@@ -455,7 +458,7 @@ describe('a competition scored by its questions', () => {
       expect(within(drawer).getAllByText(/Şimdi kayıtlı/)).toHaveLength(2);
       expect(await again(user, drawer)).toMatchObject({
         config: { penaltyMinutes: 10, tieChain: ['penalty_time'] },
-        endsAt: new Date('2026-12-23T18:00:00').toISOString(),
+        endsAt: new Date('2026-12-23T18:00:00+03:00').toISOString(),
       });
     });
 
@@ -486,7 +489,7 @@ describe('a competition scored by its questions', () => {
       const at = competition(read, {
         configVersion: 4,
         visibility: 'frozen',
-        freezeAt: '2026-12-23T16:30:00',
+        freezeAt: '2026-12-23T16:30:00+03:00',
       });
       api.get.mockResolvedValue(at);
       const user = await show(at);
@@ -511,14 +514,14 @@ describe('a competition scored by its questions', () => {
       await user.clear(end);
       await user.type(end, '23.12.2026 18:00');
       questions.updateStage.mockRejectedValueOnce(refused(409, 'stage_changed'));
-      api.get.mockResolvedValue(at({ configVersion: 5, endsAt: '2026-12-23T17:30:00' }));
+      api.get.mockResolvedValue(at({ configVersion: 5, endsAt: '2026-12-23T17:30:00+03:00' }));
       await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
       expect(await within(drawer).findByRole('alert')).toHaveTextContent('bu arada değişti');
       expect(questions.updateStage.mock.lastCall![2]).toMatchObject({ configVersion: 4 });
       expect(within(drawer).getByText('Şimdi kayıtlı: 23 Ara 17:30')).toBeInTheDocument();
       questions.updateStage.mockResolvedValue(at({ configVersion: 6 }));
       expect(await again(user, drawer)).toEqual({
-        endsAt: new Date('2026-12-23T18:00:00').toISOString(),
+        endsAt: new Date('2026-12-23T18:00:00+03:00').toISOString(),
         configVersion: 5,
       });
     });
@@ -591,7 +594,7 @@ describe('a competition scored by its questions', () => {
     await user.click(within(drawer).getByRole('button', { name: 'Kaydet' }));
     await within(drawer).findByRole('alert');
     expect(questions.updateStage.mock.lastCall![2]).toEqual({
-      endsAt: new Date('2026-12-23T18:00:00').toISOString(),
+      endsAt: new Date('2026-12-23T18:00:00+03:00').toISOString(),
       configVersion: 4,
     });
     await user.selectOptions(within(drawer).getByLabelText('Yöntem'), 'Sorular: ICPC');
@@ -690,7 +693,7 @@ describe('a competition scored by its questions', () => {
     it('come back without the points the rule does not take', async () => {
       questions.list.mockResolvedValue([
         question('A', 1),
-        question('X', 2, { config: { points: 100 }, archivedAt: '2026-12-23T10:00:00' }),
+        question('X', 2, { config: { points: 100 }, archivedAt: '2026-12-23T10:00:00+03:00' }),
       ]);
       questions.update.mockResolvedValue(question('X', 2));
       const user = await show();
@@ -752,7 +755,7 @@ describe('a competition scored by its questions', () => {
             entrantId: 'n1',
             itemId: 'qA',
             verdict: 'accepted',
-            occurredAt: new Date('2026-12-23T14:47:00').toISOString(),
+            occurredAt: new Date('2026-12-23T14:47:00+03:00').toISOString(),
           },
           expect.any(String),
         ),
@@ -764,10 +767,10 @@ describe('a competition scored by its questions', () => {
 
     describe('whose answer was lost', () => {
       const open = {
-        startsAt: '2026-12-23T14:00:00',
-        endsAt: '2026-12-23T17:00:00',
+        startsAt: '2026-12-23T14:00:00+03:00',
+        endsAt: '2026-12-23T17:00:00+03:00',
       };
-      const at = (time: string) => jest.setSystemTime(new Date(`2026-12-23T${time}`));
+      const at = (time: string) => jest.setSystemTime(new Date(`2026-12-23T${time}+03:00`));
       const lost = async () => {
         jest.useFakeTimers({
           doNotFake: [
@@ -805,7 +808,7 @@ describe('a competition scored by its questions', () => {
         await waitFor(() => expect(questions.addVerdict).toHaveBeenCalledTimes(2));
         const [first, second] = questions.addVerdict.mock.calls;
         expect(second).toEqual(first);
-        expect(first[2].occurredAt).toBe(new Date('2026-12-23T14:47:00').toISOString());
+        expect(first[2].occurredAt).toBe(new Date('2026-12-23T14:47:00+03:00').toISOString());
         await waitFor(() => expect(within(drawer).getByLabelText('Soru')).toHaveValue(''));
       });
 
@@ -821,7 +824,7 @@ describe('a competition scored by its questions', () => {
         expect(second[3]).not.toBe(first[3]);
         expect(second[2]).toEqual({
           ...first[2],
-          occurredAt: new Date('2026-12-23T15:10:00').toISOString(),
+          occurredAt: new Date('2026-12-23T15:10:00+03:00').toISOString(),
         });
       });
 
@@ -847,7 +850,7 @@ describe('a competition scored by its questions', () => {
       await fill(user, drawer);
       await user.type(within(drawer).getByLabelText('Gönderim zamanı'), '23.12.2026 14:47');
       questions.list.mockResolvedValue([
-        { ...LIST[0], archivedAt: '2026-12-23T15:00:00' },
+        { ...LIST[0], archivedAt: '2026-12-23T15:00:00+03:00' },
         ...LIST.slice(1),
       ]);
       await user.click(within(drawer).getByRole('button', { name: 'Gönderimi yaz' }));
@@ -879,7 +882,7 @@ describe('a competition scored by its questions', () => {
     });
 
     it('is taken back and brought back with a reason, one already back not again', async () => {
-      const revokedAt = '2026-12-23T15:00:00';
+      const revokedAt = '2026-12-23T15:00:00+03:00';
       questions.entries.mockResolvedValue([
         verdict('v1', { revokedAt, revokeReason: 'Yanlış kişi' }),
         verdict('v2', { itemId: 'qB', revokedAt, revokeReason: 'Çift' }),
@@ -1029,7 +1032,7 @@ describe('a competition scored by its questions', () => {
       questions.entries.mockResolvedValue([
         verdict('v1'),
         verdict('v2', { itemId: 'qB', verdict: 'rejected', subtasks: [50] }),
-        { ...partial, id: 'v3', revokedAt: '2026-12-23T15:00:00' },
+        { ...partial, id: 'v3', revokedAt: '2026-12-23T15:00:00+03:00' },
       ]);
       const user = await show(competition({ status: 'open' }, IOI));
       await waitFor(() => expect(questions.entries).toHaveBeenCalled());
@@ -1089,7 +1092,9 @@ describe('a competition scored by its questions', () => {
 
   it('by the AtCoder rules takes a typed time to the second', async () => {
     questions.strategies.mockResolvedValue([MANUAL, ALL_RULES]);
-    questions.entries.mockResolvedValue([verdict('v1', { occurredAt: '2026-12-23T14:47:09' })]);
+    questions.entries.mockResolvedValue([
+      verdict('v1', { occurredAt: '2026-12-23T14:47:09+03:00' }),
+    ]);
     questions.addVerdict.mockResolvedValue(verdict('v2'));
     const user = await show(competition({ status: 'closed' }, { config: { preset: 'atcoder' } }));
     const drawer = await openVerdicts(user);
@@ -1107,7 +1112,7 @@ describe('a competition scored by its questions', () => {
     await user.click(within(drawer).getByRole('button', { name: 'Gönderimi yaz' }));
     await waitFor(() => expect(questions.addVerdict).toHaveBeenCalled());
     expect(questions.addVerdict.mock.calls[0][2].occurredAt).toBe(
-      new Date('2026-12-23T14:47:33').toISOString(),
+      new Date('2026-12-23T14:47:33+03:00').toISOString(),
     );
   });
 
@@ -1138,7 +1143,7 @@ describe('a competition scored by its questions', () => {
       {
         id: 'h1',
         kind: 'updated',
-        at: '2026-12-23T15:00:00',
+        at: '2026-12-23T15:00:00+03:00',
         actorName: 'Leyla Lider',
         data: {
           fields: ['items.config'],
