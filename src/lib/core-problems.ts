@@ -105,6 +105,9 @@ const CODE_MESSAGES: Record<string, string> = {
   event_archived: 'Etkinlik arşivlenmiş.',
   event_not_cancelled: 'Etkinlik iptal edilmemiş.',
   registration_closed: 'Etkinliğin kayıtları kapalı.',
+  // Saving an event (core docs/event-updates.md)
+  event_changed: 'Etkinlik bu sırada değişti. Sayfayı yenileyip yeniden kaydet.',
+  event_dates_invalid: 'Bitiş, başlangıçtan önce olamaz.',
   // An Event's place (core docs/event-location.md): a half point, one off the globe, a control character
   event_location_invalid: 'Konum geçersiz: noktayı ve açık adresi denetle.',
   // The external registration link and the attendee import (core docs/attendee-import.md)
