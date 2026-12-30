@@ -622,6 +622,7 @@ describe('Event workspace layout', () => {
   it('keeps what was typed when the event changed meanwhile, and saves it on the next try', async () => {
     const user = userEvent.setup();
     signInAs(['/UYELER/YK']);
+    (eventsApi.get as jest.Mock).mockResolvedValue({ ...workspaceEvent, status: 'draft' });
     (saveEventWithSeason as jest.Mock)
       .mockRejectedValueOnce(new ProblemError(409, 'Conflict', { code: 'event_changed' }))
       .mockResolvedValueOnce('e1');
