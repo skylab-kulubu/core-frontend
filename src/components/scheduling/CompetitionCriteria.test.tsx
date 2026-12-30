@@ -220,6 +220,30 @@ describe('a Stage that judges score', () => {
     );
   });
 
+  it('says what z-scores need of the composite result', async () => {
+    const user = await show({ competition: { status: 'open' } });
+    const drawer = await scoring(user);
+    await user.selectOptions(
+      drawer.getByRole('combobox', { name: 'Jüri farkını dengeleme' }),
+      'Ortalamasına uzaklığı (z-puanı)',
+    );
+    const reason = drawer.queryByRole('textbox', { name: 'Neden' });
+    if (reason) await user.type(reason, 'Jüriler dengelensin');
+    const { answer } = core;
+    jest.spyOn(core, 'answer').mockImplementation((method, url, body) =>
+      method === 'PATCH'
+        ? {
+            status: 400,
+            json: { code: 'competition_invalid', reason: 'normalization_required' },
+          }
+        : answer(method, url, body),
+    );
+    await user.click(drawer.getByRole('button', { name: 'Kaydet' }));
+    expect(await drawer.findByRole('alert')).toHaveTextContent(
+      'Z-puanı birleşik sonuçta yalnız "En düşük 0, en yüksek 100" ile sayılır.',
+    );
+  });
+
   it('says that the places given do not count by criteria, nor those past a smaller number', async () => {
     const user = await show({
       items: [],

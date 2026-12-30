@@ -753,6 +753,12 @@ describe('coreProblemMessage with what core says to fix', () => {
       message,
     ]),
     ['competition_invalid', 400, { reason: 'ticket_list_empty' }, 'Önce kişi seç.'],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'series_needs_rank_points' },
+      'Puanı eksiye inebilen yarışma, puanları toplayan seride olmaz; serinin toplama kuralı olarak "Sıraya göre puan" seç.',
+    ],
     ['competition_invalid', 400, { reason: 'award_title_required' }, 'Ödülün adını yaz.'],
     [
       'competition_invalid',

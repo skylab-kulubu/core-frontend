@@ -18,6 +18,7 @@ import {
   isFlagged,
   isJudged,
   isPredicted,
+  isZScored,
   itemWords,
   methodOf,
   methodTitle,
@@ -638,11 +639,9 @@ export function ScoringDrawer({
       const at = stage.freezeAt ? ` (${when(stage.freezeAt)})` : '';
       return `Tablonun donma anı${at} yeni tarihlerin dışında kalıyor. Önce Sıralama'daki "Değiştir" ile başka bir seçim yap, sonra tarihi kaydet.`;
     }
-    if (
-      reason === 'normalization_required' &&
-      isError({ strategy: method?.strategy.key ?? '', config: draft.values })
-    )
-      return 'Hata ölçütünün puanı birleşik sonuçta yalnız "En düşük 0, en yüksek 100" ile sayılır. Önce Birleşik sonuç\'ta puanların sayımını değiştir.';
+    const scored = { strategy: method?.strategy.key ?? '', config: draft.values };
+    if (reason === 'normalization_required' && (isError(scored) || isZScored(scored)))
+      return `${isError(scored) ? 'Hata ölçütünün puanı' : 'Z-puanı'} birleşik sonuçta yalnız "En düşük 0, en yüksek 100" ile sayılır. Önce Birleşik sonuç'ta puanların sayımını değiştir.`;
     if (reason === 'item_config_invalid')
       return wereCriteria
         ? 'Bu kural, kriterlerin şimdiki ağırlık ve puan aralıklarını almıyor.'
