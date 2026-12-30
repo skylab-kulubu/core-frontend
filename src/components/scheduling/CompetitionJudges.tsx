@@ -386,9 +386,7 @@ export function CompetitionJudges({
             <p className="text-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               <span className="min-w-0 break-words">{judge.name}</span>
               {judge.revokedAt ? <StatusChip kind="neutral" label="Jüriden alındı" /> : null}
-              {judge.scoresExcludedAt ? (
-                <StatusChip kind="cancelled" label="Puanları sayılmıyor" />
-              ) : null}
+              {judge.scoresExcludedAt ? <StatusChip {...LEFT_OUT} /> : null}
             </p>
             <p className={cn('text-secondary-foreground break-words tabular-nums', TEXT_SECONDARY)}>
               {[
@@ -614,11 +612,13 @@ function GivenDrawer({
                   <li key={judgeId} className="space-y-1 py-2">
                     <p className="text-foreground flex items-start justify-between gap-3 text-sm">
                       <span className="min-w-0 break-words">{judge?.name ?? 'Bir jüri'}</span>
-                      <StatusChip {...chip} />
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <StatusChip {...chip} />
+                        {judge?.scoresExcludedAt && chip !== LEFT_OUT ? (
+                          <StatusChip {...LEFT_OUT} />
+                        ) : null}
+                      </span>
                     </p>
-                    {judge?.scoresExcludedAt && chip.label !== LEFT_OUT ? (
-                      <p className={cn('text-warning', TEXT_SECONDARY)}>{LEFT_OUT}</p>
-                    ) : null}
                     {half && completable ? (
                       <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
                         Bitirmesi için onu yeniden bu aşamanın jürisine al ya da şimdiki puanıyla

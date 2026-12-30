@@ -11,7 +11,8 @@ import { ProblemError } from '@/lib/api/core';
 import { itemTitle } from '@/lib/competition-scoring';
 import { coreProblemMessage } from '@/lib/core-problems';
 
-export const LEFT_OUT = 'Puanları sayılmıyor';
+/** A judge whose scores an organizer left out: red, for orange waits for somebody and grey is no fault. */
+export const LEFT_OUT = { kind: 'cancelled', label: 'Puanları sayılmıyor' } as const;
 
 const JUDGE_CHIPS: Record<JudgeState, { kind: StatusChipKind; label: string }> = {
   scored: { kind: 'active', label: 'Puanladı' },
@@ -30,7 +31,7 @@ export const judgesStage = ({ revokedAt, stageIds }: Judge, stageId: string) =>
  * the best in order, for an old one that does not fit, of one who judges the Stage no more.
  */
 export function judgeChip(state: JudgeState, judge: Judge | undefined, stage: Judging['stage']) {
-  if (judge?.scoresExcludedAt && waits(state)) return { kind: 'neutral', label: LEFT_OUT } as const;
+  if (judge?.scoresExcludedAt && waits(state)) return LEFT_OUT;
   if (state === 'incomplete' && stage.picks && judge && !judgesStage(judge, stage.id))
     return { kind: 'neutral', label: 'Bu yöntemde sayılmıyor' } as const;
   return JUDGE_CHIPS[state];
