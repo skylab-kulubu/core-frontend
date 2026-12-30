@@ -162,6 +162,8 @@ const CODE_MESSAGES: Record<string, string> = {
   review_period: 'Dönem 3–60 gün sürer ve en çok 30 gün sonra başlar.',
   review_trial: 'Bu dönem deneme; kararlar uygulanmaz.',
   review_busy: 'Kararlar şu an uygulanıyor. Biraz sonra tekrar dene.',
+  // Deleting a season people paid a membership for
+  season_has_memberships: 'Bu yılda üyelik kaydı var; silinemez.',
   // Inviting to a Team by e-mail (core docs/team-invitations.md)
   invitation_target: 'Bu gruba e-postayla davet gönderilmez; kişiyi Üye ekle ile ekle.',
   invitation_email: 'Bu adrese davet gönderilmez; kişinin kendi adresini yaz.',

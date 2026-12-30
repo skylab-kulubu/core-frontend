@@ -25,6 +25,7 @@ jest.mock('@/context/AuthContext', () => ({
 jest.mock('@/lib/api/seasons', () => ({
   seasonsApi: {
     get: jest.fn(),
+    list: jest.fn(),
     listEvents: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
@@ -185,6 +186,44 @@ describe('Yıl sayfası', () => {
       }),
     );
     expect(await screen.findByText('Yıl kaydedildi')).toBeInTheDocument();
+  });
+
+  it('asks to make the active season passive when this one becomes active', async () => {
+    at('ayarlar');
+    const passive = { ...season, active: false };
+    const other = { ...season, id: 's0', name: '2025-2026' };
+    (seasonsApi.get as jest.Mock).mockResolvedValue(passive);
+    (seasonsApi.list as jest.Mock).mockResolvedValue([other]);
+    (seasonsApi.update as jest.Mock).mockImplementation((id, body) =>
+      Promise.resolve({ ...(id === 's1' ? passive : other), ...body, updatedAt: '2026-11-23' }),
+    );
+    const user = userEvent.setup();
+    render(<SeasonPage />);
+    await user.click(await screen.findByRole('switch', { name: /Aktif/ }));
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+    const ask = await screen.findByRole('alertdialog', { name: '"2025-2026" pasif olsun mu?' });
+    expect(seasonsApi.update).not.toHaveBeenCalled();
+    await user.click(within(ask).getByRole('button', { name: /Pasif yap/ }));
+    expect(await screen.findByText('Yıl kaydedildi')).toBeInTheDocument();
+    expect((seasonsApi.update as jest.Mock).mock.calls).toEqual([
+      ['s1', expect.objectContaining({ active: true })],
+      ['s0', { active: false }],
+    ]);
+  });
+
+  it('says why a season with memberships is not deleted', async () => {
+    at('ayarlar');
+    (seasonsApi.delete as jest.Mock).mockRejectedValue(
+      new ProblemError(409, 'Conflict', { code: 'season_has_memberships' }),
+    );
+    const user = userEvent.setup();
+    render(<SeasonPage />);
+    await user.click(await screen.findByRole('button', { name: 'Yılı sil' }));
+    const ask = await screen.findByRole('alertdialog');
+    await user.click(within(ask).getByRole('button', { name: 'Yılı sil' }));
+    expect(await within(ask).findByRole('alert')).toHaveTextContent(
+      'Bu yılda üyelik kaydı var; silinemez.',
+    );
   });
 
   it('asks before deleting the season, goes back to the list and offers Geri al', async () => {
