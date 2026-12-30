@@ -17,7 +17,7 @@ import {
 
 /**
  * The panel as each role meets it, in a real browser across the panel's own server: YK, DK, a
- * Team's Leader and door staff, against a stand-in core whose lists hold a club's records (two
+ * Team's Leader, a Co-organizer added by name and door staff, against a stand-in core whose lists hold a club's records (two
  * Teams' events, people, groups). Each role's menu, home, and the write buttons it does and does
  * not get on the pages it opens. core decides every request; this checks that the panel offers
  * each role what core would take from it, and nothing else (sector audit T1–T3).
@@ -61,6 +61,19 @@ const event = (id: string, name: string, ownerTeam: string) => ({
 const OWN = { ...event('e-air', 'LLM Atölyesi', 'AIRLAB'), formAlias: 'llm-atolyesi' };
 const OTHER = event('e-robot', 'Robot Yarışması', 'ROBOTLAB');
 
+/** OWN's door staff as core names them, and whom the event's own person search finds. */
+const DOOR_STAFF = {
+  id: 'bbbbbbbb-0000-4000-8000-000000000001',
+  name: 'Deniz Kapıcı',
+  status: 'active',
+};
+const FOUND = {
+  id: 'bbbbbbbb-0000-4000-8000-000000000002',
+  firstName: 'Selin',
+  lastName: 'Yeni',
+  email: 'selin@example.com',
+};
+
 /** What a Privileged reader (DK) reads: app decisions… */
 const DK_APP = [
   'group.read',
@@ -93,7 +106,7 @@ type Role = {
   door?: unknown[];
 };
 
-const ROLES: Record<'yk' | 'dk' | 'leader' | 'door', Role> = {
+const ROLES: Record<'yk' | 'dk' | 'leader' | 'coOrganizer' | 'door', Role> = {
   yk: {
     name: 'YK',
     who: {
@@ -148,6 +161,35 @@ const ROLES: Record<'yk' | 'dk' | 'leader' | 'door', Role> = {
         ? { via: 'owner', can: decisions(VIEWER_KEYS, LEADER_VIEWER) }
         : { via: 'none', can: decisions(VIEWER_KEYS, []) },
   },
+  coOrganizer: {
+    name: 'ortak düzenleyen',
+    who: {
+      id: 'aaaaaaaa-0000-4000-8000-000000000015',
+      first: 'Ozan',
+      last: 'Ortak',
+      groups: ['/UYELER/ARGE/ROBOTLAB'],
+    },
+    capabilities: {
+      can: decisions(APP_KEYS, []),
+      teams: [{ team: 'ROBOTLAB', levels: ['MEMBER'], can: decisions(TEAM_KEYS, []) }],
+      otherTeams: { can: decisions(TEAM_KEYS, []) },
+      noOwnerTeam: { can: decisions(TEAM_KEYS, []) },
+    },
+    // Added by name to AIRLAB's event: a Leader's seat, but not the list or the door staff
+    viewer: (ownerTeam) =>
+      ownerTeam === 'AIRLAB'
+        ? {
+            via: 'coPerson',
+            can: decisions(
+              VIEWER_KEYS,
+              LEADER_VIEWER.filter(
+                (key) => key !== 'event.manageOrganizers' && key !== 'event.assignDoorStaff',
+              ),
+            ),
+          }
+        : { via: 'none', can: decisions(VIEWER_KEYS, []) },
+    door: [{ id: OWN.id, name: OWN.name, ownerTeam: OWN.ownerTeam }],
+  },
   door: {
     name: 'kapı görevlisi',
     who: {
@@ -181,8 +223,29 @@ function coreFor(role: Role) {
     '/v1/teams': [AIRLAB, ROBOTLAB],
     '/v1/owner-teams': [AIRLAB, ROBOTLAB],
     '/v1/events': (query: URLSearchParams) =>
-      [OWN, OTHER].filter((e) => !query.get('ownerTeam') || e.ownerTeam === query.get('ownerTeam')),
-    [`/v1/events/${OWN.id}`]: { ...OWN, viewer: role.viewer(OWN.ownerTeam) },
+      [OWN, OTHER].filter(
+        (e) =>
+          (!query.get('ownerTeam') || e.ownerTeam === query.get('ownerTeam')) &&
+          (query.get('managed') !== 'true' || role.viewer(e.ownerTeam).can['event.update']),
+      ),
+    [`/v1/events/${OWN.id}`]: {
+      ...OWN,
+      viewer: role.viewer(OWN.ownerTeam),
+      ...(role.viewer(OWN.ownerTeam).can['event.assignDoorStaff']
+        ? { doorStaffIds: [DOOR_STAFF.id] }
+        : {}),
+    },
+    [`/v1/events/${OWN.id}/door-staff`]: { items: [DOOR_STAFF] },
+    [`/v1/events/${OWN.id}/door-staff/stats`]: { scope: 'all', staff: [], others: null },
+    [`/v1/events/${OWN.id}/entries/summary`]: { days: [] },
+    [`/v1/events/${OWN.id}/assignable-users`]: [FOUND],
+    [`/v1/events/${OWN.id}/organizers`]: {
+      ownerTeam: OWN.ownerTeam,
+      ownerRule: 'leaders',
+      teams: [],
+      people: [],
+      canManage: role.viewer(OWN.ownerTeam).can['event.manageOrganizers'],
+    },
     [`/v1/events/${OTHER.id}`]: { ...OTHER, viewer: role.viewer(OTHER.ownerTeam) },
     '/v1/groups': [AIRLAB, ROBOTLAB],
     '/v1/dashboard/summary': {
@@ -332,6 +395,47 @@ test.describe('Roller', () => {
     await page.goto(`/events/${OTHER.id}`);
     await expect(page.getByRole('heading', { level: 1, name: OTHER.name })).toBeVisible();
     expect(await eventTabs(page)).not.toContain('Ayarlar');
+  });
+
+  test('Lider: kapı görevlisi ve ortak kişi ekler; kulübün kişi listesi ona kapalı', async ({
+    page,
+    baseURL,
+  }) => {
+    // As core answers a Leader: the club's users are not theirs to read
+    let asked = 0;
+    await page.route(/\/v1\/users(\?|\/[0-9a-f-]{36}$|$)/, (route) => {
+      asked += 1;
+      return route.fulfill({ status: 403, json: { status: 403 } });
+    });
+    await open(page, baseURL!, 'leader', `/events/${OWN.id}/checkin`);
+    const staff = page.getByRole('region', { name: 'Kapı görevlileri' });
+    await expect(staff.getByText(DOOR_STAFF.name)).toBeVisible();
+    await expect(staff.getByText(DOOR_STAFF.id)).toHaveCount(0);
+    await staff.getByRole('button', { name: 'Kişi ekle' }).click();
+    const door = page.getByRole('dialog', { name: 'Kapı görevlisi ekle' });
+    await door.getByRole('searchbox').fill('selin');
+    await door.getByRole('button', { name: 'Selin Yeni' }).click();
+    await expect(staff.getByText('Selin Yeni')).toBeVisible();
+
+    await page.goto(`/events/${OWN.id}/settings/team`);
+    await page.getByRole('button', { name: 'Kişi ekle' }).click();
+    const people = page.getByRole('dialog', { name: 'Ortak kişi ekle' });
+    await people.getByRole('searchbox').fill('selin');
+    await people.getByRole('button', { name: 'Selin Yeni' }).click();
+    const organizers = page.getByRole('region', { name: 'Düzenleyenler' });
+    await expect(organizers.getByText('Selin Yeni')).toBeVisible();
+    expect(asked).toBe(0);
+  });
+
+  test('Ortak düzenleyen: panel Etkinlikler’e açılır, eklendiği etkinlik orada', async ({
+    page,
+    baseURL,
+  }) => {
+    await open(page, baseURL!, 'coOrganizer', '/dashboard');
+    await expect(page).toHaveURL(/\/events$/);
+    await expect(sidebar(page).getByRole('link')).toHaveText(['Etkinlikler', 'Kapı']);
+    await expect(page.getByRole('button', { name: OWN.name, exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: OTHER.name, exact: true })).toHaveCount(0);
   });
 
   test('Kapı görevlisi: tek yolu kapı; atandığı etkinlikte yalnız genel bakış, program ve kapı', async ({

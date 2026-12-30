@@ -83,6 +83,11 @@ export type SidebarNavigationContext = Readonly<{
   seriesVisible?: boolean;
   /** The person is staff of a Competition: Etkinlikler lists theirs, whatever else is in it. */
   hasStaffedCompetition?: boolean;
+  /**
+   * The person may edit an event no group of theirs names: a Co-organizer, or a member of a team
+   * whose every member manages one (lib/managed-events). Etkinlikler lists theirs.
+   */
+  hasManagedEvent?: boolean;
   /** core has Series (it sends `series.manage`, yes or no); an older one has no page for them. */
   seriesKnown?: boolean;
   /** "Siteyi düzenle": the editor sign-in of each site the person may edit (external links). */
@@ -152,7 +157,10 @@ const NAVIGATION_LINKS: readonly NavigationLink[] = [
   {
     href: '/events',
     label: 'Etkinlikler',
-    visibleWhen: (facts) => seesEvents(facts) || facts.context.hasStaffedCompetition === true,
+    visibleWhen: (facts) =>
+      seesEvents(facts) ||
+      facts.context.hasStaffedCompetition === true ||
+      facts.context.hasManagedEvent === true,
   },
   // The standing tables of the Competitions run in the events
   {
@@ -459,6 +467,7 @@ const EVERY_ANSWER: SidebarNavigationContext = {
   seriesVisible: true,
   seriesKnown: true,
   hasStaffedCompetition: true,
+  hasManagedEvent: true,
   newsVisible: true,
   newsQueueVisible: true,
   newsSitesVisible: true,
