@@ -14,6 +14,17 @@ describe('safeReturnTo', () => {
     '/events?view=calendar&status=draft&page=3&size=50',
     '/club?season=s-1&compare=a-1%2C%2Cb-2',
     '/events?ownerTeam=YAPAY+ZEK%C3%82',
+    '/my-work/check-in?code=482913',
+    `${EVENT}/door?session=5d1c9e0a-2b7f-4e55-8a3c-9f0e1d2c3b4a`,
+    `${EVENT}/door?session=`,
+    `${EVENT}/participants?gorunum=girdi&kayit=t-1`,
+    `${EVENT}/competition?yarisma=c-1&asama=s-2`,
+    '/memberships?yil=2026',
+    '/series?ekip=WEBLAB',
+    '/notify/mail-tasks/create?draft=d-1',
+    '/notify/mail-tasks/create?from_send=s-1',
+    '/notify/mail-tasks/create?from_approval=a-1',
+    '/notify/mail-tasks?kind=bulk%2Csingle&mine=1',
     '/apidocs',
     '/login-history',
   ])('keeps the page %s', (address) => {
@@ -82,7 +93,14 @@ describe('safeReturnTo', () => {
   it.each([
     ['a search, which may be a person', '/users?q=Ay%C5%9Fe&view=all', '/users?view=all'],
     ['an e-mail under a kept name', '/users?panel=ayse%40example.test', '/users'],
-    ['a one-time code', '/my-work/check-in?code=ABC123', '/my-work/check-in'],
+    ['a code that is not six digits', '/my-work/check-in?code=ABC123', '/my-work/check-in'],
+    ['a longer number under code', '/my-work/check-in?code=4829134', '/my-work/check-in'],
+    ['a code given twice', '/my-work/check-in?code=482913&code=111111', '/my-work/check-in'],
+    [
+      "Forms' address and title",
+      '/events/e-1?formUrl=https%3A%2F%2Fevil.example&formSlot=apply&title=Ay&fromForm=f',
+      '/events/e-1',
+    ],
     [
       'tokens',
       '/events?access_token=a&id_token=b&state=c&session_state=d&page=2',

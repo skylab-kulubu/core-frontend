@@ -21,20 +21,25 @@ const NOT_PAGES = new Set(['api', 'login', 'sandbox-api']);
 /**
  * The query kept on the way back: what a page shows (its view, filters, page, open row). The rest is
  * dropped, because the way back stands in the login's address and so in the browser's history and the
- * proxy's logs: a search (`q`) may hold a person's name or e-mail, a `code` lets somebody in. A new
- * parameter is dropped until it is named here.
+ * proxy's logs: a search (`q`) may hold a person's name or e-mail, a token lets somebody in. A new
+ * parameter is dropped until it is named here. The last group is SkyNotify's, whose pages open in the
+ * panel: ids of its records and filters.
  */
 const KEPT_PARAMS = new Set([
   'aile',
   'archived',
   'area',
+  'asama',
   'bolum',
+  'code',
   'compare',
   'donem',
+  'ekip',
   'ekle',
   'eventId',
   'from',
   'gorunum',
+  'kayit',
   'managed',
   'ownerTeam',
   'page',
@@ -42,6 +47,7 @@ const KEPT_PARAMS = new Set([
   'review',
   'scope',
   'season',
+  'session',
   'sezon',
   'size',
   'sort',
@@ -52,17 +58,32 @@ const KEPT_PARAMS = new Set([
   'view',
   'weeks',
   'yarisma',
+  'yil',
+
+  'draft',
+  'from_approval',
+  'from_send',
+  'kind',
+  'mine',
 ]);
 
-/** Ids, names of Teams and fonts, dates and lists of them; no `@`, `:` or `/`. */
-const KEPT_VALUE = /^[\p{L}\p{N} ._,-]{1,128}$/u;
+/** Ids, names of Teams and fonts, dates and lists of them, or empty (the door's `session=`); no `@`, `:` or `/`. */
+const KEPT_VALUE = /^[\p{L}\p{N} ._,-]{0,128}$/u;
+
+/**
+ * `code` is kept only as a meeting's check-in code, so its QR still works after the sign-in: six
+ * digits that stop counting within a minute, and count only for the signed-in person who sends them.
+ * Any other code (a sign-in's, say) is dropped.
+ */
+const CHECK_IN_CODE = /^\d{6}$/;
 
 function keptQuery(query: string): string {
   const given = new URLSearchParams(query);
   const kept = new URLSearchParams();
   for (const name of new Set(given.keys())) {
     const values = given.getAll(name);
-    if (KEPT_PARAMS.has(name) && values.length === 1 && KEPT_VALUE.test(values[0])) {
+    const allowed = name === 'code' ? CHECK_IN_CODE : KEPT_VALUE;
+    if (KEPT_PARAMS.has(name) && values.length === 1 && allowed.test(values[0])) {
       kept.set(name, values[0]);
     }
   }
