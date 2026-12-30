@@ -14,8 +14,10 @@ import { COMPETITOR_CONFLICT, coreProblemMessage } from '@/lib/core-problems';
 import { parsePoints, pointsProblem, pointsText } from '@/lib/api/competitions';
 import { competitorsApi, type Competitor } from '@/lib/api/competitors';
 import { eventsApi, type CoreEvent } from '@/lib/api/events';
-import { canManageCompetitors } from '@/lib/auth/groups';
-import { useTeamDecide, viewerDecision } from '@/lib/use-app-can';
+import { ASSIGNABLE_USERS_LIMIT, ticketsApi } from '@/lib/api/tickets';
+import { canManageCompetitors, isPrivileged } from '@/lib/auth/groups';
+import { useCapabilities } from '@/lib/capabilities-context';
+import { useAppCan, useTeamDecide, viewerDecision } from '@/lib/use-app-can';
 import { eventTabHref } from '@/lib/event-workspace';
 import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
@@ -30,6 +32,8 @@ export default function EditCompetitorPage({
   const { user } = useAuth();
   const groups = user?.groups ?? [];
   const decide = useTeamDecide();
+  const capabilities = useCapabilities();
+  const readsUsers = useAppCan(isPrivileged(groups))('user.read');
   const [row, setRow] = useState<Competitor | null>(null);
   const [event, setEvent] = useState<CoreEvent | null>(null);
   const [userId, setUserId] = useState('');
@@ -103,7 +107,17 @@ export default function EditCompetitorPage({
           }
         }}
       >
-        <PersonPick valueId={userId} onChange={setUserId} />
+        {capabilities.status !== 'loading' ? (
+          <PersonPick
+            valueId={userId}
+            onChange={setUserId}
+            // core refuses the club's users to a Leader: they search this event's people
+            searchPeople={
+              readsUsers ? undefined : (query) => ticketsApi.listAssignableUsers(eventId, query)
+            }
+            limit={readsUsers ? undefined : ASSIGNABLE_USERS_LIMIT}
+          />
+        ) : null}
         <label className="block space-y-1">
           <FieldLabel>Puan</FieldLabel>
           <Field

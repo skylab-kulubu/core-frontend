@@ -61,10 +61,12 @@ export function sessionsModule() {
   };
 }
 export const ticketsModule = {
+  ASSIGNABLE_USERS_LIMIT: 20,
   ticketsApi: {
     listByEvent: jest.fn(),
     listDoorEvents: jest.fn(),
     searchDoorAttendees: jest.fn(),
+    listAssignableUsers: jest.fn(),
     resolveAndCheckIn: jest.fn(),
     checkIn: jest.fn(),
     resend: jest.fn(),

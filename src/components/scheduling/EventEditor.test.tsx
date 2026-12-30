@@ -18,7 +18,10 @@ jest.mock('@/lib/api/identity', () => ({
   identityApi: { searchPeople: jest.fn(), getUser: jest.fn() },
 }));
 jest.mock('@/lib/api/door-staff', () => ({ doorStaffApi: { list: jest.fn() } }));
-jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listAssignableUsers: jest.fn() } }));
+jest.mock('@/lib/api/tickets', () => ({
+  ASSIGNABLE_USERS_LIMIT: 20,
+  ticketsApi: { listAssignableUsers: jest.fn() },
+}));
 jest.mock('@/lib/api/media', () => ({ mediaApi: { upload: jest.fn() } }));
 // core's capabilities: unread unless a test answers them
 jest.mock('@/lib/api/capabilities', () => ({
@@ -93,6 +96,43 @@ describe('EventEditor door staff', () => {
     expect(identityApi.searchPeople).toHaveBeenCalledWith('Ada');
     expect(ticketsApi.listAssignableUsers).not.toHaveBeenCalled();
     expect(doorStaffApi.list).not.toHaveBeenCalled();
+  });
+
+  it('tells two people of one name apart by core’s e-mail, and says nothing without one', async () => {
+    (doorStaffApi.list as jest.Mock).mockResolvedValue({
+      items: [
+        { id: 'u-1', name: 'Elif Kaya', email: 'elif@example.com', status: 'active' },
+        { id: 'u-2', name: 'Elif Kaya', email: 'elif2@example.com', status: 'active' },
+        // An older core sends no e-mail
+        { id: 'u-3', name: 'Can Demir', status: 'active' },
+      ],
+    });
+    render(<Editor doorStaffIds={['u-1', 'u-2', 'u-3']} />);
+    expect(await screen.findByText('elif@example.com')).toBeInTheDocument();
+    expect(screen.getByText('elif2@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Can Demir')).toBeInTheDocument();
+    expect(screen.queryByText(/undefined/)).not.toBeInTheDocument();
+  });
+
+  it('says a Leader’s answer stops at 20 people', async () => {
+    const user = userEvent.setup();
+    const people = Array.from({ length: 20 }, (_, i) => ({
+      id: `p${i}`,
+      email: `ada${i}@example.com`,
+      firstName: 'Ada',
+      lastName: `No ${i}`,
+    }));
+    (ticketsApi.listAssignableUsers as jest.Mock).mockImplementation((_event, q: string) =>
+      Promise.resolve(q === 'Ada' ? people : people.slice(0, 3)),
+    );
+    render(<Editor doorStaffIds={[]} />);
+    await user.click(screen.getByRole('button', { name: 'Kişi ekle' }));
+    await user.type(search(), 'Ada');
+    expect(await screen.findByText('İlk 20 kişi, aramayı daralt')).toBeInTheDocument();
+    await user.type(search(), ' N');
+    await waitFor(() =>
+      expect(screen.queryByText('İlk 20 kişi, aramayı daralt')).not.toBeInTheDocument(),
+    );
   });
 
   it('never shows an id: a nameless account has a label, unread names a retry', async () => {

@@ -685,7 +685,7 @@ export function AttendeeNoteField({ value, patch }: EventFieldsProps) {
   );
 }
 
-/** What the list says of a door staff: core's name, and the e-mail of one just picked. */
+/** What the list says of a door staff: core's name and e-mail (an older core sends no e-mail). */
 type NamedStaff = { name: string; email?: string };
 
 /** What a door staff without a name reads as: while core is asked, after it, or if it failed. */
@@ -708,8 +708,8 @@ function useDoorStaffNames(eventId: string, ids: readonly string[]) {
       const { items } = await doorStaffApi.list(eventId);
       setPeople((known) => {
         const next = new Map(known);
-        for (const { id, name } of items) {
-          if (!next.has(id)) next.set(id, { name: name.trim() || UNNAMED.ready });
+        for (const { id, name, email } of items) {
+          if (!next.has(id)) next.set(id, { name: name.trim() || UNNAMED.ready, email });
         }
         return next;
       });
@@ -734,9 +734,12 @@ export function DoorStaffField({
   value,
   patch,
   eventId,
+  refusedId,
   label = true,
 }: EventFieldsProps & {
   eventId: string;
+  /** The person core refused at the last save (`door_staff_invalid`): their row says so. */
+  refusedId?: string;
   /** Off where the card's own title names it. */
   label?: boolean;
 }) {
@@ -776,7 +779,11 @@ export function DoorStaffField({
             <ListItem
               key={id}
               title={person?.name ?? UNNAMED[status]}
-              subtitle={person?.email}
+              subtitle={
+                [person?.email, id === refusedId ? 'Etkin hesabı yok' : null]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
+              }
               trailing={
                 <ActionButton
                   icon={X}
@@ -797,6 +804,7 @@ export function DoorStaffField({
         placeholder="Ad, e-posta"
         loading={search.loading}
         failed={search.failed}
+        note={search.note}
         options={search.people
           .filter((person) => !ids.includes(person.id))
           .map((person) => ({

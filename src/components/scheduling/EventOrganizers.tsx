@@ -447,6 +447,7 @@ export function EventOrganizers({
         placeholder="Ad, e-posta"
         loading={personSearch.loading}
         failed={personSearch.failed}
+        note={personSearch.note}
         options={personSearch.people
           .filter((person) => !draft.people.some((row) => row.id === person.id))
           .map((person) => ({

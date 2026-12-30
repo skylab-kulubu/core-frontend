@@ -212,6 +212,7 @@ const CODE_MESSAGES: Record<string, string> = {
   feedback_mode_invalid: 'Geri bildirim seçimi geçersiz; listeden yeniden seç.',
   entry_mode_invalid: 'Kapı düzeni geçersiz; listeden yeniden seç.',
   copy_fields_required: 'Ad ve başlangıç gerekli.',
+  door_staff_invalid: 'Bir kapı görevlisinin etkin hesabı yok; onu kaldırıp yeniden kaydet.',
   event_list_filter_invalid: 'Etkinlik filtresi geçersiz; filtreleri temizleyip tekrar dene.',
   // The Event's mail list on SkyNotify
   no_mail_recipients: 'E-posta gönderilecek alıcı yok.',
@@ -422,6 +423,13 @@ export function formInUseOf(error: unknown): FormInUse | null {
 /** Whether `url` is the form a form_in_use refusal is about. */
 export function isFormInUse(url: string, inUse: FormInUse | null | undefined): boolean {
   return Boolean(inUse && url.trim() && url.toLowerCase().includes(inUse.formId.toLowerCase()));
+}
+
+/** Whom core refused as a new door staff (`door_staff_invalid`, core docs/door-staff.md). */
+export function refusedDoorStaff(error: unknown): string | undefined {
+  if (!(error instanceof ProblemError) || error.code !== 'door_staff_invalid') return undefined;
+  const { userId } = error.fields;
+  return typeof userId === 'string' ? userId : undefined;
 }
 
 /** The Event fields core names in `event_incomplete`. */
