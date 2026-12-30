@@ -681,7 +681,7 @@ describe('corrections of a competition', () => {
         from,
         to,
       });
-      const [first, second] = ['2026-12-23T12:00:00', '2026-12-25T12:00:00'];
+      const [first, second] = ['2026-12-23T12:00:00+03:00', '2026-12-25T12:00:00+03:00'];
       api.listByEvent.mockResolvedValue([
         {
           ...competition,

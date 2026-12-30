@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import DashboardPage from '@/app/(authorized)/(panel)/dashboard/page';
 import {
@@ -401,6 +402,25 @@ it('shows core’s problem when the summary cannot be read', async () => {
   render(<DashboardPage />);
   expect(await screen.findByText('Özet yüklenemedi')).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: /^Bu hafta/ })).not.toBeInTheDocument();
+});
+
+it('reads the summary again on Yeniden dene', async () => {
+  signIn(['/YK']);
+  (dashboardApi.summary as jest.Mock)
+    .mockResolvedValue({
+      ...base,
+      home: {
+        ...charts,
+        todo: { drafts: [], incomplete: [], failedCertificates: [], subjectRequests: null },
+        week: { from: '', to: '', events: [], sessions: [] },
+        compare: null,
+      },
+    } satisfies DashboardSummary)
+    .mockRejectedValueOnce(new ProblemError(500, 'Internal Server Error'));
+  render(<DashboardPage />);
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Yeniden dene' }));
+  expect(await screen.findByRole('region', { name: /^Bu hafta/ })).toBeInTheDocument();
+  expect(screen.queryByText('Özet yüklenemedi')).not.toBeInTheDocument();
 });
 
 it('puts the News waiting on YK first in the strip, each to its view of the queue', async () => {

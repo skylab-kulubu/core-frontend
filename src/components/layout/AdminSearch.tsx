@@ -31,6 +31,7 @@ import {
   type SearchItem,
 } from '@/lib/navigation/search-items';
 import { searchPages, type SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
+import { leaveFor } from '@/lib/ui/use-unsaved-changes';
 import type { UserDto } from '@/types/api';
 import { SearchContext, useOpenSearch } from './search-context';
 
@@ -253,7 +254,7 @@ export function AdminSearch({
             setOpen(next);
             if (!next) setQuery('');
           }}
-          navigate={(href) => router.push(href)}
+          navigate={(href) => leaveFor(href, router.push)}
           placeholder={PLACEHOLDER}
         />
       </div>

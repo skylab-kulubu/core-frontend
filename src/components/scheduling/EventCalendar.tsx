@@ -9,6 +9,7 @@ import type { CoreEvent } from '@/lib/api/events';
 import { monthTitle, shiftMonth, weekdayLabels } from '@/lib/date-picker';
 import { monthAgenda, monthWeeks, weekBars } from '@/lib/event-calendar';
 import {
+  clubClock,
   eventDisplayStatus,
   eventListSubtitle,
   eventsOnDateKey,
@@ -87,7 +88,7 @@ export function EventCalendar({
   events: CoreEvent[];
   onOpen: (id: string) => void;
 }) {
-  const today = new Date();
+  const today = clubClock(new Date().toISOString())!;
   const todayKey = localDateKey(today);
   const [cursor, setCursor] = useState(() => ({
     year: today.getFullYear(),

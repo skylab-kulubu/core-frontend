@@ -84,8 +84,8 @@ describe('checkInSuccessLine', () => {
       checkInSuccessLine({
         name: 'Grace Hopper',
         sessionTitle: 'Açılış',
-        createdAt: new Date(2026, 8, 19, 9, 4, 0).toISOString(),
-        now: new Date(2026, 8, 19, 10, 0, 0),
+        createdAt: new Date('2026-09-19T09:04:00+03:00').toISOString(),
+        now: new Date('2026-09-19T10:00:00+03:00'),
       }),
     ).toBe('Grace Hopper · Açılış · Bugün, 09:04');
   });

@@ -332,6 +332,7 @@ export default function EventProgramPage() {
                           day: 'numeric',
                           month: 'long',
                           weekday: 'long',
+                          timeZone: 'Europe/Istanbul',
                         })
                       : '—'}
                   </p>

@@ -277,8 +277,8 @@ describe('a change of the scoring in the history', () => {
       lines(
         ['startsAt', 'endsAt'],
         [
-          { field: 'startsAt', from: null, to: '2026-12-23T14:00:00' },
-          { field: 'endsAt', from: '2026-12-23T17:00:00', to: null },
+          { field: 'startsAt', from: null, to: '2026-12-23T14:00:00+03:00' },
+          { field: 'endsAt', from: '2026-12-23T17:00:00+03:00', to: null },
         ],
       ),
     ).toEqual(['Başlangıç: yok → 23 Ara 14:00', 'Bitiş: 23 Ara 17:00 → yok']);

@@ -57,7 +57,10 @@ const sameChoice = (a: Choice, b: Choice) =>
 
 /** "Herkes, bir ana kadar (23 Ara 17:30)". */
 const choiceText = ({ visibility, freezeAt }: Choice) =>
-  `${VISIBILITY_LABELS[visibility]}${visibility === 'frozen' && freezeAt ? ` (${when(freezeAt)})` : ''}`;
+  `${VISIBILITY_LABELS[visibility]}${visibility === 'frozen' && freezeAt ? ` (${when(toRfc3339(freezeAt)!)})` : ''}`;
+
+/** A moment of the date field. */
+const momentOf = (freezeAt: string) => Date.parse(toRfc3339(freezeAt) ?? '');
 
 /** When the table may freeze: within the contest's time, where it has one. */
 function freezeWindow({ startsAt, endsAt }: Stage): string | null {
@@ -67,7 +70,7 @@ function freezeWindow({ startsAt, endsAt }: Stage): string | null {
 }
 
 const outsideWindow = ({ startsAt, endsAt }: Stage, freezeAt: string) => {
-  const at = Date.parse(freezeAt);
+  const at = momentOf(freezeAt);
   return (
     (startsAt !== undefined && at < Date.parse(startsAt)) ||
     (endsAt !== undefined && at > Date.parse(endsAt))
@@ -76,10 +79,10 @@ const outsideWindow = ({ startsAt, endsAt }: Stage, freezeAt: string) => {
 
 /** Whether the change shows what a freeze that has passed keeps back. */
 function reveals({ status, latestResult }: Competition, from: Choice, to: Choice): boolean {
-  if (from.visibility !== 'frozen' || Date.parse(from.freezeAt) > Date.now()) return false;
+  if (from.visibility !== 'frozen' || momentOf(from.freezeAt) > Date.now()) return false;
   if ((status !== 'running' && status !== 'closed') || latestResult) return false;
   return to.visibility === 'frozen'
-    ? Date.parse(to.freezeAt) > Date.parse(from.freezeAt)
+    ? momentOf(to.freezeAt) > momentOf(from.freezeAt)
     : to.visibility !== 'hidden';
 }
 
@@ -204,7 +207,7 @@ function VisibilityDrawer({
     }
     confirm({
       title: 'Saklanan puanlar gösterilsin mi?',
-      description: `${when(saved.freezeAt)} anından sonra yazılanlar da görünür. Gören gördüğüyle kalır; geri alınamaz.`,
+      description: `${when(toRfc3339(saved.freezeAt)!)} anından sonra yazılanlar da görünür. Gören gördüğüyle kalır; geri alınamaz.`,
       actionLabel: 'Göster',
       // The answer is the drawer's to say: a refusal shows there what has changed
       onConfirm: () => void write(),

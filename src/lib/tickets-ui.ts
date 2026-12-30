@@ -1,6 +1,7 @@
 import { personLabel } from '@/components/identity/PersonPick';
 import type { Person } from '@/lib/api/identity';
 import type { Ticket } from '@/lib/api/tickets';
+import { clubClock } from '@/lib/events-view';
 import { canCheckInForEvent, canWriteEvent, isPrivileged, ownerLevels } from '@/lib/auth/groups';
 import { ProblemError } from '@/lib/api/core';
 import { publicShortUrl } from '@/lib/api/urls';
@@ -165,17 +166,17 @@ export function ticketStatus(row: Ticket): {
 }
 
 export function formatApplicantWhen(iso: string, now = new Date()): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (!iso || Number.isNaN(Date.parse(iso))) return '—';
+  const date = clubClock(iso)!;
+  const today = clubClock(now.toISOString())!;
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const dayDiff = Math.round((startOfDay(now).getTime() - startOfDay(date).getTime()) / 86400000);
+  const dayDiff = Math.round((startOfDay(today).getTime() - startOfDay(date).getTime()) / 86400000);
   const time = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
   if (dayDiff === 0) return `Bugün, ${time}`;
   if (dayDiff === 1) return `Dün, ${time}`;
   const month = MONTHS_TR[date.getMonth()] ?? '';
   const day = pad2(date.getDate());
-  if (date.getFullYear() === now.getFullYear()) return `${day} ${month}`;
+  if (date.getFullYear() === today.getFullYear()) return `${day} ${month}`;
   return `${day} ${month} ${date.getFullYear()}`;
 }
 

@@ -203,7 +203,7 @@ function StageDrawer({
       ? field === 'name'
         ? saved.name
         : saved[field]
-          ? when(saved[field])
+          ? when(toRfc3339(saved[field])!)
           : 'yok'
       : null;
 

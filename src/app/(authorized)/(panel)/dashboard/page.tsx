@@ -1,6 +1,6 @@
 'use client';
 
-import { Notice, Skeleton } from '@skylab-kulubu/skylcn-ui';
+import { Button, Notice, Skeleton } from '@skylab-kulubu/skylcn-ui';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -27,6 +27,7 @@ import {
   todoViewsFor,
   type NewsTodoRow,
 } from '@/lib/news-ui';
+import { BUTTON_TEXT } from '@/lib/ui/type-scale';
 
 // The charts and their library load on their own, after the strip
 const HomeCharts = dynamic(() => import('@/components/dashboard/HomeCharts'), {
@@ -145,6 +146,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const router = useRouter();
   const [state, setState] = useState<SummaryState>({ kind: 'loading' });
+  const [summaryTry, setTry] = useState(0);
   const home = useHome();
   const ownHome = home.kind === 'page' && home.href === '/dashboard';
   const elsewhere = home.kind === 'page' && !ownHome ? home.href : null;
@@ -171,7 +173,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [ownHome, user?.id]);
+  }, [ownHome, user?.id, summaryTry]);
 
   const groups = user?.groups;
   const view = useMemo(
@@ -201,14 +203,34 @@ export default function DashboardPage() {
         meta={
           now ? (
             <span className="text-muted-foreground text-sm">
-              {now.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}
+              {now.toLocaleDateString('tr-TR', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                timeZone: 'Europe/Istanbul',
+              })}
             </span>
           ) : null
         }
       />
 
       {state.kind === 'error' ? (
-        <Notice tone="danger" title="Özet yüklenemedi">
+        <Notice
+          tone="danger"
+          title="Özet yüklenemedi"
+          action={
+            <Button
+              className={BUTTON_TEXT}
+              size="sm"
+              onClick={() => {
+                setState({ kind: 'loading' });
+                setTry((n) => n + 1);
+              }}
+            >
+              Yeniden dene
+            </Button>
+          }
+        >
           {state.message}
         </Notice>
       ) : (
