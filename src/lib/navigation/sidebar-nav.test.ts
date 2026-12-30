@@ -53,10 +53,7 @@ describe('buildSidebarNavigation', () => {
           'Kısa link',
         ],
       ],
-      [
-        'Kulüp yönetimi',
-        ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Yıllar', 'KVKK başvuruları'],
-      ],
+      ['Kulüp yönetimi', ['Kullanıcılar', 'Gruplar', 'Dönem devri', 'Yıllar', 'KVKK başvuruları']],
       ['Ayarlar', ['Uygulamalar', "SkyApp'ten geçiş", 'Harita bölgeleri']],
     ]);
   });
@@ -310,6 +307,12 @@ describe('panelHome', () => {
     expect(panelHome(member, { hasStaffedCompetition: true })).toBe('/events');
     expect(panelHomeBeforeAnswers(member)).toBeUndefined();
     expect(showsEvents(member)).toBe(false);
+  });
+
+  it('opens the events for a member who may edit one, once core says so', () => {
+    const member = person(['/UYELER/ARGE/WEBLAB']);
+    expect(panelHome(member, { hasManagedEvent: true })).toBe('/events');
+    expect(shape(member, { hasManagedEvent: true })).toEqual([[null, ['Etkinlikler']]]);
   });
 
   it('opens nothing for a member the panel gives no page', () => {

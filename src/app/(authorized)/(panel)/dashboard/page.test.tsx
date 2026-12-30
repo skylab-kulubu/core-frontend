@@ -13,6 +13,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { competitionsApi } from '@/lib/api/competitions';
+import { eventsApi } from '@/lib/api/events';
 import { newsApi } from '@/lib/api/news';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
 import { ProblemError } from '@/lib/api/core';
@@ -27,6 +28,7 @@ jest.mock('@/lib/api/dashboard', () => ({ dashboardApi: { summary: jest.fn() } }
 jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listDoorEvents: jest.fn() } }));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/competitions', () => ({ competitionsApi: { mineStaff: jest.fn() } }));
+jest.mock('@/lib/api/events', () => ({ eventsApi: { list: jest.fn() } }));
 jest.mock('@/lib/api/news', () => ({ newsApi: { list: jest.fn(), siteRequests: jest.fn() } }));
 jest.mock('@/components/dashboard/ModuleHealthLine', () => ({
   ModuleHealthLine: () => <p data-testid="modules" />,
@@ -100,6 +102,8 @@ beforeEach(() => {
   // The page's own read of core's capabilities (the News queue lines) outside the chrome
   (capabilitiesApi.get as jest.Mock).mockResolvedValue({});
   (competitionsApi.mineStaff as jest.Mock).mockResolvedValue([]);
+  (eventsApi.list as jest.Mock).mockResolvedValue([]);
+  window.sessionStorage.clear();
   jest.useFakeTimers({
     now: new Date('2026-11-22T12:00:00Z'),
     doNotFake: ['setTimeout', 'queueMicrotask', 'nextTick'],
@@ -375,6 +379,20 @@ it('opens Etkinlikler for a member who is only staff of a Competition', async ()
     </ReadFacts>,
   );
   // The clock is faked, so React's own effects run only inside act
+  await act(async () => undefined);
+  expect(mockReplace).toHaveBeenCalledWith('/events');
+});
+
+it('opens Etkinlikler for a member who is only added to an event', async () => {
+  const user = signIn(['/UYELER/ARGE/WEBLAB']);
+  (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([]);
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: {} });
+  (eventsApi.list as jest.Mock).mockResolvedValue([{ id: 'e1' }]);
+  render(
+    <ReadFacts user={user}>
+      <DashboardPage />
+    </ReadFacts>,
+  );
   await act(async () => undefined);
   expect(mockReplace).toHaveBeenCalledWith('/events');
 });
