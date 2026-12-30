@@ -1,10 +1,14 @@
 import type { EventDay } from '@/lib/api/eventDays';
 import type { EventSession } from '@/lib/api/sessions';
-import { eventEndsAt, localDateKey } from '@/lib/events-view';
+import { eventEndsAt } from '@/lib/events-view';
+import { istanbulDay } from '@/lib/management-terms';
 
 function at(value?: string | null): number {
   return value ? Date.parse(value) : NaN;
 }
+
+/** The club's calendar day, whatever zone the browser is in. */
+const dayOf = (moment: number) => istanbulDay(new Date(moment).toISOString());
 
 /** How many of the event's days and live sessions fall outside its own time. */
 export type OutsideProgram = { days: number; sessions: number };
@@ -28,8 +32,8 @@ export function outsideProgram(
     const to = at(toValue);
     if (Number.isNaN(from) && Number.isNaN(to)) return false;
     if (Number.isNaN(from) || Number.isNaN(to)) {
-      const day = localDateKey(new Date(Number.isNaN(from) ? to : from));
-      return day < localDateKey(new Date(start)) || day > localDateKey(new Date(end));
+      const day = dayOf(Number.isNaN(from) ? to : from);
+      return day < dayOf(start) || day > dayOf(end);
     }
     const overlaps = Math.max(from, start) < Math.min(to, end);
     // Something without a length has no overlap, only a place inside

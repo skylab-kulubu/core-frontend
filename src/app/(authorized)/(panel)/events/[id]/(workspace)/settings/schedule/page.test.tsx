@@ -1,3 +1,4 @@
+/** @jest-environment ./src/test/setup/berlin-environment.ts */
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EventScheduleSettingsPage from '@/app/(authorized)/(panel)/events/[id]/(workspace)/settings/schedule/page';
@@ -46,20 +47,24 @@ beforeEach(() => {
   signInAs(['/UYELER/YK']);
   (eventsApi.get as jest.Mock).mockResolvedValue({
     ...workspaceEvent,
-    startDate: '2026-12-12T10:00',
-    endDate: '2026-12-12T18:00',
+    startDate: '2026-12-12T10:00:00+03:00',
+    endDate: '2026-12-12T18:00:00+03:00',
   });
   (eventDaysApi.listByEvent as jest.Mock).mockResolvedValue([
     {
       id: 'd1',
       eventId: 'e1',
       name: 'Gün 1',
-      startDate: '2026-12-12T10:00',
-      endDate: '2026-12-12T18:00',
+      startDate: '2026-12-12T10:00:00+03:00',
+      endDate: '2026-12-12T18:00:00+03:00',
     },
   ]);
   (eventDaysApi.listSessions as jest.Mock).mockResolvedValue([
-    { ...workspaceSession, startTime: '2026-12-12T10:00', endTime: '2026-12-12T11:00' },
+    {
+      ...workspaceSession,
+      startTime: '2026-12-12T10:00:00+03:00',
+      endTime: '2026-12-12T11:00:00+03:00',
+    },
   ]);
 });
 
@@ -95,11 +100,34 @@ describe('Zaman ve yer', () => {
     );
   });
 
+  it('reads the event on the program’s clock in a browser abroad', async () => {
+    // Berlin: 07.00 UTC is 08.00 here and 10.00 in Istanbul
+    expect(new Date('2026-12-12T07:00:00Z').getHours()).toBe(8);
+    const from = '2026-12-12T10:00:00+03:00';
+    const until = '2026-12-12T12:00:00+03:00';
+    (eventsApi.get as jest.Mock).mockResolvedValue({
+      ...workspaceEvent,
+      startDate: from,
+      endDate: until,
+    });
+    // The day starts at Istanbul's midnight, the evening before in Berlin
+    (eventDaysApi.listByEvent as jest.Mock).mockResolvedValue([
+      { id: 'd1', eventId: 'e1', name: 'Gün 1', startDate: '2026-12-12T00:00:00+03:00' },
+    ]);
+    (eventDaysApi.listSessions as jest.Mock).mockResolvedValue([
+      { ...workspaceSession, startTime: from, endTime: '2026-12-12T11:00:00+03:00' },
+      { ...workspaceSession, id: 's2', startTime: until, endTime: '2026-12-12T13:00:00+03:00' },
+      { ...workspaceSession, id: 's3', startTime: until, endTime: '2026-12-12T14:00:00+03:00' },
+    ]);
+    const card = await openSchedule();
+    expect(await card.findByText('2 oturum etkinlik zamanının dışında.')).toBeInTheDocument();
+  });
+
   it('keeps saying it while a saved event has them outside', async () => {
     (eventsApi.get as jest.Mock).mockResolvedValue({
       ...workspaceEvent,
-      startDate: '2026-12-19T10:00',
-      endDate: '2026-12-19T18:00',
+      startDate: '2026-12-19T10:00:00+03:00',
+      endDate: '2026-12-19T18:00:00+03:00',
     });
     const card = await openSchedule();
     expect(await card.findByText(OUTSIDE)).toBeInTheDocument();
