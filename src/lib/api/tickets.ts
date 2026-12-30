@@ -183,6 +183,11 @@ export type Ticket = {
   formUrl?: string;
   formAlias?: string;
   checkIns?: CheckIn[];
+  /**
+   * The Ticket has a venue entry on an Event without a live session: its attendance there, which no
+   * check-in says (core docs/ticket-cancellation.md). Absent otherwise and before core wrote it.
+   */
+  venueAttended?: boolean;
   createdAt: string;
   updatedAt: string;
   event?: { id?: string; name?: string; startDate?: string };

@@ -846,7 +846,7 @@ const DOCUMENTED: Record<number, string> = {
     series_owner_mismatch series_changed
     already_checked_in ambiguous_match ticket_cancelled ticket_waitlisted event_full
     ticket_notification_off ticket_holder_erased ticket_checked_in ticket_in_competition
-    event_ended registration_closed`,
+    event_ended registration_closed feedback_no_attendees`,
   404: 'series_not_found period_not_found award_not_found import_not_found stage_not_found',
   413: 'body_too_large import_too_large import_too_many_rows import_too_many_columns',
   422: 'no_mail_recipients',

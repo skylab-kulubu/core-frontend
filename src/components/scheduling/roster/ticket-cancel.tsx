@@ -18,9 +18,12 @@ const REASON_MAX = 500;
 /** Why a ticket's cancel is not offered: core refuses a ticket with an entry (`ticket_checked_in`). */
 export const CANCEL_NEEDS_NO_ENTRY = 'Önce girişi geri al';
 
+/** What says the ticket's holder came: a session's entry or, on an event without one, the venue's. */
+type TicketEntries = Pick<Ticket, 'checkIns' | 'venueAttended'>;
+
 /** Whether the ticket has an entry, so "Bileti iptal et" is shown but not pressable. */
-export function cancelBlocked(ticket: Pick<Ticket, 'checkIns'>): boolean {
-  return (ticket.checkIns?.length ?? 0) > 0;
+export function cancelBlocked(ticket: TicketEntries): boolean {
+  return (ticket.checkIns?.length ?? 0) > 0 || ticket.venueAttended === true;
 }
 
 /** Why cancel and Geri al are shut once the event is over: core refuses both (`event_ended`). */
@@ -36,7 +39,7 @@ export function eventHasEnded(
 }
 
 /** Why "Bileti iptal et" cannot be pressed for this ticket, or null when it can. */
-export function cancelShut(ticket: Pick<Ticket, 'checkIns'>, eventEnded: boolean): string | null {
+export function cancelShut(ticket: TicketEntries, eventEnded: boolean): string | null {
   if (eventEnded) return EVENT_OVER;
   return cancelBlocked(ticket) ? CANCEL_NEEDS_NO_ENTRY : null;
 }
