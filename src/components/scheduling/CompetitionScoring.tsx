@@ -13,8 +13,11 @@ import { TextArea } from '@/components/chrome/TextArea';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { ReasonNote } from '@/components/scheduling/CompetitionAdjustments';
 import {
+  asksQuestions,
   choicesOf,
+  isFlagged,
   isJudged,
+  itemWords,
   methodOf,
   methodTitle,
   methodsOf,
@@ -71,7 +74,7 @@ export function scoringProblem(err: unknown, fallback: string): string {
     if (err.code === 'competition_status') return 'Yarışma iptal edilmiş; puanlaması değişmez.';
     if (err.code === 'stage_changed')
       return 'Puanlama ya da sorular bu arada değişti. Güncel hâline bakıp yeniden kaydet.';
-    if (err.code === 'item_not_found') return 'Soru bu arada kaldırılmış; liste yenilendi.';
+    if (err.code === 'item_not_found') return 'Bu arada kaldırılmış; liste yenilendi.';
     if (err.code === 'stage_not_found') return 'Yarışma bu arada değişti; sayfayı yenile.';
   }
   return coreProblemMessage(err, fallback);
@@ -342,6 +345,7 @@ const reasonOf = (err: unknown) => (err instanceof ProblemError ? err.fields.rea
 const AFTER_CLEARING = {
   points: 'Sonra her soru 1 puan olur; yeni puanları Sorular bölümünden yaz.',
   subtasks: 'Sonra her soru 100 puan olur; alt görevleri Sorular bölümünden yaz.',
+  task: 'Sonra her görev yöntemin kendi değerini alır; yenilerini Görevler bölümünden yaz.',
   criterion:
     'Sonra her kriterin ağırlığı 1, puan aralığı 1–10 olur; yenilerini Kriterler bölümünden yaz.',
   none: 'Sonra her soru 1 sayılır.',
@@ -352,6 +356,7 @@ const AFTER_CLEARING_JUDGED = 'Sonra her kriter 1–5 arası puanlanır, ağırl
 const KEPT: Record<string, string> = {
   manual: 'Elle yazılan puanlar silinmez ama artık sayılmaz. Bu yönteme dönersen yeniden sayılır.',
   problems: 'Yazılan gönderimler silinmez ama artık sayılmaz. Sorulara dönersen yeniden sayılır.',
+  ctf: 'Çözümler silinmez ama artık sayılmaz. Görevlere dönersen yeniden sayılır.',
   rubric: 'Jürinin verdiği puanlar silinmez ama artık sayılmaz. Jüriye dönersen yeniden sayılır.',
 };
 
@@ -378,6 +383,7 @@ const TAKE_OUT: Record<string, string> = {
   manual:
     'Aşamanın eski soruları var; önce kriterli bir yöntem seçip kaydet, sonra kriterleri kaldır.',
   problems: 'Önce Sorular bölümünden soruları kaldır.',
+  ctf: 'Önce Görevler bölümünden görevleri kaldır.',
   rubric: 'Önce Kriterler bölümünden kriterleri kaldır.',
 };
 
@@ -510,6 +516,12 @@ export function ScoringDrawer({
   const wereCriteria = isJudged(stage);
   const asks = asked || asksReason(competition, ledger) || (wereCriteria && judged !== false);
   const switched = method !== undefined && method.strategy.key !== stage.strategy;
+  // Questions and tasks are scored from the same submissions
+  const keepsVerdicts =
+    method !== undefined &&
+    asksQuestions(stage) &&
+    asksQuestions({ strategy: method.strategy.key });
+  const flagged = method !== undefined && isFlagged({ strategy: method.strategy.key });
   const written = wereCriteria
     ? asked || judged !== false
     : (ledger?.some((entry) => !entry.revokedAt) ?? false);
@@ -696,7 +708,7 @@ export function ScoringDrawer({
           </label>
           {methodNow ? <SavedNow id={`${notes}-method`} text={methodNow} /> : null}
         </div>
-        {switched && written ? (
+        {switched && written && !keepsVerdicts ? (
           <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>{KEPT[stage.strategy]}</p>
         ) : null}
         {lost ? <p className={cn('text-warning', TEXT_SECONDARY)}>{lost}</p> : null}
@@ -707,8 +719,10 @@ export function ScoringDrawer({
         ) : null}
         {switched && !picks && live.length && (byJudges || wereCriteria) ? (
           <p className={cn('text-secondary-foreground break-words', TEXT_SECONDARY)}>
-            {byJudges ? 'Sorular kriter' : 'Kriterler soru'} olur: {live.map(itemTitle).join(', ')}.
-            Gerekmeyeni sonra kaldır.
+            {byJudges
+              ? `${itemWords(isFlagged(stage)).many} kriter`
+              : `Kriterler ${flagged ? 'görev' : 'soru'}`}{' '}
+            olur: {live.map(itemTitle).join(', ')}. Gerekmeyeni sonra kaldır.
           </p>
         ) : null}
         {method ? (
@@ -742,7 +756,9 @@ export function ScoringDrawer({
               {endNow ? <SavedNow id={`${notes}-end`} text={endNow} /> : null}
             </div>
             <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-              Yalnız bu saatler arasındaki gönderimler yazılır.
+              {flagged
+                ? 'Bayraklar yalnız yarışma sürerken, bu saatler arasında denenir.'
+                : 'Yalnız bu saatler arasındaki gönderimler yazılır.'}
               {'penaltyMinutes' in settings ? ' Ceza süresi başlangıçtan sayılır.' : ''}
               {'durationMinutes' in settings ? ' Sorunun puanı başlangıçtan sonra düşer.' : ''}
             </p>

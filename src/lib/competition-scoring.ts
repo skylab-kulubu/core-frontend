@@ -1,4 +1,5 @@
 import {
+  itemWords,
   methodTitle,
   type Question,
   type Setting,
@@ -12,6 +13,7 @@ import {
   type CompetitionEvent,
   type TableVisibility,
 } from '@/lib/api/competitions';
+import { taskPoints, taskValueText } from '@/lib/competition-tasks';
 
 /** A moment of a competition: "23 Ara 14:05". */
 export const when = (iso: string, seconds = false) =>
@@ -30,15 +32,29 @@ export const partsText = (points: number[]) => points.map(formatPoints).join(' +
 /** The lowest and highest a judge may give: "1–10". */
 export const scaleText = (scale: number[] = [1, 10]) => scale.map(formatPoints).join('–');
 
-/** A question's own points: "100", or those of its parts; of a criterion "ağırlık 3, 1–5". */
-export const worthText = ({ points, subtasks, weight, scale }: Question['config']) =>
-  weight !== undefined || scale
-    ? [weight !== undefined && `ağırlık ${formatPoints(weight)}`, scale && scaleText(scale)]
+/**
+ * A question's own points: "100", or those of its parts; of a criterion "ağırlık 3, 1–5", of a task
+ * "500 → en az 100, en çok 5 yanlış".
+ */
+export const worthText = ({
+  points,
+  subtasks,
+  weight,
+  scale,
+  value,
+  maxAttempts,
+}: Question['config']) =>
+  value || maxAttempts
+    ? [value && taskPoints(value), maxAttempts && `en çok ${formatPoints(maxAttempts)} yanlış`]
         .filter(Boolean)
         .join(', ')
-    : subtasks
-      ? partsText(subtasks)
-      : formatPoints(points ?? null);
+    : weight !== undefined || scale
+      ? [weight !== undefined && `ağırlık ${formatPoints(weight)}`, scale && scaleText(scale)]
+          .filter(Boolean)
+          .join(', ')
+      : subtasks
+        ? partsText(subtasks)
+        : formatPoints(points ?? null);
 
 /** What a criterion is called; a question that became one may have its key alone. */
 export const itemTitle = ({ key, name }: Pick<Question, 'key' | 'name'>) => name || key;
@@ -56,6 +72,8 @@ export type ScoringWords = {
   questions: Question[];
   /** Whether judges score that Stage: its Items are criteria. */
   judged?: (stageId: unknown) => boolean;
+  /** Whether that Stage's Items are tasks solved by their flag. */
+  flagged?: (stageId: unknown) => boolean;
 };
 
 type Change = { field: string; from: unknown; to: unknown };
@@ -64,6 +82,8 @@ const ITEM_CHANGES: Record<string, string> = {
   'items.key': 'kodu değişti',
   'items.name': 'adı değişti',
   'items.position': 'sırası değişti',
+  'items.flags': 'bayrakları değişti',
+  'items.hints': 'ipuçları değişti',
 };
 
 const asConfig = (value: unknown): StageConfig =>
@@ -124,7 +144,7 @@ export const isScoringField = (field: string) =>
  */
 export function scoringLines(
   data: CompetitionEvent['data'],
-  { strategies, questions, judged }: ScoringWords,
+  { strategies, questions, judged, flagged }: ScoringWords,
 ): string[] {
   const fields = Array.isArray(data.fields) ? data.fields.map(String) : [];
   const changes = new Map(
@@ -132,13 +152,14 @@ export function scoringLines(
   );
   const question = questions.find((one) => one.id === data.itemId);
   const criterion = judged?.(data.stageId) === true;
+  const words = itemWords(flagged?.(data.stageId) === true);
   const who = criterion
     ? question
       ? `${itemTitle(question)} kriteri`
       : 'Bir kriter'
     : question
-      ? `${question.key} sorusu`
-      : 'Bir soru';
+      ? `${question.key} ${words.of}`
+      : `Bir ${words.one.toLocaleLowerCase('tr-TR')}`;
   const strategyOf = (key: unknown) => strategies.find((one) => one.key === key);
   const moment = (value: unknown) => (typeof value === 'string' ? when(value) : 'yok');
   const seenBy = (value: unknown) => VISIBILITY_LABELS[value as TableVisibility] ?? 'bilinmiyor';
@@ -160,6 +181,19 @@ export function scoringLines(
           const lines = [
             was.weight === now.weight ? '' : `${who}: ağırlık ${was.weight} → ${now.weight}`,
             was.scale === now.scale ? '' : `${who}: puan aralığı ${was.scale} → ${now.scale}`,
+          ].filter(Boolean);
+          return lines.length ? lines : [`${who}: ayarı değişti`];
+        }
+        if (configs.some(({ value, maxAttempts }) => value ?? maxAttempts)) {
+          const [was, now] = configs.map(({ value, maxAttempts }) => ({
+            value: value ? taskValueText(value) : 'yöntemin değeri',
+            limit: maxAttempts ? formatPoints(maxAttempts) : 'sınırsız',
+          }));
+          const lines = [
+            was.value === now.value ? '' : `${who}: değer ${was.value} → ${now.value}`,
+            was.limit === now.limit
+              ? ''
+              : `${who}: yanlış deneme hakkı ${was.limit} → ${now.limit}`,
           ].filter(Boolean);
           return lines.length ? lines : [`${who}: ayarı değişti`];
         }
@@ -215,14 +249,27 @@ export function scoringLines(
   });
 }
 
-/** When a Stage is: "2 Eki 18:00 – 2 Eki 21:00"; null without dates. */
+const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString('tr-TR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Istanbul',
+  });
+
+const dayOf = (iso: string) =>
+  new Date(iso).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' });
+
+/** When a Stage is: "2 Eki 18:00–21:00", "2 Eki 18:00 – 3 Eki 02:00"; null without dates. */
 export function stageTime({ startsAt, endsAt }: Pick<Stage, 'startsAt' | 'endsAt'>): string | null {
-  if (startsAt && endsAt) return `${when(startsAt)} – ${when(endsAt)}`;
+  if (startsAt && endsAt)
+    return dayOf(startsAt) === dayOf(endsAt)
+      ? `${when(startsAt)}–${clock(endsAt)}`
+      : `${when(startsAt)} – ${when(endsAt)}`;
   if (startsAt) return `${when(startsAt)} başlar, bitişi yok`;
   return endsAt ? `${when(endsAt)} biter` : null;
 }
 
-/** The line under the "Sorular" card's title: the rule and the contest's time. */
+/** The line under the title of the questions' or tasks' card: the rule and the contest's time. */
 export function scoringSummary(stage: Stage, strategies: Strategy[]): string {
   const strategy = strategies.find((one) => one.key === stage.strategy);
   const preset = strategy?.presets.find((one) => one.config.preset === stage.config?.preset);

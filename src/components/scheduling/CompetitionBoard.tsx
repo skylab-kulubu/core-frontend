@@ -14,6 +14,7 @@ import {
   ArchiveRestore,
   Ban,
   Copy,
+  Flag,
   History,
   Layers,
   ListChecks,
@@ -76,8 +77,10 @@ import {
 import {
   asksQuestions,
   countsSeconds,
+  isFlagged,
   isJudged,
   isVerdict,
+  itemWords,
   knowsQuestions,
   methodOf,
   methodsOf,
@@ -86,6 +89,7 @@ import {
   type Question,
   type Strategy,
 } from '@/lib/api/competition-questions';
+import { flagsApi, type Task } from '@/lib/api/competition-flags';
 import { stageName } from '@/lib/api/competition-stages';
 import { useCompetitionCopy } from '@/components/scheduling/CompetitionCopy';
 import { eventTabHref } from '@/lib/event-workspace';
@@ -147,6 +151,7 @@ import {
   useStageCommands,
   useStages,
 } from '@/components/scheduling/CompetitionStages';
+import { AttemptsDrawer } from '@/components/scheduling/CompetitionTasks';
 import { CompetitionStaff } from '@/components/scheduling/CompetitionStaff';
 import { useSubmissions } from '@/components/scheduling/CompetitionSubmissions';
 import {
@@ -694,6 +699,8 @@ export function CompetitionBoard({
   const [scoring, setScoring] = useState(false);
   const [bulkScoring, setBulkScoring] = useState(false);
   const [judging, setJudging] = useState<VerdictTarget | null>(null);
+  // Whose tries of the flags are open
+  const [trying, setTrying] = useState<LeaderboardRow | null>(null);
   const [archivedError, setArchivedError] = useState<string | null>(null);
   const [archivedFailed, setArchivedFailed] = useState(false);
   const boardFocus = useRetryFocus();
@@ -800,6 +807,7 @@ export function CompetitionBoard({
     setScoring(false);
     setBulkScoring(false);
     setJudging(null);
+    setTrying(null);
     setTeam(null);
     setImporting(false);
     // Leaving a cell for another competition or Stage writes its score: that failure goes along,
@@ -950,6 +958,8 @@ export function CompetitionBoard({
   const strategies = useRead<Strategy[]>(questionsApi.strategies, stage !== null, stage?.id);
   const methods = Array.isArray(strategies.found) ? strategies.found : [];
   const byQuestions = asksQuestions(stage);
+  const flagged = isFlagged(stage);
+  const itemsNamed = itemWords(flagged);
   const byJudges = isJudged(stages.stage);
   const byHand = !byQuestions && !byJudges;
   // By hand it is told only to who misses "Geri getir" by it; an older core has none to read
@@ -978,6 +988,23 @@ export function CompetitionBoard({
     `${stage?.strategy} ${configVersion}`,
   );
   const questions = { ...questionsRead, found: questionsRead.found?.list ?? null };
+  // Not told to who only reads the competition. What an Entrant opened since is there once the
+  // ranking is read again
+  const loadTasks = useCallback(
+    () => flagsApi.tasks(openId ?? '', stageId ?? ''),
+    [openId, stageId],
+  );
+  const tasksRead = useReadOf<Task[] | null>(
+    flagged ? stageId : undefined,
+    loadTasks,
+    flagged && manages,
+    board,
+  );
+  // Whoever was made to compete meanwhile keeps nothing on screen of what was read before
+  const tasks =
+    tasksRead.error instanceof ProblemError && tasksRead.error.code === 'competes_here'
+      ? { ...tasksRead, found: null }
+      : tasksRead;
   const loadLedger = useCallback(
     async () => inStage(await questionsApi.entries(openId ?? '')),
     [openId, inStage],
@@ -994,6 +1021,9 @@ export function CompetitionBoard({
     knowsQuestions(methods) &&
     Boolean(questions.found?.some((one) => !one.archivedAt));
 
+  /** Whether typing what became of the submissions is the work of the moment. */
+  const writes = judges && !flagged && current?.status === 'running';
+
   const busy = refreshing !== null && refreshing === openId;
   /**
    * "Yenile": what is on the page read again from core, shown on its button or the closed menu
@@ -1007,6 +1037,7 @@ export function CompetitionBoard({
       refresh(),
       stage ? strategies.read() : null,
       byHand ? null : questions.read(),
+      flagged && manages ? tasks.read() : null,
       submissions.read(),
     ]);
     setRefreshing((running) => (running === openId ? null : running));
@@ -1310,8 +1341,8 @@ export function CompetitionBoard({
     canHide && hasShownName(who) ? hideItem(who, askHide) : null;
   const takesPeople = current?.entrantMode !== 'team';
   const takesTeams = current !== null && current.entrantMode !== 'individual';
-  // Beside "Takım ekle" or "Gönderim yaz" the line has no room for it: it is in the menu there
-  const arrivalsInLine = !takesTeams && byHand;
+  // Beside "Takım ekle", or a "Gönderim yaz" that is the first thing to do, it is in the menu
+  const arrivalsInLine = !takesTeams && (byHand || flagged);
   // A core without teams answers no limits; asked before there is a competition to tell it by,
   // where the Series it came after are there
   const known = competitions?.[0] ?? archived[0];
@@ -1407,7 +1438,9 @@ export function CompetitionBoard({
                 ) : null}
               </span>
             ) : null}
-            {byQuestions ? <QuestionChips items={row.items} className="md:hidden" /> : null}
+            {byQuestions ? (
+              <QuestionChips items={row.items} flagged={flagged} className="md:hidden" />
+            ) : null}
             {byJudges ? (
               <CriterionScores items={row.items} questions={questions.found ?? []} />
             ) : null}
@@ -1427,8 +1460,8 @@ export function CompetitionBoard({
             id: 'questions',
             from: 'md',
             width: 'minmax(0,2fr)',
-            header: 'Sorular',
-            cell: (row: LeaderboardRow) => <QuestionCells items={row.items} />,
+            header: itemsNamed.many,
+            cell: (row: LeaderboardRow) => <QuestionCells items={row.items} flagged={flagged} />,
           } satisfies DataListColumn<LeaderboardRow>,
         ]
       : []),
@@ -1469,7 +1502,14 @@ export function CompetitionBoard({
               const edits = editable && isTeam(row);
               const corrects = editable && adjustable;
               const hide = hideItemOf(who);
-              if (!corrects && !(editable && row.entryId) && !edits && !hide && !judges)
+              if (
+                !corrects &&
+                !(editable && row.entryId) &&
+                !edits &&
+                !hide &&
+                !judges &&
+                !tasks.found
+              )
                 return null;
               return (
                 <span data-entrant={row.entrantId}>
@@ -1480,6 +1520,11 @@ export function CompetitionBoard({
                         onClick={() => setJudging({ entrantId: row.entrantId })}
                       >
                         Gönderimler…
+                      </MenuItem>
+                    ) : null}
+                    {tasks.found ? (
+                      <MenuItem icon={Flag} onClick={() => setTrying(row)}>
+                        Denemeler…
                       </MenuItem>
                     ) : null}
                     {edits ? teamMenuItem(row.entrantId, setTeam) : null}
@@ -1581,7 +1626,7 @@ export function CompetitionBoard({
                 {takesTeams
                   ? 'Sıra, puan, ödüller, adlar ya da takım üyeleri değişti.'
                   : byQuestions
-                    ? 'Sıra, puan, soru sonuçları, ödüller ya da adlar değişti.'
+                    ? `Sıra, puan, ${flagged ? 'görev' : 'soru'} sonuçları, ödüller ya da adlar değişti.`
                     : 'Sıra, puan, ödüller ya da adlar değişti.'}
               </p>
             ) : null}
@@ -1602,7 +1647,8 @@ export function CompetitionBoard({
             <CommandBar label="Yarışma komutları">
               {judges ? (
                 <Command
-                  primary={current.status === 'running'}
+                  // The flags write a task's
+                  primary={writes}
                   icon={ListChecks}
                   label="Gönderim yaz"
                   onClick={() => setJudging({ entrantId: '' })}
@@ -1612,7 +1658,7 @@ export function CompetitionBoard({
                 <>
                   {takesPeople ? (
                     <Command
-                      primary={!judges || current.status !== 'running'}
+                      primary={!writes}
                       icon={UserPlus}
                       label="Katılımcı ekle"
                       onClick={() => setAdding(true)}
@@ -1620,7 +1666,7 @@ export function CompetitionBoard({
                   ) : null}
                   {takesTeams ? (
                     <Command
-                      primary={!takesPeople && (!judges || current.status !== 'running')}
+                      primary={!takesPeople && !writes}
                       icon={Users}
                       label="Takım ekle"
                       onClick={() => setTeam({ entrantId: null })}
@@ -1816,6 +1862,7 @@ export function CompetitionBoard({
               stage={stage}
               strategies={methods}
               questions={questions}
+              tasks={tasks}
               ledger={ledger.found}
               editable={editable}
               onScoring={knowsQuestions(methods) ? () => setScoring(true) : undefined}
@@ -1919,11 +1966,13 @@ export function CompetitionBoard({
                     />
                   ) : (
                     <p className={cn('text-subtle-foreground', TEXT_SECONDARY)}>
-                      {byQuestions
-                        ? 'Gönderim yazılınca burada görünür'
-                        : byJudges
-                          ? 'Jüri puan verince burada görünür'
-                          : 'Puan yazılınca burada görünür'}
+                      {flagged
+                        ? 'Bayrak bulununca burada görünür'
+                        : byQuestions
+                          ? 'Gönderim yazılınca burada görünür'
+                          : byJudges
+                            ? 'Jüri puan verince burada görünür'
+                            : 'Puan yazılınca burada görünür'}
                     </p>
                   )}
                 </ObjectCard>
@@ -2076,6 +2125,7 @@ export function CompetitionBoard({
                 strategies: methods,
                 questions: questions.found ?? [],
                 judged: (id) => isJudged(stages.all.find((one) => one.id === id) ?? stages.stage),
+                flagged: (id) => isFlagged(stages.all.find((one) => one.id === id) ?? stages.stage),
               }}
               entrants={entrants.all}
               canReadTickets={manages}
@@ -2154,6 +2204,16 @@ export function CompetitionBoard({
               onClose={() => setJudging(null)}
               onChanged={refresh}
               onQuestions={questions.read}
+            />
+          ) : null}
+          {stage && flagged && manages ? (
+            <AttemptsDrawer
+              key={`denemeler-${here}`}
+              competitionId={current.id}
+              stageId={stage.id}
+              row={tasks.found ? trying : null}
+              questions={questions.found ?? []}
+              onClose={() => setTrying(null)}
             />
           ) : null}
           {editable && takesTeams ? (

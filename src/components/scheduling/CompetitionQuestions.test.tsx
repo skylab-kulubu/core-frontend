@@ -687,7 +687,7 @@ describe('a competition scored by its questions', () => {
         refused(400, 'competition_invalid', { reason: 'item_key_taken' }),
       );
       await user.click(within(back).getByRole('button', { name: 'Geri getir' }));
-      expect(await within(back).findByText(/Bu kodla başka bir soru var/)).toBeInTheDocument();
+      expect(await within(back).findByText(/Bu kod kullanılıyor/)).toBeInTheDocument();
     });
 
     it('come back without the points the rule does not take', async () => {
@@ -855,7 +855,7 @@ describe('a competition scored by its questions', () => {
       ]);
       await user.click(within(drawer).getByRole('button', { name: 'Gönderimi yaz' }));
       expect(await within(drawer).findByRole('alert')).toHaveTextContent(
-        'Bu soru kaldırılmış; listeden yeniden seç.',
+        'Seçtiğin kaldırılmış; listeden yeniden seç.',
       );
       expect(within(drawer).getByLabelText('Soru')).toHaveValue('');
       expect(within(drawer).queryByRole('option', { name: 'A · Köprüler' })).toBeNull();

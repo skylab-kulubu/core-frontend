@@ -224,7 +224,8 @@ export const tiedWith = (rows: LeaderboardRow[], row: LeaderboardRow) =>
 export const rawScoreOf = (row: ScoreParts) =>
   row.rawScore === undefined ? row.score : row.rawScore;
 
-export type AdjustmentKind = 'penalty' | 'bonus' | 'tiebreak';
+/** `hint`: what a hint cost whoever opened it; core writes it. */
+export type AdjustmentKind = 'penalty' | 'bonus' | 'tiebreak' | 'hint';
 
 /** An organizer's correction of a result with its reason: a ledger row, revoked but never edited. */
 export type Adjustment = {
