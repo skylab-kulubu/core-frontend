@@ -8,19 +8,13 @@ import {
   EventSettingsCard,
   EventSettingsCards,
 } from '@/components/scheduling/settings/EventSettingsCard';
-import { toRfc3339 } from '@/lib/datetime-local';
 import { eventTabHref } from '@/lib/event-workspace';
 import { outsideProgram, outsideProgramLine } from '@/lib/program-range';
 
 /** The days and sessions the dates leave behind: they do not move with the event. */
 function OutsideProgramNotice({ value }: { value: EventFormState }) {
   const { event, days, sessions } = useEventWorkspace();
-  // The form's times are on the club's clock, the program's are instants
-  const typed = {
-    startDate: toRfc3339(value.startDate ?? ''),
-    endDate: toRfc3339(value.endDate ?? ''),
-  };
-  const line = outsideProgramLine(outsideProgram(typed, days, sessions));
+  const line = outsideProgramLine(outsideProgram(value, days, sessions));
   if (!line) return null;
   return (
     <Notice
