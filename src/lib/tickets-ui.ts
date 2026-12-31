@@ -1,11 +1,14 @@
 import { personLabel } from '@/components/identity/PersonPick';
 import type { Person } from '@/lib/api/identity';
 import type { Ticket } from '@/lib/api/tickets';
+import { clubClock } from '@/lib/events-view';
 import { canCheckInForEvent, canWriteEvent, isPrivileged, ownerLevels } from '@/lib/auth/groups';
 import { ProblemError } from '@/lib/api/core';
 import { publicShortUrl } from '@/lib/api/urls';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { pad2 } from '@/lib/date-picker';
+import { fold } from '@/lib/fold';
+import { hasCheckIn } from '@/lib/roster-insights';
 
 export type TicketSourceEvent = {
   id?: string;
@@ -160,22 +163,22 @@ export function ticketStatus(row: Ticket): {
   label: string;
 } {
   if (row.status === 'cancelled') return { key: 'cancelled', label: 'İptal edildi' };
-  if ((row.checkIns?.length ?? 0) > 0) return { key: 'checked-in', label: 'Girdi' };
+  if (hasCheckIn(row)) return { key: 'checked-in', label: 'Girdi' };
   return { key: 'registered', label: 'Kayıtlı' };
 }
 
 export function formatApplicantWhen(iso: string, now = new Date()): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (!iso || Number.isNaN(Date.parse(iso))) return '—';
+  const date = clubClock(iso)!;
+  const today = clubClock(now.toISOString())!;
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const dayDiff = Math.round((startOfDay(now).getTime() - startOfDay(date).getTime()) / 86400000);
+  const dayDiff = Math.round((startOfDay(today).getTime() - startOfDay(date).getTime()) / 86400000);
   const time = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
   if (dayDiff === 0) return `Bugün, ${time}`;
   if (dayDiff === 1) return `Dün, ${time}`;
   const month = MONTHS_TR[date.getMonth()] ?? '';
   const day = pad2(date.getDate());
-  if (date.getFullYear() === now.getFullYear()) return `${day} ${month}`;
+  if (date.getFullYear() === today.getFullYear()) return `${day} ${month}`;
   return `${day} ${month} ${date.getFullYear()}`;
 }
 
@@ -230,7 +233,7 @@ export function filterApplicantRoster(
   event?: TicketSourceEvent | null,
   now = new Date(),
 ): Ticket[] {
-  const q = filter.query.trim().toLowerCase();
+  const q = fold(filter.query.trim());
   const code = normalizeTicketCode(filter.query);
   return rows.filter((row) => {
     if (filter.ticketType !== 'all' && row.ticketType !== filter.ticketType) return false;
@@ -238,16 +241,15 @@ export function filterApplicantRoster(
     if (filter.status !== 'all' && projected.status !== filter.status) return false;
     if (!q) return true;
     if (code.length >= 4 && normalizeTicketCode(row.code ?? '').includes(code)) return true;
-    return [
-      projected.name,
-      projected.email,
-      projected.ticketTypeLabel,
-      projected.sourceFormLabel,
-      row.id,
-    ]
-      .join('\n')
-      .toLowerCase()
-      .includes(q);
+    return fold(
+      [
+        projected.name,
+        projected.email,
+        projected.ticketTypeLabel,
+        projected.sourceFormLabel,
+        row.id,
+      ].join('\n'),
+    ).includes(q);
   });
 }
 
@@ -308,6 +310,7 @@ const KNOWN_TICKET_KEYS = new Set([
   'formUrl',
   'formAlias',
   'checkIns',
+  'venueAttended',
   'createdAt',
   'updatedAt',
   'event',
@@ -404,17 +407,18 @@ export function ticketDetailFields(
     ticket('Etkinlik', dash(event?.name || row.event?.name || row.eventId)),
   );
   const checkIns = row.checkIns ?? [];
-  if (checkIns.length === 0) {
+  if (row.venueAttended) {
+    fields.push({ label: 'Giriş', value: 'Alana giriş', group: 'Giriş' });
+  } else if (checkIns.length === 0) {
     fields.push({ label: 'Giriş', value: '—', group: 'Giriş' });
-  } else {
-    for (const checkIn of checkIns) {
-      const sessionTitle = sessions.get(checkIn.sessionId) || checkIn.sessionId;
-      fields.push({
-        label: sessionTitle,
-        value: formatApplicantWhen(checkIn.createdAt, now),
-        group: 'Giriş',
-      });
-    }
+  }
+  for (const checkIn of checkIns) {
+    const sessionTitle = sessions.get(checkIn.sessionId) || checkIn.sessionId;
+    fields.push({
+      label: sessionTitle,
+      value: formatApplicantWhen(checkIn.createdAt, now),
+      group: 'Giriş',
+    });
   }
   for (const [key, raw] of Object.entries(row)) {
     if (KNOWN_TICKET_KEYS.has(key)) continue;

@@ -46,7 +46,26 @@ export type DoorStaffStats = {
   others: DoorStatsOthers | null;
 };
 
+/**
+ * A door staff by name, for who may assign them (core docs/door-staff.md). `name` is "Silinmiş
+ * kullanıcı" for an account being erased or erased, and empty for an id core has no account of.
+ */
+export type DoorStaffMember = {
+  id: string;
+  name: string;
+  /** An active account's e-mail, which tells two people of one name apart; an older core sends none. */
+  email?: string;
+  status?: 'active' | 'deletion_pending' | 'deleted';
+  profilePictureUrl?: string;
+};
+
 export const doorStaffApi = {
+  /** The people of the event's `doorStaffIds`; 403 for who may not assign them. */
+  list: (eventId: string) =>
+    coreFetch<{ items: DoorStaffMember[] }>(
+      `/v1/events/${encodeURIComponent(eventId)}/door-staff`,
+      { cache: 'no-store' },
+    ),
   /** 403 for who neither reads the event's tickets nor takes check-ins at its door. */
   stats: (eventId: string) =>
     coreFetch<DoorStaffStats>(`/v1/events/${encodeURIComponent(eventId)}/door-staff/stats`, {

@@ -601,6 +601,18 @@ describe('coreProblemMessage with what core says to fix', () => {
       'Gönderilen bilgiler geçersiz; alanları denetle.',
     ],
     ['workspace_invalid', 400, {}, 'Değişen bir şey yok.'],
+    [
+      'short_url_invalid',
+      400,
+      { reason: 'url_invalid' },
+      'Hedef adres geçersiz; https:// ile başlayan tam adresi yaz.',
+    ],
+    [
+      'short_url_invalid',
+      400,
+      { reason: 'alias_invalid' },
+      'İstek geçersiz. Girdiklerini denetleyip tekrar dene.',
+    ],
     ['field_required', 400, { field: 'newField' }, 'Zorunlu bir alan boş; alanları denetle.'],
     [
       'field_not_nullable',
@@ -741,6 +753,12 @@ describe('coreProblemMessage with what core says to fix', () => {
       message,
     ]),
     ['competition_invalid', 400, { reason: 'ticket_list_empty' }, 'Önce kişi seç.'],
+    [
+      'competition_invalid',
+      400,
+      { reason: 'series_needs_rank_points' },
+      'Puanı eksiye inebilen yarışma, puanları toplayan seride olmaz; serinin toplama kuralı olarak "Sıraya göre puan" seç.',
+    ],
     ['competition_invalid', 400, { reason: 'award_title_required' }, 'Ödülün adını yaz.'],
     [
       'competition_invalid',
@@ -846,7 +864,7 @@ const DOCUMENTED: Record<number, string> = {
     series_owner_mismatch series_changed
     already_checked_in ambiguous_match ticket_cancelled ticket_waitlisted event_full
     ticket_notification_off ticket_holder_erased ticket_checked_in ticket_in_competition
-    event_ended registration_closed`,
+    event_ended registration_closed feedback_no_attendees`,
   404: 'series_not_found period_not_found award_not_found import_not_found stage_not_found',
   413: 'body_too_large import_too_large import_too_many_rows import_too_many_columns',
   422: 'no_mail_recipients',

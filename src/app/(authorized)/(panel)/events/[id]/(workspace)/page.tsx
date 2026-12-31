@@ -4,6 +4,7 @@ import { buttonVariants, cn } from '@skylab-kulubu/skylcn-ui';
 import { useEffect, useState } from 'react';
 import { saveClass } from '@/components/chrome/SaveButton';
 import { useEventWorkspace } from '@/components/scheduling/EventWorkspace';
+import { startFormTrip } from '@/components/scheduling/use-form-return';
 import { EventOverview } from '@/components/scheduling/overview/EventOverview';
 import { eventDaysApi } from '@/lib/api/eventDays';
 import { eventsApi, type CoreEvent } from '@/lib/api/events';
@@ -71,6 +72,7 @@ function PreviousForms({ event, sessions }: { event: CoreEvent; sessions: EventS
         <a
           key={form.slotKey}
           href={link ?? undefined}
+          onClick={(click) => startFormTrip(form.slotKey, click)}
           className={
             form.slotKey === APPLY_SLOT_KEY
               ? saveClass

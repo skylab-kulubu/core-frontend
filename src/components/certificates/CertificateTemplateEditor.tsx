@@ -63,6 +63,7 @@ import { leaderTeamsOf, useAnyTeamCan, useAppCan, useTeamCan } from '@/lib/use-a
 import { useCapabilities } from '@/lib/capabilities-context';
 import { useNotify } from '@/lib/ui/use-notify';
 import { useConfirm } from '@/lib/ui/use-confirm';
+import { useUnsavedChanges } from '@/lib/ui/use-unsaved-changes';
 import { useChromeCrumbName } from '@/components/layout/chrome-crumb-names';
 import {
   AWARD_LAYERS,
@@ -410,6 +411,8 @@ export function CertificateTemplateEditor({
   const canvasRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const [draft, setDraft] = useState<CertificateTemplateDraft>(emptyCertificateDraft);
+  // What core holds of it: anything else is unsaved work
+  const [savedDraft, setSavedDraft] = useState(draft);
   const [savedId, setSavedId] = useState(templateId);
   const [savedName, setSavedName] = useState<string | null>(null);
   useChromeCrumbName(`/certificates/templates/${templateId ?? ''}`, templateId ? savedName : null);
@@ -483,6 +486,7 @@ export function CertificateTemplateEditor({
     : canManageCertificateTemplates(user?.groups ?? [], user?.roles ?? []) &&
       anyTeamCan('certificateTemplate.create');
   const canEdit = templateRule || (Boolean(eventId) && eventEditable);
+  const guard = useUnsavedChanges(canEdit && JSON.stringify(draft) !== JSON.stringify(savedDraft));
   // The Teams a template may belong to, listed on the sites or not (core's Owner team list; the
   // sites' list for someone core does not give it to), narrowed to those core lets the reader
   // create templates for; the saved Owner team stays shown whatever it is
@@ -525,8 +529,12 @@ export function CertificateTemplateEditor({
       ? (ownerChoices[0] ?? '')
       : '';
   useEffect(() => {
-    if (firstOwner)
-      setDraft((current) => (current.ownerTeam ? current : { ...current, ownerTeam: firstOwner }));
+    if (!firstOwner) return;
+    const withOwner = (current: CertificateTemplateDraft) =>
+      current.ownerTeam ? current : { ...current, ownerTeam: firstOwner };
+    setDraft(withOwner);
+    // Not the reader's change: leaving a template nothing was typed in asks nothing
+    setSavedDraft(withOwner);
   }, [firstOwner]);
   // Who may add a font (core's media.uploadCertificateFont): the conversion's "upload it" link
   const appCan = useAppCan(canManageCertificateTemplates(user?.groups ?? [], user?.roles ?? []));
@@ -839,6 +847,7 @@ export function CertificateTemplateEditor({
           layout: template.draftLayout,
         };
         setDraft(next);
+        setSavedDraft(next);
         setBackgroundUrl(undefined);
         setBackgroundType(undefined);
         const mediaIds = [
@@ -1238,6 +1247,7 @@ export function CertificateTemplateEditor({
       );
       if (dropped) setPlacementDropped(true);
       setSavedId(template.id);
+      setSavedDraft(draft);
       // It says the next step, which the designer reads: inline, not a toast (K5)
       if (announce) setMessage('Taslak kaydedildi. Verilen sertifikaları etkilemesi için yayınla.');
       if (!savedId) router.replace(`/certificates/templates/${template.id}`);
@@ -2372,6 +2382,7 @@ export function CertificateTemplateEditor({
         />
       ) : null}
       {confirmDialog}
+      {guard.dialog}
     </div>
   );
 }

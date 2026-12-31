@@ -62,6 +62,8 @@ export function useEventCard(id: string, fields: CardFields) {
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The refusal behind `error`, for a card that can show which row it is about
+  const [refusal, setRefusal] = useState<unknown>(null);
   const [askChangeNotice, changeNoticeDialog] = useChangeNoticeQuestion();
   const notify = useNotify();
   const value: EventFormState = draft ? { ...base, ...draft } : base;
@@ -80,6 +82,7 @@ export function useEventCard(id: string, fields: CardFields) {
   function discard() {
     setDraft(null);
     setError(null);
+    setRefusal(null);
   }
 
   /** Saves the card; true once core took it. */
@@ -97,6 +100,7 @@ export function useEventCard(id: string, fields: CardFields) {
     if (notifyTicketHolders === null) return false;
     setSaving(true);
     setError(null);
+    setRefusal(null);
     try {
       await editor.save(value, { notifyTicketHolders });
       setDraft(null);
@@ -104,6 +108,7 @@ export function useEventCard(id: string, fields: CardFields) {
       return true;
     } catch (err) {
       setError(coreProblemMessage(err, 'Kaydedilemedi'));
+      setRefusal(err);
       return false;
     } finally {
       setSaving(false);
@@ -115,6 +120,7 @@ export function useEventCard(id: string, fields: CardFields) {
     dirty,
     saving,
     error,
+    refusal,
     save,
     discard,
     dialog: changeNoticeDialog,
@@ -171,7 +177,8 @@ export function EventSettingsCard({
   fields: CardFields;
   action?: ReactNode;
   afterSave?: (saved: EventFormState) => void | Promise<void>;
-  children: (fields: EventFieldsProps) => ReactNode;
+  /** `refusal` is what the last save failed with, if it did. */
+  children: (fields: EventFieldsProps, refusal: unknown) => ReactNode;
 }) {
   const card = useEventCard(id, fields);
   const submit = async (event: FormEvent) => {
@@ -182,7 +189,7 @@ export function EventSettingsCard({
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="min-w-0">
       <EventCardFrame id={id} title={title} action={action}>
-        {children(card.fields)}
+        {children(card.fields, card.refusal)}
         <SettingsSaveBar
           visible={card.dirty || card.saving || Boolean(card.error)}
           saving={card.saving}

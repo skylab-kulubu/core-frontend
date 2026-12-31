@@ -123,6 +123,25 @@ describe('KVKK başvuruları', () => {
     expect(await screen.findByText('Başvuru eklendi')).toBeInTheDocument();
   });
 
+  it('records one request when Kaydet is pressed twice', async () => {
+    const user = userEvent.setup();
+    let answer: (row: SubjectRequest) => void = () => undefined;
+    (subjectRequestsApi.create as jest.Mock).mockReturnValue(
+      new Promise<SubjectRequest>((resolve) => (answer = resolve)),
+    );
+    render(<SubjectRequestsPage />);
+    await user.click(await screen.findByRole('button', { name: 'Başvuru ekle' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Başvuru ekle' });
+    await user.type(within(dialog).getByLabelText('Ad soyad'), 'Grace');
+    await user.type(within(dialog).getByLabelText('Cevabın gideceği adres'), 'g@example.test');
+    await user.click(within(dialog).getByRole('checkbox', { name: /Silme ya da yok etme/ }));
+    await user.dblClick(within(dialog).getByRole('button', { name: 'Kaydet' }));
+    await user.type(within(dialog).getByLabelText('Ad soyad'), '{Enter}');
+    answer(request({ id: 'r9' }));
+    expect(await screen.findByText('Başvuru eklendi')).toBeInTheDocument();
+    expect(subjectRequestsApi.create).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for a type before sending', async () => {
     const user = userEvent.setup();
     render(<SubjectRequestsPage />);
@@ -207,6 +226,9 @@ describe('KVKK başvuruları', () => {
     (subjectRequestsApi.update as jest.Mock).mockRejectedValue(
       new ProblemError(409, 'Conflict', { code: 'subject_request_changed' }),
     );
+    (subjectRequestsApi.list as jest.Mock)
+      .mockResolvedValueOnce([request({})])
+      .mockResolvedValue([request({ updatedAt: '2026-10-05T10:00:00Z' })]);
     (subjectRequestsApi.get as jest.Mock).mockResolvedValue(request({}));
     render(<SubjectRequestsPage />);
     await screen.findByText('Ada Lovelace');
@@ -215,6 +237,20 @@ describe('KVKK başvuruları', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Kaydet' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Başvuru sen açtıktan sonra başkası tarafından değiştirildi',
+    );
+
+    // The list was read again: opened anew, the request saves on the version core has now
+    await waitFor(() => expect(subjectRequestsApi.list).toHaveBeenCalledTimes(2));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await user.click(screen.getAllByRole('button', { name: 'Düzenle' })[0]);
+    const again = await screen.findByRole('dialog', { name: 'Başvuruyu düzenle' });
+    await user.click(within(again).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(subjectRequestsApi.update).toHaveBeenLastCalledWith(
+        'r1',
+        expect.objectContaining({ updatedAt: '2026-10-05T10:00:00Z' }),
+      ),
     );
   });
 

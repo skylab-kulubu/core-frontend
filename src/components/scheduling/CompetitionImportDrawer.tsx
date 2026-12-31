@@ -1,7 +1,7 @@
 'use client';
 
-import { Badge, Button, Radio, RadioGroup, cn } from '@skylab-kulubu/skylcn-ui';
-import { ArrowLeft, TriangleAlert } from 'lucide-react';
+import { Badge, Button, Radio, RadioGroup, buttonVariants, cn } from '@skylab-kulubu/skylcn-ui';
+import { ArrowLeft, TriangleAlert, Upload } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Drawer } from '@/components/chrome/Drawer';
 import { DrawerProblem } from '@/components/chrome/DrawerProblem';
@@ -56,7 +56,7 @@ type Tried = {
 };
 
 /** A field's file: held, still being read, or why it is not sent. */
-type Picked = File | 'reading' | FileProblem | null;
+export type Picked = File | 'reading' | FileProblem | null;
 
 /**
  * Writes the results of a contest held elsewhere: core tries the file first and writes nothing,
@@ -369,14 +369,14 @@ export function ResultImportDrawer({
           />
           <FilePick
             label="Sonuç dosyası"
-            kind="results"
+            hold={(file) => heldFile(file, 'results')}
             accept={
               format === 'codeforces_gym'
                 ? '.json,application/json'
                 : '.csv,.tsv,.txt,text/csv,text/plain'
             }
             picked={picked}
-            format={format}
+            problemText={(problem) => fileProblemText(problem, format)}
             disabled={pending !== null}
             onPick={(next) => {
               setPicked(next);
@@ -392,10 +392,10 @@ export function ResultImportDrawer({
                   ? 'Eşleme listesi (CSV)'
                   : 'Eşleme listesi (CSV, isteğe bağlı)'
               }
-              kind="mapping"
+              hold={(file) => heldFile(file, 'mapping')}
               accept=".csv,.tsv,.txt,text/csv,text/plain"
               picked={pickedMapping}
-              format="csv"
+              problemText={(problem) => fileProblemText(problem, 'csv')}
               removable
               disabled={pending !== null}
               onPick={(next) => {
@@ -426,7 +426,7 @@ export function ResultImportDrawer({
   );
 }
 
-function Sample({ children }: { children: string }) {
+export function Sample({ children }: { children: string }) {
   return (
     <pre className="border-border-subtle bg-muted/40 text-secondary-foreground rounded-md border px-3 py-2 font-mono text-xs/5 break-all whitespace-pre-wrap">
       {children}
@@ -470,23 +470,23 @@ function FormatChoice({
 }
 
 /** Picks a file and keeps its bytes; the one held stays named when the form comes back. */
-function FilePick({
+export function FilePick({
   label,
-  kind,
+  hold,
   accept,
   picked,
-  format,
+  problemText,
   removable = false,
   disabled,
   onPick,
   children,
 }: {
   label: string;
-  kind: 'results' | 'mapping';
+  /** Reads the chosen file into memory. */
+  hold: (file: File) => Promise<File | FileProblem>;
   accept: string;
   picked: Picked;
-  /** What the file is, for how to save one that cannot be read. */
-  format: ImportFormat;
+  problemText: (problem: FileProblem) => string;
   /** May be left out again: cancelling its window keeps the one held. */
   removable?: boolean;
   disabled: boolean;
@@ -509,16 +509,19 @@ function FilePick({
     const mine = ++turn.current;
     onPick(file ? 'reading' : null);
     if (!file) return;
-    const read = await heldFile(file, kind);
+    const read = await hold(file);
     if (mine === turn.current) onPick(read);
   }
   return (
     <div className="space-y-1">
-      <label className="block space-y-1">
+      {/* The browser's own button speaks its language, not the panel's: the field is there, unseen */}
+      <label className="relative flex w-fit max-w-full flex-col items-start gap-1">
         <FieldLabel>{label}</FieldLabel>
         <input
           ref={field}
           type="file"
+          // Without the words of what looks like its button
+          aria-label={label}
           accept={accept}
           disabled={disabled}
           aria-invalid={problem ? true : undefined}
@@ -528,15 +531,24 @@ function FilePick({
             currentTarget.value = '';
           }}
           onChange={(change) => void pick(change.target.files?.[0])}
-          className="file:bg-skylab-700 file:text-foreground block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-1.5 file:text-sm"
+          className="peer sr-only"
         />
+        <span
+          aria-hidden
+          className={cn(
+            buttonVariants({ variant: 'outline', size: 'sm' }),
+            BUTTON_TEXT,
+            'peer-focus-visible:ring-ring peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-disabled:pointer-events-none peer-disabled:opacity-50',
+          )}
+        >
+          <Upload aria-hidden />
+          Dosya seç
+        </span>
       </label>
       <p id={hintId} className={cn('text-subtle-foreground break-words', TEXT_SECONDARY)}>
         {picked instanceof File ? `Seçilen: ${picked.name}` : children}
       </p>
-      {problem ? (
-        <DrawerProblem id={problemId}>{fileProblemText(problem, format)}</DrawerProblem>
-      ) : null}
+      {problem ? <DrawerProblem id={problemId}>{problemText(problem)}</DrawerProblem> : null}
       {removable && picked ? (
         <Button
           className={BUTTON_TEXT}

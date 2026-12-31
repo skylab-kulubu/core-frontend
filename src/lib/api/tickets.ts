@@ -183,6 +183,11 @@ export type Ticket = {
   formUrl?: string;
   formAlias?: string;
   checkIns?: CheckIn[];
+  /**
+   * The Ticket has a venue entry on an Event without a live session: its attendance there, which no
+   * check-in says (core docs/ticket-cancellation.md). Absent otherwise and before core wrote it.
+   */
+  venueAttended?: boolean;
   createdAt: string;
   updatedAt: string;
   event?: { id?: string; name?: string; startDate?: string };
@@ -277,6 +282,9 @@ export type ImportBody = {
   sendMail?: boolean;
   pastCapacity?: boolean;
 };
+
+/** core answers a search of `assignable-users` with this many people at most. */
+export const ASSIGNABLE_USERS_LIMIT = 20;
 
 export const ticketsApi = {
   listDoorEvents: () => coreFetch<DoorEvent[]>('/v1/door/events'),
@@ -458,11 +466,15 @@ export const ticketsApi = {
       `/v1/events/${encodeURIComponent(eventId)}/entries/summary`,
       { cache: 'no-store' },
     ),
-  /** Live: the venue day's entries, newest first (core picks the day the event is on now). */
-  venueEntries: (eventId: string) =>
-    coreFetch<VenueEntry[]>(`/v1/events/${encodeURIComponent(eventId)}/entries`, {
-      cache: 'no-store',
-    }),
+  /**
+   * Live: all of a venue day's entries, newest first; without `date` (YYYY-MM-DD) core picks the
+   * day the event is on now.
+   */
+  venueEntries: (eventId: string, date?: string) =>
+    coreFetch<VenueEntry[]>(
+      `/v1/events/${encodeURIComponent(eventId)}/entries${date ? `?date=${encodeURIComponent(date)}` : ''}`,
+      { cache: 'no-store' },
+    ),
   /**
    * Live: the session's attendance alone (`kind=check_in`), never the day's venue entries core
    * adds to it on an event run with one entry a day (core docs/venue-entry.md). The door page asks

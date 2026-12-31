@@ -124,11 +124,12 @@ APP_URL=http://localhost:3000
 ## Kimlik Doğrulama ve Akış
 
 - Login sayfası `/login` oauth yetkilendirme URL’sine otomatik yönlendirir.
-- OAuth callback: `GET /api/auth/callback` kodu token’a çevirir ve oturum cookie’lerini yazar, ardından `/dashboard`’a yönlendirir.
-- Oturum ve OAuth giriş çerezleri (`src/lib/auth/session-cookies.ts`, `src/lib/auth/oauth-transaction.ts`): Secure açıkken adlar `__Host-` öneklidir (`__Host-auth_token`, `__Host-refresh_token`, `__Host-session_auth_time`, `__Host-oauth_state`, `__Host-oauth_code_verifier`); tarayıcı bunları yalnız bu host’tan, Secure, `Path=/` ve `Domain`’siz kabul eder, böylece yildizskylab.com altındaki başka bir alt alan adı bu çerezleri ekleyemez ya da gölgeleyemez. Secure açıkken öneksiz eski adlar okunmaz. Access token tek çerezde (`__Host-auth_token`) durur; eski ikinci kopya `__Host-access_token` hâlâ okunur (eski imajın yazdığı oturum çalışsın), oturum her yazılışında ve çıkışta silinir.
+- OAuth callback: `GET /api/auth/callback` kodu token’a çevirir ve oturum cookie’lerini yazar, ardından kişinin açmak istediği sayfaya, yoksa `/dashboard`’a yönlendirir.
+- Girişten sonra dönülecek sayfa (`src/lib/auth/return-to.ts`): oturumsuz açılan ya da oturumu biten sayfa `/login?returnTo=…` ile girişe gider; `/api/auth/login` bu adresi 10 dakikalık `__Host-oauth_return_to` çerezine yazar, callback oradan okur. Her adım adresi aynı işlevden (`safeReturnTo`) geçirir: yalnız panelin bir sayfası kabul edilir; başka site, API yolu, girişin kendisi ve `%`, `\`, `@`, `:` içeren yol reddedilir. Sorgudan yalnız işlevde adı yazılı görünüm ve süzgeç parametreleri taşınır; arama metni (`q`) ve tanınmayan her parametre düşer, `code` yalnız altı haneli yoklama koduysa kalır. Girişten sonra da korunması gereken yeni bir parametre `KEPT_PARAMS`'a eklenir.
+- Oturum ve OAuth giriş çerezleri (`src/lib/auth/session-cookies.ts`, `src/lib/auth/oauth-transaction.ts`): Secure açıkken adlar `__Host-` öneklidir (`__Host-auth_token`, `__Host-refresh_token`, `__Host-session_auth_time`, `__Host-oauth_state`, `__Host-oauth_code_verifier`, `__Host-oauth_return_to`); tarayıcı bunları yalnız bu host’tan, Secure, `Path=/` ve `Domain`’siz kabul eder, böylece yildizskylab.com altındaki başka bir alt alan adı bu çerezleri ekleyemez ya da gölgeleyemez. Secure açıkken öneksiz eski adlar okunmaz. Access token tek çerezde (`__Host-auth_token`) durur; eski ikinci kopya `__Host-access_token` hâlâ okunur (eski imajın yazdığı oturum çalışsın), oturum her yazılışında ve çıkışta silinir.
 - Secure kuralı (`authCookieSecure()`, `src/lib/auth/cookie-secure.ts`): `AUTH_COOKIE_SECURE` boş değilse yalnız tam olarak `true` değeri açar; `1`, `TRUE`, `yes` gibi her başka değer Secure’u ve öneki kapatır. Tanımsız ya da boşsa `NODE_ENV === 'production'` belirler: Docker imajı (production ve sandbox) Secure, `next dev` öneksizdir.
 - En fazla 12 saatlik giriş (`src/lib/auth/auth-age.ts`, `PANEL_MAX_AUTH_AGE_SECONDS = 43200`): giriş isteği Keycloak'a `max_age=43200` gönderir; callback ID token'ı denetler (`iss`, `aud`/`azp`, `exp`, `auth_time`; biri tutmazsa ya da giriş 12 saatten eskiyse oturum açmaz, `/login?error=stale_authentication`). Panel oturumu `auth_time + 12 sa`'te biter: oturum çerezlerinin ömrü bu ana kadardır, `/api/bff`, `/api/auth/me`, proxy ve sayfalar süresi geçen oturumu kabul etmez. Boşta kalma süresini Keycloak belirler: SSO oturumu boşta düşünce refresh token ölür, sonraki BFF çağrısı 401 alır, çerezler silinir ve sayfa `/login`'e geçer (`src/lib/auth/session-ended.ts`; gizli sekme görünür olunca). Panelin ayrı sayacı yoktur; açık ve görünür bir sayfanın arka plan okumaları (5 dk'da bir yenileme, Kapı ekranının sorguları) oturumu canlı tutar. Keycloak'a ulaşılamazsa BFF 503 verir, oturum kalır. Giriş zamanı çerezi (`__Host-session_auth_time`) yalnız bir ipucudur: access token Keycloak'ın `auth_time`'ını taşıyorsa ikisinden eskisi geçer, her token yenilemesinde de giriş zamanı Keycloak'ın yenileme yanıtındaki ID token'dan okunur (`src/lib/auth/refresh-session.ts`); ID token yoksa ya da giriş eskiyse oturum biter. Bu yüzden yenileme süreyi uzatmaz, çerezi değiştirmek de uzatmaz. Açık ve görünür sekme süre dolunca `/login`'e geçer, oradan Keycloak yeniden giriş ister; gizli sekmeler görünür olunca geçer. Keycloak ile sunucu saatleri arasındaki fark için 60 sn tolerans vardır. Bu sınırdan önce açılmış (giriş zamanı çerezi olmayan) oturumlar bir kez yeniden girişe yönlenir.
-- Oturum durumu: `GET /api/auth/me` backend’e token ile gider, kullanıcıyı döner (erişim yoksa cookie temizleme).
+- Oturum durumu: `GET /api/auth/me` backend’e token ile gider, kullanıcıyı döner (erişim yoksa cookie temizleme). Token yenilenirken Keycloak'a ulaşılamazsa 503 döner ve oturum kalır; sayfa ağ hatasında ve 5xx'te elindeki kişiyi korur, girişe gitmez.
 - Logout: `POST /api/auth/logout` oturum cookie’lerini ve eski öneksiz adları temizler.
 
 ## API Katmanı
@@ -147,7 +148,18 @@ APP_URL=http://localhost:3000
 
 - İmaj: `.github/workflows/ghcr.yml` GHCR'a derler (`Dockerfile`); sandbox ve production imajı ayrı `NEXT_PUBLIC_*` değerleriyle derlenir (adresler iş akışında). Dokploy imajı çeker.
 - Adresler: production `https://admin.yildizskylab.com`, sandbox `https://sandbox-admin.yildizskylab.com`.
-- `NEXT_PUBLIC_*` değerleri derlemede gömülür; Dokploy'da çalışırken değiştirilemez. Hesap merkezi bağlantısı `NEXT_PUBLIC_ACCOUNT_URL` ile gelir; sandbox imajında boştur (sandbox'ta hesap merkezi yok), bağlantı gösterilmez. Kulüp sitesinin adresi `NEXT_PUBLIC_SITE_URL`'dir; bir yarışmanın herkese açık tablosu `<site>/yarisma/<slug>` diye bağlanır.
+- `NEXT_PUBLIC_*` değerleri derlemede gömülür; Dokploy'da çalışırken değiştirilemez. Sunucunun core'a gittiği adres de `NEXT_PUBLIC_API_URL`'dir. Öbür adresler:
+
+  | Değişken | Ne işe yarar | Boşsa |
+  |---|---|---|
+  | `NEXT_PUBLIC_ADMIN_URL` | konsol geçişinde panelin kendi adresi | `https://admin.yildizskylab.com` |
+  | `NEXT_PUBLIC_FORMS_ADMIN_URL` | Forms panelinin adresi: konsol geçişi, etkinliğin form bağlantıları | `https://forms.yildizskylab.com/admin` |
+  | `NEXT_PUBLIC_MAIL_URL` | SkyNotify panelinin adresi: etkinliğin posta listesi ve yazma ekranı | `https://notify.yildizskylab.com` |
+  | `NEXT_PUBLIC_CDN_URL` | yalnız yolu saklanmış görsellerin kökü; CSP'nin görsel kaynağı | `https://cdn.yildizskylab.com` |
+  | `NEXT_PUBLIC_SHORT_ORIGIN` | gösterilen kısa bağlantıların kökü | `https://skyl.app` |
+
+  Dockerfile'ın istediği değerler boşken imaj derlenmez. `NEXT_PUBLIC_PANEL_MODULES_DEV` elle yazılmaz: `next.config.ts` onu `PANEL_MODULES_DEV`'den üretir ([Ürün modülleri](#ürün-modülleri)).
+- Hesap merkezi bağlantısı `NEXT_PUBLIC_ACCOUNT_URL` ile gelir; sandbox imajında boştur (sandbox'ta hesap merkezi yok), bağlantı gösterilmez. Kulüp sitesinin adresi `NEXT_PUBLIC_SITE_URL`'dir; bir yarışmanın herkese açık tablosu `<site>/yarisma/<slug>` diye bağlanır.
 
 ## Kod Standartları
 

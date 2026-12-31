@@ -9,12 +9,13 @@ name: E2E
 # (roles.spec.ts), and a product's module loaded into the panel (panel-modules.spec.ts, with the small
 # module of tests/e2e/module), the binding content security policy on the map, the door's camera, a
 # certificate's PDF and the charts (csp.spec.ts), a tab older than the server
-# (version-skew.spec.ts), the Series pages, a Competition's teams, its staff, its awards and its
-# questions and its results from a file on a phone, by keyboard and with axe (series.spec.ts,
-# teams.spec.ts, staff.spec.ts, awards.spec.ts, questions.spec.ts, result-import.spec.ts), and every
-# list at tablet widths (list-widths.spec.ts). Chromium alone; a pull request runs it when the BFF,
-# auth, the API client, the editor, the shell, the pages these specs read, the role rules or the
-# dependencies change, main always. Apart from the Jest check, beside it.
+# (version-skew.spec.ts), the page a sign-in comes back to (login-return.spec.ts), the Series pages,
+# a Competition's teams, its staff, its awards and its questions and its results from a file on a
+# phone, by keyboard and with axe (series.spec.ts, teams.spec.ts, staff.spec.ts, awards.spec.ts,
+# questions.spec.ts, result-import.spec.ts), and every list at tablet widths (list-widths.spec.ts).
+# Chromium alone; a pull request runs it when the BFF, auth, the API client, the editor, the shell,
+# the pages these specs read, the role rules or the dependencies change, main always. Apart from the
+# Jest check, beside it.
 on:
   pull_request:
     paths:
@@ -50,12 +51,16 @@ on:
       - 'src/app/(authorized)/(panel)/events/competitions/**'
       - 'src/components/scheduling/StaffedCompetitions.tsx'
       - 'src/components/scheduling/EventWorkspace.tsx'
+      - 'src/components/scheduling/EventEditor.tsx'
+      - 'src/components/scheduling/EventOrganizers.tsx'
+      - 'src/components/scheduling/use-event-person-search.ts'
       - 'src/components/scheduling/EventTicketPreview.tsx'
       - 'src/components/scheduling/Competition*.tsx'
       - 'src/lib/competition-*.ts'
       - 'src/components/scheduling/use-event-status-actions.tsx'
       - 'src/lib/event-copy.ts'
       - 'src/lib/navigation/**'
+      - 'src/lib/managed-events.ts'
       - 'src/lib/use-app-can.ts'
       - 'src/lib/capabilities-context.tsx'
       - 'src/app/(authorized)/(panel)/my-work/page.tsx'
@@ -224,8 +229,11 @@ jobs:
             tests/e2e/competition-stages.spec.ts
             tests/e2e/competition-submissions.spec.ts
             tests/e2e/competition-judging.spec.ts
+            tests/e2e/competition-ctf.spec.ts
+            tests/e2e/competition-metric.spec.ts
             tests/e2e/list-widths.spec.ts
             tests/e2e/certificate-focus.spec.ts
+            tests/e2e/login-return.spec.ts
           )
           if [[ -n $ONLY ]]; then rest=("$ONLY"); fi
           scripts/e2e-parts.sh "${always[@]}" "${rest[@]}"

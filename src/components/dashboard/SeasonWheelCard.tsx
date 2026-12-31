@@ -10,7 +10,11 @@ const C = SIZE / 2;
 const R = 122;
 
 const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
+  new Date(iso).toLocaleDateString('tr-TR', {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'Europe/Istanbul',
+  });
 
 /**
  * The season as a ring of its weeks: events sit on the week they start in,

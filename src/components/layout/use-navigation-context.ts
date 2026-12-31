@@ -8,6 +8,7 @@ import { competitionsApi } from '@/lib/api/competitions';
 import { showsEvents, type SidebarNavigationContext } from '@/lib/navigation/sidebar-nav';
 import { pendingRequestCount, showsAccessRequests } from '@/lib/access-requests';
 import { pendingReviewCount, showsAccessReviews } from '@/lib/access-reviews';
+import { managesEvents } from '@/lib/managed-events';
 import { showsManagementTerms } from '@/lib/management-terms';
 import { PROBLEM_REPORTS_CHANGED, readProblemReports } from '@/lib/problem-reports';
 import {
@@ -25,15 +26,17 @@ import type { UserDto } from '@/types/api';
 
 /**
  * What the navigation needs beyond the user's groups: whether they staff any
- * door or Competition, which sites they may edit, and core's decisions for the menu links
- * that follow no group rule.
+ * door or Competition or may edit an event, which sites they may edit, and
+ * core's decisions for the menu links that follow no group rule.
  */
 export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // null until core's door list answers; a failed read is kept apart from an empty list
   const [doors, setDoors] = useState<{ ids: string[]; failed: boolean } | null>(null);
-  // Whether they are staff of a Competition: asked only for whom the menu has no Etkinlikler yet
-  const asksStaffed = !showsEvents(user);
+  // Whether they are staff of a Competition, or may edit an event no group of theirs names: asked
+  // only for whom the menu has no Etkinlikler yet
+  const asksEvents = !showsEvents(user);
   const [staffed, setStaffed] = useState<{ any: boolean; failed: boolean } | null>(null);
+  const [managed, setManaged] = useState<{ any: boolean; failed: boolean } | null>(null);
   // core's editableSites, from the chrome's one capabilities read; a failed read
   // shows no site (the CMS decides edits anyway)
   const capabilities = useCapabilities();
@@ -85,10 +88,12 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   // Ekip panosu only once core says the person reads every Team's figures (ADMIN, YK, DK)
   const clubOverviewVisible = readsClubOverview(capabilities);
   const settled =
-    doors !== null && (!asksStaffed || staffed !== null) && capabilities.status !== 'loading';
+    doors !== null &&
+    (!asksEvents || (staffed !== null && managed !== null)) &&
+    capabilities.status !== 'loading';
   const failed =
     doors?.failed === true ||
-    (asksStaffed && staffed?.failed === true) ||
+    (asksEvents && (staffed?.failed === true || managed?.failed === true)) ||
     capabilities.status === 'failed';
 
   useEffect(() => {
@@ -109,7 +114,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   }, [user.groups, user.id]);
 
   useEffect(() => {
-    if (!asksStaffed) return;
+    if (!asksEvents) return;
     let cancelled = false;
     competitionsApi
       .mineStaff()
@@ -123,7 +128,23 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
     return () => {
       cancelled = true;
     };
-  }, [asksStaffed, user.id]);
+  }, [asksEvents, user.id]);
+
+  useEffect(() => {
+    if (!asksEvents) return;
+    let cancelled = false;
+    managesEvents(user.id)
+      .then((any) => {
+        if (!cancelled) setManaged({ any, failed: false });
+      })
+      .catch(() => {
+        if (!cancelled)
+          setManaged((shown) => (shown && !shown.failed ? shown : { any: false, failed: true }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [asksEvents, user.id]);
 
   useEffect(() => {
     if (!problemReportsVisible) return;
@@ -151,12 +172,14 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
   }, [problemReportsVisible, user.id]);
   const openProblemReports = problemReportsVisible ? openReports : undefined;
 
-  const hasStaffedCompetition = asksStaffed && staffed?.any === true;
+  const hasStaffedCompetition = asksEvents && staffed?.any === true;
+  const hasManagedEvent = asksEvents && managed?.any === true;
   const hasDoorAssignment = (doors?.ids.length ?? 0) > 0;
   return useMemo(
     () => ({
       hasDoorAssignment,
       hasStaffedCompetition,
+      hasManagedEvent,
       appsVisible,
       membershipsVisible,
       managedTeamsVisible,
@@ -185,6 +208,7 @@ export function useNavigationContext(user: UserDto): SidebarNavigationContext {
     [
       hasDoorAssignment,
       hasStaffedCompetition,
+      hasManagedEvent,
       appsVisible,
       membershipsVisible,
       managedTeamsVisible,

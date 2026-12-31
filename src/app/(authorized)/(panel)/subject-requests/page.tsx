@@ -18,6 +18,7 @@ import { Select } from '@/components/chrome/Select';
 import { StatusChip } from '@/components/chrome/StatusChip';
 import { TextArea } from '@/components/chrome/TextArea';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { ProblemError } from '@/lib/api/core';
 import {
   subjectRequestsApi,
   type SubjectRequest,
@@ -140,6 +141,7 @@ export default function SubjectRequestsPage() {
   const [form, setForm] = useState<Form>(emptyForm(today));
   const [events, setEvents] = useState<SubjectRequestEvent[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const formDirty = useDirtySince(open, form);
   const notify = useNotify();
 
@@ -287,11 +289,13 @@ export default function SubjectRequestsPage() {
           className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (saving) return;
             setFormError(null);
             if (form.requestTypes.length === 0) {
               setFormError('En az bir talep türü seç.');
               return;
             }
+            setSaving(true);
             try {
               const body = bodyOf(form);
               if (editingId)
@@ -299,9 +303,14 @@ export default function SubjectRequestsPage() {
               else await subjectRequestsApi.create(body);
               setOpen(false);
               notify.success(editingId ? 'Başvuru kaydedildi' : 'Başvuru eklendi');
-              await load();
+              void load();
             } catch (err) {
               setFormError(coreProblemMessage(err, 'Kaydedilemedi'));
+              // Opened again, the request comes from the list: with the version core has now
+              if (err instanceof ProblemError && err.code === 'subject_request_changed')
+                void load();
+            } finally {
+              setSaving(false);
             }
           }}
         >
@@ -440,7 +449,7 @@ export default function SubjectRequestsPage() {
               {formError}
             </p>
           ) : null}
-          <SaveButton>Kaydet</SaveButton>
+          <SaveButton pending={saving}>Kaydet</SaveButton>
         </form>
       </Drawer>
     </div>

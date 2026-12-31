@@ -328,3 +328,151 @@ export const RUBRIC: Strategy = {
   },
   itemSchema: { properties: CRITERION },
 };
+
+const TASK = {
+  value: { title: 'Değer' },
+  maxAttempts: { title: 'Deneme hakkı', type: 'integer', minimum: 0, maximum: 1000, default: 0 },
+};
+const ctf = (preset: string) => ({
+  preset,
+  firstBloodBonus: 0,
+  wrongPerMinute: 10,
+  tieChain: ['last_accepted'],
+});
+
+/** Tasks solved by their flag; core sends it while they are on (docs/competition-flags.md). */
+export const CTF: Strategy = {
+  key: 'ctf',
+  title: 'CTF görevleri',
+  presets: [
+    {
+      key: 'ctfd-static',
+      title: 'CTFd, varsayılan değer sabit',
+      config: ctf('ctfd-static'),
+      itemSchema: { properties: TASK },
+      needsStart: false,
+    },
+    {
+      key: 'ctfd-dynamic',
+      title: 'CTFd, varsayılan değer düşen',
+      config: ctf('ctfd-dynamic'),
+      itemSchema: { properties: TASK },
+      needsStart: false,
+    },
+  ],
+  configSchema: {
+    properties: {
+      preset: {
+        title: 'Puanlama kuralı',
+        oneOf: [
+          { const: 'ctfd-static', title: 'CTFd, varsayılan değer sabit' },
+          { const: 'ctfd-dynamic', title: 'CTFd, varsayılan değer düşen' },
+        ],
+      },
+      firstBloodBonus: {
+        title: 'İlk çözene ek puan',
+        description: 'Her görevi ilk çözen, görevin değerine ek olarak bunu alır.',
+        type: 'integer',
+        minimum: 0,
+        maximum: 1_000_000,
+      },
+      wrongPerMinute: {
+        title: 'Bir dakikada yanlış deneme',
+        description:
+          'Bir yarışmacı, takımsa bütün takım, bir dakikada en çok bu kadar yanlış bayrak dener.',
+        type: 'integer',
+        minimum: 1,
+        maximum: 60,
+      },
+      tieChain: {
+        title: 'Eşitlik',
+        type: 'array',
+        items: {
+          oneOf: [
+            { const: 'last_accepted', title: 'Son çözümü daha erken olan önde' },
+            { const: 'shared', title: 'Eşitler aynı dereceyi paylaşır' },
+          ],
+        },
+      },
+    },
+  },
+  itemSchema: { properties: TASK },
+};
+
+/** Files of predictions; core sends it while they are on (docs/competition-predictions.md). */
+export const METRIC: Strategy = {
+  key: 'metric',
+  title: 'Tahmin dosyası',
+  presets: [
+    {
+      key: 'kaggle',
+      title: 'Kaggle tarzı (genel ve gizli puan)',
+      config: {
+        preset: 'kaggle',
+        metric: 'accuracy',
+        publicFraction: 0.3,
+        dailyLimit: 5,
+        finalSelections: 2,
+        maxFileMib: 10,
+        tieChain: ['earlier_prediction'],
+      },
+    },
+  ],
+  configSchema: {
+    properties: {
+      preset: {
+        title: 'Hazır ayar',
+        oneOf: [{ const: 'kaggle', title: 'Kaggle tarzı (genel ve gizli puan)' }],
+      },
+      metric: {
+        title: 'Ölçüt',
+        description:
+          'Doğruluk ve F1 100 üzerindendir. Hata ölçütlerinde puan hatanın eksi işaretlisidir, yüksek olan her zaman daha iyidir.',
+        oneOf: [
+          { const: 'accuracy', title: 'Doğruluk' },
+          { const: 'f1_macro', title: 'F1 (sınıfların ortalaması)' },
+          { const: 'rmse', title: 'RMSE (ortalama kare hatanın karekökü)' },
+          { const: 'mae', title: 'MAE (ortalama mutlak hata)' },
+        ],
+      },
+      publicFraction: {
+        title: 'Genel puanın payı',
+        description:
+          'Cevap anahtarındaki satırların bu kadarı yarışma sürerken görünen puanı verir, kalanı sonucu.',
+        type: 'number',
+        exclusiveMinimum: 0,
+        exclusiveMaximum: 1,
+      },
+      dailyLimit: {
+        title: 'Günlük gönderim',
+        description: 'Bir yarışmacının, takımsa bütün takımın, bir günde gönderebileceği dosya.',
+        type: 'integer',
+        minimum: 1,
+        maximum: 100,
+      },
+      finalSelections: {
+        title: 'Sonuç için seçilen',
+        description: 'Yarışmacı sonuç için en çok bu kadar gönderimini seçer.',
+        type: 'integer',
+        minimum: 1,
+        maximum: 10,
+      },
+      maxFileMib: {
+        title: 'Dosyanın en büyüğü (MiB)',
+        type: 'integer',
+        minimum: 1,
+        maximum: 10,
+      },
+      tieChain: {
+        title: 'Eşitlik',
+        type: 'array',
+        items: {
+          oneOf: [
+            { const: 'earlier_prediction', title: 'Sayılan gönderimini önce yapan önde' },
+            { const: 'shared', title: 'Eşitler aynı dereceyi paylaşır' },
+          ],
+        },
+      },
+    },
+  },
+};

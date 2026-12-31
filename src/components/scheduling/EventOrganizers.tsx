@@ -11,7 +11,7 @@ import { LoadError } from '@/components/chrome/LoadError';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { SettingsSaveBar } from '@/components/chrome/SettingsPage';
 import { Select } from '@/components/chrome/Select';
-import { PERSON_SEARCH_HINT, usePersonSearch } from '@/components/identity/use-person-search';
+import { PERSON_SEARCH_HINT } from '@/components/identity/use-person-search';
 import { ProblemError } from '@/lib/api/core';
 import type { CoreEvent } from '@/lib/api/events';
 import {
@@ -39,6 +39,7 @@ import { listStatus } from '@/lib/list-status';
 import { pickerMatch } from '@/lib/picker';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 import { useNotify } from '@/lib/ui/use-notify';
+import { useEventPersonSearch } from './use-event-person-search';
 
 type Loaded =
   | { status: 'loading' }
@@ -78,7 +79,7 @@ export function EventOrganizers({
   const [teamsFailed, setTeamsFailed] = useState(false);
   const [personOpen, setPersonOpen] = useState(false);
   const [personQuery, setPersonQuery] = useState('');
-  const personSearch = usePersonSearch(personOpen, personQuery);
+  const personSearch = useEventPersonSearch(event.id, personOpen, personQuery);
   const notify = useNotify();
 
   const read = useCallback(async () => {
@@ -446,12 +447,9 @@ export function EventOrganizers({
         placeholder="Ad, e-posta"
         loading={personSearch.loading}
         failed={personSearch.failed}
+        note={personSearch.note}
         options={personSearch.people
-          .filter(
-            (person) =>
-              !draft.people.some((row) => row.id === person.id) &&
-              pickerMatch(personQuery, person.email, person.firstName, person.lastName),
-          )
+          .filter((person) => !draft.people.some((row) => row.id === person.id))
           .map((person) => ({
             id: person.id,
             title: `${person.firstName} ${person.lastName}`.trim() || person.email,

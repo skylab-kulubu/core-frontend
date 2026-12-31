@@ -127,3 +127,55 @@ describe('identity Team profile calls', () => {
     await expect(identityApi.hasTeamProfile('g1')).resolves.toBe(there);
   });
 });
+
+describe('searchPeople', () => {
+  const realFetch = global.fetch;
+  afterAll(() => {
+    global.fetch = realFetch;
+  });
+
+  const person = (firstName: string, lastName: string) => ({
+    id: `${firstName}-${lastName}`,
+    email: `${firstName}@example.com`,
+    firstName,
+    lastName,
+  });
+  const names = (people: { firstName: string }[]) => people.map((one) => one.firstName);
+  const answer = (directory: { items: unknown[]; total: number }, all: unknown[] = []) => {
+    const asked: string[] = [];
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = coreCallUrl(input);
+      asked.push(url.pathname + url.search);
+      const body =
+        url.pathname === '/v1/users/directory' ? { page: 1, size: 100, ...directory } : all;
+      return Response.json(body);
+    }) as typeof fetch;
+    return asked;
+  };
+
+  it('answers from the directory, by name, when it has everyone', async () => {
+    const asked = answer({ items: [person('Çağrı', 'Can'), person('Ayşe', 'Can')], total: 2 });
+    expect(names(await identityApi.searchPeople(' can '))).toEqual(['Ayşe', 'Çağrı']);
+    expect(asked).toEqual(['/v1/users/directory?page=1&size=100&q=can']);
+  });
+
+  it('asks the full search when the directory finds nobody: core may have no row yet', async () => {
+    const asked = answer({ items: [], total: 0 }, [person('Yeni', 'Üye')]);
+    expect(names(await identityApi.searchPeople('yeni'))).toEqual(['Yeni']);
+    expect(asked).toEqual(['/v1/users/directory?page=1&size=100&q=yeni', '/v1/users?q=yeni']);
+  });
+
+  it('asks the full search when a page does not hold everyone', async () => {
+    answer({ items: [person('Ali', 'Can')], total: 2 }, [
+      person('Ali', 'Can'),
+      person('Veli', 'Can'),
+    ]);
+    expect(names(await identityApi.searchPeople('can'))).toEqual(['Ali', 'Veli']);
+  });
+
+  it('is content with the first few when only they are shown', async () => {
+    const asked = answer({ items: [person('Ali', 'Can')], total: 40 });
+    expect(names(await identityApi.searchPeople('can', 7))).toEqual(['Ali']);
+    expect(asked).toEqual(['/v1/users/directory?page=1&size=7&q=can']);
+  });
+});

@@ -4,8 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FieldLabel } from '@/components/chrome/FieldLabel';
 import { PickerDrawer } from '@/components/chrome/PickerDrawer';
 import { identityApi, type Person } from '@/lib/api/identity';
-import { pickerMatch } from '@/lib/picker';
-import { PERSON_SEARCH_HINT, usePersonSearch } from './use-person-search';
+import { cappedNote, PERSON_SEARCH_HINT, usePersonSearch } from './use-person-search';
 
 export function personLabel(person: Person): string {
   return `${person.firstName} ${person.lastName}`.trim() || person.email;
@@ -17,16 +16,24 @@ export function PersonPick({
   onPicked,
   label = 'Kişi',
   searchPeople,
+  limit,
 }: {
   valueId: string;
   onChange: (id: string) => void;
   onPicked?: (person: Person | null) => void;
   label?: string;
+  /**
+   * Who is searched instead of the club's users, for a reader core refuses those. The person chosen
+   * before is not read either: without a name to show, the box says so, never the id.
+   */
   searchPeople?: (query: string) => Promise<Person[]>;
+  /** How many people an answer of `searchPeople` holds at most. */
+  limit?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Person | null>(null);
+  const [unread, setUnread] = useState(false);
   const { people, loading, failed, ready } = usePersonSearch(open, query, searchPeople);
 
   useEffect(() => {
@@ -35,6 +42,7 @@ export function PersonPick({
       return;
     }
     let cancelled = false;
+    setUnread(Boolean(searchPeople));
     if (searchPeople) return;
     identityApi
       .getUser(valueId)
@@ -47,7 +55,9 @@ export function PersonPick({
           lastName: card.lastName,
         });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setUnread(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -71,7 +81,13 @@ export function PersonPick({
             setOpen(true);
           }}
         >
-          {selected ? personLabel(selected) : valueId ? valueId : 'Kişi seç'}
+          {selected
+            ? personLabel(selected)
+            : valueId
+              ? unread
+                ? 'Adı yüklenemedi'
+                : 'Yükleniyor…'
+              : 'Kişi seç'}
         </button>
       </label>
       <PickerDrawer
@@ -83,13 +99,12 @@ export function PersonPick({
         placeholder="Ad, e-posta"
         loading={loading}
         failed={failed}
-        options={people
-          .filter((person) => pickerMatch(query, person.email, person.firstName, person.lastName))
-          .map((person) => ({
-            id: person.id,
-            title: personLabel(person),
-            subtitle: person.email,
-          }))}
+        note={limit ? cappedNote(people.length, limit) : undefined}
+        options={people.map((person) => ({
+          id: person.id,
+          title: personLabel(person),
+          subtitle: person.email,
+        }))}
         emptyMessage={ready ? 'Kullanıcı yok' : PERSON_SEARCH_HINT}
         onPick={(id) => {
           const person = people.find((row) => row.id === id) ?? null;

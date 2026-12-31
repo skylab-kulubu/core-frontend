@@ -252,12 +252,53 @@ describe('User detail roles and readers', () => {
     }
   });
 
+  it.each([
+    ['YK', 'a privileged person', 'privileged_target', { logout: 0, remove: 0 }],
+    ['YK', 'a service account', 'service_account', { logout: 1, remove: 0 }],
+    ['YK', 'their own card', 'own_account', { logout: 1, remove: 1 }],
+    ['YK', 'a member', undefined, { logout: 1, remove: 1 }],
+    ['ADMIN', 'a service account', 'service_account', { logout: 1, remove: 1 }],
+  ])('offers %s what core lets them do to %s', async (root, _who, reason, offered) => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: ADMIN_CAN });
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 'me', groups: [root === 'ADMIN' ? '/ADMIN' : '/UYELER/YK'] },
+    });
+    const active = await userAccountApi.get(card.id);
+    let answer: (account: unknown) => void = () => {};
+    (userAccountApi.get as jest.Mock).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<UserDetailPage />);
+    await screen.findByRole('button', { name: 'Grup ekle' });
+    const shown = () => ({
+      logout: screen.queryAllByRole('button', { name: /Oturumları kapat/ }).length,
+      remove: screen.queryAllByRole('button', { name: 'Kaldır' }).length,
+    });
+    // Not shown and then taken away
+    expect(shown()).toEqual({ logout: 0, remove: 0 });
+    await act(async () => answer({ ...active, can: { manage: !reason, reason } }));
+    expect(shown()).toEqual(offered);
+    // The role itself stays in sight
+    expect(screen.getByText(/^Kişiye verilmiş rol:/)).toBeInTheDocument();
+  });
+
+  it('keeps both commands when the account cannot be read', async () => {
+    (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: ADMIN_CAN });
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: 'yk', groups: ['/UYELER/YK'] } });
+    (userAccountApi.get as jest.Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<UserDetailPage />);
+    expect(await screen.findByRole('button', { name: /Oturumları kapat/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kaldır' })).toBeInTheDocument();
+  });
+
   it('falls back to the group rule when the capabilities cannot be read', async () => {
     (capabilitiesApi.get as jest.Mock).mockRejectedValue(new TypeError('Failed to fetch'));
     (useAuth as jest.Mock).mockReturnValue({ user: { id: 'yk', groups: ['/UYELER/YK'] } });
     render(<UserDetailPage />);
     expect(await screen.findByRole('button', { name: 'Kaldır' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Oturumları kapat/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Oturumları kapat/ })).toBeInTheDocument();
   });
 });
 

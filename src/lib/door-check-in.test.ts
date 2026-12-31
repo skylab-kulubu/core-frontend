@@ -84,8 +84,8 @@ describe('checkInSuccessLine', () => {
       checkInSuccessLine({
         name: 'Grace Hopper',
         sessionTitle: 'Açılış',
-        createdAt: new Date(2026, 8, 19, 9, 4, 0).toISOString(),
-        now: new Date(2026, 8, 19, 10, 0, 0),
+        createdAt: new Date('2026-09-19T09:04:00+03:00').toISOString(),
+        now: new Date('2026-09-19T10:00:00+03:00'),
       }),
     ).toBe('Grace Hopper · Açılış · Bugün, 09:04');
   });
@@ -237,6 +237,12 @@ describe('scanRefusal', () => {
       text: 'Kişiden SkyApp’teki QR’ı açmasını iste.',
     });
     expect(scanRefusal(problem(403, 'session_closed')).title).toBe('Oturum girişe kapalı');
+    const sessionClosed = (reason: string) =>
+      scanRefusal(
+        new ProblemError(403, 'Forbidden', { code: 'session_closed', fields: { reason } }),
+      ).text;
+    expect(sessionClosed('event_ended')).toBe('Etkinlik bitti.');
+    expect(sessionClosed('event_cancelled')).toBe('Etkinlik taslak ya da iptal.');
     expect(scanRefusal(problem(403)).title).toBe('Yetkin yok');
     expect(scanRefusal(new Error('boom'))).toMatchObject({ kind: 'refused', title: 'Okunamadı' });
   });

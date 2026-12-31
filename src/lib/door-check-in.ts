@@ -272,7 +272,13 @@ export function scanRefusal(error: unknown): ScanRefusal {
     return { kind: 'refused', title: 'Geçersiz bilet', text: 'Bu kod bir SKY LAB bileti değil.' };
   }
   if (code === 'session_closed') {
-    return { kind: 'refused', title: 'Oturum girişe kapalı', text: 'Etkinlik taslak ya da iptal.' };
+    // core's reason: the event ended over a day ago, else it is a draft or cancelled
+    const ended = error instanceof ProblemError && error.fields.reason === 'event_ended';
+    return {
+      kind: 'refused',
+      title: 'Oturum girişe kapalı',
+      text: ended ? 'Etkinlik bitti.' : 'Etkinlik taslak ya da iptal.',
+    };
   }
   if (status === 403) {
     return { kind: 'refused', title: 'Yetkin yok', text: 'Bu kapıda giriş yazamazsın.' };

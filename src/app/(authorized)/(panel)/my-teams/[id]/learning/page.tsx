@@ -16,6 +16,7 @@ import {
   useTeamWorkspace,
 } from '@/components/workspace/TeamWorkspace';
 import { learningApi, type Course } from '@/lib/api/workspace-learning';
+import { matchesQuery } from '@/lib/list-query';
 import {
   activeModules,
   courseHref,
@@ -97,9 +98,9 @@ export default function LearningPage() {
   const all = courses ?? [];
   const archived = all.filter((course) => course.archivedAt);
   const active = all.filter((course) => !course.archivedAt);
-  const q = query.trim().toLocaleLowerCase('tr-TR');
-  const shown = (view === 'active' ? active : archived).filter(
-    (course) => !q || course.title.toLocaleLowerCase('tr-TR').includes(q),
+  const q = query.trim();
+  const shown = (view === 'active' ? active : archived).filter((course) =>
+    matchesQuery(q, course.title),
   );
   const views: Array<{ value: View; label: string; count: number }> = [
     { value: 'active', label: 'Kurslar', count: active.length },

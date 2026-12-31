@@ -18,6 +18,7 @@ import {
   useTeamWorkspace,
 } from '@/components/workspace/TeamWorkspace';
 import { workspacesApi, type Poll } from '@/lib/api/workspaces';
+import { matchesQuery } from '@/lib/list-query';
 import {
   POLL_KIND_LABELS,
   hasVoted,
@@ -84,10 +85,8 @@ export default function PollsPage() {
   if (!workspace) return <LeaveForTeamPage />;
   if (off) return <EmptyState kind="first-use" title="Oylama henüz açık değil" />;
 
-  const q = query.trim().toLocaleLowerCase('tr-TR');
-  const shown = groups[view].filter(
-    (poll) => !q || poll.title.toLocaleLowerCase('tr-TR').includes(q),
-  );
+  const q = query.trim();
+  const shown = groups[view].filter((poll) => matchesQuery(q, poll.title));
   const views: Array<{ value: View; label: string; count: number }> = [
     { value: 'open', label: 'Açık', count: groups.open.length },
     { value: 'closed', label: 'Kapanmış', count: groups.closed.length },

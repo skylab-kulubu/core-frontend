@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import DashboardPage from '@/app/(authorized)/(panel)/dashboard/page';
 import {
@@ -12,6 +13,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { capabilitiesApi } from '@/lib/api/capabilities';
 import { competitionsApi } from '@/lib/api/competitions';
+import { eventsApi } from '@/lib/api/events';
 import { newsApi } from '@/lib/api/news';
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard';
 import { ProblemError } from '@/lib/api/core';
@@ -26,6 +28,7 @@ jest.mock('@/lib/api/dashboard', () => ({ dashboardApi: { summary: jest.fn() } }
 jest.mock('@/lib/api/tickets', () => ({ ticketsApi: { listDoorEvents: jest.fn() } }));
 jest.mock('@/lib/api/capabilities', () => ({ capabilitiesApi: { get: jest.fn() } }));
 jest.mock('@/lib/api/competitions', () => ({ competitionsApi: { mineStaff: jest.fn() } }));
+jest.mock('@/lib/api/events', () => ({ eventsApi: { list: jest.fn() } }));
 jest.mock('@/lib/api/news', () => ({ newsApi: { list: jest.fn(), siteRequests: jest.fn() } }));
 jest.mock('@/components/dashboard/ModuleHealthLine', () => ({
   ModuleHealthLine: () => <p data-testid="modules" />,
@@ -99,6 +102,8 @@ beforeEach(() => {
   // The page's own read of core's capabilities (the News queue lines) outside the chrome
   (capabilitiesApi.get as jest.Mock).mockResolvedValue({});
   (competitionsApi.mineStaff as jest.Mock).mockResolvedValue([]);
+  (eventsApi.list as jest.Mock).mockResolvedValue([]);
+  window.sessionStorage.clear();
   jest.useFakeTimers({
     now: new Date('2026-11-22T12:00:00Z'),
     doNotFake: ['setTimeout', 'queueMicrotask', 'nextTick'],
@@ -378,6 +383,20 @@ it('opens Etkinlikler for a member who is only staff of a Competition', async ()
   expect(mockReplace).toHaveBeenCalledWith('/events');
 });
 
+it('opens Etkinlikler for a member who is only added to an event', async () => {
+  const user = signIn(['/UYELER/ARGE/WEBLAB']);
+  (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([]);
+  (capabilitiesApi.get as jest.Mock).mockResolvedValue({ can: {} });
+  (eventsApi.list as jest.Mock).mockResolvedValue([{ id: 'e1' }]);
+  render(
+    <ReadFacts user={user}>
+      <DashboardPage />
+    </ReadFacts>,
+  );
+  await act(async () => undefined);
+  expect(mockReplace).toHaveBeenCalledWith('/events');
+});
+
 it('says "no page" when core reads fine and gives the member nothing', async () => {
   const user = signIn(['/UYELER/ARGE/WEBLAB']);
   (ticketsApi.listDoorEvents as jest.Mock).mockResolvedValue([]);
@@ -401,6 +420,25 @@ it('shows core’s problem when the summary cannot be read', async () => {
   render(<DashboardPage />);
   expect(await screen.findByText('Özet yüklenemedi')).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: /^Bu hafta/ })).not.toBeInTheDocument();
+});
+
+it('reads the summary again on Yeniden dene', async () => {
+  signIn(['/YK']);
+  (dashboardApi.summary as jest.Mock)
+    .mockResolvedValue({
+      ...base,
+      home: {
+        ...charts,
+        todo: { drafts: [], incomplete: [], failedCertificates: [], subjectRequests: null },
+        week: { from: '', to: '', events: [], sessions: [] },
+        compare: null,
+      },
+    } satisfies DashboardSummary)
+    .mockRejectedValueOnce(new ProblemError(500, 'Internal Server Error'));
+  render(<DashboardPage />);
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Yeniden dene' }));
+  expect(await screen.findByRole('region', { name: /^Bu hafta/ })).toBeInTheDocument();
+  expect(screen.queryByText('Özet yüklenemedi')).not.toBeInTheDocument();
 });
 
 it('puts the News waiting on YK first in the strip, each to its view of the queue', async () => {

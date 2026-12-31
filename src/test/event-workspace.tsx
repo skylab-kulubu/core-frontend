@@ -61,10 +61,12 @@ export function sessionsModule() {
   };
 }
 export const ticketsModule = {
+  ASSIGNABLE_USERS_LIMIT: 20,
   ticketsApi: {
     listByEvent: jest.fn(),
     listDoorEvents: jest.fn(),
     searchDoorAttendees: jest.fn(),
+    listAssignableUsers: jest.fn(),
     resolveAndCheckIn: jest.fn(),
     checkIn: jest.fn(),
     resend: jest.fn(),
@@ -74,7 +76,7 @@ export const ticketsModule = {
     venueEntriesSummary: jest.fn(),
   },
 };
-export const identityModule = { identityApi: { listUsers: jest.fn(), getUser: jest.fn() } };
+export const identityModule = { identityApi: { searchPeople: jest.fn(), getUser: jest.fn() } };
 export const competitorsModule = { competitorsApi: { listByEvent: jest.fn() } };
 export const teamsModule = { teamsApi: { ownerTeams: jest.fn() } };
 export const seasonsModule = { seasonsApi: { list: jest.fn() } };
@@ -157,7 +159,7 @@ export function primeEventWorkspace() {
   ticketsModule.ticketsApi.listDoorEvents.mockResolvedValue([]);
   ticketsModule.ticketsApi.venueEntriesSummary.mockResolvedValue({ days: [] });
   ticketsModule.ticketsApi.searchDoorAttendees.mockResolvedValue([]);
-  identityModule.identityApi.listUsers.mockResolvedValue([]);
+  identityModule.identityApi.searchPeople.mockResolvedValue([]);
   competitorsModule.competitorsApi.listByEvent.mockResolvedValue([]);
   teamsModule.teamsApi.ownerTeams.mockResolvedValue([]);
   seasonsModule.seasonsApi.list.mockResolvedValue([]);

@@ -1,6 +1,12 @@
 'use client';
 
-import { Button, MenuItem, Timeline, type DescriptionItem } from '@skylab-kulubu/skylcn-ui';
+import {
+  Button,
+  buttonVariants,
+  MenuItem,
+  Timeline,
+  type DescriptionItem,
+} from '@skylab-kulubu/skylcn-ui';
 import {
   Ban,
   CheckCircle2,
@@ -11,6 +17,7 @@ import {
   Undo2,
   UserRound,
 } from 'lucide-react';
+import Link from 'next/link';
 import { use, useCallback, useEffect, useMemo, useState } from 'react';
 import { Command, CommandBar, CommandMenu } from '@/components/chrome/object-page/CommandBar';
 import {
@@ -47,6 +54,7 @@ import {
   defaultDoorSessionId,
   doorTicketName,
 } from '@/lib/door-check-in';
+import { eventDoorHref } from '@/lib/event-workspace';
 import { eventStatusOf } from '@/lib/events-view';
 import { lookupPeople } from '@/lib/people-lookup';
 import { formatClock, hasCheckIn } from '@/lib/roster-insights';
@@ -459,8 +467,25 @@ export default function TicketDetailPage({
           </div>
           <div className="space-y-4">
             <ObjectCard title="Girişler">
-              {entries.length ? (
+              {entries.length || ticket.venueAttended ? (
                 <ul className="divide-border-subtle divide-y">
+                  {ticket.venueAttended ? (
+                    <li className="flex min-h-11 items-center gap-3 py-1.5">
+                      <CheckCircle2 className="text-success size-4 shrink-0" aria-hidden />
+                      <span className="text-foreground min-w-0 flex-1 truncate text-sm">
+                        Alana giriş
+                      </span>
+                      {canDesk ? (
+                        // Taken back there: core gives the ticket no id of the entry
+                        <Link
+                          href={eventDoorHref(ticket.eventId)}
+                          className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                        >
+                          Kapıyı aç
+                        </Link>
+                      ) : null}
+                    </li>
+                  ) : null}
                   {entries.map((entry) => (
                     <li key={entry.id} className="flex min-h-11 items-center gap-3 py-1.5">
                       <CheckCircle2 className="text-success size-4 shrink-0" aria-hidden />

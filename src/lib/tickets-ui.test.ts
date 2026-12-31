@@ -24,8 +24,8 @@ const ada: Ticket = {
   guestEmail: 'ada@example.com',
   guestPhoneNumber: '555',
   checkIns: [],
-  createdAt: new Date(2026, 8, 19, 8, 5, 0).toISOString(),
-  updatedAt: new Date(2026, 8, 19, 8, 5, 0).toISOString(),
+  createdAt: new Date('2026-09-19T08:05:00+03:00').toISOString(),
+  updatedAt: new Date('2026-09-19T08:05:00+03:00').toISOString(),
 };
 
 describe('ticket roster row', () => {
@@ -56,7 +56,7 @@ describe('ticket roster row', () => {
         formUrl: 'https://forms.yildizskylab.com/apply',
         formAlias: 'skydays2026',
       },
-      new Date(2026, 8, 19, 10, 0, 0),
+      new Date('2026-09-19T10:00:00+03:00'),
     );
     expect(row.name).toBe('Ada Lovelace');
     expect(row.email).toBe('ada@example.com');
@@ -90,17 +90,17 @@ describe('ticket roster row', () => {
           ticketId: 't-member',
           sessionId: 's1',
           eventDayId: 'd1',
-          createdAt: new Date(2026, 8, 19, 9, 0, 0).toISOString(),
+          createdAt: new Date('2026-09-19T09:00:00+03:00').toISOString(),
         },
       ],
-      createdAt: new Date(2026, 0, 5, 14, 0, 0).toISOString(),
-      updatedAt: new Date(2026, 0, 5, 14, 0, 0).toISOString(),
+      createdAt: new Date('2026-01-05T14:00:00+03:00').toISOString(),
+      updatedAt: new Date('2026-01-05T14:00:00+03:00').toISOString(),
     };
     const row = ticketRosterRow(
       member,
       people,
       { id: 'e1', formUrl: 'https://forms.yildizskylab.com/apply' },
-      new Date(2026, 8, 19, 10, 0, 0),
+      new Date('2026-09-19T10:00:00+03:00'),
     );
     expect(row.name).toBe('Grace Hopper');
     expect(row.email).toBe('grace@skylab.com');
@@ -199,15 +199,15 @@ describe('ticket detail fields', () => {
       guestGrade: '3',
       sent: false,
       checkIns: [],
-      createdAt: new Date(2026, 8, 19, 8, 5, 0).toISOString(),
-      updatedAt: new Date(2026, 8, 19, 8, 5, 0).toISOString(),
+      createdAt: new Date('2026-09-19T08:05:00+03:00').toISOString(),
+      updatedAt: new Date('2026-09-19T08:05:00+03:00').toISOString(),
       note: 'VIP',
     } as Ticket;
     const fields = ticketDetailFields(
       ticket,
       new Map(),
       { id: 'e1', name: 'SkyDays', formAlias: 'skydays2026' },
-      { now: new Date(2026, 8, 19, 10, 0, 0) },
+      { now: new Date('2026-09-19T10:00:00+03:00') },
     );
     const byLabel = Object.fromEntries(fields.map((field) => [field.label, field]));
     expect(byLabel['Ad']?.value).toBe('Ada Lovelace');
@@ -248,11 +248,11 @@ describe('ticket detail fields', () => {
           ticketId: 't-member',
           sessionId: 's1',
           eventDayId: 'd1',
-          createdAt: new Date(2026, 8, 19, 9, 0, 0).toISOString(),
+          createdAt: new Date('2026-09-19T09:00:00+03:00').toISOString(),
         },
       ],
-      createdAt: new Date(2026, 8, 19, 8, 0, 0).toISOString(),
-      updatedAt: new Date(2026, 8, 19, 9, 0, 0).toISOString(),
+      createdAt: new Date('2026-09-19T08:00:00+03:00').toISOString(),
+      updatedAt: new Date('2026-09-19T09:00:00+03:00').toISOString(),
     };
     const fields = ticketDetailFields(
       ticket,
@@ -260,7 +260,7 @@ describe('ticket detail fields', () => {
       { id: 'e1', name: 'SkyDays' },
       {
         sessions: [{ id: 's1', title: 'Açılış' }],
-        now: new Date(2026, 8, 19, 10, 0, 0),
+        now: new Date('2026-09-19T10:00:00+03:00'),
       },
     );
     const byLabel = Object.fromEntries(fields.map((field) => [field.label, field]));
@@ -351,6 +351,19 @@ describe('Ticket code', () => {
     expect(search('X9F')).toEqual([]);
   });
 
+  it('finds a guest by the full name, with or without the Turkish letters', () => {
+    const guest = { ...coded('c', 'AAAA-BBBB'), guestFirstName: 'İrem', guestLastName: 'Işık' };
+    for (const query of ['İrem Işık', 'irem isik', 'ışık', 'IŞIK']) {
+      expect(
+        filterApplicantRoster([...rows, guest], new Map(), {
+          query,
+          ticketType: 'all',
+          status: 'all',
+        }).map((row) => row.id),
+      ).toEqual(['c']);
+    }
+  });
+
   it("says core's refusals of a resend in Turkish", () => {
     expect(
       ticketSendProblem(
@@ -419,6 +432,25 @@ describe('ticket cancellation', () => {
     expect(fields.find((field) => field.label === 'Durum')?.value).toBe('İptal edildi');
     expect(labels.join(' ')).not.toMatch(/Cancel|Status/);
     expect(fields.some((field) => field.value === 'Çift kayıt')).toBe(false);
+  });
+
+  it('says a venue entry on an event without sessions as an entry, not as an answer', () => {
+    const ticket = {
+      id: 't1',
+      eventId: 'e1',
+      ticketType: 'GUEST',
+      guestFirstName: 'Ada',
+      checkIns: [],
+      venueAttended: true,
+      createdAt: '2026-11-20T10:00:00Z',
+      updatedAt: '2026-11-20T10:00:00Z',
+      status: 'active',
+    } as Ticket;
+    const fields = ticketDetailFields(ticket, new Map(), null);
+    expect(fields.map((field) => field.label).join(' ')).not.toMatch(/Venue/);
+    expect(fields.some((field) => field.group === 'Formdaki diğer cevaplar')).toBe(false);
+    expect(fields.find((field) => field.label === 'Durum')?.value).toBe('Girdi');
+    expect(fields.find((field) => field.label === 'Giriş')?.value).toBe('Alana giriş');
   });
 
   it('lets who edits the event cancel, never DK', () => {

@@ -105,6 +105,9 @@ const CODE_MESSAGES: Record<string, string> = {
   event_archived: 'Etkinlik arşivlenmiş.',
   event_not_cancelled: 'Etkinlik iptal edilmemiş.',
   registration_closed: 'Etkinliğin kayıtları kapalı.',
+  // Saving an event (core docs/event-updates.md)
+  event_changed: 'Etkinlik bu sırada değişti. Yeniden kaydet.',
+  event_dates_invalid: 'Bitiş, başlangıçtan önce olamaz.',
   // An Event's place (core docs/event-location.md): a half point, one off the globe, a control character
   event_location_invalid: 'Konum geçersiz: noktayı ve açık adresi denetle.',
   // The external registration link and the attendee import (core docs/attendee-import.md)
@@ -162,6 +165,8 @@ const CODE_MESSAGES: Record<string, string> = {
   review_period: 'Dönem 3–60 gün sürer ve en çok 30 gün sonra başlar.',
   review_trial: 'Bu dönem deneme; kararlar uygulanmaz.',
   review_busy: 'Kararlar şu an uygulanıyor. Biraz sonra tekrar dene.',
+  // Deleting a season people paid a membership for
+  season_has_memberships: 'Bu yılda üyelik kaydı var; silinemez.',
   // Inviting to a Team by e-mail (core docs/team-invitations.md)
   invitation_target: 'Bu gruba e-postayla davet gönderilmez; kişiyi Üye ekle ile ekle.',
   invitation_email: 'Bu adrese davet gönderilmez; kişinin kendi adresini yaz.',
@@ -212,6 +217,7 @@ const CODE_MESSAGES: Record<string, string> = {
   feedback_mode_invalid: 'Geri bildirim seçimi geçersiz; listeden yeniden seç.',
   entry_mode_invalid: 'Kapı düzeni geçersiz; listeden yeniden seç.',
   copy_fields_required: 'Ad ve başlangıç gerekli.',
+  door_staff_invalid: 'Bir kapı görevlisinin etkin hesabı yok; onu kaldırıp yeniden kaydet.',
   event_list_filter_invalid: 'Etkinlik filtresi geçersiz; filtreleri temizleyip tekrar dene.',
   // The Event's mail list on SkyNotify
   no_mail_recipients: 'E-posta gönderilecek alıcı yok.',
@@ -219,6 +225,7 @@ const CODE_MESSAGES: Record<string, string> = {
   mail_upstream_refused:
     'E-posta listesi oluşturulamadı. Biraz sonra tekrar dene; sürerse yöneticiye haber ver.',
   feedback_not_sendable: 'Taslak, iptal edilmiş ya da arşivlenmiş etkinliğin formu gönderilmez.',
+  feedback_no_attendees: 'Katılan kimse yok; form gönderilmedi.',
   ytu_managed_field: 'Bu alan YTÜ hesabından geliyor; buradan değiştirilemez.',
   // A person's account from the person card (core docs/user-accounts.md)
   own_account: 'Kendi hesabını Hesap merkezinden değiştir.',
@@ -289,7 +296,7 @@ const CODE_MESSAGES: Record<string, string> = {
   import_reverted: 'Bu aktarma zaten geri alınmış; liste yenilendi.',
   import_too_many_columns: 'Dosyada çok fazla sütun var (en çok 100). Gerekmeyenleri sil.',
   competes_here:
-    'Bu yarışmaya katıldığın için jüri puanlarını ilk ilandan önce göremezsin. Bunu başka bir yönetici yapar.',
+    'Bu yarışmaya katıldığın için gizli tutulan puanları ilk ilandan önce göremezsin. Bunu başka bir yönetici yapar.',
   judges_here: 'Jüri olarak puanlamadığın teslimler var. Önce onları puanla, sonra yeniden dene.',
   judge_assigned: 'Bu kişi zaten jüride; sayfayı yenile.',
   judge_not_found: 'Bu kişi artık jüride değil; sayfayı yenile.',
@@ -422,6 +429,13 @@ export function formInUseOf(error: unknown): FormInUse | null {
 /** Whether `url` is the form a form_in_use refusal is about. */
 export function isFormInUse(url: string, inUse: FormInUse | null | undefined): boolean {
   return Boolean(inUse && url.trim() && url.toLowerCase().includes(inUse.formId.toLowerCase()));
+}
+
+/** Whom core refused as a new door staff (`door_staff_invalid`, core docs/door-staff.md). */
+export function refusedDoorStaff(error: unknown): string | undefined {
+  if (!(error instanceof ProblemError) || error.code !== 'door_staff_invalid') return undefined;
+  const { userId } = error.fields;
+  return typeof userId === 'string' ? userId : undefined;
 }
 
 /** The Event fields core names in `event_incomplete`. */
@@ -678,6 +692,12 @@ const CERTIFICATE_FLAGS_REASONS: Record<string, string> = {
   required_not_counted: 'Zorunlu oturum sayılmalı.',
 };
 
+/** Why core refused a Short link (short_url_invalid: reason); the alias has its own hint. */
+const SHORT_URL_REASONS: Record<string, string> = {
+  url_required: 'Hedef adresi yaz.',
+  url_invalid: 'Hedef adres geçersiz; https:// ile başlayan tam adresi yaz.',
+};
+
 /** Why core refused the rule's Session list (session_list_invalid: reason). */
 const SESSION_LIST_REASONS: Record<string, string> = {
   duplicate_id: `Bir oturum listede iki kez var; ${RELOAD_AND_SAVE}`,
@@ -716,6 +736,13 @@ const COMPETITION_REASONS: Record<string, string> = {
   duplicate_ticket: 'Aynı kişi iki kez seçilmiş; sayfayı yenileyip yeniden seç.',
   ticket_invalid:
     'Seçilenlerden birinin bu etkinlikte geçerli bileti yok; sayfayı yenileyip yeniden seç.',
+  too_many_flags: 'Bir görevde en çok 10 bayrak olur.',
+  flag_type_invalid: 'Bayrak türü geçersiz; sayfayı yenileyip tekrar dene.',
+  flag_invalid: 'Bayrak boş olamaz, en çok 500 karakter olur.',
+  flag_pattern_invalid:
+    'Düzenli ifade okunamadı, boş metne de uyuyor ya da tekrarları açılınca 1.000 karakteri geçiyor. RE2 kurallarına göre düzelt.',
+  too_many_hints: 'Bir görevde en çok 10 ipucu olur.',
+  hint_invalid: 'İpucunun metni en çok 2.000 karakter, bedeli 0 ile 1.000.000 arasında olur.',
   stage_not_manual: 'Bu aşamaya elle puan yazılmaz.',
   too_many_scores: 'Tek seferde en çok 500 puan yazılır; bölerek yaz.',
   strategy_unknown: 'Puanlama yöntemi geçersiz; listeden yeniden seç.',
@@ -754,15 +781,15 @@ const COMPETITION_REASONS: Record<string, string> = {
   advance_threshold_invalid: 'Eşik puanı yaz.',
   advance_entrants_required: 'Geçecekleri seç.',
   entrant_not_in_stage: 'Bu yarışmacı bu aşamada değil; sayfayı yenile.',
-  stage_takes_no_items: 'Yarışma artık sorularla puanlanmıyor; sayfayı yenile.',
+  stage_takes_no_items: 'Puanlama yöntemi bu arada değişti; sayfayı yenile.',
   item_key_invalid:
     'Kod harf ya da rakamla başlar; yalnız A–Z, rakam, - ve _ içerir, en çok 32 karakterdir.',
-  item_key_taken: 'Bu kodla başka bir soru var; başka bir kod yaz.',
-  item_name_invalid: 'Soru adı en çok 200 karakter olabilir.',
-  item_config_invalid: 'Sorunun puanı geçersiz; sıfırdan büyük, en çok üç ondalıklı bir sayı yaz.',
-  item_position_invalid: 'Soru listesi bu arada değişti; sayfayı yenile.',
-  too_many_items: 'Bir yarışmada kaldırılanlarla birlikte en çok 100 soru olabilir.',
-  unknown_item: 'Bu soru kaldırılmış; listeden yeniden seç.',
+  item_key_taken: 'Bu kod kullanılıyor; başka bir kod yaz.',
+  item_name_invalid: 'Ad en çok 200 karakter olabilir.',
+  item_config_invalid: 'Puan geçersiz; sıfırdan büyük, en çok üç ondalıklı bir sayı yaz.',
+  item_position_invalid: 'Liste bu arada değişti; sayfayı yenile.',
+  too_many_items: 'Bir yarışmada kaldırılanlarla birlikte en çok 100 soru ya da görev olabilir.',
+  unknown_item: 'Seçtiğin kaldırılmış; listeden yeniden seç.',
   verdict_invalid: 'Gönderimin sonucunu seç.',
   verdict_subtasks_invalid:
     'Alt görev puanlarını denetle: her biri en çok o alt görevin puanı kadar olur. Hepsi tamsa Tam puan seç.',
@@ -778,6 +805,8 @@ const COMPETITION_REASONS: Record<string, string> = {
   staff_no_account: 'Bu kişi henüz giriş yapmamış; bir kez giriş yapınca görevli olabilir.',
   owner_team_required: 'Sahip ekibi seç.',
   aggregation_invalid: 'Toplama kuralı geçersiz; sayfayı yenileyip yeniden seç.',
+  series_needs_rank_points:
+    'Puanı eksiye inebilen yarışma, puanları toplayan seride olmaz; serinin toplama kuralı olarak "Sıraya göre puan" seç.',
   tie_rule_invalid: 'Eşitlik kuralı geçersiz; sayfayı yenileyip yeniden seç.',
   best_n_invalid: 'Kaç sonucun sayılacağını 1 ile 100 arasında yaz.',
   rank_points_invalid: 'En az bir, en çok 100 sıra puanı yaz; hiçbiri eksi olamaz.',
@@ -950,6 +979,8 @@ export function coreProblemMessage(
       return (
         SESSION_LIST_REASONS[text(fields.reason)] ?? `Oturum listesi geçersiz; ${RELOAD_AND_SAVE}`
       );
+    case 'short_url_invalid':
+      return SHORT_URL_REASONS[text(fields.reason)] ?? statusText[400] ?? STATUS_MESSAGES[400];
     case 'competition_invalid':
       return (
         COMPETITION_REASONS[text(fields.reason)] ??

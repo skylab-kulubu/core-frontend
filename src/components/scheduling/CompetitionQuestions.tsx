@@ -1,7 +1,16 @@
 'use client';
 
-import { cn } from '@skylab-kulubu/skylcn-ui';
-import { Check, CircleDashed, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { MenuItem, cn } from '@skylab-kulubu/skylcn-ui';
+import {
+  Check,
+  CircleDashed,
+  Flag,
+  Lightbulb,
+  Minus,
+  Plus,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ActionButton } from '@/components/chrome/ActionButton';
 import { Drawer } from '@/components/chrome/Drawer';
@@ -21,7 +30,18 @@ import {
 } from '@/components/scheduling/CompetitionScoring';
 import { StageItems } from '@/components/scheduling/CompetitionStageItems';
 import {
+  FlagsDrawer,
+  HintsDrawer,
+  TaskFields,
+  TaskState,
+  taskProblem,
+  type TaskTarget,
+} from '@/components/scheduling/CompetitionTasks';
+import type { Task } from '@/lib/api/competition-flags';
+import {
   changesParts,
+  isFlagged,
+  itemWords,
   methodOf,
   methodsOf,
   misfits,
@@ -46,15 +66,29 @@ import {
   type CompetitionEntry,
   type QuestionScore,
 } from '@/lib/api/competitions';
+import { ProblemError } from '@/lib/api/core';
 import { clockText, partsText, scoringSummary, worthText } from '@/lib/competition-scoring';
+import {
+  dropText,
+  flagState,
+  readTask,
+  sameTask,
+  taskDraft,
+  taskPoints,
+  taskValueOf,
+  type TaskDraft,
+} from '@/lib/competition-tasks';
 import { coreProblemMessage } from '@/lib/core-problems';
 import { useConfirm } from '@/lib/ui/use-confirm';
 import { useNotify } from '@/lib/ui/use-notify';
 import { TEXT_SECONDARY } from '@/lib/ui/type-scale';
 
 /** What an Entrant did on a question, in a sentence. */
-function resultText(result: QuestionResult): string {
+function resultText(result: QuestionResult, flagged: boolean): string {
   const { key, solved, attempts, points, subtasks, minute, penaltyTime } = result;
+  // A wrong flag is not among a task's submissions: their number says nothing
+  if (flagged)
+    return solved ? `${key}: çözüldü, ${formatPoints(points)} puan` : `${key}: çözülmedi`;
   if (!attempts) return `${key}: deneme yok`;
   if (subtasks) {
     const parts = subtasks.length > 1 ? ` (${partsText(subtasks)})` : '';
@@ -89,30 +123,46 @@ function ResultIcon({ result: { solved, attempts, points } }: { result: Question
 
 /**
  * An Entrant's result on each question: cells of one width, so they stand under each other row
- * after row and go on to another line where they do not fit.
+ * after row and go on to another line where they do not fit. A task's key is a word, not a letter:
+ * its cell is as wide as that.
  */
-export function QuestionCells({ items = [] }: Pick<QuestionScore, 'items'>) {
+export function QuestionCells({
+  items = [],
+  flagged = false,
+}: Pick<QuestionScore, 'items'> & {
+  /** They are tasks solved by their flag. */
+  flagged?: boolean;
+}) {
   return items.length ? (
-    <ul aria-label="Soru sonuçları" className="flex flex-wrap gap-1 py-0.5">
+    <ul
+      aria-label={flagged ? 'Görev sonuçları' : 'Soru sonuçları'}
+      className="flex flex-wrap gap-1 py-0.5"
+    >
       {items.map((result) => {
-        const text = resultText(result);
+        const text = resultText(result, flagged);
         return (
           <li
             key={result.itemId}
             title={text}
-            className={cn('w-[4.5rem] rounded-md border px-1.5 py-1', toneOf(result))}
+            className={cn(
+              flagged ? 'max-w-full min-w-[4.5rem]' : 'w-[4.5rem]',
+              'rounded-md border px-1.5 py-1',
+              toneOf(result),
+            )}
           >
             <span className="sr-only">{text}</span>
             <span aria-hidden className="flex items-center justify-between gap-1 text-xs/4">
               <span className="truncate font-semibold">{result.key}</span>
               <ResultIcon result={result} />
             </span>
-            <span
-              aria-hidden
-              className="text-secondary-foreground block text-xs/4 whitespace-nowrap tabular-nums"
-            >
-              {result.attempts ? `${result.attempts} deneme` : ' '}
-            </span>
+            {flagged ? null : (
+              <span
+                aria-hidden
+                className="text-secondary-foreground block text-xs/4 whitespace-nowrap tabular-nums"
+              >
+                {result.attempts ? `${result.attempts} deneme` : ' '}
+              </span>
+            )}
             <span
               aria-hidden
               className="text-secondary-foreground block truncate text-xs/4 whitespace-nowrap tabular-nums"
@@ -133,11 +183,15 @@ export function QuestionCells({ items = [] }: Pick<QuestionScore, 'items'>) {
 /** The same on a phone: the questions tried alone, each with its number of attempts. */
 export function QuestionChips({
   items = [],
+  flagged = false,
   className,
-}: Pick<QuestionScore, 'items'> & { className?: string }) {
-  const tried = items.filter(({ attempts }) => attempts);
+}: Pick<QuestionScore, 'items'> & { flagged?: boolean; className?: string }) {
+  const tried = items.filter(({ attempts, solved }) => (flagged ? solved : attempts));
   return tried.length ? (
-    <ul aria-label="Soru sonuçları" className={cn('flex flex-wrap gap-1 pt-1', className)}>
+    <ul
+      aria-label={flagged ? 'Görev sonuçları' : 'Soru sonuçları'}
+      className={cn('flex flex-wrap gap-1 pt-1', className)}
+    >
       {tried.map((result) => (
         <li
           key={result.itemId}
@@ -146,13 +200,15 @@ export function QuestionChips({
             toneOf(result),
           )}
         >
-          <span className="sr-only">{resultText(result)}</span>
+          <span className="sr-only">{resultText(result, flagged)}</span>
           <span aria-hidden className="min-w-0 truncate font-semibold">
             {result.key}
           </span>
           <ResultIcon result={result} />
           {/* Where parts are worth points, those say more than the attempts */}
-          <span aria-hidden>{result.subtasks ? formatPoints(result.points) : result.attempts}</span>
+          <span aria-hidden>
+            {result.subtasks || flagged ? formatPoints(result.points) : result.attempts}
+          </span>
         </li>
       ))}
     </ul>
@@ -184,7 +240,7 @@ function nextKey(questions: Question[]): string {
 /** A new question, or `question` as it is. */
 type QuestionTarget = { question: Question | null };
 
-type Draft = { key: string; name: string; worth: string; reason: string };
+type Draft = { key: string; name: string; worth: string; task: TaskDraft; reason: string };
 
 /** What a question is worth as it is typed: "2,5", or its parts "10 30 60". */
 const typedWorth = ({ points, subtasks }: Question['config']) =>
@@ -216,10 +272,12 @@ function readWorth(
       };
 }
 
-const draftOf = (target: QuestionTarget | null, questions: Question[]): Draft => ({
-  key: target?.question?.key ?? nextKey(questions),
+const draftOf = (target: QuestionTarget | null, questions: Question[], stage: Stage): Draft => ({
+  // A task is named by its kind, "web-1": there is no next one
+  key: target?.question?.key ?? (isFlagged(stage) ? '' : nextKey(questions)),
   name: target?.question?.name ?? '',
   worth: target?.question ? typedWorth(target.question.config) : '',
+  task: taskDraft(target?.question?.config ?? {}, stage.config),
   reason: '',
 });
 
@@ -251,25 +309,34 @@ function QuestionDrawer({
 }) {
   const notify = useNotify();
   const [shown, setShown] = useState<QuestionTarget | null>(null);
-  const [draft, setDraft] = useState<Draft>({ key: '', name: '', worth: '', reason: '' });
+  const [draft, setDraft] = useState<Draft>(() => draftOf(null, [], stage));
   if (target && target !== shown) {
     setShown(target);
-    setDraft(draftOf(target, questions));
+    setDraft(draftOf(target, questions, stage));
   }
+  const words = itemWords(isFlagged(stage));
   const { saving, error, setError, save } = useDrawerSave(target);
   const name = useRef<HTMLDivElement>(null);
   const question = shown?.question ?? null;
   const [confirm, dialog] = useConfirm();
-  const worth = readWorth(draft.worth, kind);
+  const worth = kind === 'task' ? readTask(draft.task, stage.config) : readWorth(draft.worth, kind);
   const noteId = useId();
   // The settings the panel does not show stay as they are
-  const { points: _points, subtasks: _subtasks, ...hidden } = question?.config ?? {};
+  const {
+    points: _points,
+    subtasks: _subtasks,
+    value: _value,
+    maxAttempts: _maxAttempts,
+    ...hidden
+  } = question?.config ?? {};
   const config = { ...hidden, ...('config' in worth ? worth.config : {}) };
   const rescored =
     question !== null &&
     Boolean(kind) &&
     'config' in worth &&
-    typedWorth(worth.config) !== typedWorth(question.config);
+    (kind === 'task'
+      ? !sameTask(worth.config, question.config, stage.config)
+      : typedWorth(worth.config) !== typedWorth(question.config));
   // Submissions keep what they got from each part by its place in the list
   const placed =
     kind === 'subtasks' &&
@@ -279,11 +346,12 @@ function QuestionDrawer({
         (entry) => entry.itemId === question.id && !entry.revokedAt && entry.subtasks?.length,
       ));
   const misread = placed && rescored && changesParts(subtasksOf(question), subtasksOf({ config }));
-  const start = draftOf(shown, questions);
+  const start = draftOf(shown, questions, stage);
   const dirty =
     (question !== null && draft.key !== start.key) ||
     draft.name !== start.name ||
-    draft.worth !== start.worth;
+    draft.worth !== start.worth ||
+    JSON.stringify(draft.task) !== JSON.stringify(start.task);
   const type = (change: Partial<Draft>) => setDraft((typed) => ({ ...typed, ...change }));
 
   function submit(event: FormEvent) {
@@ -338,11 +406,11 @@ function QuestionDrawer({
         } finally {
           await onChanged();
         }
-        notify.success(question ? 'Soru kaydedildi' : `${key} sorusu eklendi`);
+        notify.success(question ? `${words.one} kaydedildi` : `${key} ${words.of} eklendi`);
       },
       {
-        failed: `${key} sorusu kaydedilemedi`,
-        why: (err) => scoringProblem(err, 'Soru kaydedilemedi'),
+        failed: `${key} ${words.of} kaydedilemedi`,
+        why: (err) => scoringProblem(err, `${words.one} kaydedilemedi`),
       },
     );
     if (!done) return;
@@ -352,9 +420,10 @@ function QuestionDrawer({
     }
     // The next one: its key by those there are now, this one with them
     setDraft({
-      key: nextKey([...questions, { key } as Question]),
+      key: isFlagged(stage) ? '' : nextKey([...questions, { key } as Question]),
       name: '',
       worth: draft.worth,
+      task: draft.task,
       reason: '',
     });
     name.current?.querySelector('input')?.focus();
@@ -364,7 +433,7 @@ function QuestionDrawer({
     <Drawer
       open={target !== null}
       onClose={onClose}
-      title={question ? `${question.key} sorusu` : 'Soru ekle'}
+      title={question ? `${question.key} ${words.of}` : `${words.one} ekle`}
       dirty={!saving && (question ? dirty : Boolean(draft.name.trim()))}
     >
       <form className="space-y-3" noValidate onSubmit={submit}>
@@ -373,7 +442,8 @@ function QuestionDrawer({
           <Field
             className="w-24"
             maxLength={32}
-            autoCapitalize="characters"
+            autoCapitalize={isFlagged(stage) ? 'none' : 'characters'}
+            placeholder={isFlagged(stage) ? 'web-1' : undefined}
             value={draft.key}
             onChange={(typed) => type({ key: typed.target.value })}
           />
@@ -427,6 +497,12 @@ function QuestionDrawer({
             />
           </label>
         ) : null}
+        {kind === 'task' ? (
+          <TaskFields
+            draft={draft.task}
+            onChange={(change) => type({ task: { ...draft.task, ...change } })}
+          />
+        ) : null}
         {rescored && asks ? (
           <ReasonField value={draft.reason} onChange={(reason) => type({ reason })} />
         ) : null}
@@ -442,13 +518,15 @@ function QuestionDrawer({
 
 /**
  * The questions of a competition scored by them, in their order: added, edited, moved, taken out
- * of the scoring and brought back. Who only reads the competition reads the list.
+ * of the scoring and brought back; of tasks their flags and hints too. Who only reads the
+ * competition reads the list.
  */
 export function CompetitionQuestions({
   competition,
   stage,
   strategies,
   questions,
+  tasks,
   ledger,
   editable,
   onScoring,
@@ -458,6 +536,8 @@ export function CompetitionQuestions({
   stage: Stage;
   strategies: Strategy[];
   questions: Read<Question[]>;
+  /** Their flags and hints; nothing where core has none, or does not tell the reader. */
+  tasks: Read<Task[] | null>;
   /** What is written to the competition; null while it is not read. */
   ledger: CompetitionEntry[] | null;
   editable: boolean;
@@ -469,12 +549,19 @@ export function CompetitionQuestions({
   const notify = useNotify();
   const [confirm, dialog] = useConfirm();
   const [target, setTarget] = useState<QuestionTarget | null>(null);
+  const [task, setTask] = useState<TaskTarget | null>(null);
   const [error, setError] = useState<string | null>(null);
   const moving = useRef(false);
   const reason = useRef('');
   const all = questions.found ?? [];
   const asks = asksReason(competition, ledger);
   const kind = worthOf(methodOf(methodsOf(strategies), stage));
+  const flagged = isFlagged(stage);
+  const words = itemWords(flagged);
+  const taskOf = (question: Question) =>
+    tasks.found?.find((one) => one.itemId === question.id) ?? null;
+  // None is left once core tells the reader no more of them, nor opens by itself when it does again
+  if (task && !taskOf(task.question)) setTask(null);
   const changed = () => Promise.all([questions.read(), onChanged()]);
 
   async function move(question: Question, to: Question) {
@@ -484,7 +571,7 @@ export function CompetitionQuestions({
     try {
       await questionsApi.update(competition.id, stage.id, question.id, { position: to.position });
     } catch (err) {
-      setError(`${question.key} sorusu: ${scoringProblem(err, 'sırası değiştirilemedi')}`);
+      setError(`${question.key} ${words.of}: ${scoringProblem(err, 'sırası değiştirilemedi')}`);
     } finally {
       await changed();
       moving.current = false;
@@ -498,10 +585,12 @@ export function CompetitionQuestions({
     reason.current = '';
     setError(null);
     confirm({
-      title: `${question.key} sorusu ${out ? 'kaldırılsın mı' : 'geri getirilsin mi'}?`,
+      title: `${question.key} ${words.of} ${out ? 'kaldırılsın mı' : 'geri getirilsin mi'}?`,
       description: out
-        ? 'Gönderimleri silinmez ama sayılmaz. "Kaldırılan sorular"dan geri getirebilirsin.'
-        : `Gönderimleri yeniden sayılır.${
+        ? flagged
+          ? 'Çözümleri ve açılan ipuçlarının bedeli silinmez ama sayılmaz. "Kaldırılan görevler"den geri getirebilirsin.'
+          : 'Gönderimleri silinmez ama sayılmaz. "Kaldırılan sorular"dan geri getirebilirsin.'
+        : `${flagged ? 'Çözümleri ve açılan ipuçlarının bedeli' : 'Gönderimleri'} yeniden sayılır.${
             clears ? ` Eski puanı (${worthText(question.config)}) bu kurala uymuyor; silinir.` : ''
           }`,
       content: asks ? (
@@ -513,7 +602,8 @@ export function CompetitionQuestions({
       ) : undefined,
       actionLabel: out ? 'Kaldır' : 'Geri getir',
       destructive: out,
-      failure: (err) => scoringProblem(err, out ? 'Soru kaldırılamadı' : 'Soru geri getirilemedi'),
+      failure: (err) =>
+        scoringProblem(err, `${words.one} ${out ? 'kaldırılamadı' : 'geri getirilemedi'}`),
       focusAfter: () => questions.place.current,
       onConfirm: async () => {
         const why = reason.current.trim();
@@ -527,7 +617,7 @@ export function CompetitionQuestions({
         } finally {
           await changed();
         }
-        notify.success(`${question.key} sorusu ${out ? 'kaldırıldı' : 'geri getirildi'}`);
+        notify.success(`${question.key} ${words.of} ${out ? 'kaldırıldı' : 'geri getirildi'}`);
       },
     });
   }
@@ -535,7 +625,7 @@ export function CompetitionQuestions({
   return (
     <div ref={questions.place} tabIndex={-1} className="outline-hidden">
       <ObjectCard
-        title="Sorular"
+        title={words.many}
         action={
           editable ? (
             <span className="flex gap-2">
@@ -551,7 +641,7 @@ export function CompetitionQuestions({
               {questions.found ? (
                 <ActionButton
                   icon={Plus}
-                  label="Soru ekle"
+                  label={`${words.one} ekle`}
                   showLabel
                   onClick={() => setTarget({ question: null })}
                 />
@@ -568,9 +658,21 @@ export function CompetitionQuestions({
             {error}
           </p>
         ) : null}
+        {flagged && tasks.error ? (
+          tasks.error instanceof ProblemError && tasks.error.code === 'competes_here' ? (
+            <p className={cn('text-secondary-foreground', TEXT_SECONDARY)}>
+              {taskProblem(tasks.error, '')}
+            </p>
+          ) : (
+            <ReadFailure
+              message={taskProblem(tasks.error, 'Bayraklar ve ipuçları yüklenemedi')}
+              onRetry={tasks.retry}
+            />
+          )
+        ) : null}
         {questions.error ? (
           <ReadFailure
-            message={coreProblemMessage(questions.error, 'Sorular yüklenemedi')}
+            message={coreProblemMessage(questions.error, `${words.many} yüklenemedi`)}
             onRetry={questions.retry}
           />
         ) : questions.found === null ? (
@@ -578,19 +680,45 @@ export function CompetitionQuestions({
         ) : (
           <StageItems
             items={all}
-            label="Sorular"
-            none="Henüz soru yok"
-            goneLabel="Kaldırılan sorular"
-            nameOf={(question) => `${question.key} sorusu`}
+            label={words.many}
+            none={flagged ? 'Henüz görev yok' : 'Henüz soru yok'}
+            goneLabel={flagged ? 'Kaldırılan görevler' : 'Kaldırılan sorular'}
+            nameOf={(question) => `${question.key} ${words.of}`}
             titleOf={(question) => (
               <>
                 <span className="font-semibold">{question.key}</span>
                 {question.name ? ` · ${question.name}` : null}
               </>
             )}
+            stateOf={(question) => {
+              const found = taskOf(question);
+              return found ? <TaskState task={found} /> : null;
+            }}
+            menuOf={(question) => {
+              const found = taskOf(question);
+              return found ? (
+                <>
+                  <MenuItem icon={Flag} onClick={() => setTask({ question, of: 'flags' })}>
+                    {flagState(found) === 'none' ? 'Bayrak yaz…' : 'Bayrağı değiştir…'}
+                  </MenuItem>
+                  <MenuItem
+                    icon={Lightbulb}
+                    onClick={() => {
+                      setTask({ question, of: 'hints' });
+                      // They are written as a list: one somebody added since would be taken out
+                      void tasks.read();
+                    }}
+                  >
+                    İpuçları…
+                  </MenuItem>
+                </>
+              ) : null;
+            }}
             goneTitleOf={questionTitle}
             worthOf={(question) =>
-              kind ? (
+              kind === 'task' ? (
+                <TaskWorth question={question} stage={stage} />
+              ) : kind ? (
                 <>
                   {formatPoints(
                     kind === 'points' ? (question.config.points ?? 1) : sumOf(subtasksOf(question)),
@@ -624,8 +752,43 @@ export function CompetitionQuestions({
           onChanged={changed}
         />
       ) : null}
+      {editable && flagged ? (
+        <>
+          <FlagsDrawer
+            competitionId={competition.id}
+            stageId={stage.id}
+            question={task?.of === 'flags' ? task.question : null}
+            task={task && taskOf(task.question)}
+            onClose={() => setTask(null)}
+            onChanged={tasks.read}
+          />
+          <HintsDrawer
+            competitionId={competition.id}
+            stageId={stage.id}
+            question={task?.of === 'hints' ? task.question : null}
+            task={task && taskOf(task.question)}
+            onClose={() => setTask(null)}
+            onChanged={tasks.read}
+          />
+        </>
+      ) : null}
       {dialog}
     </div>
+  );
+}
+
+/** At the end of a task's line: its value, how that drops, and the wrong flags it takes. */
+function TaskWorth({ question, stage }: { question: Question; stage: Stage }) {
+  const value = taskValueOf(question.config, stage.config);
+  const limit = question.config.maxAttempts;
+  const more = [dropText(value), limit ? `en çok ${formatPoints(limit)} yanlış` : null]
+    .filter(Boolean)
+    .join(', ');
+  return (
+    <>
+      {taskPoints(value)} puan
+      {more ? <span className="text-subtle-foreground block text-xs/4">{more}</span> : null}
+    </>
   );
 }
 

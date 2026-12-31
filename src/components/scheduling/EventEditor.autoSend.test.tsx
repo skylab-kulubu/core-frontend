@@ -8,7 +8,7 @@ import {
 } from '@/components/scheduling/EventEditor';
 
 jest.mock('@/lib/api/identity', () => ({
-  identityApi: { listUsers: jest.fn(), getUser: jest.fn() },
+  identityApi: { searchPeople: jest.fn(), getUser: jest.fn() },
 }));
 jest.mock('@/lib/api/media', () => ({ mediaApi: { upload: jest.fn() } }));
 jest.mock('@/lib/api/events', () => ({
@@ -51,7 +51,7 @@ describe('EventEditor "Sertifikaları otomatik gönder"', () => {
     const toggle = screen.getByRole('switch', { name: /Sertifikaları otomatik gönder/ });
     expect(toggle).not.toBeChecked();
     expect(
-      screen.getByText('Son oturumdan 1 saat sonra üretilir ve postalanır'),
+      screen.getByText('Etkinlik bittikten 1 saat sonra üretilir ve postalanır'),
     ).toBeInTheDocument();
     await user.click(screen.getByText('Sertifikaları otomatik gönder'));
     expect(onValue).toHaveBeenLastCalledWith(

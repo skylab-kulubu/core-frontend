@@ -1,14 +1,22 @@
+import { fold } from '@/lib/fold';
+
+/** Whether a field holds the query, folded; a person's name goes in as one field (`personFields`). */
 export function matchesQuery(
   query: string,
   ...haystacks: Array<string | number | boolean | null | undefined>
 ): boolean {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (!q) return true;
-  return haystacks.some((part) =>
-    String(part ?? '')
-      .toLowerCase()
-      .includes(q),
-  );
+  return haystacks.some((part) => fold(String(part ?? '')).includes(q));
+}
+
+/** What a person is searched by: the full name in one field, so "Ayşe Yılmaz" is found, and the address. */
+export function personFields(person: {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+}): [string, string | undefined] {
+  return [`${person.firstName ?? ''} ${person.lastName ?? ''}`, person.email];
 }
 
 export function emptyListCopy(opts: {

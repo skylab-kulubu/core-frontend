@@ -157,19 +157,29 @@ export function withFormSlot(returnTo: string, slotKey: string): string {
   }
 }
 
-export function formHandoffFromSearch(search: {
-  get(name: string): string | null;
-}): { formUrl: string; formSlot: string } | null {
-  const formUrl = (search.get('formUrl') ?? '').trim();
-  if (!formUrl) return null;
-  try {
-    const parsed = new URL(formUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-  } catch {
-    return null;
-  }
+/** Said when a link brings an address that is no Skyforms form's (`formReturnRefused`). */
+export const FORM_RETURN_REFUSED = 'Bağlantıdaki adres bir Skyforms formu değil; form bağlanmadı.';
+
+/**
+ * The form Skyforms sends the editor back with: `?formUrl=https://<forms host>/<id>`. Anybody can
+ * write such a link, so any other address is refused (null), another site's above all.
+ */
+export function formHandoffFromSearch(
+  search: { get(name: string): string | null },
+  origin = formsAdminOrigin(),
+): { formUrl: string; formSlot: string } | null {
+  const given = (search.get('formUrl') ?? '').trim();
+  const formId = skyformsFormId(given, origin);
+  if (!formId || /^[0-]+$/.test(formId)) return null;
+  if (new URL(given).origin !== new URL(origin).origin) return null;
+  const formUrl = skyformsPublicUrl(formId, origin);
   const formSlot = (search.get('formSlot') ?? '').trim() || APPLY_SLOT_KEY;
   return { formUrl, formSlot };
+}
+
+/** Whether the address brings a form that `formHandoffFromSearch` refuses. */
+export function formReturnRefused(search: { get(name: string): string | null }): boolean {
+  return Boolean(search.get('formUrl')?.trim()) && !formHandoffFromSearch(search);
 }
 
 export function applyFormHandoff(

@@ -305,6 +305,18 @@ export const identityApi = {
     return coreFetch<Person[]>(`/v1/users${query}`);
   },
   /**
+   * The people a search finds, by name. From core's own rows (the directory) when that is the whole
+   * answer, or `limit` people are enough; else from the full search, which also knows an account
+   * core has no row for yet and has no page.
+   */
+  searchPeople: async (q: string, limit?: number): Promise<Person[]> => {
+    const { items, total } = await identityApi.userDirectory({ q, size: limit ?? 100 });
+    const enough = items.length > 0 && (limit !== undefined || items.length >= total);
+    const people: Person[] = enough ? items : await identityApi.listUsers(q);
+    const name = (person: Person) => `${person.firstName} ${person.lastName}`;
+    return [...people].sort((a, b) => name(a).localeCompare(name(b), 'tr'));
+  },
+  /**
    * A Group's audit rows, newest first, with every Group under it (`subtree`):
    * at most `limit` (core: 1 to 100), the next page by `cursor`.
    */

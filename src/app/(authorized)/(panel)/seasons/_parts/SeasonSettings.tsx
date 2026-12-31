@@ -8,7 +8,8 @@ import { Switch } from '@/components/chrome/Switch';
 import { DatePicker } from '@/components/forms/DatePicker';
 import { seasonsApi, type Season, type SeasonBody } from '@/lib/api/seasons';
 import { toDatetimeLocal, toRfc3339 } from '@/lib/datetime-local';
-import { UNDO_HINT } from '@/lib/ui/use-confirm';
+import { UNDO_HINT, useConfirm } from '@/lib/ui/use-confirm';
+import { oneActiveQuestion } from './one-active';
 import { SeasonEndHint } from './SeasonEndHint';
 
 type Form = { name: string; active: boolean; startLocal: string; endLocal: string };
@@ -37,6 +38,7 @@ export function SeasonSettings({
   const saved = formOf(season);
   const [form, setForm] = useState<Form>(saved);
   const [saving, setSaving] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const dirty =
     form.name !== saved.name ||
     form.active !== saved.active ||
@@ -53,9 +55,17 @@ export function SeasonSettings({
         startDate: toRfc3339(form.startLocal) ?? null,
         endDate: toRfc3339(form.endLocal) ?? null,
       };
-      const updated = await seasonsApi.update(season.id, body);
-      setForm(formOf(updated));
-      onSaved(updated);
+      const update = () => seasonsApi.update(season.id, body);
+      const done = (updated: Season) => {
+        setForm(formOf(updated));
+        onSaved(updated);
+      };
+      const others =
+        form.active && !season.active
+          ? (await seasonsApi.list(true)).filter((other) => other.id !== season.id)
+          : [];
+      if (others.length) confirm(oneActiveQuestion(others, update, done));
+      else done(await update());
     } finally {
       setSaving(false);
     }
@@ -107,6 +117,7 @@ export function SeasonSettings({
           failure: 'Yıl silinemedi',
         }}
       />
+      {confirmDialog}
     </SettingsPage>
   );
 }
